@@ -3,6 +3,8 @@ import * as T from 'three'
 import {vec,group,Parts,put,canvasTexture,disposeTree,PI,TAU} from './mesh.js'
 import {random,clamp,mix,smooth} from './trails.js'
 import {Forest} from './forest.js'
+import {cable} from './chairlift.js'
+import {people,fixed} from './people.js'
 const {abs,min,max,cos,sin}=Math
 const posts='#ff451c',navy='#122336',wood='#6c4232',snow='#edf3ff',slate='#495967',iron='#253647',glass='#283c4e',lamp='#ffcf80'
 
@@ -116,6 +118,41 @@ function gantry(b,c){
     b.block((i+j)%2?snow:navy,k,y+5.49+.44*j,z+.28,.51,.44,.024)
   }
 }
+// Each resort dresses its guests differently; helmets and pants stay muted.
+const outfits=[['#d8322a','#1f5fbf','#f2f2f2','#f0b323','#2d2d2d'],['#2a7d6f','#e86f2c','#3a3f8f','#c9c2b0','#9c2638'],
+  ['#5b8f2a','#f4d03f','#2b2b2b','#4a7fb5','#e45b9a'],['#ff4f6d','#33c1d6','#7d4dc2','#ffe14d','#1e1e1e'],
+  ['#1b3b6f','#c8a165','#8c1c13','#e9e4d8','#4f6d7a'],['#ff7a00','#00a19a','#e8e8e8','#b51f5a','#3155c4']]
+const pants=['#1c2230','#2f3a2c','#3b3f46','#121212','#4b3a2a'],helmets=['#f4f4f4','#1d1d1d','#c0c6cc','#2c4f7c']
+// Static resort life kept clear of the piste: a lift queue with an attendant at
+// the loading terminal, one at the top terminal, and spectators past the finish.
+export function crowdSpots(c){
+  const rng=random(c.seed*7+3),{nodes}=cable(c),spots=[]
+  const low=nodes.at(-1),top=nodes[0]
+  for(let i=0;i<7;i++){
+    const kind=['queue','queue','board','queue','carry','queue','board'][(i+Math.floor(rng()*3))%7]
+    spots.push({kind,x:low.x+4.8+i*1.15+rng()*.25,d:-low.z+(rng()-.5)*.7+(i%2)*.45,ry:-PI/2+(rng()-.5)*.5})
+  }
+  spots.push({kind:'attendant',x:low.x+4.2,d:-low.z+2.6,ry:-PI*.8})
+  spots.push({kind:'attendant',x:top.x+4.4,d:-top.z-2.4,ry:-PI*.3})
+  for(let i=0;i<5;i++){
+    const s=i%2?1:-1,d=c.length+5+i*2.2+rng()
+    spots.push({kind:['queue','carry','board'][i%3],x:c.center(d)+s*(c.half(d)+3+rng()*2),d,ry:s*PI/2+(rng()-.5)*.8})
+  }
+  return {spots,palette:outfits[Math.floor(rng()*outfits.length)]}
+}
+function crowd(b,c){
+  const {spots,palette}=crowdSpots(c),rng=random(c.seed*11+5)
+  for(const {kind,x,d,ry} of spots){
+    const {p,c:slot}=people[kind],pos=new Float32Array(p.length),col=new Float32Array(p.length)
+    for(let i=0;i<p.length;i++)pos[i]=p[i]/1000
+    const tint=[palette[Math.floor(rng()*5)],pants[Math.floor(rng()*5)],helmets[Math.floor(rng()*4)],...fixed.slice(3)].map(h=>new T.Color(h))
+    for(let t=0;t<slot.length;t++)for(let k=0;k<3;k++)tint[slot[t]].toArray(col,(t*3+k)*3)
+    const g=new T.BufferGeometry()
+    g.setAttribute('position',new T.BufferAttribute(pos,3))
+    g.setAttribute('color',new T.BufferAttribute(col,3))
+    b.add(g,null,x,c.heightAt(x,d),-d,0,ry)
+  }
+}
 export class Scenery{
   constructor(parent,c,assets){
     this.root=group(parent)
@@ -148,6 +185,10 @@ export class Scenery{
       if(b.parts.length)b.mesh(g,mat)
       this.sections.push({g,d})
     }
+    const people=new Parts(),folk=group(this.root)
+    crowd(people,c)
+    people.mesh(folk,mat)
+    this.folk=folk
     this.flags=[]
     for(const red of [false,true]){
       const parts=new Parts(),col=red?'#f43316':'#0066e3'

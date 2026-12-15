@@ -1,0 +1,23 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import {crowdSpots} from '../src/scenery.js'
+import {cable} from '../src/chairlift.js'
+import {makeCourse} from '../src/trails.js'
+import {people} from '../src/people.js'
+test('resort extras stay off the piste and clear of the lift bullwheels',()=>{
+  for(let n=0;n<6;n++)for(let r=0;r<3;r++)for(const tuning of [{},{pitch:125,bends:135}]){
+    const c=makeCourse(n,r,tuning,'bumps'),{nodes}=cable(c),{spots}=crowdSpots(c)
+    assert.deepEqual(crowdSpots(c).spots,spots)
+    for(const s of spots){
+      assert.ok(people[s.kind])
+      assert.ok(Math.abs(s.x-c.center(s.d))>c.half(s.d)+2.5,`${n}/${r} ${s.kind} on piste`)
+      for(const p of [nodes[0],nodes.at(-1)])assert.ok(Math.hypot(s.x-p.x,s.d+p.z)>3.6,`${n}/${r} ${s.kind} in bullwheel`)
+    }
+  }
+})
+test('baked figures stay light enough for distant extras',()=>{
+  for(const [k,{p,c}] of Object.entries(people)){
+    assert.equal(p.length,c.length*9,k)
+    assert.ok(c.length<450,k)
+  }
+})
