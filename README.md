@@ -3,7 +3,7 @@
 A downhill skiing and snowboarding game for modern browsers with WebGL 2. This copy is self-contained. No sign-in, app install or download is needed during offline play.
 
 ## Play
-In the release ZIP, extract the archive and open **AlpineWorld.html** in a desktop browser. The html file contains the game, fonts, music-free sound synthesis, textures and all six mountain views. On iPad, use the hosted link when available. The Files preview on iOS may not run scripts.
+In the release ZIP, extract the archive and open **AlpineWorld.html** in a desktop browser. The html file contains the game, fonts, music-free sound synthesis, textures and all nine mountain views. On iPad, use the hosted link when available. The Files preview on iOS may not run scripts.
 
 If you already have Python 3 on your device, you can also run `python3 AlpineWorld.zip` from the folder containing the ZIP. Open `http://127.0.0.1:8765` on that same device while Python is running. If your ZIP has another name, use that filename in the command. The optional launcher serves only the game on this device.
 
@@ -11,6 +11,10 @@ If you already have Python 3 on your device, you can also run `python3 AlpineWor
 - Open **Piste map** to change mountains, runs or modes. No locks or levels.
 - Drag on the snow or hold the left and right controls. Slide between them without lifting your thumb. A keyboard also works. Use A and D to turn, W to tuck, S to brake, Space to jump, C to switch cameras, R to restart and Esc to pause.
 - Time trials add two seconds for each missed gate. Free ride removes flags. Moguls adds staggered bumps and smooth escape lines. Snow park scores air and rotations. Hold a turn after takeoff and release to line up with the landing.
+- **Slalom** sets tight single-pole gates. **Downhill** has a few wide gates, a faster and wider piste and a 100 m speed trap. **Cross** is a banked, rolling course. **Tree run** scatters firs across the piste; a trunk stops you without a time penalty. In the air, hold W to grab. Left, right or S changes the grab. Let go before landing.
+- Every mountain has a fourth, orange **Itinerary** route: steep, narrow and ungroomed. Tasman, Cairn and Cóndor join the original six mountains on the piste map.
+- Snow changes along a run. Scraped ice shines blue and holds an edge less, soft snow is slower, wind crust sits on exposed ground. Gusts push you and the trees, and exposed slopes above the tree line are windier. Without steering help, too much speed on ice or a hard bank ends in a fall.
+- Timed and park runs show the bronze, silver and gold targets at the finish. Your best run returns as a faint ghost with a running split. Switch it off in Settings.
 - **Rider** lets you rotate the athlete and change six items. The appearance does not affect performance.
 - Preferences and records use local storage when the browser allows it. They are separate from the project source.
 

@@ -2,6 +2,66 @@
 
 Based on the owner's AlpineWorld-Claude.zip. Continue the modular game. The original Git import is the baseline. See CLAUDE.md for the task split.
 
+## Mountain detail branch · notes for Codex
+
+Branch `claude/mountain-detail`, base `3fd685f` (Winter Atlas 2.1.0). Three feature commits plus these notes. package.json still says 2.1.0. Version naming and the release are left to the integrator. Nothing below this section was rewritten. Where it says six mountains, 18 runs or four modes, read nine, 36 and eight.
+
+**Scope changed at the owner's request.** CLAUDE.md gives Claude the forest, scenery and chairlift and asks before touching shared files. The owner then asked Claude directly for detailed snow, rider movement, wind and more maps, routes and activities. So this branch also edits physics, rider, powder, alpine, audio, world, main, ui, trails, config, save, relief and style.css. Codex should treat these as incoming changes to files it owns and merge by hand where it has parallel edits. No file was deleted. `src/tour.js`, `src/network.js`, `src/race-protocol.js`, `src/studio.js`, `workspace/` and `drizzle/` are untouched.
+
+### What was added
+
+- **Wind** (`src/wind.js`). One deterministic wind per course from the mountain's weather, or `wind:[mean,amp,bearing]` on the mountain. `course.wind.sample(time,x,d,out)` gives speed and gust. Physics, trees, snowfall, spindrift, chairs and sound read the same sample, so a gust that bends the firs also pushes the rider. `course.exposure(d)` is 0 in the forest and 1 above the tree line (`open` fraction per mountain).
+- **Trees** (`src/forest.js`). Vertex-shader sway by height and phase, thinning and stunted leaning trees towards the tree line, crowns fade in instead of popping, loaded branches shed snow in gusts, trunks keep clear of the chair cable span. Chairs (`src/chairlift.js`) follow the cable heading and swing across the wind.
+- **Snow** (`src/trails.js`, `src/alpine.js`, `src/powder.js`). `course.surface(x,d,out)` returns ice, soft, crust, grip and glide. The snow shader shows it through a `cond` vertex attribute. Spray, tracks and sound respond: pencil lines when the edge is locked, broken tracks and a rasp on ice, deep plumes in soft snow, a ring on landing. Snowfall and spindrift drift with the wind.
+- **Riding** (`src/physics.js`, `src/rider.js`). Edge hold of about 2.3 g on skis and 2.1 g on a board, scaled by grip. Past it the edge skids, scrubs speed and can wash out. Carve radius follows edge angle. Headwind, tailwind and crosswind act on the rider. Falls happen only without steering help: wash-out on ice, a hard bank at speed, landing while still grabbing. Four grabs per sport. Rider poses gained inclination, toe and heel side posture, arm saves, a hip slide and the grabs.
+- **Things to do** (`src/trails.js`, `src/goals.js`, `src/main.js`, `src/ui.js`). Modes slalom, downhill with a speed trap, cross and tree run. A fourth itinerary route on every mountain. Mountains Tasman, Cairn and Cóndor with their own weather, wind and panoramas. Medals from a simulated reference run. Ghost of the personal best with a split time.
+
+### Things Codex should know before merging
+
+- The 18 original pistes keep their line, length and drop (`tests/variety.test.js` checks one against the base). Their gate times change by about 1 to 2 percent because of the edge model. Old local records stay valid and are a little easier or harder to beat.
+- `config.js`: `peakCount=9`, `routeCount=4`, eight modes, `validCourse` accepts `0-8` and `0-3`. The room server takes these from config, so new courses and modes work in rooms. The 25-field pose message is unchanged. New rider state (falls, grabs, wobble) is not sent, so a remote rider who falls just slows down. A tree hit costs no time on the server.
+- Story uses `atlasPeaks` (the first six mountains) and the original modes. Chapters and saved progress are unchanged and `tests/story.py` passes.
+- Save keys: records keep their format. New keys are `ghost.<record key>` and the index `ghosts` (twelve most recent), and the `ghost` preference. A ghost is about 6 to 14 KB.
+- `tests/rig.test.js`: posture limits now skip frames where the rider is down or grabbing. Limb lengths are still checked on every frame. `tests/lift.test.js` loops over all mountains and routes.
+- The ghost is a second full rider mesh, about 28 extra draw calls while it is in view. Codex may want a lighter model.
+- Itinerary routes are meant to be hard. The simple gate autopilot misses a few gates and falls on some of them.
+- Panoramas: `art/peaks.py` has three new scenes. They were rendered from Copernicus DEM GLO-30 tiles, the same source and credit as the first six. The raw tiles are not in the repository.
+
+### Checks run on this branch
+
+Software rendering in a container. No GPU, no iPad and no speakers.
+
+| Check | Result |
+| --- | --- |
+| `npm test` | 52 of 52 pass (base 25 of 25) |
+| `node tools/build.mjs --test --workspace` | builds, 13 assets |
+| `tests/story.py`, `tests/online.py`, `tests/layout.py` | all pass |
+| Every mode × mountain × route × sport with the reference pilot | 576 runs finish |
+| 30 mountain, route and mode changes | returns to 43 geometries, 7 textures, 18 programs |
+| Map and home at 844×390, 667×375 and 820×1180 | fit, no script errors |
+
+`tests/scene.py`, draw calls / triangles / geometries:
+
+| View | Base `3fd685f` | This branch |
+| --- | --- | --- |
+| Menu | 57 / 193,332 / 42 | 58 / 184,552 / 43 |
+| Ski run | 55 / 176,072 / 48 | 56 / 175,432 / 50 |
+| Board run | 42 / 158,574 / 54 | 44 / 157,502 / 56 |
+
+Standalone HTML 6.65 MB to 8.86 MB. Three panoramas account for 1.64 MB and code for 25 KB.
+
+### Not verified
+
+- Frame rate and feel on a real GPU or a physical iPad. Only counts were measured.
+- Sound. The new wind, ice rasp and fall layers were never heard.
+- Medal difficulty for people. Targets come from a simulated run (gold is 3.5 percent quicker than it).
+- Night and storm looks were only spot checked on a few mountains.
+- Real internet races, as before.
+
+### Research behind the numbers
+
+Carve radius and sidecut (FIS equipment rules, manufacturer guides), edge grip on groomed snow and ice, catching an edge, grab names, mogul and slalom gate spacing, speed trap length, drifting snow threshold near 5 to 6 m/s, tree line krummholz and flagging, snow types (MeteoSwiss, avalanche.org and avalanche.ca glossaries), chairlift wind holds. Game ideas such as medals, ghosts and varied disciplines are common to the genre. Names, mountains, routes and art are original.
+
 ## Playable in the standalone game
 
 - Six unlocked mountains, 18 runs, skis and snowboard, separate saved looks, helmet view, piste map, free ride, time trial, park and moguls. Vento remains the starting area.
@@ -37,4 +97,4 @@ The story fixture runs real 120 Hz physics with automated controls and skips int
 
 ## File guide
 
-src/main.js integrates run lifecycle, controls and UI. src/tour.js owns story progression. src/trails.js defines metres, positive d downhill and z = −d. src/physics.js runs at 120 Hz. src/world.js manages Three.js, camera and remote riders. src/alpine.js and src/powder.js handle snow. src/forest.js, src/scenery.js and src/chairlift.js handle resort details. src/network.js, src/race-protocol.js and workspace/rooms.js handle races. src/studio.js and workspace/studio.js handle local and team editing. public contains ready assets. Keep all credentials, raw elevation caches and private data outside source and release archives.
+src/main.js integrates run lifecycle, controls and UI. src/tour.js owns story progression. src/wind.js is the shared course wind. src/goals.js holds medals and ghosts. src/trails.js defines metres, positive d downhill and z = −d. src/physics.js runs at 120 Hz. src/world.js manages Three.js, camera and remote riders. src/alpine.js and src/powder.js handle snow. src/forest.js, src/scenery.js and src/chairlift.js handle resort details. src/network.js, src/race-protocol.js and workspace/rooms.js handle races. src/studio.js and workspace/studio.js handle local and team editing. public contains ready assets. Keep all credentials, raw elevation caches and private data outside source and release archives.
