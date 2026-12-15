@@ -118,7 +118,10 @@ export function makeCourse(mountain = 0, route = 0, patch = {}, mode = 'race') {
       for(let n=0;n<2;n++){
         const x=center(d)+(rng()*2-1)*(w-1.1), h=4.5+rng()*8.5, dd=d+rng()*3
         if(near||abs(x-lane(dd))<3.2+.5*rng())continue
-        trees.push({x, d:dd, h, r:.34+h*.024})
+        // Two trunks never stand closer than a rider can pass between.
+        const r=.34+h*.024
+        if(trees.slice(-10).some(t=>Math.hypot(t.x-x,t.d-dd)<t.r+r+1.7))continue
+        trees.push({x, d:dd, h, r})
       }
     }
     trees.sort((a,b)=>a.d-b.d)

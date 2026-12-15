@@ -178,7 +178,7 @@ export function help(){
       ${row('tuck','Tuck','Hold for a faster descent. Steering gets wider.','↑ / W')}
       ${row('brake','Brake','Hold to slow down. Release to push off.','↓ / S')}
       ${row('jump','Jump','Tap at the lip of a roller to catch air.','Space')}
-      ${row('tuck','Grab','In the air, hold Tuck to grab. Add left, right or Brake for a different grab. Let go before you land.','↑ in air')}
+      ${row('tuck','Grab','In the air, hold Tuck to grab. Add left or right for a different grab, or hold Brake for a tail grab. Let go before you land.','↑ in air')}
       ${row('camera','Camera','Cycle between chase, wide and first person.','C')}
       ${row('pause','Pause','Resume, restart or return to the mountain.','Esc')}
       <h3>Pick a line on the piste map</h3>

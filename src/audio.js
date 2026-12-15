@@ -56,7 +56,7 @@ export class MountainSound {
     this.rasp.gain.setTargetAtTime(action&&r.contact?ice*v*(.03+.2*carve+.16*slip):0,now,.04)
     // The gust rises and falls with the same wind that moves the trees.
     const gust=this.wind?this.wind.gust:0,blow=this.wind?clamp(this.wind.speed/16):0
-    this.gale.gain.setTargetAtTime(blow*blow*(.1+.3*gust)*(1-.45*v),now,.5)
+    this.gale.gain.setTargetAtTime(blow*blow*(.1+.3*gust)*(1-.45*v)*(action?1:.3),now,.5)
     this.gale.hz.setTargetAtTime(170+260*blow+90*gust,now,.6)
     const cold=clamp((-(this.temp??0)-8.5)/4)
     this.squeak.gain.setTargetAtTime(action&&r.contact?cold*(.05*carve+.035*(r?.press||0))*(1-ice)*clamp(1.4-v*1.5):0,now,.05)

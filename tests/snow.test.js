@@ -131,4 +131,12 @@ test('a grab is held with the tuck in the air, scored in the park and must be re
   assert.ok(held.r.points>plain.r.points)
   assert.ok(late.styles.some(s=>!s.clean&&s.late)&&late.r.falls>=1)
   assert.equal(grabName(false,2),'Japan')
+  // The controls drop the tuck while the brake is held, so the brake
+  // alone has to reach the tail in the air.
+  const tail={r:spawn(c,true),styles:[]},u=still()
+  for(let i=0;i<40000&&!tail.r.ended;i++){
+    u.brake=!tail.r.contact&&tail.r.air>.12&&tail.r.air<.75
+    tick(tail.r,c,u,step,true,(name,v)=>{if(name==='style')tail.styles.push(v)})
+  }
+  assert.ok(tail.styles.some(s=>s.grab==='Tail grab'))
 })

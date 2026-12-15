@@ -4,7 +4,7 @@ Based on the owner's AlpineWorld-Claude.zip. Continue the modular game. The orig
 
 ## Mountain detail branch · notes for Codex
 
-Branch `claude/mountain-detail`, base `3fd685f` (Winter Atlas 2.1.0). Three feature commits plus these notes. package.json still says 2.1.0. Version naming and the release are left to the integrator. Nothing below this section was rewritten. Where it says six mountains, 18 runs or four modes, read nine, 36 and eight.
+Branch `claude/mountain-detail`, base `3fd685f` (Winter Atlas 2.1.0). Three feature commits, one commit of review fixes and these notes. package.json still says 2.1.0. Version naming and the release are left to the integrator. Nothing below this section was rewritten. Where it says six mountains, 18 runs or four modes, read nine, 36 and eight.
 
 **Scope changed at the owner's request.** CLAUDE.md gives Claude the forest, scenery and chairlift and asks before touching shared files. The owner then asked Claude directly for detailed snow, rider movement, wind and more maps, routes and activities. So this branch also edits physics, rider, powder, alpine, audio, world, main, ui, trails, config, save, relief and style.css. Codex should treat these as incoming changes to files it owns and merge by hand where it has parallel edits. No file was deleted. `src/tour.js`, `src/network.js`, `src/race-protocol.js`, `src/studio.js`, `workspace/` and `drizzle/` are untouched.
 
@@ -19,7 +19,7 @@ Branch `claude/mountain-detail`, base `3fd685f` (Winter Atlas 2.1.0). Three feat
 ### Things Codex should know before merging
 
 - The 18 original pistes keep their line, length and drop (`tests/variety.test.js` checks one against the base). Their gate times change by about 1 to 2 percent because of the edge model. Old local records stay valid and are a little easier or harder to beat.
-- `config.js`: `peakCount=9`, `routeCount=4`, eight modes, `validCourse` accepts `0-8` and `0-3`. The room server takes these from config, so new courses and modes work in rooms. The 25-field pose message is unchanged. New rider state (falls, grabs, wobble) is not sent, so a remote rider who falls just slows down. A tree hit costs no time on the server.
+- `config.js`: `peakCount=9`, `routeCount=4`, eight modes, `validCourse` accepts `0-8` and `0-3`. The room server takes these from config, so new courses and modes work in rooms. The 25-field pose message is unchanged, but `protocol` in `src/race-protocol.js` went from 1 to 2 because the courses and physics changed. A tab still running the old game is told to reload instead of joining a room it cannot simulate. New rider state (falls, grabs, wobble) is not sent, so a remote rider who falls just slows down. A tree hit costs no time on the server.
 - Story uses `atlasPeaks` (the first six mountains) and the original modes. Chapters and saved progress are unchanged and `tests/story.py` passes.
 - Save keys: records keep their format. New keys are `ghost.<record key>` and the index `ghosts` (twelve most recent), and the `ghost` preference. A ghost is about 6 to 14 KB.
 - `tests/rig.test.js`: posture limits now skip frames where the rider is down or grabbing. Limb lengths are still checked on every frame. `tests/lift.test.js` loops over all mountains and routes.
@@ -33,7 +33,7 @@ Software rendering in a container. No GPU, no iPad and no speakers.
 
 | Check | Result |
 | --- | --- |
-| `npm test` | 52 of 52 pass (base 25 of 25) |
+| `npm test` | 53 of 53 pass (base 25 of 25) |
 | `node tools/build.mjs --test --workspace` | builds, 13 assets |
 | `tests/story.py`, `tests/online.py`, `tests/layout.py` | all pass |
 | Every mode × mountain × route × sport with the reference pilot | 576 runs finish |
@@ -49,6 +49,18 @@ Software rendering in a container. No GPU, no iPad and no speakers.
 | Board run | 42 / 158,574 / 54 | 44 / 157,502 / 56 |
 
 Standalone HTML 6.65 MB to 8.86 MB. Three panoramas account for 1.64 MB and code for 25 KB.
+
+### Review pass
+
+A second reviewer read the whole diff and drove the game in a browser. Seven defects were found and fixed, each with a check:
+
+- Two firs could stand closer than a rider and pin them between the trunks. Trees now keep 1.7 m between trunks, a sliding rider is only turned aside, and one tick handles one trunk. A test sweeps all 36 tree runs.
+- The ghost cloned the panorama texture and leaked it on every mountain change. It now shares the hero's textures and weave shader. Textures stay at 8 over four round trips with the ghost drawn.
+- The split showed the wrong sign after a missed gate and ignored the saved run's own penalties. Both are counted now.
+- `World.wind` could be NaN if a run started before the first menu frame, which stopped rendering through the sound layer.
+- The tail grab needed tuck and brake together, which the controls never send. Brake alone in the air is now the tail grab.
+- The wind sound held its last level on the pause screen and menus.
+- The protocol number, as above.
 
 ### Not verified
 

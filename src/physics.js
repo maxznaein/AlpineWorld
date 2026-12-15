@@ -51,7 +51,7 @@ export function tick(r,c,u,dt,assist=true,emit=()=>{}){
   const down=r.down>0
   r.down=max(0,r.down-dt)
   r.wobble=damp(r.wobble,0,2.3,dt)
-  const brake=!!u.brake&&!down, tuck=!!u.tuck&&!brake&&!down
+  const brake=!!u.brake&&!down&&(r.contact||r.air<.1), tuck=!!u.tuck&&!brake&&!down
   const snow=traveling&&c.surface?c.surface(x,d,r.snow??={}):null
   const ice=snow?snow.ice:0
   r.ice=damp(r.ice,ice,18,dt)
@@ -179,13 +179,17 @@ export function tick(r,c,u,dt,assist=true,emit=()=>{}){
     while(r.tree<all.length&&all[r.tree].d<r.d-1.5)r.tree++
     for(let j=r.tree;j<all.length&&all[j].d<r.d+1.5;j++){
       const t=all[j]
-      if(j!==r.struck&&r.jump<2.4&&hypot(r.x-t.x,r.d-t.d)<t.r+.28){
+      if(r.jump<2.4&&hypot(r.x-t.x,r.d-t.d)<t.r+.28){
         const side=Math.sign(r.x-t.x)||1
-        r.struck=j;r.hits++
-        r.speed*=.3
         r.x=t.x+side*(t.r+.55)
-        tumble(r,side,emit)
-        emit('tree')
+        // A rider already sliding is only turned aside by the next trunk.
+        if(j!==r.struck&&!(r.down>0)){
+          r.struck=j;r.hits++
+          r.speed*=.3
+          tumble(r,side,emit)
+          emit('tree')
+        }
+        break
       }
     }
   }
@@ -218,7 +222,7 @@ export function tick(r,c,u,dt,assist=true,emit=()=>{}){
     r.maxAir=max(r.maxAir,r.air)
     // Hold the tuck in the air to reach down for the board or a ski. The
     // grab is chosen as the hand goes down and has to be let go to land.
-    const reach=!!u.tuck&&r.air>.1&&r.jump>.3
+    const reach=(!!u.tuck||!!u.brake)&&r.air>.1&&r.jump>.3
     if(reach&&r.grab<.04)r.grabKind=u.brake?3:u.steer>.3?1:u.steer<-.3?2:0
     r.grab=damp(r.grab,reach?1:0,reach?10:14,dt)
     if(r.grab>.82)r.grabTime+=dt

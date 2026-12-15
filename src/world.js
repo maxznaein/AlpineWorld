@@ -94,7 +94,13 @@ export class World {
     const model=this.shade=new Rider(this.scene,board,look,this.assets.range)
     model.root.traverse(o=>{
       if(!o.material)return
-      o.material=o.material.clone()
+      const from=o.material
+      o.material=from.clone()
+      // A clone copies uniform textures and drops the weave shader. Share
+      // the hero's panorama and shader so nothing extra reaches the GPU.
+      for(const k in o.material.uniforms||{})if(from.uniforms[k].value?.isTexture)o.material.uniforms[k].value=from.uniforms[k].value
+      o.material.onBeforeCompile=from.onBeforeCompile
+      o.material.customProgramCacheKey=from.customProgramCacheKey
       o.material.transparent=true
       o.material.opacity=.34
       o.material.depthWrite=false
@@ -137,7 +143,7 @@ export class World {
     // The run clock drives the wind once the rider is moving, so the gust
     // that bends the trees is the gust the rider feels. It counts down to
     // zero through the start so nothing jumps when the gate opens.
-    this.wind=ride?(r.time>0?r.time:Math.min(0,(this.wind>0?-2.52:this.wind)+dt)):(this.wind||0)+dt
+    this.wind=ride?(r.time>0?r.time:Math.min(0,(this.wind>0?-2.52:this.wind||0)+dt)):(this.wind||0)+dt
     const air=this.wind
     this.field.update(r.d)
     this.scenery.update(r.d,this.showFlags!==false,air,this.quality)

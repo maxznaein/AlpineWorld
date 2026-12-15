@@ -2,7 +2,7 @@ import {clamp,mix} from './trails.js'
 export const maxRiders=6
 export const activeMs=28000
 export const pulseMs=265
-export const protocol=1
+export const protocol=2
 export const roomCode=s=>String(s||'').trim().toUpperCase()
 export const validCode=s=>typeof s==='string'&&/^[A-HJ-NP-Z2-9]{6}$/.test(s)
 export const encodeState=r=>[

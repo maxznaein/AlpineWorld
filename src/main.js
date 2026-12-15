@@ -156,6 +156,7 @@ function stopRun(){
   runControls?.clear()
   runAbort?.abort()
   runControls=runUI=runAbort=null
+  sound.wind=null
   sound.update(null,false)
 }
 function closeAll(){
@@ -333,7 +334,7 @@ function start(inStory=false){
   if(inStory)chapter=tour.begin({peakId:course.m.id,runId:String(course.route),mode:course.mode})
   rider=spawn(course,player.board)
   const saved=prefs.ghost&&!session&&course.mode!=='park'&&course.mode!=='free'?read('ghost.'+recordKey(course,player.mode,player)):null
-  pace=validTrace(saved)?{trace:saved,i:0}:null
+  pace=validTrace(saved)?{trace:saved,i:0,owed:penalty*Math.max(0,Math.round(((record(course)||0)-(saved.length-1)/10)/penalty))}:null
   world.setGhost(pace?.trace,player.board,look())
   countdown=2.52
   view.innerHTML=ui.hud(course,player.board,prefs)
@@ -354,10 +355,13 @@ function updateHUD(){
   h.gates.textContent=c.moguls?r.fields+' / '+c.moguls.bands.length+' fields':timed(c.mode)?r.passes+' / '+c.gates.length+' gates':c.mode==='park'?(r.air>.1?Math.round(Math.abs(r.spin/Math.PI*180))+'°':r.points+' pts'):c.mode==='glade'&&r.hits?r.hits+' tree'+(r.hits===1?'':'s')+' hit':Math.max(0,Math.round(c.length-r.d))+' m left'
   // Ahead of or behind the personal best at this point on the piste.
   const behind=pace&&r.time>1.5&&!r.ended?gap(pace.trace,r,pace):null
-  const split=behind===null?'':(behind<0?'−':'+')+Math.abs(behind+penalty*(r.index-r.passes)).toFixed(1)
+  // Missed gates count on both sides. The saved run's own penalties are
+  // spread down the piste, so the split meets the record at the finish.
+  const margin=behind===null?0:behind+penalty*(r.index-r.passes)-pace.owed*clamp(r.d/c.length)
+  const split=behind===null?'':(margin<=-.05?'−':margin>=.05?'+':'')+Math.abs(margin).toFixed(1)
   if(h.delta&&h.delta.textContent!==split){
     h.delta.textContent=split
-    h.delta.className=split?(behind+penalty*(r.index-r.passes)<0?'ahead':'behind'):''
+    h.delta.className=split?(margin<0?'ahead':'behind'):''
   }
   if(r.time>0&&r.time>=alertUntil)h.notify.className=''
   const sign=countdown>0&&session?String(Math.ceil(countdown)):countdown>0?(countdown>1.68?'3':countdown>.84?'2':'1'):r.time<.48?'GO':''
