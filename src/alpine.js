@@ -169,7 +169,7 @@ function snowMaterial(assets,c){
     shader.uniforms.smallDrifts={value:assets.sastrugi}
     shader.uniforms.nightLights={value:m.weather===5?1:0}
     shader.uniforms.fall={value:clamp(m.snow/61)}
-    shader.uniforms.groomed={value:c.mode==='bumps'?.34:c.mode==='free'?.29:c.mode==='park'?.72:1}
+    shader.uniforms.groomed={value:c.wild?.22:c.mode==='bumps'?.34:c.mode==='free'?.29:c.mode==='glade'?.4:c.mode==='park'||c.mode==='cross'?.72:1}
     shader.vertexShader='attribute vec3 cond; varying vec3 vCoord, vCond; varying vec2 vTrail;\n'+shader.vertexShader.replace('#include <begin_vertex>',`
        #include <begin_vertex>
        vCoord=position;

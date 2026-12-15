@@ -183,6 +183,14 @@ function scatter(c,d0,line){
       }
     }
   }
+  // Tree run: the firs that stand on the piste, exactly where the rider
+  // can hit them. They are always drawn as full trees.
+  for(const t of c.trees||[]){
+    if(t.d<d0||t.d>=d0+90)continue
+    const r=hash(t.x,t.d),loaded=c.m.snow>23||c.m.weather===3
+    result.push({x:t.x,y:c.heightAt(t.x,t.d)-max(t.h*.044,.17),d:t.d,h:t.h,width:.82+.2*r,rot:(r-.5)*.9,sway:0,lean:0,
+      facing:r<.5?-1:1,near:true,tx:loaded&&r>.5?(r>.75?6:4):floor(8*r),glow:.8+.3*hash(t.d,t.x),e:0,solid:true})
+  }
   return result
 }
 function treeLine(parent,items,material){

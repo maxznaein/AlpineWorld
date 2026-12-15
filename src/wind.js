@@ -27,7 +27,7 @@ export const driftThreshold=5.6
 export const shelter=.34
 
 export function makeWind(m,seed=1){
-  const [mean,amp,bearing]=climate[m.weather]??climate[0]
+  const [mean,amp,bearing]=m.wind??climate[m.weather]??climate[0]
   const rng=random(seed*29+7)
   const phase=[rng()*6.283,rng()*6.283,rng()*6.283]
   // World axes: x across the hill, z = -d. A bearing of zero is downhill.

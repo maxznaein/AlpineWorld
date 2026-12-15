@@ -1,10 +1,10 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {cable} from '../src/chairlift.js'
-import {makeCourse} from '../src/trails.js'
+import {makeCourse,mountains} from '../src/trails.js'
 test('chair line loops continuously with safe snow clearance on all courses',()=>{
-  for(let n=0;n<6;n++)for(let r=0;r<3;r++)for(const tuning of [{},{pitch:125,bends:135}]){
-    const c=makeCourse(n,r,tuning,'bumps')
+  for(let n=0;n<mountains.length;n++)for(let r=0;r<mountains[n].runs.length;r++)for(const tuning of [{},{pitch:125,bends:135}]){
+    const c=makeCourse(n,r,tuning,r===3?'cross':'bumps')
     const line=cable(c)
     let prev=line.sample(0).point
     for(let i=1;i<=1500;i++){

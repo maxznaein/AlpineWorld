@@ -7,6 +7,7 @@ import {Scenery,Lift} from './scenery.js'
 import {SnowFX} from './powder.js'
 import {Rider} from './rider.js'
 import {spawn} from './physics.js'
+import {ghostState} from './goals.js'
 const {cos,sin,max,min,atan,abs}=Math
 export class World {
   constructor(canvas,options={}){
@@ -43,7 +44,8 @@ export class World {
     const id=++this.lastId
     const assets=await loadSceneAssets(course.m)
     if(id!==this.lastId)return false
-    for(const k of ['sky','field','scenery','lift','rider','fx'])this[k]?.dispose()
+    for(const k of ['sky','field','scenery','lift','rider','fx','shade'])this[k]?.dispose()
+    this.shade=null
     this.c=course
     this.assets=assets
     this.sky=new Atmosphere(this.scene,course,assets,this.quality)
@@ -82,6 +84,24 @@ export class World {
       model.pose(this.time,state,'ride')
     }
     for(const [slot,model] of this.others)if(!active.has(slot)){model.dispose();this.others.delete(slot)}
+  }
+  // The rider's own best run, drawn translucent so it never hides the line.
+  setGhost(trace,board,look){
+    this.shade?.dispose()
+    this.shade=null
+    this.pace=trace||null
+    if(!trace)return
+    const model=this.shade=new Rider(this.scene,board,look,this.assets.range)
+    model.root.traverse(o=>{
+      if(!o.material)return
+      o.material=o.material.clone()
+      o.material.transparent=true
+      o.material.opacity=.34
+      o.material.depthWrite=false
+      o.castShadow=false
+      o.renderOrder=6
+    })
+    model.root.visible=false
   }
   setRider(board,look){
     this.rider?.dispose()
@@ -126,6 +146,16 @@ export class World {
     this.lift.update(time,r.d,air)
     hero.root.visible=true
     hero.firstPerson(ride&&this.cameraMode==='eyes')
+    if(this.shade){
+      const past=ride&&r.time>0?ghostState(this.pace,r.time,c,this.pacer??={}):null
+      const gapTo=past?Math.hypot(past.x-r.x,past.d-r.d):0
+      this.shade.root.visible=!!past&&gapTo>1.6&&gapTo<150
+      if(this.shade.root.visible){
+        this.shade.root.position.set(past.x,past.y+.012,-past.d)
+        this.shade.root.rotation.set(past.pitch,-past.yaw,0,'YXZ')
+        this.shade.pose(time,past,'ride')
+      }
+    }
     if(!ride){
       const gearW=ar<1.22, small=this.height<540
       const fov=edit?43:50

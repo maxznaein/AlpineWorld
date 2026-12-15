@@ -1,5 +1,6 @@
 import {icon,logo} from './icons.js'
-import {grades,gradeColors,mountains} from './trails.js'
+import {grades,gradeColors,mountains,atlasPeaks,timed} from './trails.js'
+import {medalNames} from './goals.js'
 import {colors} from './rider.js'
 import {modes} from './config.js'
 import {elapsedText,penalty} from './physics.js'
@@ -18,6 +19,8 @@ const dot=r=>`<i class="grade grade-${r}" style="--paint:${gradeColors[r]}"></i>
 const sport=b=>`<div class="sport switch" aria-label="Equipment" role="group">${['Skis','Snowboard'].map((k,i)=>button('sport:'+i,i?'board':'skis',k,i===+b?'selected':'',`aria-pressed="${i===+b}"`)).join('')}</div>`
 export const options=(entries,key,value)=>`<div class="switch">${Object.entries(entries).map(([k,v])=>button(key+':'+k,'',v,k===value?'selected':'',`aria-pressed="${k===value}"`)).join('')}</div>`
 const start=(txt='Start run')=>button('start','play',txt,'primary start')
+const startLabels={park:'Ride park',bumps:'Ride moguls',free:'Free ride',slalom:'Start slalom',downhill:'Start downhill',cross:'Start cross',glade:'Ride the trees'}
+export const medalTag=(i,text='')=>i>=0?`<i class="medal medal-${i}" title="${medalNames[i]} medal" aria-label="${medalNames[i]} medal"></i>${text}`:text
 const next=(action,label,ic='right')=>button(action,ic,label,'glass next')
 export const soundBtn=settings=>circle('sound',settings.sound?'sound':'mute',settings.sound?'Mute audio':'Turn sound on')
 export const header=settings=>`<header>${logo}<nav>
@@ -26,7 +29,7 @@ export const header=settings=>`<header>${logo}<nav>
   ${button('studio','studio','Studio','glass studio-link','aria-label="Open project studio"')}
   ${soundBtn(settings)}${circle('options','settings','Settings')}
 </nav></header>`
-export function home(c,b,settings,best){
+export function home(c,b,settings,best,medal=-1){
   const m=c.m
   return `<section class="menu page">
     ${header(settings)}
@@ -39,13 +42,14 @@ export function home(c,b,settings,best){
       <div class="play-block">
         <button class="run-pick" data-do="map" aria-label="Change run on piste map">${dot(c.route)}<strong>${c.name}</strong><i></i><span>${dist(c)}</span>${icon('down',16)}</button>
         ${sport(b)}
-        ${start(c.mode==='park'?'Ride park':c.mode==='bumps'?'Ride moguls':c.mode==='free'?'Free ride':'Start run')}
+        <div class="discipline">${modes[c.mode]}</div>
+        ${start(startLabels[c.mode]||'Start run')}
         <div class="pair">${button('map','map','Piste map','glass')}${button('edit','goggles','Rider','glass')}</div>
       </div>
     </div>
     <div class="menu-foot">
       ${button('help','help','How to play','text-btn')}
-      ${best?`<span class="record">${icon('medal',18)} Best ${best}</span>`:''}
+      ${best?`<span class="record">${medal>=0?medalTag(medal):icon('medal',18)} Best ${best}</span>`:''}
     </div>
   </section>`
 }
@@ -68,7 +72,7 @@ export function editor(board,look){
     </div>
   </section>`
 }
-export function maps(relief,r,mode,bestOf){
+export function maps(relief,r,mode,bestOf,medalOf=()=>-1){
   const n=relief.n,all=relief.courses,m=all[r].m
   return `<section class="page maps">
     <div class="contour zone" id="relief">
@@ -77,14 +81,14 @@ export function maps(relief,r,mode,bestOf){
     <div class="map-nav">${back()}${button('reset-map','compass','Reset view','text-btn')}</div>
     <div class="deck panel">
       <div class="summit">
-        <div class="flex">${region(m)}<small class="count">0${n+1} / 06</small></div>
+        <div class="flex">${region(m)}<small class="count">0${n+1} / 0${mountains.length}</small></div>
         <div class="flex"><h2>${m.name}</h2><div class="flex arrows">${circle('mountain:-1','left','Previous mountain')}${circle('mountain:1','right','Next mountain')}</div></div>
         ${skies(m)}
       </div>
       <div class="course-list scroll">
         ${all.map(c=>`<button data-do="route:${c.route}" aria-pressed="${c.route===r}" class="course">
           ${dot(c.route)}<span><b>${c.name}</b><small>${grades[c.route]} · ${dist(c)} · ↓ ${c.drop} m</small></span>
-          ${bestOf(c,mode)?'<small class="pb">'+bestOf(c,mode)+'</small>':''}${c.route===r?icon('check',18):''}
+          ${bestOf(c,mode)?'<small class="pb">'+medalTag(medalOf(c,mode))+bestOf(c,mode)+'</small>':''}${c.route===r?icon('check',18):''}
         </button>`).join('')}
       </div>
       <div class="modes">${options(modes,'mode',mode)}</div>
@@ -99,7 +103,8 @@ export function hud(c,b,prefs){
     <div class="timing">
       <div class="hud-route">${dot(c.route)}${c.name}</div>
       <div id="clock">${elapsedText(0)}</div>
-      <div id="gates">${icon(c.mode==='race'?'gates':'peak',18)}<span id="counter"></span></div>
+      <div id="gates">${icon(timed(c.mode)?'gates':'peak',18)}<span id="counter"></span></div>
+      <div id="delta" aria-label="Gap to your best run"></div>
     </div>
     <div class="track-progress"><i></i><em></em>${icon('pennant',18)}</div>
     <nav>${circle('camera','camera','Switch camera (C)')}${circle('pause','pause','Pause (Esc)')}</nav>
@@ -125,19 +130,25 @@ export function paused(c){
       ${button('quit','home','Back to mountain','text-btn')}
     </div>`,'paused','resume')
 }
-export function stats(c,r,best,record){
+export function stats(c,r,best,record,goal=null){
   const misses=r.index-r.passes
   const metric=(i,v,k)=>`<div class="metric">${icon(i,20)}<b>${v}</b><span>${k}</span></div>`
-  const race=c.mode==='race',park=c.mode==='park'
+  const race=timed(c.mode),park=c.mode==='park'
+  const show=v=>park?num(Math.round(v))+' pts':elapsedText(v)
+  // The medal this run earned, and what the next one up would take.
+  const earned=goal?goal.medal:-1,next=goal?.targets?.[earned<0?2:earned-1]
+  const medalLine=goal?.targets?`<p class="medal-line">${earned>=0?medalTag(earned,medalNames[earned]+' medal'):'No medal yet'}${earned!==0&&next?` · ${medalNames[earned<0?2:earned-1]} at ${show(next)}`:''}</p>`:''
   return modal('Run complete',`
     <p class="sub">${c.m.name} · ${c.name} · ${modes[c.mode]}</p>
     <div class="total"><h1>${park?num(r.points||0):elapsedText(r.result)}</h1>${park?'<b>points</b>':''}
     ${record?`<span class="badge">${icon('medal',18)} Personal best</span>`:best?'<small>Best '+best+'</small>':''}</div>
+    ${medalLine}
     ${race?`<p class="penalty">${misses?elapsedText(r.time)+' + '+misses*penalty+'s for '+misses+' missed gate'+(misses===1?'':'s'):'All gates clear'}</p>`:''}
+    ${c.mode==='glade'?`<p class="penalty">${r.hits?r.hits+' tree'+(r.hits===1?'':'s')+' hit':'Not a branch touched'}</p>`:''}
     <div class="metrics">
       ${race?metric('gates',r.passes+'/'+r.index,'Gates'):park?metric('timer',elapsedText(r.time,0),'Time'):metric('peak',c.drop+' m','Drop')}
-      ${metric('tuck',Math.round(r.top*3.6)+' km/h','Top speed')}
-      ${metric('jump',r.maxAir.toFixed(2)+' s','Best air')}
+      ${c.trap&&r.trapSpeed?metric('tuck',Math.round(r.trapSpeed*3.6)+' km/h','Speed trap'):metric('tuck',Math.round(r.top*3.6)+' km/h','Top speed')}
+      ${park&&r.grabs?metric('jump',r.grabs+' grab'+(r.grabs===1?'':'s'),'Held'):metric('jump',r.maxAir.toFixed(2)+' s','Best air')}
     </div>
     <div class="actions-list">${button('restart','restart','Ride again','primary')}
       <div class="pair">${button('end-map','map','Piste map','glass')}${button('quit','home','Mountain','glass')}</div>
@@ -151,6 +162,7 @@ export function settings(p){
     <p>${p.quality==='eco'?'Lower resolution and simplified shadows.':p.quality==='high'?'Detailed snow and shadows with adaptive resolution.':'Highest resolution, shadow detail and forest density.'}</p>
     <h3>Camera</h3>${options({follow:'Chase',wide:'Wide',eyes:'First person'},'cam',p.camera)}
     ${toggle('assist','route','Steering assist')}
+    ${toggle('ghost','timer','Race the ghost of your best run')}
     ${toggle('controls','drag','Touch controls')}
     ${toggle('snow','flake','Snow particles')}
     ${toggle('sound','sound','Mountain sound')}
@@ -166,13 +178,22 @@ export function help(){
       ${row('tuck','Tuck','Hold for a faster descent. Steering gets wider.','↑ / W')}
       ${row('brake','Brake','Hold to slow down. Release to push off.','↓ / S')}
       ${row('jump','Jump','Tap at the lip of a roller to catch air.','Space')}
+      ${row('tuck','Grab','In the air, hold Tuck to grab. Add left, right or Brake for a different grab. Let go before you land.','↑ in air')}
       ${row('camera','Camera','Cycle between chase, wide and first person.','C')}
       ${row('pause','Pause','Resume, restart or return to the mountain.','Esc')}
       <h3>Pick a line on the piste map</h3>
       <p><b>Time trial</b> · Pass between each pair of flags. A miss adds ${penalty} seconds.</p>
+      <p><b>Slalom</b> · A quick rhythm of narrow gates. Set each turn early and stay off the brakes.</p>
+      <p><b>Downhill</b> · Steeper, wider and faster, with a timed speed trap on the quickest pitch.</p>
+      <p><b>Cross</b> · Banked turns and rollers. Ride high on the walls and stay low over the bumps.</p>
+      <p><b>Tree run</b> · Firs stand on the piste. A winding lane is always open. Hit a trunk and you are down.</p>
       <p><b>Free ride</b> · Explore the slope without gates or penalties.</p>
       <p><b>Moguls</b> · Turn through the troughs, pop off crests or traverse to the smooth edges for a break.</p>
       <p><b>Snow park</b> · Line up with the ramps. Jump and hold a turn in the air to spin. Land straight for points.</p>
+      <h3>Snow, wind and edges</h3>
+      <p>Grey-blue patches are ice: edges hold far less there. Soft piles near the sides are slow. Above the trees the wind packs a rippled crust and a headwind costs speed.</p>
+      <p>An edge only holds so much. Ask for more at speed and the turn opens out and skids. With steering assist off, forcing a turn on ice puts you on your hip.</p>
+      <p>Every run except Free ride has bronze, silver and gold targets. Each mountain has a fourth, ungroomed itinerary route.</p>
       <p>Steering assist follows the trail when you release the controls. Looks and personal bests stay on this device.</p>
     </div>`,'instructions')
 }
@@ -190,7 +211,7 @@ export function atlas({current:c,index,completed,runs,saved},outcome){
   const m=mountains[index]
   const log=completed.map(ch=>`<p><strong>${ch.name}</strong> · ${ch.ending}</p>`).join('')
   return modal('Winter atlas',`<div class="scroll atlas">
-    <div class="chapters" aria-label="${index} of 6 chapters completed">${mountains.map((m,i)=>`<i class="${i<index?'done':i===index?'here':''}"></i>`).join('')}</div>
+    <div class="chapters" aria-label="${index} of 6 chapters completed">${atlasPeaks.map((m,i)=>`<i class="${i<index?'done':i===index?'here':''}"></i>`).join('')}</div>
     ${!saved?'<p>Storage unavailable. Progress may only last this session.</p>':''}
     ${outcome?.hint?`<p class="goal">${outcome.hint}</p>`:''}
     ${outcome?.ending?`<p>${outcome.ending}</p>`:''}

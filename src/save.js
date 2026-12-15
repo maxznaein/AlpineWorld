@@ -1,8 +1,9 @@
 import {colors,defaultSkier,defaultBoard} from './rider.js'
-import {modes} from './config.js'
+import {modes,peakCount,routeCount} from './config.js'
 export const read=(key,backup=null)=>{
   try{return JSON.parse(localStorage.getItem('aw2.'+key))??backup}catch{return backup}
 }
+export const drop=key=>{try{localStorage.removeItem('aw2.'+key)}catch{}}
 export const write=(key,value)=>{
   try{localStorage.setItem('aw2.'+key,JSON.stringify(value));return true}catch{return false}
 }
@@ -13,7 +14,7 @@ function loadLook(board){
 }
 export function loadPrefs(){
   const s=read('settings',{}),def={
-    quality:'high',camera:'follow',sound:true,controls:true,snow:true,assist:true,
+    quality:'high',camera:'follow',sound:true,controls:true,snow:true,assist:true,ghost:true,
     calm:matchMedia('(prefers-reduced-motion: reduce)').matches
   }
   for(const k in def)if(typeof def[k]==='boolean'&&typeof s[k]==='boolean')def[k]=s[k]
@@ -25,8 +26,8 @@ export function loadPlayer(){
   const data=read('player',{})
   return {
     board:!!data.board,
-    n:[0,1,2,3,4,5].includes(data.n)?data.n:0,
-    r:[0,1,2].includes(data.r)?data.r:0,
+    n:Number.isInteger(data.n)&&data.n>=0&&data.n<peakCount?data.n:0,
+    r:Number.isInteger(data.r)&&data.r>=0&&data.r<routeCount?data.r:0,
     mode:Object.hasOwn(modes,data.mode)?data.mode:'race',
     looks:[loadLook(false),loadLook(true)],prefs:loadPrefs()
   }

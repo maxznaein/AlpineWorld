@@ -1,6 +1,6 @@
 import * as T from 'three'
 import {vec,put,group,disposeTree,Parts} from './mesh.js'
-import {clamp,smooth,random,gradeColors,makeCourse} from './trails.js'
+import {clamp,smooth,random,gradeColors,makeCourse,mountains} from './trails.js'
 
 const {sin,cos,abs,pow,max,min,hypot,exp,PI}=Math
 // A rotatable piste guide. Lengths and meanders come from the ride's
@@ -24,7 +24,7 @@ export class Relief{
     if(this.terrain)this.dispose()
     this.n=n
     const g=this.terrain=group(this.scene)
-    this.courses=[0,1,2].map(r=>makeCourse(n,r,settings[n+'-'+r]))
+    this.courses=mountains[n].runs.map((_,r)=>makeCourse(n,r,settings[n+'-'+r]))
     const longest=max(...this.courses.map(c=>c.distance))
     const rand=random(this.courses[0].seed+49)
     const phase=rand()*6
@@ -75,7 +75,7 @@ export class Relief{
       for(let k=0;k<=148;k++){
         const t=k/148
         const z=-4.84+t*(7.5+2.77*course.distance/longest)
-        const x=(r-1)*(1.4+2.14*sin(t*2.82)+.43*t)+course.center(t*course.length)*.041
+        const x=(r-1.5)*(1.0+1.62*sin(t*2.82)+.34*t)+course.center(t*course.length)*.041
         track.push(vec(x,h(x,z)+.146,z))
       }
       lineData.push(track)
@@ -84,7 +84,7 @@ export class Relief{
       const dot=put(g,new T.SphereGeometry(.155,16,12),line.material)
       dot.position.copy(track[148])
       this.lines.push(line)
-      spots.push(track[r===1?57:r===0?88:92].clone())
+      spots.push(track[[88,57,96,72][r]??80].clone())
       const base=track[148]
       const building=new Parts()
       for(let j=0;j<3;j++){

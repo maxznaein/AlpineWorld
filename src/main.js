@@ -4,11 +4,12 @@ import {createTour} from './tour.js'
 import {World} from './world.js'
 import {Relief} from './relief.js'
 import {controls,draggable} from './input.js'
-import {makeCourse,mountains,clamp} from './trails.js'
+import {makeCourse,mountains,atlasPeaks,timed,clamp} from './trails.js'
 import {defaultBoard,defaultSkier} from './rider.js'
 import {step,tick,spawn,elapsedText,penalty} from './physics.js'
 import {MountainSound} from './audio.js'
-import {loadPlayer,savePlayer,read,write,recordKey} from './save.js'
+import {loadPlayer,savePlayer,read,write,drop,recordKey} from './save.js'
+import {medal,targets,validTrace,gap} from './goals.js'
 import {Project} from './studio.js'
 import {icon,logo} from './icons.js'
 import * as ui from './ui.js'
@@ -16,7 +17,7 @@ import * as ui from './ui.js'
 const $=s=>document.querySelector(s)
 const view=$('#view'),pop=$('#pop'),loading=$('#loading'),canvas=$('#game'),notice=$('#toast')
 const player=loadPlayer(),prefs=player.prefs,project=new Project(),sound=new MountainSound(prefs.sound)
-const tour=createTour(mountains,{getItem:key=>localStorage.getItem(key),setItem:(key,value)=>localStorage.setItem(key,value)})
+const tour=createTour(atlasPeaks,{getItem:key=>localStorage.getItem(key),setItem:(key,value)=>localStorage.setItem(key,value)})
 let chapter=null,outcome=null,landings=0
 function story(){
   overlay(ui.atlas(tour.view(),outcome))
@@ -165,10 +166,20 @@ function closeAll(){
   resetClock()
   redraw()
 }
+const medalOf=(c,mode=player.mode)=>medal(c.mode===mode?c:makeCourse(c.mountain,c.route,c.tuning,mode),player.board,record(c,mode))
 function drawMenu(){
   setScreen('menu')
-  view.innerHTML=ui.home(course,player.board,prefs,best(course))
+  view.innerHTML=ui.home(course,player.board,prefs,best(course),medalOf(course))
 }
+// The trace of each personal best is kept so it can be raced again. Only
+// the most recent dozen are stored.
+function keepGhost(key,trace){
+  const list=(read('ghosts',[])||[]).filter(k=>typeof k==='string'&&k!==key)
+  list.push(key)
+  while(list.length>12)drop('ghost.'+list.shift())
+  if(write('ghost.'+key,trace))write('ghosts',list)
+}
+let pace=null
 function save(){savePlayer(session?{...player,...soloSelection}:player)}
 async function menu(refresh=false){
   if(session)refresh=true
@@ -210,7 +221,7 @@ function mapView(fresh=true){
   if(!relief.terrain||relief.n!==n)relief.build(n,project.values)
   setScreen('map')
   const scroll=$('.mountains')?.scrollLeft||0
-  view.innerHTML=ui.maps(relief,r,m,best)
+  view.innerHTML=ui.maps(relief,r,m,best,medalOf)
   const zone=$('#relief')
   draggable(zone,dx=>{
     relief.spin=clamp(relief.spin-dx*.008,-1.14,1.14)
@@ -274,6 +285,8 @@ function event(name,value){
   if(name==='miss')message('Missed gate   +'+penalty+'s','bad')
   if(name==='field')message(value+' / '+course.moguls.bands.length+' mogul fields','good')
   if(name==='bank')message('Deep snow','',.72)
+  if(name==='tree')message('Tree!','bad',1.1)
+  if(name==='trap')message('Speed trap   '+Math.round(value*3.6)+' km/h','good',1.6)
   if(name==='fall')message(rider.ice>.4?'Lost the edge on ice':'Down. Push back up','bad',1.1)
   if(name==='land'&&value>.54)message(value.toFixed(2)+' s airtime','good',1.08)
   if(name==='style')message(value.clean?([value.angle?value.angle+'° spin':'',value.grab].filter(Boolean).join(' · ')||'Clean air')+'   +'+value.points:value.late?'Let go before you land':'Off balance',value.clean?'good':'bad')
@@ -291,12 +304,16 @@ function end(){
   const value=mode==='park'?rider.points:rider.result
   const pb=value>0&&(!prev||(mode==='park'?value>prev:value<prev))
   outcome=chapter?tour.finish(chapter,{finished:true,gatePenalties:rider.index-rider.passes,landedJumps:landings}):null
-  if(pb)write(recordKey(course,mode,player),value)
+  if(pb){
+    write(recordKey(course,mode,player),value)
+    if(mode!=='park'&&mode!=='free')keepGhost(recordKey(course,mode,player),rider.trace)
+  }
+  const goal={targets:targets(course,player.board),medal:medal(course,player.board,value)}
   stopRun()
   setScreen('finish')
   view.innerHTML=''
   world.cameraMode='wide'
-  overlay(ui.stats(course,rider,best(course),pb))
+  overlay(ui.stats(course,rider,best(course),pb,goal))
   if(outcome){
     const btn=pop.querySelector('[data-do="restart"]')
     btn.dataset.do='story'
@@ -315,11 +332,14 @@ function start(inStory=false){
   outcome=null
   if(inStory)chapter=tour.begin({peakId:course.m.id,runId:String(course.route),mode:course.mode})
   rider=spawn(course,player.board)
+  const saved=prefs.ghost&&!session&&course.mode!=='park'&&course.mode!=='free'?read('ghost.'+recordKey(course,player.mode,player)):null
+  pace=validTrace(saved)?{trace:saved,i:0}:null
+  world.setGhost(pace?.trace,player.board,look())
   countdown=2.52
   view.innerHTML=ui.hud(course,player.board,prefs)
   runAbort=new AbortController()
   runControls=controls($('#surface'),ready,()=>false,runAbort.signal)
-  runUI={surface:$('#surface'),bar:$('.track-progress'),clock:$('#clock'),gates:$('#counter'),notify:$('#notify'),launch:$('#launch'),speed:$('#speed')}
+  runUI={surface:$('#surface'),bar:$('.track-progress'),clock:$('#clock'),gates:$('#counter'),notify:$('#notify'),launch:$('#launch'),speed:$('#speed'),delta:$('#delta')}
   alertUntil=0
   resetClock()
   updateHUD()
@@ -331,12 +351,19 @@ function updateHUD(){
   h.speed.parentElement.style.setProperty('--sweep',Math.min(260,speed*2.22)+'deg')
   h.bar.style.setProperty('--progress',clamp(r.d/c.length))
   h.clock.textContent=elapsedText((session?Math.max(r.time,-session.remaining()):r.time)+penalty*(r.index-r.passes))
-  h.gates.textContent=c.moguls?r.fields+' / '+c.moguls.bands.length+' fields':c.mode==='race'?r.passes+' / '+c.gates.length+' gates':c.mode==='park'?(r.air>.1?Math.round(Math.abs(r.spin/Math.PI*180))+'°':r.points+' pts'):Math.max(0,Math.round(c.length-r.d))+' m left'
+  h.gates.textContent=c.moguls?r.fields+' / '+c.moguls.bands.length+' fields':timed(c.mode)?r.passes+' / '+c.gates.length+' gates':c.mode==='park'?(r.air>.1?Math.round(Math.abs(r.spin/Math.PI*180))+'°':r.points+' pts'):c.mode==='glade'&&r.hits?r.hits+' tree'+(r.hits===1?'':'s')+' hit':Math.max(0,Math.round(c.length-r.d))+' m left'
+  // Ahead of or behind the personal best at this point on the piste.
+  const behind=pace&&r.time>1.5&&!r.ended?gap(pace.trace,r,pace):null
+  const split=behind===null?'':(behind<0?'−':'+')+Math.abs(behind+penalty*(r.index-r.passes)).toFixed(1)
+  if(h.delta&&h.delta.textContent!==split){
+    h.delta.textContent=split
+    h.delta.className=split?(behind+penalty*(r.index-r.passes)<0?'ahead':'behind'):''
+  }
   if(r.time>0&&r.time>=alertUntil)h.notify.className=''
   const sign=countdown>0&&session?String(Math.ceil(countdown)):countdown>0?(countdown>1.68?'3':countdown>.84?'2':'1'):r.time<.48?'GO':''
   if(h.launch.dataset.sign!==sign){
     h.launch.dataset.sign=sign
-    const tip=c.moguls?'Carve between the bumps':c.mode==='race'?'Ride between the flags':c.mode==='park'?'Hold a turn in the air to spin':'Drag anywhere to carve'
+    const tip=c.moguls?'Carve between the bumps':c.mode==='race'?'Ride between the flags':c.mode==='slalom'?'Quick turns. Set each one early':c.mode==='downhill'?'Tuck the straights. Speed trap ahead':c.mode==='cross'?'Ride the banks, absorb the rollers':c.mode==='glade'?'Follow the open lane through the trees':c.mode==='park'?'Spin with a turn. Hold Tuck to grab':'Drag anywhere to carve'
     h.launch.innerHTML=sign?sign+(countdown>0?'<small>'+tip+'</small>':''):''
   }
 }

@@ -17,7 +17,9 @@ export function spawn(course, board = false) {
     load:1, slip:0, wash:0, washTime:0, ice:0, soft:0, crust:0, wind:0, gust:0,
     // Balance: a stagger that the rider saves, or a slide on the hip.
     wobble:0, down:0, downSide:1, falls:0,
-    grab:0, grabTime:0, grabKind:0, grabs:0
+    grab:0, grabTime:0, grabKind:0, grabs:0,
+    // Tree run and speed trap.
+    tree:0, struck:-1, hits:0, trapIn:0, trapSpeed:0
   }
 }
 export const still = () => ({steer:0,brake:false,tuck:false,jump:false})
@@ -168,6 +170,30 @@ export function tick(r,c,u,dt,assist=true,emit=()=>{}){
       r.collision=1.2
       r.yaw=-Math.sign(edge)*.30
       emit('bank')
+    }
+  }
+  // A trunk does not move. Hitting one stops the rider nearly dead and
+  // sends them round it on their side.
+  if(c.trees?.length){
+    const all=c.trees
+    while(r.tree<all.length&&all[r.tree].d<r.d-1.5)r.tree++
+    for(let j=r.tree;j<all.length&&all[j].d<r.d+1.5;j++){
+      const t=all[j]
+      if(j!==r.struck&&r.jump<2.4&&hypot(r.x-t.x,r.d-t.d)<t.r+.28){
+        const side=Math.sign(r.x-t.x)||1
+        r.struck=j;r.hits++
+        r.speed*=.3
+        r.x=t.x+side*(t.r+.55)
+        tumble(r,side,emit)
+        emit('tree')
+      }
+    }
+  }
+  if(c.trap&&!r.trapSpeed){
+    if(!r.trapIn&&r.d>=c.trap.start)r.trapIn=r.time
+    if(r.d>=c.trap.end&&r.trapIn){
+      r.trapSpeed=(c.trap.end-c.trap.start)/max(.5,r.time-r.trapIn)
+      emit('trap',r.trapSpeed)
     }
   }
   const ground=c.heightAt(r.x,r.d)

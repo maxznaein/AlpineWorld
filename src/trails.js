@@ -13,23 +13,36 @@ export function random(seed) {
     return ((t ^ (t >>> 14)) >>> 0) / 4294967296
   }
 }
-export const grades = ['Easy', 'Intermediate', 'Expert']
-export const gradeColors = ['#3ba9ff', '#ff574b', '#152035']
+// The fourth line on every mountain is an itinerary: marked and patrolled,
+// but narrow, steep and never groomed.
+export const grades = ['Easy', 'Intermediate', 'Expert', 'Itinerary']
+export const gradeColors = ['#3ba9ff', '#ff574b', '#152035', '#f5a524']
 // The 3D panoramas use real elevation samples. Routes are designed for play.
 export const mountains = [
   { id: 'vento', name: 'Vento', area: 'Dolomites', country: 'Italy', summit: 2840, temp: -6, sky: 'Sunny', type: 'sun', snow: 19, weather: 0, forest: 1, open: 0.1, pitch: .225, seed: 131, 
-    runs: [['Suncrest', 1020], ['Falcon Ridge', 1490], ['La Rocca', 1670]] },
+    runs: [['Suncrest', 1020], ['Falcon Ridge', 1490], ['La Rocca', 1670], ['Canalone', 1760]] },
   { id: 'arolla', name: 'Arolla', area: 'Valais', country: 'Switzerland', summit: 3420, temp: -11, sky: 'Clear', type: 'sun', snow: 12, weather: 1, forest: .45, open: 0.3, pitch: .255, seed: 362, 
-    runs: [['Glacier View', 1190], ['Blue Ice', 1380], ['La Face', 2080]] },
+    runs: [['Glacier View', 1190], ['Blue Ice', 1380], ['La Face', 2080], ['Sérac', 2240]] },
   { id: 'kestrel', name: 'Kestrel', area: 'Rockies', country: 'Canada', summit: 2580, temp: -8, sky: 'Sunset', type: 'sunset', snow: 27, weather: 2, forest: 1.1, open: 0.1, pitch: .24, seed: 571, 
-    runs: [['Golden Mile', 1530], ['Cedar Run', 1820], ['Grizzly Bowl', 1910]] },
+    runs: [['Golden Mile', 1530], ['Cedar Run', 1820], ['Grizzly Bowl', 1910], ['Avalanche Path', 2050]] },
   { id: 'asahi', name: 'Asahi', area: 'Nagano', country: 'Japan', summit: 2180, temp: -5, sky: 'Snowfall', type: 'snow', snow: 46, weather: 3, forest: 1.28, open: 0.06, pitch: .215, seed: 446, 
-    runs: [['Birch Path', 870], ['Snow Garden', 1470], ['White Fox', 1660]] },
+    runs: [['Birch Path', 870], ['Snow Garden', 1470], ['White Fox', 1660], ['Kitakaze', 1790]] },
   { id: 'lumiere', name: 'Lumière', area: 'Chamonix', country: 'France', summit: 3210, temp: -4, sky: 'Sunrise', type: 'sunset', snow: 16, weather: 4, forest: .74, open: 0.2, pitch: .26, seed: 237, 
-    runs: [['Rosée', 940], ['Vallon Blanc', 1720], ['Aiguille', 2280]] },
+    runs: [['Rosée', 940], ['Vallon Blanc', 1720], ['Aiguille', 2280], ['Couloir Nord', 2360]] },
   { id: 'boreal', name: 'Boreal', area: 'Lyngen', country: 'Norway', summit: 1280, temp: -14, sky: 'Aurora', type: 'moon', snow: 23, weather: 5, forest: .82, open: 0.17, pitch: .23, seed: 769, 
-    runs: [['North Star', 1130], ['Polar Line', 1370], ['Midnight', 1700]] }
+    runs: [['North Star', 1130], ['Polar Line', 1370], ['Midnight', 1700], ['Fjordfall', 1880]] },
+  // Beyond the six peaks of the Winter Atlas. Each has its own snowpack,
+  // tree line and prevailing wind (mean and gust in m/s, bearing in radians).
+  { id: 'tasman', name: 'Tasman', area: 'Southern Alps', country: 'New Zealand', summit: 2310, temp: -7, sky: 'First light', type: 'sunset', snow: 31, weather: 4, forest: .36, open: 0.36, pitch: .25, seed: 905, wind: [5.2,5.6,2.05],
+    runs: [['Tussock', 1210], ['Kea Traverse', 1640], ['Icefall', 2150], ['The Nor’wester', 2420]] },
+  { id: 'cairn', name: 'Cairn', area: 'Cairngorms', country: 'Scotland', summit: 1245, temp: -3, sky: 'Blizzard', type: 'snow', snow: 22, weather: 3, forest: .16, open: 0.62, pitch: .2, seed: 1187, wind: [9.4,7.2,-1.32],
+    runs: [['Heather Way', 980], ['The Corrie', 1350], ['Ptarmigan', 1580], ['Headwall', 1690]] },
+  { id: 'condor', name: 'Cóndor', area: 'Andes', country: 'Chile', summit: 3670, temp: -9, sky: 'Alpenglow', type: 'sunset', snow: 14, weather: 2, forest: .05, open: 0.9, pitch: .265, seed: 1466, wind: [4.6,4.8,.62],
+    runs: [['Altiplano', 1360], ['Las Águilas', 1810], ['Cornisa', 2190], ['El Embudo', 2480]] }
 ]
+// The first six are the Winter Atlas story, in this order.
+export const atlasPeaks = mountains.slice(0,6)
+export const timed = mode => mode==='race'||mode==='slalom'||mode==='downhill'
 
 export function makeCourse(mountain = 0, route = 0, patch = {}, mode = 'race') {
   const tuning = settingsFor(mountains[mountain],patch)
@@ -37,10 +50,17 @@ export function makeCourse(mountain = 0, route = 0, patch = {}, mode = 'race') {
   const seed = m.seed + route * 123, rng = random(seed)
   const {abs, max, min, sin, cos, exp} = Math
   const p = rng() * 6, q = rng() * 6
-  const grade = (m.pitch + route * .065)*tuning.pitch/100, width = 16 - route * 2.15
-  const amp = (13 + route * 3.25)*tuning.bends/100, freq = (.85 + .22 * rng()) / (76 - route * 5)
+  // An itinerary is a little steeper than the black beside it and much
+  // narrower. A downhill course is set on the steepest, widest line.
+  const wild = route===3, k = wild ? 2.55 : route
+  const downhill = mode==='downhill', cross = mode==='cross'
+  const grade = (m.pitch + k * .065)*tuning.pitch/100*(downhill?1.13:1), width = (wild ? 11.2 : 16 - route * 2.15)*(downhill?1.16:1)
+  const amp = (13 + k * 3.25)*tuning.bends/100, freq = (.85 + .22 * rng()) / (76 - k * 5)
   const taper = d => smooth(4, 108, d)
-  const center = d => taper(d) * amp * (sin(d*freq+p) + .42 * sin(.0237*d+q) + .11*sin(.047*d+p*3))
+  // A cross course snakes: a tight S every ninety metres, each one banked.
+  const wiggle = cross ? 5.4*tuning.bends/100 : 0, pace = .068
+  const snake = d => wiggle*smooth(70,150,d)*(1-smooth(length-120,length-50,d))
+  const center = d => taper(d) * amp * (sin(d*freq+p) + .42 * sin(.0237*d+q) + .11*sin(.047*d+p*3)) + snake(d)*sin(d*pace+q)
   const direction = d => Math.atan((center(d+1)-center(d-1))*.5)
   const half = d => width + (1.62*sin(.021*d+q) + 1.10*sin(d*.048+p))*smooth(10,80,d) + 4*smooth(length-80,length,d) - 4.3*(1-smooth(2,54,d))
   function middle(d) {
@@ -61,7 +81,7 @@ export function makeCourse(mountain = 0, route = 0, patch = {}, mode = 'race') {
   // sets, the loose snow that was pushed off them collects in soft piles
   // toward the sides, and above the trees the wind packs a rippled crust.
   // Thin, cold snowpacks scrape out soonest. Deep fresh snow hides the ice.
-  const icy=clamp(1.08-m.snow/34)*(.56+.2*route)*(mode==='race'?.8:1)*(moguls?0:1)
+  const icy=clamp(1.08-m.snow/34)*(.56+.2*k)*(timed(mode)?.8:1)*(moguls||wild?0:1)
   const windy=clamp((wind.mean-2.6)/3.6)
   function surface(x,d,out={}){
     const offset=x-center(d),w=half(d),v=abs(offset)
@@ -70,7 +90,7 @@ export function makeCourse(mountain = 0, route = 0, patch = {}, mode = 'race') {
     const n=sin(.047*d+p*2.1)*sin(.19*x+.023*d+q)+.55*sin(.083*d-.27*x+p)
     const ice=icy>0?on*smooth(1.26-icy*.92,1.5-icy*.92,.6*n+.56*steep):0
     const pile=smooth(w*.52,w-.4,v)*(.3+m.snow/58)
-    const patch=smooth(.52,1.05,sin(.071*d+q*1.7)*sin(.23*x-.04*d+p)+.4*sin(.13*d+.31*x))*m.snow/52
+    const patch=smooth(.52,1.05,sin(.071*d+q*1.7)*sin(.23*x-.04*d+p)+.4*sin(.13*d+.31*x))*m.snow/52+(wild?.5+.3*sin(.05*d+.2*x+p):0)
     const soft=clamp(max(pile,patch))*(1-ice)*smooth(20,70,d)
     const ripple=.5+.5*sin((x*wind.dx-d*wind.dz)*.42+1.8*sin((x*wind.dz+d*wind.dx)*.057+p))
     const crust=on*exposure(d)*windy*smooth(.42,.8,ripple)*(1-ice)*(1-soft)
@@ -82,13 +102,31 @@ export function makeCourse(mountain = 0, route = 0, patch = {}, mode = 'race') {
   }
   const rolls = []
   for(let d=183+rng()*50; d<length-90; d+=202+rng()*95){
-    rolls.push({d, x: (rng()-.5)*width*.85, size: (1.03+.21*route)*(.93+rng()*.34)*tuning.jumps/100})
+    rolls.push({d, x: (rng()-.5)*width*.85, size: (1.03+.21*k)*(.93+rng()*.34)*tuning.jumps/100*(downhill?1.3:1)})
   }
   if(moguls)rolls.length=0
+  // Cross: sets of rollers to pump or double, between the banked turns.
+  const waves = []
+  if(cross)for(let d=150+rng()*30; d<length-150; d+=165+rng()*70)waves.push({d, n: 4+Math.floor(rng()*3), size: (.5+.07*k)*(.9+rng()*.3)*tuning.jumps/100})
+  // Tree run: firs standing on the piste itself, with one winding lane
+  // always left open between them.
+  const trees = []
+  const lane = mode==='glade' ? d => center(d)+half(d)*.46*sin(d*.019+p*1.3)+1.5*sin(d*.071+q) : null
+  if(lane){
+    for(let d=96; d<length-74; d+=(5.4-.5*k)+rng()*5){
+      const w=half(d), near=rolls.some(roll=>d>roll.d-9&&d<roll.d+30)
+      for(let n=0;n<2;n++){
+        const x=center(d)+(rng()*2-1)*(w-1.1), h=4.5+rng()*8.5, dd=d+rng()*3
+        if(near||abs(x-lane(dd))<3.2+.5*rng())continue
+        trees.push({x, d:dd, h, r:.34+h*.024})
+      }
+    }
+    trees.sort((a,b)=>a.d-b.d)
+  }
   if(mode==='park'){
     rolls.length=0
     for(let d=118; d<length-75; d+=120+rng()*46){
-      rolls.push({d,x:Math.sin(d*.075)*2.95,size:(2.45+route*.24)*(.92+rng()*.26)*tuning.jumps/100,park:true})
+      rolls.push({d,x:Math.sin(d*.075)*2.95,size:(2.45+k*.24)*(.92+rng()*.26)*tuning.jumps/100,park:true})
     }
   }
   function heightAt(x, d, c = center(d), floor = middle(d), w = half(d)) {
@@ -100,6 +138,18 @@ export function makeCourse(mountain = 0, route = 0, patch = {}, mode = 'race') {
     const fluff=(mode==='free'?.044:.011)+.081*smooth(w-2.62,w+1.18,v)
     y+=t*fluff*drift*(.29+tuning.powder/49)
     if(moguls)y+=moguls.bump(offset,d,w)
+    if(cross){
+      // The outside of each S-bend is built up into a wall to ride round.
+      const s=snake(d)
+      if(s>0){
+        const turn=sin(d*pace+q), out=offset*turn
+        if(out>0)y+=s/5.4*abs(turn)*1.75*Math.pow(smooth(.6,w+1,out),1.6)
+      }
+      for(const wave of waves){
+        const u=d-wave.d
+        if(u>0&&u<wave.n*9.5)y+=wave.size*.5*(1-cos(u*6.2832/9.5))*(1-smooth(w-1,w+2,v))
+      }
+    }
     // A gradual lip takes the weight off the skis without an abrupt step.
     if (d>100) for (const roll of rolls) {
       const dz = d-roll.d
@@ -110,7 +160,7 @@ export function makeCourse(mountain = 0, route = 0, patch = {}, mode = 'race') {
     }
     if(off>0){
       const ridge=smooth(0,4,off)*(.74+.28*sin(d*.35+x*.3)+.22*cos(d*.77+x))
-      const cliff=off*(.22 + .059*route + .175*sin(.021*d+q+Math.sign(offset)*2.54))
+      const cliff=off*(.22 + .059*k + .175*sin(.021*d+q+Math.sign(offset)*2.54))
       const humps=sin(.18*x+.093*d+p)*.55+cos(.061*x-.14*d)*1.2+sin(.34*d+q-.63*x)*.23
       const spine=1-abs(sin(.064*x+.054*d+p+.26*sin(.067*d)))
       const walls=.21+.135*sin(q+.096*x+d*.026)+.074*cos(x*.174-d*.092)+.27*spine*spine
@@ -120,12 +170,25 @@ export function makeCourse(mountain = 0, route = 0, patch = {}, mode = 'race') {
   }
   const gates=[]
   let i=0
-  for(let d=54;d<length-36;d+=60-7*route+Math.round(rng()*12)){
-    const bend=(i%2?1:-1)*(4.2+route*1.08+rng()*2.6)
+  // Slalom is a quick rhythm of narrow gates either side of the fall line.
+  // Downhill has a few very wide ones that only shape the fastest line.
+  const slalom=mode==='slalom'
+  const spacing=slalom?27+2.6*k:downhill?128:60-7*k, jitter=slalom?5:downhill?34:12
+  for(let d=54;d<length-36;d+=spacing+Math.round(rng()*jitter)){
+    const bend=(i%2?1:-1)*(slalom?2.15+rng()*.8:downhill?3.4+rng()*3.2:4.2+k*1.08+rng()*2.6)
     const x=center(d)+bend*smooth(48,125,d)
-    gates.push({d,x,index:i,half:(5.85-route*.95)*tuning.gates/100,red:i%2===1})
+    gates.push({d,x,index:i,half:(slalom?1.85:downhill?8.4:5.85-k*.95)*tuning.gates/100,red:i%2===1})
     i++
   }
+  // A hundred metres of timing lights on the fastest part of a downhill.
+  let trap=null
+  if(downhill){
+    let best=-1
+    for(let d=length*.3;d<length-240;d+=20){
+      const drop=middle(d)-middle(d+100)
+      if(drop>best){best=drop;trap={start:d,end:d+100}}
+    }
+  }
   const drop=Math.round(-middle(length)), distance = Math.round(Math.hypot(length,drop))
-  return {mountain, route, m, tuning, mode, seed, name, length, distance, grade, width, drop, center, direction, half, middle, heightAt, exposure, wind, surface, moguls, gates:mode==='race'?gates:[], rolls}
+  return {mountain, route, m, tuning, mode, seed, name, length, distance, grade, width, drop, center, direction, half, middle, heightAt, exposure, wind, surface, moguls, gates:timed(mode)?gates:[], rolls, waves, trees, lane, trap, wild}
 }
