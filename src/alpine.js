@@ -217,7 +217,9 @@ function snowMaterial(assets,c){
       float windPhase=dot(at,vec2(2.8,.82))+macrograin.g*8.+detail.r*1.2;
       float windMask=fresh*smoothstep(.27,.74,hollows.b)*(1.-smoothstep(.1,.48,footprint));
       float crest=sin(windPhase)+.33*sin(2.*windPhase-.54);
-      float value=.874+grooming+granules+frost+relief+old+windMask*crest*.033;
+      // The groomer leaves a low windrow where the corduroy meets untouched snow.
+      float lip=exp(-pow((border+.55+.35*(detail.b-.5))/.42,2.))*groomed*(1.-crags);
+      float value=.874+grooming+granules+frost+relief+old+windMask*crest*.033+lip*.045;
       value*=1.-.133*smoothstep(.0,.35,powder)*(1.-smoothstep(.45,1.,powder));
       vec3 snow=vec3(.952,.983,1.)*value;
       snow.rg*=1.-.074*smoothstep(.52,.93,1.-hollows.b);
@@ -231,6 +233,7 @@ function snowMaterial(assets,c){
       wrinkle.x+=cos(cordFreq)*grooves*.062;
       wrinkle+=vec2(.086,.025)*windMask*(cos(windPhase)+.66*cos(2.*windPhase-.54));
       wrinkle+=crags*.42*(surface.rg-.5);
+      wrinkle.x+=sign(vTrail.x)*lip*.32*((border+.55)<0.?1.:-1.);
       normal=normalize(normal+mat3(viewMatrix)*vec3(-wrinkle.x,0.,-wrinkle.y));
     `).replace('#include <opaque_fragment>',`
       // Crystal facets only flash where a direct light reaches the surface.
