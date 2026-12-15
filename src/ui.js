@@ -186,19 +186,21 @@ export function credits(){
   </div>`)
 }
 
-export function atlas({current:c,index,completed,runs,saved},outcome){
-  const m=mountains[index]
-  const log=completed.map(ch=>`<p><strong>${ch.name}</strong> · ${ch.ending}</p>`).join('')
+export function atlas({current:c,index,total,completed,runs,saved},outcome){
+  const m=c?mountains[c.peak]:null
+  const log=completed.map(ch=>`<p><strong>${ch.name} · ${ch.title}</strong> · ${ch.ending}</p>`).join('')
+  const locked=r=>runs.includes(String(r))||(c.route!=null&&r!==c.route)
   return modal('Winter atlas',`<div class="scroll atlas">
-    <div class="chapters" aria-label="${index} of 6 chapters completed">${mountains.map((m,i)=>`<i class="${i<index?'done':i===index?'here':''}"></i>`).join('')}</div>
+    <div class="chapters" aria-label="${index} of ${total} chapters completed">${Array.from({length:total},(_,i)=>`<i class="${i<index?'done':i===index?'here':''}"></i>`).join('')}</div>
     ${!saved?'<p>Storage unavailable. Progress may only last this session.</p>':''}
     ${outcome?.hint?`<p class="goal">${outcome.hint}</p>`:''}
     ${outcome?.ending?`<p>${outcome.ending}</p>`:''}
-    ${c?`<div class="region">${m.name} · ${m.country} · ${index+1} / 6</div>
+    ${outcome?.act?`<h3>New act · ${outcome.act}</h3>`:''}
+    ${c?`<div class="region">${c.act} · ${m.name} · ${m.country} · ${index+1} / ${total}</div>
       <h3>${c.title}</h3><p>“${c.line}”<br><small>${c.who}</small></p>
-      <p class="goal">${c.goal} ${runs.length?'One route mapped.':''}</p>
-      ${m.runs.map(([name],r)=>button('chapter:'+r,'play',dot(r)+name+(runs.includes(String(r))?' · mapped':''),'glass',runs.includes(String(r))?'disabled':'')).join('')}`:
-      '<h3>All six peaks mapped</h3><p>Your winter atlas is complete. Revisit any run from the piste map.</p>'}
-    ${index?`<details ${!c?'open':''}><summary>Field notes · ${index} / 6</summary>${log}</details>`:''}
+      <p class="goal">${c.goal} ${c.routes>1&&runs.length?`${runs.length} of ${c.routes} routes mapped.`:''}</p>
+      ${m.runs.map(([name],r)=>button('chapter:'+r,'play',dot(r)+name+(runs.includes(String(r))?' · mapped':''),'glass',locked(r)?'disabled':'')).join('')}`:
+      `<h3>All ${total} chapters mapped</h3><p>Your winter atlas is complete. Revisit any run from the piste map.</p>`}
+    ${index?`<details ${!c?'open':''}><summary>Field notes · ${index} / ${total}</summary>${log}</details>`:''}
     </div>`,'book','quit')
 }

@@ -23,10 +23,10 @@ function story(){
   outcome=null
 }
 async function chapterRun(r){
-  const {index,current,runs}=tour.view()
-  if(!current||!mountains[index].runs[r]||runs.includes(String(r)))return
+  const {current,runs}=tour.view()
+  if(!current||!mountains[current.peak].runs[r]||runs.includes(String(r))||(current.route!=null&&r!==current.route))return
   sound.unlock()
-  player.n=index;player.r=r;player.mode=current.mode
+  player.n=current.peak;player.r=r;player.mode=current.mode
   await menu()
   if(!busy)start(true)
 }
@@ -299,7 +299,7 @@ function end(){
   if(outcome){
     const btn=pop.querySelector('[data-do="restart"]')
     btn.dataset.do='story'
-    btn.querySelector('span').textContent=outcome.status==='complete'?'Atlas complete':outcome.status==='advanced'?'Next chapter':outcome.status==='partial'?'Map second run':'Retry chapter'
+    btn.querySelector('span').textContent=outcome.status==='complete'?'Atlas complete':outcome.status==='advanced'?'Next chapter':outcome.status==='partial'?'Map next run':'Retry chapter'
   }
 }
 function start(inStory=false){
