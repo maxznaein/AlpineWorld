@@ -1,6 +1,7 @@
 import {Session,roomForm,lobby,standings} from './network.js'
 import {decodeState} from './race-protocol.js'
 import {createTour} from './tour.js'
+import {createCareer,hint} from './career.js'
 import {World} from './world.js'
 import {Relief} from './relief.js'
 import {controls,draggable} from './input.js'
@@ -9,7 +10,7 @@ import {defaultBoard,defaultSkier} from './rider.js'
 import {step,tick,spawn,elapsedText,penalty} from './physics.js'
 import {MountainSound} from './audio.js'
 import {loadPlayer,savePlayer,read,write,drop,recordKey} from './save.js'
-import {medal,targets,validTrace,gap} from './goals.js'
+import {medal,targets,validTrace,gap,pilot} from './goals.js'
 import {Project} from './studio.js'
 import {icon,logo} from './icons.js'
 import * as ui from './ui.js'
@@ -18,7 +19,29 @@ const $=s=>document.querySelector(s)
 const view=$('#view'),pop=$('#pop'),loading=$('#loading'),canvas=$('#game'),notice=$('#toast')
 const player=loadPlayer(),prefs=player.prefs,project=new Project(),sound=new MountainSound(prefs.sound)
 const tour=createTour(atlasPeaks,{getItem:key=>localStorage.getItem(key),setItem:(key,value)=>localStorage.setItem(key,value)})
+const career=createCareer({getItem:key=>localStorage.getItem(key),setItem:(key,value)=>localStorage.setItem(key,value)})
 let chapter=null,outcome=null,landings=0
+// The career borrows the mountain for one job at a time. The rider's own
+// piste map choice is put back when they leave the story.
+let job=null,working=false,away=null,brief=null,warned=false
+function office(ask=false){
+  if(dialogs.at(-1)==='career')dialogs.pop()
+  overlay('career')
+  if(ask)pop.innerHTML=ui.career(career.view(),true)
+}
+function leaveCareer(){
+  working=false
+  if(away){[player.n,player.r,player.mode]=away;away=null}
+}
+async function jobRun(){
+  const item=career.view().item
+  if(item.type!=='job')return
+  sound.unlock()
+  away??=[player.n,player.r,player.mode]
+  player.n=item.n;player.r=item.r;player.mode=item.mode
+  await menu()
+  if(!busy){working=true;start()}
+}
 function story(){
   overlay(ui.atlas(tour.view(),outcome))
   outcome=null
@@ -26,6 +49,7 @@ function story(){
 async function chapterRun(r){
   const {index,current,runs}=tour.view()
   if(!current||!mountains[index].runs[r]||runs.includes(String(r)))return
+  leaveCareer()
   sound.unlock()
   player.n=index;player.r=r;player.mode=current.mode
   await menu()
@@ -153,6 +177,7 @@ function setScreen(name){
 }
 function stopRun(){
   tour.cancel();chapter=null
+  career.cancel();job=null
   runControls?.clear()
   runAbort?.abort()
   runControls=runUI=runAbort=null
@@ -181,7 +206,7 @@ function keepGhost(key,trace){
   if(write('ghost.'+key,trace))write('ghosts',list)
 }
 let pace=null
-function save(){savePlayer(session?{...player,...soloSelection}:player)}
+function save(){savePlayer(session?{...player,...soloSelection}:away?{...player,n:away[0],r:away[1],mode:away[2]}:player)}
 async function menu(refresh=false){
   if(session)refresh=true
   leaveRoom()
@@ -254,7 +279,7 @@ function overlay(key,push=true){
   sound.update(null,false)
   view.inert=true
   if(key==='studio')project.open(pop,course,()=>menu(),toast)
-  else pop.innerHTML=key==='pause'?ui.paused(course):key==='options'?ui.settings(prefs):key==='help'?ui.help():key==='credits'?ui.credits():key
+  else pop.innerHTML=key==='career'?ui.career(career.view()):key==='pause'?ui.paused(course):key==='options'?ui.settings(prefs):key==='help'?ui.help():key==='credits'?ui.credits():key
   if(key==='pause'&&session){
     pop.querySelector('[data-do="restart"]').remove()
     pop.querySelector('.sub').textContent='The race clock keeps running. Resume or leave the room.'
@@ -305,6 +330,8 @@ function end(){
   const value=mode==='park'?rider.points:rider.result
   const pb=value>0&&(!prev||(mode==='park'?value>prev:value<prev))
   outcome=chapter?tour.finish(chapter,{finished:true,gatePenalties:rider.index-rider.passes,landedJumps:landings}):null
+  const verdict=job?career.finish(job,{finished:true,misses:rider.index-rider.passes,hits:rider.hits,falls:rider.falls,top:rider.top,trap:rider.trapSpeed,
+    points:rider.points,landings,medal:medal(course,player.board,value)}):null
   if(pb){
     write(recordKey(course,mode,player),value)
     if(mode!=='park'&&mode!=='free')keepGhost(recordKey(course,mode,player),rider.trace)
@@ -315,6 +342,12 @@ function end(){
   view.innerHTML=''
   world.cameraMode='wide'
   overlay(ui.stats(course,rider,best(course),pb,goal))
+  if(verdict&&verdict.status!=='ignored'){
+    const btn=pop.querySelector('[data-do="restart"]')
+    btn.dataset.do='career'
+    btn.querySelector('span').textContent='Report back'
+    pop.querySelector('.pair')?.remove()
+  }
   if(outcome){
     const btn=pop.querySelector('[data-do="restart"]')
     btn.dataset.do='story'
@@ -332,6 +365,9 @@ function start(inStory=false){
   landings=0
   outcome=null
   if(inStory)chapter=tour.begin({peakId:course.m.id,runId:String(course.route),mode:course.mode})
+  if(working)job=career.begin({n:player.n,r:player.r,mode:course.mode})
+  brief=job?career.view().item:null
+  warned=false
   rider=spawn(course,player.board)
   const saved=prefs.ghost&&!session&&course.mode!=='park'&&course.mode!=='free'?read('ghost.'+recordKey(course,player.mode,player)):null
   pace=validTrace(saved)?{trace:saved,i:0,owed:penalty*Math.max(0,Math.round(((record(course)||0)-(saved.length-1)/10)/penalty))}:null
@@ -353,6 +389,8 @@ function updateHUD(){
   h.bar.style.setProperty('--progress',clamp(r.d/c.length))
   h.clock.textContent=elapsedText((session?Math.max(r.time,-session.remaining()):r.time)+penalty*(r.index-r.passes))
   h.gates.textContent=c.moguls?r.fields+' / '+c.moguls.bands.length+' fields':timed(c.mode)?r.passes+' / '+c.gates.length+' gates':c.mode==='park'?(r.air>.1?Math.round(Math.abs(r.spin/Math.PI*180))+'°':r.points+' pts'):c.mode==='glade'&&r.hits?r.hits+' tree'+(r.hits===1?'':'s')+' hit':Math.max(0,Math.round(c.length-r.d))+' m left'
+  // A job with a speed limit says so once, the moment it is broken.
+  if(job&&brief.need.top&&!warned&&r.top*3.6>brief.need.top){warned=true;message('Over '+brief.need.top+' km/h','bad',2.4)}
   // Ahead of or behind the personal best at this point on the piste.
   const behind=pace&&r.time>1.5&&!r.ended?gap(pace.trace,r,pace):null
   // Missed gates count on both sides. The saved run's own penalties are
@@ -368,7 +406,7 @@ function updateHUD(){
   if(h.launch.dataset.sign!==sign){
     h.launch.dataset.sign=sign
     const tip=c.moguls?'Carve between the bumps':c.mode==='race'?'Ride between the flags':c.mode==='slalom'?'Quick turns. Set each one early':c.mode==='downhill'?'Tuck the straights. Speed trap ahead':c.mode==='cross'?'Ride the banks, absorb the rollers':c.mode==='glade'?'Follow the open lane through the trees':c.mode==='park'?'Spin with a turn. Hold Tuck to grab':'Drag anywhere to carve'
-    h.launch.innerHTML=sign?sign+(countdown>0?'<small>'+tip+'</small>':''):''
+    h.launch.innerHTML=sign?sign+(countdown>0?'<small>'+(job&&hint(brief)||tip)+'</small>':''):''
   }
 }
 function pause(){
@@ -398,6 +436,12 @@ function action(str){
     case 'ready':case 'launch':case 'rematch':
       session?.send(key==='launch'?'start':key,{ready:!session.me().ready}).catch(e=>toast(e.message));break
     case 'story':story();break
+    case 'career':if(!session)office();break
+    case 'job':if(!session)jobRun();break
+    case 'decide':if(career.choose(+a))office();break
+    case 'carry':if(career.advance())office();break
+    case 'new-winter':career.reset();office();break
+    case 'restart-career':if(a==='yes'){career.reset();office()}else office(true);break
     case 'chapter':chapterRun(+a);break
     case 'start':case 'restart':if(!session)start(!!chapter);break
     case 'pause':pause();break
@@ -405,9 +449,9 @@ function action(str){
     case 'camera':camera();break
     case 'help':case 'credits':case 'options':case 'studio':overlay(key);break
     case 'close':close();break
-    case 'end-map':case 'map':mapView();break
+    case 'end-map':case 'map':leaveCareer();mapView();break
     case 'edit':gear();break
-    case 'quit':case 'back':menu();break
+    case 'quit':case 'back':leaveCareer();menu();break
     case 'sport':
       if(player.board!==!!+a){
         player.board=!!+a;save()
@@ -520,5 +564,12 @@ if(__TEST__)window.testGame={simulateStory(){
   }
   if(rider.ended)end()
   return {ended:rider.ended,index:tour.view().index,misses:rider.index-rider.passes,landings}
-},get session(){return session},tour,get world(){return world},get player(){return player},get course(){return course},get screen(){return screen},get r(){return rider},get dialogs(){return dialogs},get ready(){return !busy},get controls(){return runControls},project,action,frame,redraw,get launch(){return countdown}}
+},simulateJob(){
+  const limit=career.view().item?.need?.top
+  for(let i=0;i<60000&&!rider.ended;i++){
+    tick(rider,course,{steer:pilot(course,rider)??0,jump:course.mode==='park'&&rider.contact&&rider.launch>0,brake:!!limit&&rider.speed*3.6>limit-12},step,true,event)
+  }
+  if(rider.ended)end()
+  return {ended:rider.ended,view:career.view()}
+},get session(){return session},tour,career,get world(){return world},get player(){return player},get course(){return course},get screen(){return screen},get r(){return rider},get dialogs(){return dialogs},get ready(){return !busy},get controls(){return runControls},project,action,frame,redraw,get launch(){return countdown}}
 boot()

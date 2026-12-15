@@ -4,6 +4,7 @@ import {medalNames} from './goals.js'
 import {colors} from './rider.js'
 import {modes} from './config.js'
 import {elapsedText,penalty} from './physics.js'
+import {cast,members,majority} from './career.js'
 export const dist=c=>(c.distance/1000).toFixed(2)+' km'
 export const num=x=>x.toLocaleString('en-US')
 export const button=(a,i,txt='',cls='',attrs='')=>`<button type="button" data-do="${a}" class="${cls}" ${attrs}>${i?icon(i):''}${txt?'<span>'+txt+'</span>':''}</button>`
@@ -25,7 +26,7 @@ const next=(action,label,ic='right')=>button(action,ic,label,'glass next')
 export const soundBtn=settings=>circle('sound',settings.sound?'sound':'mute',settings.sound?'Mute audio':'Turn sound on')
 export const header=settings=>`<header>${logo}<nav>
   ${window.ALPINE_WORKSPACE?button('rooms','flag','Race room','glass studio-link','aria-label="Race room"'):''}
-  ${button('story','medal','Story','glass studio-link','aria-label="Story · Winter atlas"')}
+  ${button('career','medal','Story','glass studio-link','aria-label="Story · One winter at Vento"')}
   ${button('studio','studio','Studio','glass studio-link','aria-label="Open project studio"')}
   ${soundBtn(settings)}${circle('options','settings','Settings')}
 </nav></header>`
@@ -221,5 +222,76 @@ export function atlas({current:c,index,completed,runs,saved},outcome){
       ${m.runs.map(([name],r)=>button('chapter:'+r,'play',dot(r)+name+(runs.includes(String(r))?' · mapped':''),'glass',runs.includes(String(r))?'disabled':'')).join('')}`:
       '<h3>All six peaks mapped</h3><p>Your winter atlas is complete. Revisit any run from the piste map.</p>'}
     ${index?`<details ${!c?'open':''}><summary>Field notes · ${index} / 6</summary>${log}</details>`:''}
+    </div>`,'book','quit')
+}
+
+// One winter at Vento. Scenes read like a call sheet: who is speaking,
+// what they want, and what it did to the accounts.
+const euro=n=>(n<0?'−':'')+'€'+num(Math.abs(Math.round(n)))
+const signed=(n,unit)=>(n<0?'−':'+')+unit(Math.abs(n))
+function scene(lines){
+  const met=new Set()
+  return `<div class="scene">${lines.map(([who,text])=>{
+    if(who==='note')return `<p class="say note"><small>Note under the wiper</small>${text}</p>`
+    if(who==='text')return `<p class="say note sms"><small>Staff phone</small>${text}</p>`
+    const [name,role]=cast[who],first=!met.has(who)
+    met.add(who)
+    return `<div class="say"><i class="face f-${who}" aria-hidden="true">${name[0]}</i><p><b>${name.split(' ')[0]}</b>${first?`<small>${role}</small>`:''}<span>${text}</span></p></div>`
+  }).join('')}</div>`
+}
+const deltas=g=>{
+  if(!g)return ''
+  const list=[g.cash?signed(g.cash,n=>'€'+num(n)):'',g.guests?signed(g.guests,n=>n+' visitors a week'):'',g.votes?signed(g.votes,n=>n+(n===1?' member':' members')):''].filter(Boolean)
+  return list.length?`<p class="deltas">${list.map(t=>`<span class="${t[0]==='−'?'down':'up'}">${t}</span>`).join('')}</p>`:''
+}
+function stretch(best){
+  if(!best)return ''
+  const parts=[]
+  if(best.misses===0)parts.push('miss no gates')
+  if(best.hits!==undefined)parts.push(best.hits?'touch no more than '+best.hits:'touch nothing')
+  if(best.top)parts.push('stay under '+best.top+' km/h')
+  if(best.trap)parts.push(best.trap+' km/h through the speed trap')
+  if(best.points)parts.push(num(best.points)+' points')
+  if(best.medal)parts.push('a bronze-medal time or better')
+  return parts.length?` <small>To do it properly: ${parts.join(', ')}.</small>`:''
+}
+export function career(v,ask=false){
+  const it=v.item,votes=Math.max(0,Math.min(members,v.votes))
+  const place=it.type==='job'?`${mountains[it.n].name} · ${mountains[it.n].runs[it.r][0]} · ${modes[it.mode]}`:''
+  let body=''
+  if(it.type==='job'){
+    const goal=`<p class="goal">${it.goal}${v.stage==='debrief'?'':stretch(it.best)}</p>`
+    if(v.stage==='debrief')body=`${scene(it.after[v.tier])}${deltas(v.gain)}
+      ${button('carry','right','Carry on','primary')}
+      ${v.tier==='ok'&&it.best?`<p class="goal">${it.goal}${stretch(it.best)}</p>${button('job','restart','Run it again','glass')}`:''}`
+    else body=`${scene(v.stage==='fail'&&it.after.fail?it.after.fail:it.brief)}${goal}
+      ${button('job','play',v.stage==='fail'?'Go again':'Go to the start','primary')}`
+  }else if(it.type==='choice'){
+    body=v.stage==='debrief'?`<p class="goal">${it.options[v.pick].label}</p>${scene(it.options[v.pick].reply)}${deltas(v.gain)}${button('carry','right','Carry on','primary')}`:
+      `${scene(it.brief)}${it.fund?`<p class="goal">${euro(it.fund)} to decide on.</p>`:''}
+      ${it.options.map((o,i)=>`<button type="button" data-do="decide:${i}" class="glass option"><span><b>${o.label}</b><small>${o.detail}</small></span></button>`).join('')}`
+  }else if(it.type==='close'){
+    const m=v.statement
+    body=`<table class="books"><tbody>
+      <tr><td>Lift tickets, ${num(v.guests)} visitors a week</td><td>${euro(m.takings)}</td></tr>
+      <tr><td>Wages, power, diesel, loan, insurance</td><td>${euro(-m.running)}</td></tr>
+      <tr><th>${m.net<0?'Lost':'Made'} this month</th><th>${euro(Math.abs(m.net))}</th></tr>
+      <tr><td>Account on the first</td><td>${euro(v.cash+m.net)}</td></tr></tbody></table>
+      ${scene(it.brief)}${button('carry','right','Carry on','primary')}`
+  }else{
+    const r=v.result
+    body=`${scene(v.lines)}
+      <p class="goal">${r.kept?'You are operations manager of Funivie Vento. The lifts belong to the '+members+' households, and next winter is yours to plan.':'Valserena Group owns the lifts. You are mountain manager of Vento, if you take the job.'}</p>
+      <p><small>The season closed with ${euro(v.cash)} in the account and ${num(v.guests)} visitors a week. Every decision and every job changed the count. A different winter ends differently.</small></p>
+      ${button('new-winter','restart','Start another winter','glass')}`
+  }
+  return modal('One winter at Vento',`<div class="scroll atlas career">
+    <div class="chapters" aria-label="${v.done} of ${v.jobs} jobs done">${Array.from({length:v.jobs},(_,i)=>`<i class="${i<v.done?'done':i===v.done&&it.type==='job'?'here':''}"></i>`).join('')}</div>
+    ${!v.saved?'<p>Storage unavailable. Progress may only last this session.</p>':''}
+    <div class="ledger"><div><b class="${v.cash<0?'red':''}">${euro(v.cash)}</b><span>Account</span></div><div><b>${num(v.guests)}</b><span>Visitors a week</span></div><div><b>${votes} / ${members}</b><span>Members with you · ${majority} needed</span></div></div>
+    <div class="region">${it.when} · ${v.role}</div>
+    <h3>${it.title}</h3>${place?`<p class="place">${place}</p>`:''}
+    ${body}
+    <div class="pair foot">${button('story','map','Winter atlas','text-btn')}${v.step&&it.type!=='vote'?button(ask?'restart-career:yes':'restart-career','restart',ask?'Really start over?':'Start over','text-btn'):''}</div>
     </div>`,'book','quit')
 }

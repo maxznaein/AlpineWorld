@@ -490,3 +490,39 @@ kbd{font:700 .81em Manrope,sans-serif;padding:.4em .65em;border:1px solid var(--
 #delta{min-width:3.2em;text-align:right;font-variant-numeric:tabular-nums;font-weight:700;font-size:.9em}
 #delta.ahead{color:#8df0a8}#delta.behind{color:#ff9a8f}
 #delta:empty{display:none}
+
+/* One winter at Vento */
+.career .ledger{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+.career .ledger div{background:var(--soft);border-radius:12px;padding:10px 12px;display:grid;gap:2px;min-width:0}
+.career .ledger b{font:800 1.5em/1 Condensed,system-ui;white-space:nowrap}
+.career .ledger b.red{color:#ff9d8a}
+.career .ledger span{color:var(--pale);font-size:.74em;line-height:1.25}
+.career .place{color:var(--pale);font-size:.9em;margin-top:-10px}
+.scene{display:grid;gap:12px}
+.say{display:grid;grid-template-columns:34px 1fr;gap:11px;align-items:start}
+.say p{display:grid;gap:1px;min-width:0}
+.say b{font-weight:800;font-size:.92em}
+.say small{font-size:.76em;margin-top:-1px}
+.say span{margin-top:2px}
+.face{width:34px;height:34px;border-radius:50%;display:grid;place-items:center;font:800 1.02em/1 Condensed,system-ui;font-style:normal;color:#071522;background:#c6d5e4}
+.f-margit{background:#f2b36b}.f-ilaria{background:#8fe4cd}.f-davide{background:#ff9d8a}.f-hannes{background:#b9c4d0}.f-lena{background:#b7a6ff}
+.f-dana{background:#ffd76b}.f-morag{background:#9fd0ff}.f-kenji{background:#f6a6c8}.f-corinne{background:#e8edf2}
+p.say.note{display:block;margin-left:45px;padding:10px 14px;background:#fff7d6;color:#2a2416;border-radius:3px 12px 12px 3px;font-style:italic;transform:rotate(-.4deg);box-shadow:0 3px 9px #0003}
+p.say.note small{display:block;font-style:normal;color:#6f6245;font-weight:700;letter-spacing:.04em;text-transform:uppercase;font-size:.68em;margin-bottom:3px}
+p.say.sms{background:#12314b;color:#e9f1f8;font-style:normal;border-radius:12px 12px 12px 3px;transform:none}
+p.say.sms small{color:#9db5c9}
+.career .goal small{display:block;margin-top:5px}
+.deltas{display:flex;flex-wrap:wrap;gap:7px}
+.deltas span{padding:5px 10px;border-radius:99px;font-weight:750;font-size:.86em;background:#8fe4cd22;color:#a6f0db}
+.deltas .down{background:#ff9d8a22;color:#ffb5a6}
+.career .option{height:auto;padding:12px 14px;text-align:left}
+.career .option span{display:grid;gap:3px;align-items:start}
+.career .option small{font-weight:500;line-height:1.35}
+.books{width:100%;border-collapse:collapse;font-size:.95em}
+.books td,.books th{padding:7px 0;text-align:left;border-bottom:1px solid var(--hair);font-weight:500}
+.books th{font-weight:800}
+.books td:last-child,.books th:last-child{text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}
+.career .foot{margin-top:4px;opacity:.82}
+.career .foot .text-btn{min-height:36px;justify-content:center}
+.career>*{min-width:0}
+.career .region{white-space:normal;flex-wrap:wrap;row-gap:0}

@@ -18,7 +18,7 @@ If you already have Python 3 on your device, you can also run `python3 AlpineWor
 - **Rider** lets you rotate the athlete and change six items. The appearance does not affect performance.
 - Preferences and records use local storage when the browser allows it. They are separate from the project source.
 
-**Story** opens the six-chapter Winter Atlas with saved progress. Choose either sport and start with a free ride at Vento. The piste map stays unlocked.
+**Story** opens *One winter at Vento*. You start as the only applicant for a piste hand's job at a small lift company owned by 38 village households, and a resort group has offered to buy it. Fourteen jobs on the snow, three decisions about money and a monthly set of accounts take you from December to the members' vote on 30 March. How well you do each job and what you spend the money on decide whether the village keeps its lifts. Progress is saved, either sport works and the piste map stays unlocked. The earlier six-chapter **Winter atlas** is still there, behind the link at the bottom of the story screen.
 
 The standalone game runs solo. For a two-rider local race and shared Studio use `npm run rooms` with Node 24. See [HANDOFF.md](HANDOFF.md) for setup, test coverage and private hosting requirements. [CLAUDE.md](CLAUDE.md) assigns parallel work.
 

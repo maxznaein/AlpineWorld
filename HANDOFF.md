@@ -6,7 +6,7 @@ Based on the owner's AlpineWorld-Claude.zip. Continue the modular game. The orig
 
 Branch `claude/mountain-detail`, base `3fd685f` (Winter Atlas 2.1.0). Three feature commits, one commit of review fixes and these notes. package.json still says 2.1.0. Version naming and the release are left to the integrator. Nothing below this section was rewritten. Where it says six mountains, 18 runs or four modes, read nine, 36 and eight.
 
-**Scope changed at the owner's request.** CLAUDE.md gives Claude the forest, scenery and chairlift and asks before touching shared files. The owner then asked Claude directly for detailed snow, rider movement, wind and more maps, routes and activities. So this branch also edits physics, rider, powder, alpine, audio, world, main, ui, trails, config, save, relief and style.css. Codex should treat these as incoming changes to files it owns and merge by hand where it has parallel edits. No file was deleted. `src/tour.js`, `src/network.js`, `src/race-protocol.js`, `src/studio.js`, `workspace/` and `drizzle/` are untouched.
+**Scope changed at the owner's request.** CLAUDE.md gives Claude the forest, scenery and chairlift and asks before touching shared files. The owner then asked Claude directly for detailed snow, rider movement, wind and more maps, routes and activities. So this branch also edits physics, rider, powder, alpine, audio, world, main, ui, trails, config, save, relief and style.css. Codex should treat these as incoming changes to files it owns and merge by hand where it has parallel edits. No file was deleted. `src/tour.js`, `src/network.js`, `src/studio.js`, `workspace/` and `drizzle/` are untouched. `src/race-protocol.js` changed by one number, explained below.
 
 ### What was added
 
@@ -15,6 +15,18 @@ Branch `claude/mountain-detail`, base `3fd685f` (Winter Atlas 2.1.0). Three feat
 - **Snow** (`src/trails.js`, `src/alpine.js`, `src/powder.js`). `course.surface(x,d,out)` returns ice, soft, crust, grip and glide. The snow shader shows it through a `cond` vertex attribute. Spray, tracks and sound respond: pencil lines when the edge is locked, broken tracks and a rasp on ice, deep plumes in soft snow, a ring on landing. Snowfall and spindrift drift with the wind.
 - **Riding** (`src/physics.js`, `src/rider.js`). Edge hold of about 2.3 g on skis and 2.1 g on a board, scaled by grip. Past it the edge skids, scrubs speed and can wash out. Carve radius follows edge angle. Headwind, tailwind and crosswind act on the rider. Falls happen only without steering help: wash-out on ice, a hard bank at speed, landing while still grabbing. Four grabs per sport. Rider poses gained inclination, toe and heel side posture, arm saves, a hip slide and the grabs.
 - **Things to do** (`src/trails.js`, `src/goals.js`, `src/main.js`, `src/ui.js`). Modes slalom, downhill with a speed trap, cross and tree run. A fourth itinerary route on every mountain. Mountains Tasman, Cairn and Cóndor with their own weather, wind and panoramas. Medals from a simulated reference run. Ghost of the personal best with a split time.
+
+### Career story
+
+The owner asked for a story with characters and a resort to work up through. `src/career.js` holds *One winter at Vento*: the cast, 14 jobs, three decisions, four month ends and the assembly vote, plus a small state machine shaped like `src/tour.js` (`begin`, `finish`, `choose`, `advance`, `reset`). It is pure and has no DOM or Three.js imports.
+
+- Each job names a mountain, route and mode and a rule the run has to meet (`need`) and a stricter one (`best`). `judge` turns the run's figures into fail, ok or good. Results change three numbers: the account, visitors a week and how many of the 38 member households are with you. Twenty votes keep the lifts. An overdraft at the vote costs two.
+- Saved under `alpineworld.career.v1`. Records, cosmetics, the piste map and the Winter Atlas key are not read or written. A damaged save starts a clean winter.
+- The home screen's Story button now sends the action `career`. The Winter Atlas is unchanged and opens from the link at the foot of the story screen, or with the old `story` action, which `tests/story.py` and `tests/layout.py` still use.
+- `src/main.js` borrows the mountain for one job and puts the rider's own piste map choice back when they leave. This also avoids the old quirk where a story run replaced the saved selection. `src/ui.js` gained `career()` and `src/style.css` a block at the end.
+- Test builds expose `testGame.career` and `testGame.simulateJob()`.
+- `tests/career.test.js` checks the script, that the reference rider passes all 14 jobs on skis and a board, the judge, both endings across all 27 combinations of choices, the money, saving and damaged saves.
+- All names of people and companies are invented. Dialogue was written for this game.
 
 ### Things Codex should know before merging
 
@@ -33,7 +45,7 @@ Software rendering in a container. No GPU, no iPad and no speakers.
 
 | Check | Result |
 | --- | --- |
-| `npm test` | 53 of 53 pass (base 25 of 25) |
+| `npm test` | 59 of 59 pass (base 25 of 25) |
 | `node tools/build.mjs --test --workspace` | builds, 13 assets |
 | `tests/story.py`, `tests/online.py`, `tests/layout.py` | all pass |
 | Every mode × mountain × route × sport with the reference pilot | 576 runs finish |
@@ -109,4 +121,4 @@ The story fixture runs real 120 Hz physics with automated controls and skips int
 
 ## File guide
 
-src/main.js integrates run lifecycle, controls and UI. src/tour.js owns story progression. src/wind.js is the shared course wind. src/goals.js holds medals and ghosts. src/trails.js defines metres, positive d downhill and z = −d. src/physics.js runs at 120 Hz. src/world.js manages Three.js, camera and remote riders. src/alpine.js and src/powder.js handle snow. src/forest.js, src/scenery.js and src/chairlift.js handle resort details. src/network.js, src/race-protocol.js and workspace/rooms.js handle races. src/studio.js and workspace/studio.js handle local and team editing. public contains ready assets. Keep all credentials, raw elevation caches and private data outside source and release archives.
+src/main.js integrates run lifecycle, controls and UI. src/tour.js owns the Winter Atlas and src/career.js the career story. src/wind.js is the shared course wind. src/goals.js holds medals and ghosts. src/trails.js defines metres, positive d downhill and z = −d. src/physics.js runs at 120 Hz. src/world.js manages Three.js, camera and remote riders. src/alpine.js and src/powder.js handle snow. src/forest.js, src/scenery.js and src/chairlift.js handle resort details. src/network.js, src/race-protocol.js and workspace/rooms.js handle races. src/studio.js and workspace/studio.js handle local and team editing. public contains ready assets. Keep all credentials, raw elevation caches and private data outside source and release archives.
