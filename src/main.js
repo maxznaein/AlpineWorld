@@ -1,0 +1,357 @@
+import {World} from './world.js'
+import {Relief} from './relief.js'
+import {controls,draggable} from './input.js'
+import {makeCourse,mountains,clamp} from './trails.js'
+import {defaultBoard,defaultSkier} from './rider.js'
+import {step,tick,spawn,elapsedText,penalty} from './physics.js'
+import {MountainSound} from './audio.js'
+import {loadPlayer,savePlayer,read,write,recordKey} from './save.js'
+import {Project} from './studio.js'
+import {icon,logo} from './icons.js'
+import * as ui from './ui.js'
+
+const $=s=>document.querySelector(s)
+const view=$('#view'),pop=$('#pop'),loading=$('#loading'),canvas=$('#game'),notice=$('#toast')
+const player=loadPlayer(),prefs=player.prefs,project=new Project(),sound=new MountainSound(prefs.sound)
+const cameras={follow:'Chase',wide:'Wide',eyes:'First person'}
+let world,relief,course,rider,freeze=false
+let last=performance.now(),accumulator=0,screen='menu',busy=true,dirty=true,countdown=0,noticeTime
+let runControls,runAbort,runUI,mapChoice=[],dialogs=[],alertUntil=0,focusBefore=null
+const ready=()=>screen==='ride'&&!dialogs.length&&!busy&&!rider?.ended
+const look=()=>player.looks[+player.board]
+const resetClock=()=>{last=performance.now();accumulator=0}
+function toast(text,ms=2200){
+  clearTimeout(noticeTime)
+  notice.textContent=text;notice.classList.add('visible')
+  noticeTime=setTimeout(()=>notice.classList.remove('visible'),ms)
+}
+function fail(message,error){
+  busy=true
+  console.error(message,error||'')
+  loading.innerHTML=logo+'<p></p>'+ui.button('reload','restart','Reload game','primary')
+  loading.querySelector('p').textContent=message
+  loading.classList.remove('faded')
+  sound.update(null,false)
+}
+function redraw(){dirty=true}
+function syncSettings(){
+  world.cameraMode=prefs.camera
+  world.snowFX=prefs.snow
+  world.calm=prefs.calm
+  if(world.quality!==prefs.quality)world.setQuality(prefs.quality)
+  if(runUI)runUI.surface.classList.toggle('no-keys',!prefs.controls)
+  redraw()
+}
+function currentlySelected(){
+  const {n,r,mode}=player
+  return makeCourse(n,r,project.get(n,r),mode)
+}
+function record(c,mode=player.mode){
+  const v=read(recordKey(c,mode,player))
+  return typeof v==='number'&&v>0?v:0
+}
+function best(c,mode=player.mode){
+  const v=record(c,mode)
+  return v?(mode==='park'?ui.num(v)+' pts':elapsedText(v)):''
+}
+function setScreen(name){
+  screen=name
+  document.body.dataset.screen=name
+  redraw()
+}
+function stopRun(){
+  runControls?.clear()
+  runAbort?.abort()
+  runControls=runUI=runAbort=null
+  sound.update(null,false)
+}
+function closeAll(){
+  if(dialogs.includes('studio'))project.close()
+  dialogs=[];freeze=false
+  pop.replaceChildren()
+  view.inert=false
+  resetClock()
+  redraw()
+}
+function drawMenu(){
+  setScreen('menu')
+  view.innerHTML=ui.home(course,player.board,prefs,best(course))
+}
+function save(){savePlayer(player)}
+async function menu(refresh=false){
+  stopRun()
+  closeAll()
+  relief.dispose()
+  const next=currentlySelected()
+  const different=!course||course.seed!==next.seed||course.mode!==next.mode||JSON.stringify(next.tuning)!==JSON.stringify(course.tuning)
+  if(different||refresh){
+    busy=true
+    const id=setTimeout(()=>{loading.classList.remove('faded')},180)
+    try{
+      await world.load(next,player.board,look())
+      course=next
+    }catch(e){
+      clearTimeout(id)
+      fail('The mountain could not load. Check the game files or reload the page.',e)
+      return
+    }
+    clearTimeout(id)
+  }
+  world.view('menu')
+  rider=null
+  drawMenu()
+  syncSettings()
+  loading.classList.add('faded')
+  busy=false
+  resetClock()
+}
+function mapView(fresh=true){
+  if(fresh){
+    stopRun()
+    closeAll()
+    mapChoice=[player.n,player.r,player.mode]
+    relief.spin=-.11
+  }
+  const [n,r,m]=mapChoice
+  if(!relief.terrain||relief.n!==n)relief.build(n,project.values)
+  setScreen('map')
+  const scroll=$('.mountains')?.scrollLeft||0
+  view.innerHTML=ui.maps(relief,r,m,best)
+  const zone=$('#relief')
+  draggable(zone,dx=>{
+    relief.spin=clamp(relief.spin-dx*.008,-1.14,1.14)
+    redraw()
+  })
+  const buttons=$('.mountains')
+  if(buttons){
+    const active=$('.chosen')
+    buttons.scrollLeft=scroll
+    if(active.offsetLeft<scroll||active.offsetLeft+active.offsetWidth>scroll+buttons.clientWidth)
+      buttons.scrollLeft=active.offsetLeft-(buttons.clientWidth-active.offsetWidth)*.5
+  }
+}
+function gear(fresh=true){
+  if(fresh){setScreen('edit');world.view('edit')}
+  const offset=$('.palettes')?.scrollTop||0
+  view.innerHTML=ui.editor(player.board,look())
+  $('.palettes').scrollTop=offset
+  draggable($('#turn'),dx=>{world.angle+=dx*.016;redraw()})
+  redraw()
+}
+function overlay(key,push=true){
+  if(push){
+    if(!dialogs.length)focusBefore=document.activeElement
+    dialogs.push(key)
+  }
+  freeze=true
+  runControls?.clear()
+  sound.update(null,false)
+  view.inert=true
+  if(key==='studio')project.open(pop,course,()=>menu(),toast)
+  else pop.innerHTML=key==='pause'?ui.paused(course):key==='options'?ui.settings(prefs):key==='help'?ui.help():key==='credits'?ui.credits():key
+  if(key!=='studio')pop.querySelector('button')?.focus({preventScroll:true})
+  redraw()
+}
+function close(){
+  const previous=dialogs.pop()
+  if(previous==='studio'){
+    project.close()
+    menu()
+    return
+  }
+  if(dialogs.length){overlay(dialogs.at(-1),false);return}
+  closeAll()
+  if(focusBefore?.isConnected)focusBefore.focus({preventScroll:true})
+}
+function message(text,level='',seconds=1.3){
+  if(!runUI)return
+  runUI.notify.textContent=text
+  runUI.notify.className='live '+level
+  alertUntil=rider.time+seconds
+}
+function event(name,value){
+  sound.event(name,value)
+  if(name==='pass')message(rider.streak>=3?rider.streak+' gates in a row':'Gate clear','good',.8)
+  if(name==='miss')message('Missed gate   +'+penalty+'s','bad')
+  if(name==='field')message(value+' / '+course.moguls.bands.length+' mogul fields','good')
+  if(name==='bank')message('Deep snow','',.72)
+  if(name==='land'&&value>.54)message(value.toFixed(2)+' s airtime','good',1.08)
+  if(name==='style')message(value.clean?(value.angle?value.angle+'° spin':'Clean air')+'   +'+value.points:'Off balance',value.clean?'good':'bad')
+}
+function end(){
+  const mode=player.mode
+  const prev=record(course)
+  const value=mode==='park'?rider.points:rider.result
+  const pb=value>0&&(!prev||(mode==='park'?value>prev:value<prev))
+  if(pb)write(recordKey(course,mode,player),value)
+  stopRun()
+  setScreen('finish')
+  view.innerHTML=''
+  world.cameraMode='wide'
+  overlay(ui.stats(course,rider,best(course),pb))
+}
+function start(){
+  if(!course||busy)return
+  stopRun()
+  closeAll()
+  syncSettings()
+  sound.unlock()
+  setScreen('ride')
+  world.view('ride')
+  rider=spawn(course,player.board)
+  countdown=2.52
+  view.innerHTML=ui.hud(course,player.board,prefs)
+  runAbort=new AbortController()
+  runControls=controls($('#surface'),ready,()=>false,runAbort.signal)
+  runUI={surface:$('#surface'),bar:$('.track-progress'),clock:$('#clock'),gates:$('#counter'),notify:$('#notify'),launch:$('#launch'),speed:$('#speed')}
+  alertUntil=0
+  resetClock()
+  updateHUD()
+}
+function updateHUD(){
+  const r=rider,c=course,h=runUI
+  const speed=Math.round(r.speed*3.6)
+  h.speed.textContent=speed
+  h.speed.parentElement.style.setProperty('--sweep',Math.min(260,speed*2.22)+'deg')
+  h.bar.style.setProperty('--progress',clamp(r.d/c.length))
+  h.clock.textContent=elapsedText(r.time+penalty*(r.index-r.passes))
+  h.gates.textContent=c.moguls?r.fields+' / '+c.moguls.bands.length+' fields':c.mode==='race'?r.passes+' / '+c.gates.length+' gates':c.mode==='park'?(r.air>.1?Math.round(Math.abs(r.spin/Math.PI*180))+'°':r.points+' pts'):Math.max(0,Math.round(c.length-r.d))+' m left'
+  if(r.time>0&&r.time>=alertUntil)h.notify.className=''
+  const sign=countdown>0?(countdown>1.68?'3':countdown>.84?'2':'1'):r.time<.48?'GO':''
+  if(h.launch.dataset.sign!==sign){
+    h.launch.dataset.sign=sign
+    const tip=c.moguls?'Carve between the bumps':c.mode==='race'?'Ride between the flags':c.mode==='park'?'Hold a turn in the air to spin':'Drag anywhere to carve'
+    h.launch.innerHTML=sign?sign+(countdown>0?'<small>'+tip+'</small>':''):''
+  }
+}
+function pause(){if(ready())overlay('pause')}
+function camera(){
+  const list=Object.keys(cameras)
+  prefs.camera=list[(list.indexOf(prefs.camera)+1)%list.length]
+  syncSettings();save();message(cameras[prefs.camera])
+}
+function refreshChoices(){
+  if(dialogs.at(-1)==='options'){
+    const scroll=$('.prefs').scrollTop
+    overlay('options',false)
+    $('.prefs').scrollTop=scroll
+  }
+  if(screen==='menu')drawMenu()
+}
+function action(str){
+  const [key,a,b]=str.split(':')
+  if(key==='reload'){location.reload();return}
+  if(busy)return
+  switch(key){
+    case 'start':case 'restart':start();break
+    case 'pause':pause();break
+    case 'resume':if(dialogs.at(-1)==='pause')close();break
+    case 'camera':camera();break
+    case 'help':case 'credits':case 'options':case 'studio':overlay(key);break
+    case 'close':close();break
+    case 'end-map':case 'map':mapView();break
+    case 'edit':gear();break
+    case 'quit':case 'back':menu();break
+    case 'sport':
+      if(player.board!==!!+a){
+        player.board=!!+a;save()
+        world.setRider(player.board,look())
+        screen==='edit'?gear(false):drawMenu()
+      }
+      break
+    case 'reset-look':
+      player.looks[+player.board]={...(player.board?defaultBoard:defaultSkier)}
+      save();world.setRider(player.board,look());gear(false);break
+    case 'rotate':world.angle+=+a*Math.PI*.34;redraw();break
+    case 'color':look()[a]=+b;save();world.setRider(player.board,look());gear(false);break
+    case 'mode':mapChoice[2]=a;mapView(false);break
+    case 'mountain':mapChoice[0]=(mapChoice[0]+mountains.length+(+a))%mountains.length;mapView(false);break
+    case 'route':mapChoice[1]=+a;mapView(false);break
+    case 'pick':mapChoice[0]=+a;mapView(false);break
+    case 'reset-map':relief.spin=-.11;redraw();break
+    case 'choose':[player.n,player.r,player.mode]=mapChoice;save();menu();break
+    case 'sound':case 'set':{
+      const k=key==='sound'?'sound':a
+      prefs[k]=!prefs[k]
+      if(k==='sound'){sound.set(prefs[k]);if(prefs[k])sound.tone(575)}
+      save();syncSettings();refreshChoices()
+      if(k==='controls'&&!prefs[k])toast('Drag to steer. Use a keyboard for jumps and braking.')
+      break
+    }
+    case 'cam':prefs.camera=a;syncSettings();save();refreshChoices();break
+    case 'quality':prefs.quality=a;syncSettings();save();refreshChoices();break
+  }
+}
+function hotkey(e){
+  if(e.defaultPrevented||e.ctrlKey||e.metaKey||e.altKey||e.repeat||busy)return
+  if(e.code==='Escape'){
+    if(screen==='finish')action('quit')
+    else if(dialogs.length)action('close')
+    else if(screen==='ride')action('pause')
+    else if(screen!=='menu')action('back')
+    e.preventDefault()
+    return
+  }
+  if(dialogs.length||/^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName)||e.target.isContentEditable)return
+  let command=null
+  if(screen==='ride')command={KeyP:'pause',KeyR:'restart',KeyC:'camera',KeyM:'sound'}[e.code]
+  if(screen==='menu'&&e.target.tagName!=='BUTTON')command={Enter:'start',Space:'start',KeyM:'sound'}[e.code]
+  if(command){e.preventDefault();action(command)}
+}
+function frame(t){
+  const delta=Math.min(.16,Math.max(0,(t-last)/1000))
+  if(document.hidden||busy||!world.rider||(freeze&&!dirty)||(screen==='map'&&!dirty)){
+    last=t
+    return
+  }
+  if(screen==='menu'&&!dirty&&delta<1/32)return
+  last=t
+  dirty=false
+  if(screen==='map'){
+    relief.render($('#relief'),mapChoice[1])
+    return
+  }
+  if(ready()){
+    let dt=delta
+    if(countdown>0){
+      countdown-=dt
+      dt=Math.max(0,-countdown)
+    }
+    accumulator+=dt
+    while(accumulator>=step&&!rider.ended){
+      tick(rider,course,runControls.input,step,prefs.assist,event)
+      accumulator-=step
+    }
+    updateHUD()
+    sound.update(rider,true)
+    if(rider.ended)end()
+  }
+  world.frame(freeze?0:delta,rider,freeze)
+}
+function loop(t){
+  try{frame(t);requestAnimationFrame(loop)}
+  catch(e){fail('Rendering stopped. Reload to return to the mountain.',e)}
+}
+async function boot(){
+  loading.insertAdjacentHTML('afterbegin',logo)
+  document.addEventListener('click',e=>{
+    const control=e.target.closest('[data-do]')
+    if(control&&!control.disabled)action(control.dataset.do)
+  })
+  document.addEventListener('keydown',hotkey)
+  window.addEventListener('blur',pause)
+  document.addEventListener('visibilitychange',()=>{if(document.hidden)pause();resetClock()})
+  canvas.addEventListener('webglcontextlost',e=>{e.preventDefault();fail('The graphics device paused. Reload to continue.')})
+  window.addEventListener('resize',()=>{world?.resize();redraw()})
+  document.fonts.ready.then(redraw)
+  try{
+    world=new World(canvas,prefs)
+    relief=new Relief(world.renderer)
+    syncSettings()
+    await project.sync()
+    await menu()
+    requestAnimationFrame(loop)
+  }catch(e){fail('AlpineWorld needs WebGL 2. Use a recent version of Safari, Chrome, Firefox or Edge with graphics acceleration enabled.',e)}
+}
+if(__TEST__)window.testGame={get world(){return world},get player(){return player},get course(){return course},get screen(){return screen},get r(){return rider},get dialogs(){return dialogs},get ready(){return !busy},get controls(){return runControls},project,action,frame,redraw,get launch(){return countdown}}
+boot()

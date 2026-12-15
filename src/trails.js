@@ -1,0 +1,101 @@
+import {buildMoguls} from './moguls.js'
+import {settingsFor} from './config.js'
+export const clamp = (x, a = 0, b = 1) => Math.min(b, Math.max(a, x))
+export const mix = (a, b, k) => a + (b - a) * k
+export const damp = (a, b, rate, dt) => mix(a, b, -Math.expm1(-dt * rate))
+export const smooth = (a, b, v) => { const k = clamp((v - a) / (b - a)); return k * k * (3 - 2 * k) }
+export function random(seed) {
+  return () => {
+    seed = (seed + 0x6D2B79F5) | 0
+    let t = Math.imul(seed ^ (seed >>> 15), 1 | seed)
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296
+  }
+}
+export const grades = ['Easy', 'Intermediate', 'Expert']
+export const gradeColors = ['#3ba9ff', '#ff574b', '#152035']
+// The 3D panoramas use real elevation samples. Routes are designed for play.
+export const mountains = [
+  { id: 'vento', name: 'Vento', area: 'Dolomites', country: 'Italy', summit: 2840, temp: -6, sky: 'Sunny', type: 'sun', snow: 19, weather: 0, forest: 1, pitch: .225, seed: 131, 
+    runs: [['Suncrest', 1020], ['Falcon Ridge', 1490], ['La Rocca', 1670]] },
+  { id: 'arolla', name: 'Arolla', area: 'Valais', country: 'Switzerland', summit: 3420, temp: -11, sky: 'Clear', type: 'sun', snow: 12, weather: 1, forest: .45, pitch: .255, seed: 362, 
+    runs: [['Glacier View', 1190], ['Blue Ice', 1380], ['La Face', 2080]] },
+  { id: 'kestrel', name: 'Kestrel', area: 'Rockies', country: 'Canada', summit: 2580, temp: -8, sky: 'Sunset', type: 'sunset', snow: 27, weather: 2, forest: 1.1, pitch: .24, seed: 571, 
+    runs: [['Golden Mile', 1530], ['Cedar Run', 1820], ['Grizzly Bowl', 1910]] },
+  { id: 'asahi', name: 'Asahi', area: 'Nagano', country: 'Japan', summit: 2180, temp: -5, sky: 'Snowfall', type: 'snow', snow: 46, weather: 3, forest: 1.28, pitch: .215, seed: 446, 
+    runs: [['Birch Path', 870], ['Snow Garden', 1470], ['White Fox', 1660]] },
+  { id: 'lumiere', name: 'Lumière', area: 'Chamonix', country: 'France', summit: 3210, temp: -4, sky: 'Sunrise', type: 'sunset', snow: 16, weather: 4, forest: .74, pitch: .26, seed: 237, 
+    runs: [['Rosée', 940], ['Vallon Blanc', 1720], ['Aiguille', 2280]] },
+  { id: 'boreal', name: 'Boreal', area: 'Lyngen', country: 'Norway', summit: 1280, temp: -14, sky: 'Aurora', type: 'moon', snow: 23, weather: 5, forest: .82, pitch: .23, seed: 769, 
+    runs: [['North Star', 1130], ['Polar Line', 1370], ['Midnight', 1700]] }
+]
+
+export function makeCourse(mountain = 0, route = 0, patch = {}, mode = 'race') {
+  const tuning = settingsFor(mountains[mountain],patch)
+  const m = {...mountains[mountain], snow:tuning.powder}, [name, length] = m.runs[route]
+  const seed = m.seed + route * 123, rng = random(seed)
+  const {abs, max, min, sin, cos, exp} = Math
+  const p = rng() * 6, q = rng() * 6
+  const grade = (m.pitch + route * .065)*tuning.pitch/100, width = 16 - route * 2.15
+  const amp = (13 + route * 3.25)*tuning.bends/100, freq = (.85 + .22 * rng()) / (76 - route * 5)
+  const taper = d => smooth(4, 108, d)
+  const center = d => taper(d) * amp * (sin(d*freq+p) + .42 * sin(.0237*d+q) + .11*sin(.047*d+p*3))
+  const direction = d => Math.atan((center(d+1)-center(d-1))*.5)
+  const half = d => width + (1.62*sin(.021*d+q) + 1.10*sin(d*.048+p))*smooth(10,80,d) + 4*smooth(length-80,length,d) - 4.3*(1-smooth(2,54,d))
+  function middle(d) {
+    // Short launch bench, broad rolls, steeper traverse, then a run-out.
+    const u = max(0,d), scale = smooth(4,52,d)
+    const a = (grade-.043)*13*(1-exp(-u/13))
+    const b = (2.1*sin(.030*d+q)+1.3*sin(.049*d+p)+.33*sin(.115*d+q))*scale
+    return -grade*u + a + b - min(d,0)*.043 + (grade-.06)*max(0,d-length-5)
+  }
+  const moguls=mode==='bumps'?buildMoguls(length,route,seed,tuning.moguls/100):null
+  const rolls = []
+  for(let d=183+rng()*50; d<length-90; d+=202+rng()*95){
+    rolls.push({d, x: (rng()-.5)*width*.85, size: (1.03+.21*route)*(.93+rng()*.34)*tuning.jumps/100})
+  }
+  if(moguls)rolls.length=0
+  if(mode==='park'){
+    rolls.length=0
+    for(let d=118; d<length-75; d+=120+rng()*46){
+      rolls.push({d,x:Math.sin(d*.075)*2.95,size:(2.45+route*.24)*(.92+rng()*.26)*tuning.jumps/100,park:true})
+    }
+  }
+  function heightAt(x, d, c = center(d), floor = middle(d), w = half(d)) {
+    const offset=x-c, v=abs(offset), off=max(0,v-w+.4), fall=sin(.024*d+p)
+    let y=floor
+    const t=smooth(2,44,d)
+    y+=t*(offset*.038*fall + .0035*min(550,offset*offset)*(.55+.45*fall)+.067*sin(.37*x+.064*d)*cos(.19*d))
+    const drift=sin(.61*x-.43*d+q)*cos(.24*x+.518*d)+.47*cos(.41*x+.28*d+p)*sin(.57*x-.62*d)
+    const fluff=(mode==='free'?.044:.011)+.081*smooth(w-2.62,w+1.18,v)
+    y+=t*fluff*drift*(.29+tuning.powder/49)
+    if(moguls)y+=moguls.bump(offset,d,w)
+    // A gradual lip takes the weight off the skis without an abrupt step.
+    if (d>100) for (const roll of rolls) {
+      const dz = d-roll.d
+      if(abs(dz)<14) {
+        const lip=roll.park ? Math.pow(smooth(-14,1.62,dz),2.42)*(1-smooth(-.54,3.7,dz)) : smooth(-11.9,-.25,dz)*(1-smooth(-.25,6.9,dz))
+        y+=roll.size*lip*(1-smooth(roll.park?3.4:2.5,roll.park?6.1:8.5,abs(offset-roll.x)))
+      }
+    }
+    if(off>0){
+      const ridge=smooth(0,4,off)*(.74+.28*sin(d*.35+x*.3)+.22*cos(d*.77+x))
+      const cliff=off*(.22 + .059*route + .175*sin(.021*d+q+Math.sign(offset)*2.54))
+      const humps=sin(.18*x+.093*d+p)*.55+cos(.061*x-.14*d)*1.2+sin(.34*d+q-.63*x)*.23
+      const spine=1-abs(sin(.064*x+.054*d+p+.26*sin(.067*d)))
+      const walls=.21+.135*sin(q+.096*x+d*.026)+.074*cos(x*.174-d*.092)+.27*spine*spine
+      y+=ridge+smooth(0,14,off)*(cliff+humps+.16*drift)+max(0,off-10)*walls
+    }
+    return y
+  }
+  const gates=[]
+  let i=0
+  for(let d=54;d<length-36;d+=60-7*route+Math.round(rng()*12)){
+    const bend=(i%2?1:-1)*(4.2+route*1.08+rng()*2.6)
+    const x=center(d)+bend*smooth(48,125,d)
+    gates.push({d,x,index:i,half:(5.85-route*.95)*tuning.gates/100,red:i%2===1})
+    i++
+  }
+  const drop=Math.round(-middle(length)), distance = Math.round(Math.hypot(length,drop))
+  return {mountain, route, m, tuning, mode, seed, name, length, distance, grade, width, drop, center, direction, half, middle, heightAt, moguls, gates:mode==='race'?gates:[], rolls}
+}
