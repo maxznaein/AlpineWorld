@@ -226,8 +226,8 @@ export class Lift{
     this.sample=sample
     this.cross=cross
   }
-  update(t,d){
-    this.chairs.update(t,d)
+  update(t,d,air=t){
+    this.chairs.update(t,d,air)
     this.root.visible=d<100
     if(d>=100)return
     for(const {m,i} of this.groups){

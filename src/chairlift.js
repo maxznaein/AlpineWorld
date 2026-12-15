@@ -115,7 +115,7 @@ export class Chairlift{
     const types=[chair(false),chair(true)]
     this.seats=Array.from({length:Math.round(total/31)},(_,i)=>put(this.root,types[+(i%3!==0)],mat))
   }
-  update(time,d){
+  update(time,d,air=time){
     this.root.visible=d<427
     if(!this.root.visible)return
     const {sample,total}=this.track
@@ -132,10 +132,10 @@ export class Chairlift{
       const yaw=Math.atan2(b.x-a.x,b.z-a.z)
       // A hanger is a pendulum of about two metres: it swings near 2 rad/s,
       // leans away from a crosswind and settles again. Riders stay upright.
-      const air=c.wind.sample(time,point.x,point.z,c.exposure(-point.z),this.air)
-      const cross=air.x*Math.cos(yaw)-air.z*Math.sin(yaw)
-      const push=Math.min(.13,.00105*air.speed*air.speed)
-      m.rotation.set(.012*Math.sin(.86*time+i)+.004*air.speed*Math.sin(2.1*time+i*1.7),yaw,
+      const wind=c.wind.sample(air,point.x,point.z,c.exposure(-point.z),this.air)
+      const cross=wind.x*Math.cos(yaw)-wind.z*Math.sin(yaw)
+      const push=Math.min(.13,.00105*wind.speed*wind.speed)
+      m.rotation.set(.012*Math.sin(.86*time+i)+.004*wind.speed*Math.sin(2.1*time+i*1.7),yaw,
         cross*push+(.014+.6*push)*Math.sin(2.1*time+i),'YXZ')
     })
   }

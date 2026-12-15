@@ -114,11 +114,16 @@ export class World {
     const time=this.time,c=this.c,cam=this.camera,hero=this.rider,ar=cam.aspect,portrait=ar<.89
     const ride=this.mode==='ride',edit=this.mode==='edit'
     const r=ride?state:this.idle
+    // The run clock drives the wind once the rider is moving, so the gust
+    // that bends the trees is the gust the rider feels. It counts down to
+    // zero through the start so nothing jumps when the gate opens.
+    this.wind=ride?(r.time>0?r.time:Math.min(0,(this.wind>0?-2.52:this.wind)+dt)):(this.wind||0)+dt
+    const air=this.wind
     this.field.update(r.d)
-    this.scenery.update(r.d,this.showFlags!==false,time,this.quality)
-    if(this.snowFX!==false&&this.quality!=='eco')this.scenery.forest.shed(time,r.d,c.wind,this.puff??=(x,y,z,h)=>this.fx.puff(x,y,z,h))
+    this.scenery.update(r.d,this.showFlags!==false,air,this.quality)
+    if(this.snowFX!==false&&this.quality!=='eco')this.scenery.forest.shed(air,r.d,c.wind,this.puff??=(x,y,z,h)=>this.fx.puff(x,y,z,h))
     this.sky.update(time,r,ride)
-    this.lift.update(time,r.d)
+    this.lift.update(time,r.d,air)
     hero.root.visible=true
     hero.firstPerson(ride&&this.cameraMode==='eyes')
     if(!ride){
@@ -182,6 +187,7 @@ export class World {
       }
     }
     cam.updateProjectionMatrix()
+    this.fx.windTime=air
     this.fx.tick(freeze?0:dt,time,cam,r,ride,this.yaw,this.renderer.domElement.height,this.quality!=='eco',this.snowFX!==false)
     this.renderer.render(this.scene,cam)
   }

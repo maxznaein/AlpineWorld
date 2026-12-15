@@ -428,8 +428,20 @@ export class Rider {
     const riding=mode==='ride', r=riding?state:null,board=this.board
     const glide=r?clamp(r.speed/17):0, speed=glide*glide*(3-2*glide)
     const reversed=r?.switch?-1:1
-    const edge=(r?.edge||0)*reversed
-    const lean=(r?.lean??r?.edge??0)*reversed
+    // A lost edge puts the rider on the uphill hip with the skis or board
+    // across the slope: the same lean as a carve taken past the point of
+    // balance, held until the slide slows and they push back up.
+    const downTime=r?.down||0
+    const fallen=downTime>0?smooth(0,.17,1.25-downTime)*smooth(0,.45,downTime):0
+    const fallSide=(r?.downSide||1)*reversed
+    const edge=mix((r?.edge||0)*reversed,fallSide,fallen)
+    const lean=mix((r?.lean??r?.edge??0)*reversed,fallSide,fallen)
+    // Inclination grows faster than the edge signal near the limit, where
+    // a rider holding two g is laid over well past forty-five degrees.
+    const deep=1+.36*edge*edge
+    const toe=board?max(0,lean):0, heel=board?max(0,-lean):0
+    const wobble=r?.wobble||0
+    const grab=r?.grab||0, grabKind=r?.grabKind||0
     const transfer=(r?.edgeRate||0)*reversed
     const mass=abs(lean), pressure=r?.press??mass
     const air=smooth(.002,.84,r?.jump||0)
@@ -437,6 +449,7 @@ export class Rider {
     const load=r?.terrainLoad||0,land=r?.land||0,pop=r?.takeoff||0
     const prepare=r?.launch>0?1-clamp(r.launch/.088):0
     const elapsed=r?.time??time
+    const shake=sin(elapsed*13.7),sway=sin(elapsed*9.3+1.1)
     const stroke=(r?.pumping||0)*(1-.74*abs(edge))
     const plant=sin(elapsed*7.82-.57)
     const breathe=sin(time*2.17+.38)
@@ -447,20 +460,25 @@ export class Rider {
     const stance=(board?.09:.100)*speed+(board?.049:.122)*mass+(board?.041:.053)*pressure
     // Draw the knees up ahead of contact instead of snapping into a squat.
     const anticipate=r&&!r.contact&&r.vy<0?smooth(.04,.34,r.air)*(1-smooth(.1,1.18,r.jump)):0
+    // Heel side is a seat on a low chair. Toe side drives both knees at
+    // the snow with the hips forward over the edge and the back long.
     const compress=stance+.052*anticipate+.113*(r?.bump||0)+.105*tuck+.175*land+.087*prepare+.081*brake+.139*air+.051*load+.026*stroke*plant
-    const crouch=clamp(compress,-.014,board?.309:.389)
-    const pelvisY=board?max(.643+.091*abs(edge)+.072*max(0,edge),.93-crouch+bounce):.982-crouch+bounce
-    const bodySway=lean*(board?.434:.484)+.042*edge-.018*transfer
-    const back=board?.007+.052*brake-.036*speed+.034*air:.038+.026*speed+.44*crouch-.049*stroke*plant
+      +.07*heel+.04*toe+.15*grab+.05*wobble*(1+shake)
+    const crouch=clamp(compress,-.014,(board?.309:.389)+.14*grab+.05*heel)
+    const upright=board?max(.643+.091*abs(edge)+.03*toe-.21*grab,.93-crouch+bounce):.982-crouch+bounce
+    const pelvisY=mix(upright,board?.42:.37,fallen)
+    const bodySway=lean*((board?.434:.484)+.11*toe)*mix(1,deep,.55)+.042*edge-.018*transfer+.05*wobble*sway+.17*fallen*fallSide
+    const back=board?.007+.052*brake-.036*speed+.034*air:.038+.026*speed+.44*crouch-.049*stroke*plant-.07*wobble
     const hips=vec(bodySway+.019*quiet-(board?.039+.223*crouch:0),pelvisY,back)
     const stanceYaw=board?-1.37+.082*lean:lean*.238+transfer*.045
     const pelvisRight=vec(1,0,0).applyQuaternion(axisY(stanceYaw))
     const pelvisPitch=board?.014*transfer-.045*lean:-.048*lean
     this.spinGroup.rotation.y=(reversed<0?PI:0)+(r?.spin||0)-(r?.skid||0)
     const skew=(r?.skid||0)*reversed
-    const boardRoll=-(.578*edge-.361*skew)*(1-air)
-    this.boardBase.rotation.set(air*(.091*sin(elapsed*4.3)-.085),0,boardRoll,'YXZ')
-    this.boardBase.position.y=.122*abs(sin(boardRoll))+.012*air
+    const boardRoll=-(.578*edge*deep-.361*skew*(1-fallen))*(1-air)
+    // Pull the board up to the hand. A tail grab pokes the nose down.
+    this.boardBase.rotation.set(air*(.091*sin(elapsed*4.3)-.085)-(grabKind===3?.34:grabKind===0?-.1:.08)*grab,0,boardRoll+(grabKind===2?.3:grabKind<2?-.24:0)*grab,'YXZ')
+    this.boardBase.position.y=.122*abs(sin(boardRoll))+.012*air+.17*grab
 
     // Mount first, then solve both legs against the same pelvis. The
     // outside leg sets the highest reachable hip position during a carve.
@@ -472,11 +490,17 @@ export class Rider {
         base.rotation.y=-PI/2-.252*s
       }else{
         const wedge=brake*(1-clamp(abs(skew)*1.5))
-        const amount=-(.55*edge+.082*lean+s*wedge*.22-.34*skew)*(1-air)
-        const spread=.186+.022*speed+.135*brake-.021*tuck+.043*air+.021*mass
+        const amount=-(.55*edge*deep+.082*lean+s*wedge*.22-.34*skew*(1-fallen))*(1-air)
+        const spread=.186+.022*speed+.135*brake-.021*tuck+.043*air+.021*mass+.05*wobble
+        // Each grab has its own shape: a safety tucks both skis up level,
+        // a mute crosses the tips, a japan folds one knee in behind, and
+        // a tail grab drops the tips so the tail comes up to the hand.
+        const cross=grabKind===1?.4*grab:0
+        const fold=grabKind===2&&s>0?grab:0
+        const tips=grabKind===3?-.42*grab:0
         // Inside boot leads. A snowplough brings the tips together.
-        base.rotation.set(air*(s*.079+.073),s*wedge*.18-edge*.021+s*stroke*plant*.047+s*air*.084,amount,'YXZ')
-        base.position.set(s*spread,.049*abs(sin(amount))+.031*air*(1+s),s*(.022-.109*lean+.031*air+.056*stroke*plant))
+        base.rotation.set(air*(s*.079+.073)+tips+.3*fold,s*wedge*.18-edge*.021+s*stroke*plant*.047+s*air*.084-s*cross+.5*fold,amount-.35*fold,'YXZ')
+        base.position.set(s*spread-.1*fold,.049*abs(sin(amount))+.031*air*(1+s)+.15*grab+.1*fold,s*(.022-.109*lean+.031*air+.056*stroke*plant)+.12*fold)
       }
       const ankle=vec(0,.171,-.008).applyQuaternion(base.quaternion).add(base.position)
       const footRight=vec(1,0,0).applyQuaternion(base.quaternion)
@@ -486,6 +510,7 @@ export class Rider {
         footRight.applyQuaternion(this.boardBase.quaternion)
         bend.applyQuaternion(this.boardBase.quaternion)
         bend.z+=s*.147-.072*edge+.071*airborneTurn
+        bend.x+=.42*toe-.12*heel
         bend.multiplyScalar(.63).add(vec(0,.92,0).applyQuaternion(this.boardBase.quaternion))
       }else{
         bend.x+=edge*.61+.21*transfer+s*(.07+.17*brake+.079*air)
@@ -506,7 +531,8 @@ export class Rider {
     const backwards=reversed<0&&!board
     const torsoAngle=shoulderCounter+skew*(board?.57:.4)+(riding?.095*airborneTurn:board?.056+.057*quiet:-.077+.038*quiet)+(backwards?.56:0)
     const bodyPitch=(board?.181:.161)+speed*(board?.18:.264)+tuck*(board?.18:.452)+.107*land+.097*brake+.115*prepare+.044*mass+.116*air+.088*stroke*plant
-    const sideBend=-(board?.331:.26)*lean-.081*edge+.027*quiet
+      -.15*toe+.1*heel+(board?.3:.36)*grab+wobble*(.11*shake-.17)-(board?.1:.3)*fallen
+    const sideBend=-(board?.331:.26)*lean-.081*edge+.027*quiet+.07*wobble*sway-.5*fallen*fallSide
     // Rotate around the fall line as well as the athlete's local waist.
     // This preserves a counter-rotated chest above the downhill ski.
     this.body.position.copy(hips)
@@ -549,6 +575,39 @@ export class Rider {
       }
       if(airborneTurn){
         palm.lerp(hips.clone().add(vec(.19*s,.32,-.34)),abs(airborneTurn)*.86)
+      }
+      // Saving a stumble: both arms fly out and circle against the fall.
+      if(wobble){
+        palm.addScaledVector(torsoRight,s*.2*wobble)
+        palm.y+=wobble*(.24+.15*sin(elapsed*11.3+s*2.6))
+      }
+      if(fallen){
+        // The uphill hand drags in the snow and the other one balances.
+        const uphill=s*fallSide>0||board
+        palm.x+=fallSide*.22*fallen
+        palm.y=mix(palm.y,uphill?.09:hips.y+.5,fallen)
+      }
+      if(grab){
+        let hold=null
+        if(board){
+          // Indy: back hand, toe edge. Mute: front hand, toe edge. Melon:
+          // front hand, heel edge. Tail: back hand on the tail.
+          const hand=grabKind===0||grabKind===3?1:-1
+          if(s===hand)hold=vec(grabKind===2?-.17:grabKind===3?0:.17,.035,grabKind===3?.78:grabKind===0?.07:-.08)
+            .applyQuaternion(this.boardBase.quaternion).add(this.boardBase.position)
+        }else{
+          const right=this.parts[1].base,left=this.parts[0].base
+          if(grabKind===0&&s>0)hold=vec(.085,.075,.04).applyQuaternion(right.quaternion).add(right.position)
+          if(grabKind===1&&s>0)hold=vec(.02,.075,-.36).applyQuaternion(left.quaternion).add(left.position)
+          if(grabKind===2&&s<0)hold=vec(-.07,.085,.14).applyQuaternion(right.quaternion).add(right.position)
+          if(grabKind===3&&s>0)hold=vec(0,.05,.56).applyQuaternion(right.quaternion).add(right.position)
+        }
+        if(hold)palm.lerp(hold,grab)
+        else{
+          // The free arm goes out and up for balance and for style.
+          palm.addScaledVector(torsoRight,s*.16*grab)
+          palm.y+=.2*grab
+        }
       }
       palm.y=max(.072,palm.y)
       const delta=palm.clone().sub(shoulder)

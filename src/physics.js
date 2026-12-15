@@ -11,10 +11,22 @@ export function spawn(course, board = false) {
     x:0,d:0,y:course.heightAt(0,0),ground:course.heightAt(0,0),yaw:0,turn:0,edge:0,vy:0,speed:0,
     tuck:0, brake:0, pitch:-.043,bank:0,off:0,air:0,maxAir:0,jump:0,land:0,
     bump:0,fields:0,time:0, top:0, length:0, index:0, passes:0, streak:0,bestStreak:0, ended:false,board,
-    trace:[], points:0, spins:0, spin:0, spinVelocity:0, switch:false, skid:0, skidSide:1, lean:0, edgeRate:0, press:0, terrainLoad:0, gaze:0, launch:0, takeoff:0, pumping:0, result:0, carve:0, rough:0, contact:true, lastTakeoff:-1, collision:0
+    trace:[], points:0, spins:0, spin:0, spinVelocity:0, switch:false, skid:0, skidSide:1, lean:0, edgeRate:0, press:0, terrainLoad:0, gaze:0, launch:0, takeoff:0, pumping:0, result:0, carve:0, rough:0, contact:true, lastTakeoff:-1, collision:0,
+    // Snow contact: sideways load in g, how much of the turn is skidded,
+    // what is under the edges, and the wind along the direction of travel.
+    load:1, slip:0, wash:0, washTime:0, ice:0, soft:0, crust:0, wind:0, gust:0,
+    // Balance: a stagger that the rider saves, or a slide on the hip.
+    wobble:0, down:0, downSide:1, falls:0,
+    grab:0, grabTime:0, grabKind:0, grabs:0
   }
 }
 export const still = () => ({steer:0,brake:false,tuck:false,jump:false})
+export const grabs={board:['Indy','Mute','Melon','Tail grab'],ski:['Safety','Mute','Japan','Tail grab']}
+export const grabName=(board,kind)=>(board?grabs.board:grabs.ski)[kind]||''
+function tumble(r,side,emit){
+  r.down=1.25;r.downSide=side;r.wobble=1;r.falls++
+  emit('fall')
+}
 export function tick(r,c,u,dt,assist=true,emit=()=>{}){
   if(r.ended)return
   const board=r.board
@@ -34,15 +46,26 @@ export function tick(r,c,u,dt,assist=true,emit=()=>{}){
   const fall=(c.heightAt(x,d-.45)-c.heightAt(x,d+.45))/.9
   const cross=(c.heightAt(x-.45,d)-c.heightAt(x+.45,d))/.9
   const rising = r.time<.48
-  const brake=!!u.brake, tuck=!!u.tuck&&!brake
+  const down=r.down>0
+  r.down=max(0,r.down-dt)
+  r.wobble=damp(r.wobble,0,2.3,dt)
+  const brake=!!u.brake&&!down, tuck=!!u.tuck&&!brake&&!down
+  const snow=traveling&&c.surface?c.surface(x,d,r.snow??={}):null
+  const ice=snow?snow.ice:0
+  r.ice=damp(r.ice,ice,18,dt)
+  r.soft=damp(r.soft,snow?snow.soft:0,12,dt)
+  r.crust=damp(r.crust,snow?snow.crust:0,12,dt)
   // At speed a rider pivots across the fall line to shed velocity. A
   // slower skier can brake with a wedge and the board uses its uphill edge.
   if(brake&&r.brake<.05)r.skidSide=board?(r.switch?-1:1):(Math.sign(r.turn)||Math.sign(r.edge)||1)
   r.brake=damp(r.brake,brake?1:0,8,dt)
   const check=board?1.10:.91*smooth(5,15,speed)
-  r.skid=damp(r.skid,brake&&traveling?check*r.skidSide:0,brake?5:7.1,dt)
+  // When the edges let go the tails step out, so the skis point further
+  // into the turn than the rider is travelling. On the hip they go sideways.
+  const drift=down?1.22*r.downSide:Math.sign(r.edge)*r.wash*(board?.3:.25)
+  r.skid=damp(r.skid,brake&&traveling?check*r.skidSide:traveling?drift:0,brake?5:7.1,dt)
   r.tuck=damp(r.tuck,tuck?1:0,5,dt)
-  r.turn=damp(r.turn,clamp(u.steer||0,-1,1),board?6.4:8.8,dt)
+  r.turn=damp(r.turn,down?0:clamp(u.steer||0,-1,1)*(1-.3*r.wobble),board?6.4:8.8,dt)
   const steer=r.turn, side=Math.sign(offset)
   // The steering aid follows the trail tangent. The gates are up to the rider.
   const aim=assist?atan((c.center(d+23)-x)/30):atan(cross*.55)
@@ -53,9 +76,29 @@ export function tick(r,c,u,dt,assist=true,emit=()=>{}){
   target=mix(target,-side*.75,wall*wall)
   const maxRate=(board?1.43:1.62)*(1-.39*speedK)*dt
   const next=damp(r.yaw,target,traveling?3.80:1.05,dt)
-  const twist=clamp(next-r.yaw,-maxRate,maxRate)
+  let twist=clamp(next-r.yaw,-maxRate,maxRate)
+  // An edge holds only so much. Groomed snow carries well over two g for a
+  // strong skier, a little less for one board edge, and ice far less.
+  // Past that the turn opens out whatever the rider asks for.
+  const hold=9.81*(board?2.1:2.3)*(snow?snow.grip:1)*(1-.28*r.off)
+  let demand=speed*abs(twist)/dt
+  if(traveling&&demand>hold*1.22){twist*=hold*1.22/demand;demand=hold*1.22}
   r.yaw+=twist
   const lateral=speed*twist/dt
+  // A ski bent onto its edge follows an arc of its sidecut radius times
+  // the cosine of the edge angle. Any tighter and the tail has to be
+  // pushed round, which is how short turns at low speed are made.
+  const carved=(board?8.4:15.5)*cos(min(1.25,atan(demand/9.81)*1.12+.1))
+  const pivot=demand>.6?smooth(1.15,2.7,carved*demand/max(1,speed*speed)):0
+  const slide=smooth(.8,1.22,demand/hold)
+  r.wash=damp(r.wash,traveling?max(slide,.55*pivot*speedK):0,11,dt)
+  r.slip=damp(r.slip,traveling?clamp(max(r.wash,abs(r.skid)*.8)):0,13,dt)
+  r.load=damp(r.load,traveling?clamp(hypot(1,lateral/9.81)*(1+.45*r.terrainLoad)+.7*r.land,.2,3.4):0,10,dt)
+  // Ice that will not hold at speed first unsettles the rider, then puts
+  // an unassisted rider who keeps forcing the turn onto their hip.
+  r.washTime=traveling&&slide>.92&&speed>15?r.washTime+dt:max(0,r.washTime-2*dt)
+  if(r.washTime>.2)r.wobble=max(r.wobble,.5+.5*ice)
+  if(r.washTime>.8&&!assist&&!down&&ice>.4){r.washTime=0;tumble(r,Math.sign(twist)||1,emit)}
   // The ski rolls first. The mass of the rider follows the new edge,
   // and carries through it briefly on a change of direction.
   const lastEdge=r.edge
@@ -82,13 +125,23 @@ export function tick(r,c,u,dt,assist=true,emit=()=>{}){
   r.terrainLoad=damp(r.terrainLoad,traveling?clamp((r.pitch-lastPitch)*speed/dt/10,-1,1):0,11,dt)
   r.press=damp(r.press,traveling?clamp(.74*abs(r.edge)+abs(r.edgeRate)*.14+r.terrainLoad*.27+r.brake*.42):0,8.5,dt)
   r.takeoff=damp(r.takeoff,0,9,dt)
-  if(u.jump&&traveling&&speed>1.4&&r.time-r.lastTakeoff>.58&&r.launch===0)r.launch=.088
+  if(u.jump&&traveling&&!down&&speed>1.4&&r.time-r.lastTakeoff>.58&&r.launch===0)r.launch=.088
   const released=r.launch>0&&r.launch<=dt
   r.launch=max(0,r.launch-dt)
   let accel=0
   if(traveling){
-    const drag=((board?.00345:.00312)+field*.0088)*(1-.43*r.tuck)*speed*speed
-    const friction=(board?.34:.29)+c.m.snow*.0021+r.off*(1.2+.08*speed)+abs(twist/dt)*speed*.052
+    // Drag acts on the air the rider moves through, so a headwind on an
+    // open face costs speed and a gust from behind gives some back. Near
+    // the snow the wind is about six tenths of its speed at mast height.
+    const air=c.wind?c.wind.sample(r.time,x,-d,c.exposure(d),r.airflow??={}):null
+    const tail=air?(air.x*sin(r.yaw)-air.z*cos(r.yaw))*air.speed*.6:0
+    r.wind=tail;r.gust=air?air.gust:0
+    const through=speed-tail
+    const drag=((board?.00345:.00312)+field*.0088)*(1-.43*r.tuck)*through*abs(through)
+    // A carved turn costs little. A skidded one ploughs snow sideways,
+    // though on ice there is not much to plough.
+    const turning=demand*(.03+.07*r.slip*(1-.45*ice))
+    const friction=((board?.34:.29)+c.m.snow*.0021)*(snow?snow.glide:1)+r.off*(1.2+.08*speed)+turning+(down?3.1:0)
     const gravity=9.81*along/hypot(1,along)
     // Loose snow piles up ahead of a skidding edge. On packed snow the
     // same steering angle costs less speed, especially on a clean carve.
@@ -109,6 +162,8 @@ export function tick(r,c,u,dt,assist=true,emit=()=>{}){
   if(abs(edge)>bound){
     r.x=c.center(r.d)+Math.sign(edge)*bound
     if(r.collision<=0){
+      if(r.speed>17&&!assist)tumble(r,Math.sign(edge),emit)
+      else r.wobble=1
       r.speed*=.55
       r.collision=1.2
       r.yaw=-Math.sign(edge)*.30
@@ -119,6 +174,7 @@ export function tick(r,c,u,dt,assist=true,emit=()=>{}){
   const slopeSpeed=(ground-r.ground)/dt
   if(traveling && (released||(r.speed>10+field*8&&r.vy-slopeSpeed>dt*(10.25+field*13)&&r.vy>-.7 && r.time-r.lastTakeoff>1))){
     r.spin=0;r.spinVelocity=0;r.lastTakeoff=r.time;r.takeoff=1
+    r.grabTime=0
     r.contact=false
     r.vy+=released||r.launch>0?3.72:.26
     r.launch=0
@@ -134,21 +190,30 @@ export function tick(r,c,u,dt,assist=true,emit=()=>{}){
       r.spin+=r.spinVelocity*dt
     }
     r.maxAir=max(r.maxAir,r.air)
+    // Hold the tuck in the air to reach down for the board or a ski. The
+    // grab is chosen as the hand goes down and has to be let go to land.
+    const reach=!!u.tuck&&r.air>.1&&r.jump>.3
+    if(reach&&r.grab<.04)r.grabKind=u.brake?3:u.steer>.3?1:u.steer<-.3?2:0
+    r.grab=damp(r.grab,reach?1:0,reach?10:14,dt)
+    if(r.grab>.82)r.grabTime+=dt
     if(r.y<=ground){
       r.land=clamp((slopeSpeed-r.vy)/8)
       if(r.air>.16){
         emit('land',r.air)
+        if(r.land>.72)r.wobble=max(r.wobble,r.land)
         if(c.mode==='park'){
           const spin=Math.abs(r.spin)/Math.PI
           const turns=Math.round(spin)
-          const clean=Math.abs(spin-turns)<.305
-          const points=clean?Math.round(10*r.air)*10+turns*180:0
+          const held=r.grabTime>.22
+          const clean=Math.abs(spin-turns)<.305&&r.grab<.6
+          const points=clean?Math.round(10*r.air)*10+turns*180+(held?80+Math.round(r.grabTime*20)*10:0):0
           r.points+=points
-          if(clean)r.spins+=turns
-          else {r.speed*=.62;r.land=1}
-          emit('style',{clean,angle:turns*180,points})
+          if(clean){r.spins+=turns;r.grabs+=Number(held)}
+          else {r.speed*=.62;r.land=1;tumble(r,Math.sign(r.spin-Math.PI*Math.round(r.spin/Math.PI))||1,emit)}
+          emit('style',{clean,angle:turns*180,points,grab:clean&&held?grabName(board,r.grabKind):'',late:r.grab>=.6})
         }
       }
+      r.grab=0
       const halfTurns=Math.round(r.spin/Math.PI)
       if(halfTurns%2)r.switch=!r.switch
       r.spin-=Math.PI*halfTurns

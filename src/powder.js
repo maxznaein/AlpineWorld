@@ -48,16 +48,22 @@ class Tracks{
   }
   reset(){this.last=null;this.i=0;this.pos.array.fill(0);this.pos.needsUpdate=true}
   update(r) {
-    if(!r.contact||r.d<.28){this.last=null;return}
+    // Edges leave almost nothing on ice, so the line breaks across a patch.
+    if(!r.contact||r.d<.28||r.ice>.62){this.last=null;return}
     const last=this.last
     if(last&&r.d-last.d<.156)return
     const angle=r.yaw,baseX=r.x-.32*sin(angle),baseD=r.d-.32*cos(angle)
     const rows=[]
     for(const s of r.board?[0]:[-1,1]){
       const shift=cos(r.skid||0)
-      const disp=(.191+.019*clamp(r.speed/17)+.094*r.brake-.019*r.tuck)*s*shift
-      const displaced=.24*abs(r.skid||0)+.043*r.carve+.056*r.land
-      const size=(r.board?.209:.103)+displaced*(r.board?1.95:.61)+.018*sin(r.length*2.6+s)
+      // A clean carve rides on the edge alone and leaves a pencil line set
+      // to the inside of the turn. A skid, a flat base or soft snow smears
+      // it out to the full width of the ski or board and beyond.
+      const locked=clamp(abs(r.edge)*1.35)*(1-clamp((r.slip||0)*1.6))*(1-r.brake)
+      const disp=(.191+.019*clamp(r.speed/17)+.094*r.brake-.019*r.tuck)*s*shift+(r.board?.118:.034)*r.edge*locked
+      const displaced=.24*abs(r.skid||0)+.043*r.carve+.056*r.land+.05*(r.slip||0)
+      const loose=1+.45*(r.soft||0)+.5*r.off
+      const size=((r.board?.209:.103)*(1-(r.board?.7:.5)*locked)+displaced*(r.board?1.95:.61))*loose+.018*sin(r.length*2.6+s)*(1-locked)
       const row=[]
       for(const t of [-1,1]){
         const x=baseX+(disp+t*size)*cos(angle),d=baseD-(disp+t*size)*sin(angle)
@@ -162,7 +168,24 @@ export class SnowFX{
     this.spray.mesh.geometry.setDrawRange(0,0)
     for(const v of this.data)v.life=0
     for(const v of this.clumps)v.life=0
+    this.landed=0
     this.residue=0
+  }
+  burst(r,n,depth){
+    const rand=this.rng
+    for(let j=0;j<n;j++){
+      const v=this.data[this.i++%this.data.length]
+      const a=rand()*6.283,out=1.2+rand()*3.4,cloud=rand()<.55
+      v.x=r.x+sin(a)*.3;v.z=-r.d+cos(a)*.5;v.y=r.y+.06
+      v.vx=sin(a)*out+sin(r.yaw)*r.speed*.5
+      v.vz=cos(a)*out-cos(r.yaw)*r.speed*.5
+      v.vy=.9+rand()*2.6
+      v.life=v.total=.45+rand()*.5
+      v.seed=rand()
+      v.cloud=cloud
+      v.size=cloud?(.4+rand()*.7)*(.5+depth*.5):.012+rand()**3*.04
+      v.opacity=cloud?.2+rand()*.25:.6+rand()*.4
+    }
   }
   // A branch lets go: a soft cloud that drifts downwind and a few heavier
   // lumps that drop straight through it.
@@ -184,7 +207,7 @@ export class SnowFX{
     const focal=height*.5/Math.tan(cam.fov*Math.PI/360)
     const c=this.c,rand=this.rng
     // One sample of the course wind at the camera moves every loose particle.
-    const air=c.wind.sample(t,cam.position.x,cam.position.z,c.exposure(-cam.position.z),this.air)
+    const air=c.wind.sample(this.windTime??t,cam.position.x,cam.position.z,c.exposure(-cam.position.z),this.air)
     const windX=air.x*air.speed,windZ=air.z*air.speed
     this.blowX+=windX*dt;this.blowZ+=windZ*dt
     this.contact.position.set(r.x,r.ground+.011,-r.d)
@@ -197,18 +220,24 @@ export class SnowFX{
       this.tracks.update(r)
       const k=clamp(r.speed/22)
       const load=clamp(c.m.snow/54)
-      const p=clamp(.74*r.carve+.34*abs(r.edge)+r.land*1.19+r.off*.82+.35*abs(r.skid||0))
-      const depth=(.6+load*.8)*(c.mode==='free'?1.37:1)
-      const rate=(108+598*p+315*r.land)*k*(r.board?1.22:1)*(high?1:.55)*(.59+depth*.51)
+      // How much snow the edges move: little in a clean carve, a wall of it
+      // in a skid, chips and dust on ice, a deep plume in soft snow.
+      const ice=r.ice||0,soft=r.soft||0,slip=r.slip||0,down=r.down>0?1:0
+      const p=clamp(.5*r.carve+.3*abs(r.edge)*(r.load||1)+r.land*1.19+r.off*.82+.35*abs(r.skid||0)+.62*slip+down)
+      const depth=(.6+load*.8)*(c.mode==='free'?1.37:1)*(1+.9*soft+.5*r.off)*(1-.72*ice)
+      const rate=(108+598*p+315*r.land+500*down)*k*(r.board?1.22:1)*(high?1:.55)*(.59+depth*.51)*(1-.45*ice)
       if(r.contact&&enabled)this.residue+=rate*dt
+      // The moment of landing throws a ring of snow out from under the feet.
+      if(r.land>.3&&this.landed<.12&&enabled)this.burst(r,22+Math.round(40*r.land*(.5+depth*.5)),depth)
+      this.landed=r.land
       const ca=cos(r.yaw),sa=sin(r.yaw)
       while(this.residue>=1){
         this.residue--
         const v=this.data[this.i++%this.data.length]
         let s=rand()<.5?-1:1
         if(rand()<abs(r.edge)*.86)s=-Math.sign(r.edge)
-        const splash=rand()<.396
-        const offset=s*((r.board?.125:.224)+abs(r.skid||0)*rand()*.54)
+        const splash=rand()<.396*(1-.8*ice)+.2*soft
+        const offset=s*((r.board?.125:.224)+abs(r.skid||0)*rand()*.54)+down*(rand()-.5)*1.1
         const back=.21+.53*rand()+r.speed*dt*rand()
         v.x=r.x+ca*offset-back*sa;v.z=-r.d+sa*offset+back*ca
         v.y=r.y+.068-back*sin(r.pitch)+r.bank*offset
@@ -218,7 +247,7 @@ export class SnowFX{
         v.vx=throwX*ca+throwZ*sa
         v.vz=throwX*sa-throwZ*ca
         v.vy=throwZ*sin(r.pitch)+(.78+rand()*3.77)*force*(.72+depth*.32)
-        v.life=v.total=.33+rand()*.42+load*.14
+        v.life=v.total=.33+rand()*.42+load*.14+.3*soft*rand()
         v.seed=rand()
         v.cloud=splash
         v.size=splash?(.32+rand()*.64)*(.53+depth*.59)*(.48+p*.88):(.009+rand()**3*.041)

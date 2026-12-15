@@ -170,13 +170,14 @@ function snowMaterial(assets,c){
     shader.uniforms.nightLights={value:m.weather===5?1:0}
     shader.uniforms.fall={value:clamp(m.snow/61)}
     shader.uniforms.groomed={value:c.mode==='bumps'?.34:c.mode==='free'?.29:c.mode==='park'?.72:1}
-    shader.vertexShader='varying vec3 vCoord; varying vec2 vTrail;\n'+shader.vertexShader.replace('#include <begin_vertex>',`
+    shader.vertexShader='attribute vec3 cond; varying vec3 vCoord, vCond; varying vec2 vTrail;\n'+shader.vertexShader.replace('#include <begin_vertex>',`
        #include <begin_vertex>
        vCoord=position;
        vTrail=uv;
+       vCond=cond;
     `)
     shader.fragmentShader=`
-      varying vec3 vCoord; varying vec2 vTrail;
+      varying vec3 vCoord, vCond; varying vec2 vTrail;
       uniform sampler2D snowNoise, smallDrifts;
       uniform float nightLights, fall, groomed;
     `+shader.fragmentShader
@@ -191,12 +192,17 @@ function snowMaterial(assets,c){
       float slope=1.-abs(normalize(cross(dFdx(vCoord),dFdy(vCoord))).y);
       float border=abs(vTrail.x)-vTrail.y;
       float powder=smoothstep(-2.76,.46,border+2.7*(macrograin.g-.5));
-      float fresh=clamp(max(powder,1.-groomed)+fall*.51+.21*(detail.g-.42),.0,1.);
+      // The same scraped ice, pushed-up soft snow and wind crust that the
+      // rider feels. A noisy edge keeps the patches from reading as decals.
+      float ice=smoothstep(.34,.66,vCond.x+.34*(detail.r-.5)+.2*(macrograin.b-.5));
+      float soft=smoothstep(.2,.8,vCond.y+.3*(detail.b-.5));
+      float crust=vCond.z;
+      float fresh=clamp(max(powder,1.-groomed)+fall*.51+.21*(detail.g-.42)+soft*.62,.0,1.);
       float crags=smoothstep(.205,.39,slope+(detail.r-.5)*.28+(macrograin.g-.5)*.17)*smoothstep(2.3,8.,border);
       float stripe=vTrail.x+.16*sin(vCoord.z*.037)+.031*(detail.g-.5);
       float footprint=fwidth(stripe);
       float cordFreq=stripe*143.+.52*surface.r;
-      float grooves=(1.-smoothstep(.010,.042,footprint))*(1.-fresh*.86);
+      float grooves=(1.-smoothstep(.010,.042,footprint))*(1.-fresh*.86)*(1.-ice)*(1.-.7*crust);
       float cord=(sin(cordFreq)*.044+sin(2.*cordFreq)*.011)*grooves;
       float marks=pow(abs(cos(stripe*.927)),164.);
       float seam=pow(abs(cos(stripe*.927+.068)),124.);
@@ -214,11 +220,15 @@ function snowMaterial(assets,c){
       float relief=(hollows.b-.5)*(.102+.225*fresh)+(bumps.b-.5)*(.061+.112*fresh);
       // Scoured wind ribs run obliquely across exposed powder.
       float windPhase=dot(at,vec2(2.8,.82))+macrograin.g*8.+detail.r*1.2;
-      float windMask=fresh*smoothstep(.27,.74,hollows.b)*(1.-smoothstep(.1,.48,footprint));
+      float windMask=max(fresh*smoothstep(.27,.74,hollows.b),crust)*(1.-smoothstep(.1,.48,footprint));
       float crest=sin(windPhase)+.33*sin(2.*windPhase-.54);
-      float value=.874+grooming+granules+frost+relief+old+windMask*crest*.033;
+      float value=.874+grooming*(1.-ice)+granules*(1.-.6*ice)+frost+relief*(1.+.5*soft)+old*(1.-ice)+windMask*crest*(.033+.03*crust);
+      // Scraped ice is grey-blue and streaked where edges have skated over it.
+      float scrape=.5+.5*sin(vTrail.x*6.1+at.y*.41+detail.g*9.);
+      value=mix(value,.69+.07*scrape+.06*(surface.g-.5),ice);
+      value+=.022*soft-.018*crust;
       value*=1.-.133*smoothstep(.0,.35,powder)*(1.-smoothstep(.45,1.,powder));
-      vec3 snow=vec3(.952,.983,1.)*value;
+      vec3 snow=mix(vec3(.952,.983,1.),vec3(.82,.93,1.02),ice)*value;
       snow.rg*=1.-.074*smoothstep(.52,.93,1.-hollows.b);
       float stratum=sin(vCoord.y*4.5+vCoord.x*.86+detail.g*4.1);
       vec3 gneiss=mix(vec3(.062,.086,.111),vec3(.256,.282,.308),smoothstep(.33,.77,detail.r+.16*stratum));
@@ -230,6 +240,7 @@ function snowMaterial(assets,c){
       wrinkle.x+=cos(cordFreq)*grooves*.062;
       wrinkle+=vec2(.086,.025)*windMask*(cos(windPhase)+.66*cos(2.*windPhase-.54));
       wrinkle+=crags*.42*(surface.rg-.5);
+      wrinkle*=1.-.82*ice;
       normal=normalize(normal+mat3(viewMatrix)*vec3(-wrinkle.x,0.,-wrinkle.y));
     `).replace('#include <opaque_fragment>',`
       // Crystal facets only flash where a direct light reaches the surface.
@@ -238,6 +249,13 @@ function snowMaterial(assets,c){
       float sparkle=highlight*pow(max(0.,glint),3.)*(1.-crags);
       outgoingLight+=vec3(sparkle*.77)*reflectedLight.directDiffuse;
       outgoingLight+=vec3(.042,.053,.078)*pow(fresnel,2.)*(1.-crags);
+      // Ice is the one snow surface that mirrors the sun and the sky.
+      #if NUM_DIR_LIGHTS > 0
+        vec3 halfway=normalize(directionalLights[0].direction+normalize(vViewPosition));
+        float shine=pow(max(dot(normal,halfway),0.),56.)+.16*pow(max(dot(normal,halfway),0.),7.);
+        outgoingLight+=ice*(1.-crags)*shine*.95*reflectedLight.directDiffuse;
+      #endif
+      outgoingLight+=ice*(1.-crags)*vec3(.05,.085,.14)*pow(fresnel,3.)*2.2;
       float along=abs(fract((at.y+16.)/45.+.5)-.5)*45.;
       float across=abs(abs(vTrail.x)-vTrail.y*.41);
       float flood=exp(-.007*along*along-.008*across*across);
@@ -254,7 +272,7 @@ function snowChunk(parent,course,d0,material){
   for(let i=1;i<9;i++)axis.push(-2.8*Math.pow(1.5,8-i)-9)
   for(let j=-10;j<=10;j+=1)axis.push(j)
   for(let i=1;i<=8;i++)axis.push(9+2.8*Math.pow(1.5,i-1))
-  const pos=[],uv=[],idx=[]
+  const pos=[],uv=[],idx=[],cond=[],snow0={}
   for(let j=0;j<=rows;j++){
     const d=d0+j*(90/rows),c=course.center(d),w=course.half(d),floor=course.middle(d)
     const offsets=[...axis.filter(k=>k<0).map(k=>k-w),...Array.from({length:2*sides+1},(_,i)=>w*(i/sides-1)),...axis.filter(k=>k>0).map(k=>k+w)]
@@ -263,6 +281,8 @@ function snowChunk(parent,course,d0,material){
       const offset=offsets[i],x=c+offset,y=course.heightAt(x,d,c,floor,w)
       pos.push(x,y,-d)
       uv.push(offset,w)
+      const s=course.surface(x,d,snow0)
+      cond.push(s.ice,s.soft,s.crust)
       if(j>0&&i>0){
         const k=j*cols+i
         idx.push(k-cols-1,k-cols,k-1,k-cols,k,k-1)
@@ -273,6 +293,7 @@ function snowChunk(parent,course,d0,material){
   g.setIndex(idx)
   g.setAttribute('position',new T.Float32BufferAttribute(pos,3))
   g.setAttribute('uv',new T.Float32BufferAttribute(uv,2))
+  g.setAttribute('cond',new T.Float32BufferAttribute(cond,3))
   g.computeVertexNormals()
   const snow=put(parent,g,material)
   snow.castShadow=false

@@ -17,17 +17,17 @@ export const grades = ['Easy', 'Intermediate', 'Expert']
 export const gradeColors = ['#3ba9ff', '#ff574b', '#152035']
 // The 3D panoramas use real elevation samples. Routes are designed for play.
 export const mountains = [
-  { id: 'vento', name: 'Vento', area: 'Dolomites', country: 'Italy', summit: 2840, temp: -6, sky: 'Sunny', type: 'sun', snow: 19, weather: 0, forest: 1, open: 0.16, pitch: .225, seed: 131, 
+  { id: 'vento', name: 'Vento', area: 'Dolomites', country: 'Italy', summit: 2840, temp: -6, sky: 'Sunny', type: 'sun', snow: 19, weather: 0, forest: 1, open: 0.1, pitch: .225, seed: 131, 
     runs: [['Suncrest', 1020], ['Falcon Ridge', 1490], ['La Rocca', 1670]] },
-  { id: 'arolla', name: 'Arolla', area: 'Valais', country: 'Switzerland', summit: 3420, temp: -11, sky: 'Clear', type: 'sun', snow: 12, weather: 1, forest: .45, open: 0.46, pitch: .255, seed: 362, 
+  { id: 'arolla', name: 'Arolla', area: 'Valais', country: 'Switzerland', summit: 3420, temp: -11, sky: 'Clear', type: 'sun', snow: 12, weather: 1, forest: .45, open: 0.3, pitch: .255, seed: 362, 
     runs: [['Glacier View', 1190], ['Blue Ice', 1380], ['La Face', 2080]] },
   { id: 'kestrel', name: 'Kestrel', area: 'Rockies', country: 'Canada', summit: 2580, temp: -8, sky: 'Sunset', type: 'sunset', snow: 27, weather: 2, forest: 1.1, open: 0.1, pitch: .24, seed: 571, 
     runs: [['Golden Mile', 1530], ['Cedar Run', 1820], ['Grizzly Bowl', 1910]] },
   { id: 'asahi', name: 'Asahi', area: 'Nagano', country: 'Japan', summit: 2180, temp: -5, sky: 'Snowfall', type: 'snow', snow: 46, weather: 3, forest: 1.28, open: 0.06, pitch: .215, seed: 446, 
     runs: [['Birch Path', 870], ['Snow Garden', 1470], ['White Fox', 1660]] },
-  { id: 'lumiere', name: 'Lumière', area: 'Chamonix', country: 'France', summit: 3210, temp: -4, sky: 'Sunrise', type: 'sunset', snow: 16, weather: 4, forest: .74, open: 0.34, pitch: .26, seed: 237, 
+  { id: 'lumiere', name: 'Lumière', area: 'Chamonix', country: 'France', summit: 3210, temp: -4, sky: 'Sunrise', type: 'sunset', snow: 16, weather: 4, forest: .74, open: 0.2, pitch: .26, seed: 237, 
     runs: [['Rosée', 940], ['Vallon Blanc', 1720], ['Aiguille', 2280]] },
-  { id: 'boreal', name: 'Boreal', area: 'Lyngen', country: 'Norway', summit: 1280, temp: -14, sky: 'Aurora', type: 'moon', snow: 23, weather: 5, forest: .82, open: 0.28, pitch: .23, seed: 769, 
+  { id: 'boreal', name: 'Boreal', area: 'Lyngen', country: 'Norway', summit: 1280, temp: -14, sky: 'Aurora', type: 'moon', snow: 23, weather: 5, forest: .82, open: 0.17, pitch: .23, seed: 769, 
     runs: [['North Star', 1130], ['Polar Line', 1370], ['Midnight', 1700]] }
 ]
 
@@ -56,6 +56,30 @@ export function makeCourse(mountain = 0, route = 0, patch = {}, mode = 'race') {
   const exposure=d=>1-smooth(length*open*.55,length*open*1.3+36,d)
   const wind=makeWind(m,seed)
   const moguls=mode==='bumps'?buildMoguls(length,route,seed,tuning.moguls/100):null
+  // What the snow is like under the rider. A piste is not one material:
+  // the steeper pitches are scraped to hard, shiny ice where every edge
+  // sets, the loose snow that was pushed off them collects in soft piles
+  // toward the sides, and above the trees the wind packs a rippled crust.
+  // Thin, cold snowpacks scrape out soonest. Deep fresh snow hides the ice.
+  const icy=clamp(1.08-m.snow/34)*(.56+.2*route)*(mode==='race'?.8:1)*(moguls?0:1)
+  const windy=clamp((wind.mean-2.6)/3.6)
+  function surface(x,d,out={}){
+    const offset=x-center(d),w=half(d),v=abs(offset)
+    const on=(1-smooth(w-1.3,w+.5,v))*smooth(46,96,d)*(1-smooth(length-64,length-22,d))
+    const steep=smooth(-.01,.09,-(.063*cos(.030*d+q)+.0637*cos(.049*d+p)))
+    const n=sin(.047*d+p*2.1)*sin(.19*x+.023*d+q)+.55*sin(.083*d-.27*x+p)
+    const ice=icy>0?on*smooth(1.26-icy*.92,1.5-icy*.92,.6*n+.56*steep):0
+    const pile=smooth(w*.52,w-.4,v)*(.3+m.snow/58)
+    const patch=smooth(.52,1.05,sin(.071*d+q*1.7)*sin(.23*x-.04*d+p)+.4*sin(.13*d+.31*x))*m.snow/52
+    const soft=clamp(max(pile,patch))*(1-ice)*smooth(20,70,d)
+    const ripple=.5+.5*sin((x*wind.dx-d*wind.dz)*.42+1.8*sin((x*wind.dz+d*wind.dx)*.057+p))
+    const crust=on*exposure(d)*windy*smooth(.42,.8,ripple)*(1-ice)*(1-soft)
+    out.ice=ice;out.soft=soft;out.crust=crust
+    // Edge hold and base friction relative to fresh corduroy.
+    out.grip=1-.4*ice-.1*soft-.05*crust
+    out.glide=1-.4*ice+.75*soft+.3*crust
+    return out
+  }
   const rolls = []
   for(let d=183+rng()*50; d<length-90; d+=202+rng()*95){
     rolls.push({d, x: (rng()-.5)*width*.85, size: (1.03+.21*route)*(.93+rng()*.34)*tuning.jumps/100})
@@ -103,5 +127,5 @@ export function makeCourse(mountain = 0, route = 0, patch = {}, mode = 'race') {
     i++
   }
   const drop=Math.round(-middle(length)), distance = Math.round(Math.hypot(length,drop))
-  return {mountain, route, m, tuning, mode, seed, name, length, distance, grade, width, drop, center, direction, half, middle, heightAt, exposure, wind, moguls, gates:mode==='race'?gates:[], rolls}
+  return {mountain, route, m, tuning, mode, seed, name, length, distance, grade, width, drop, center, direction, half, middle, heightAt, exposure, wind, surface, moguls, gates:mode==='race'?gates:[], rolls}
 }

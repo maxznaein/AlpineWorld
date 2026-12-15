@@ -137,7 +137,7 @@ function scatter(c,d0,line){
     const e=planted?0:c.exposure(d)
     let lean=0
     if(e>0){
-      if(hash(d,dx)<e*.8)return
+      if(hash(d,dx)<e*.66)return
       h*=1-.5*e*(.7+.6*hash(dx,d))
       width*=1-.16*e
       sway+=c.wind.dx*h*.085*e

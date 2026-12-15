@@ -274,8 +274,9 @@ function event(name,value){
   if(name==='miss')message('Missed gate   +'+penalty+'s','bad')
   if(name==='field')message(value+' / '+course.moguls.bands.length+' mogul fields','good')
   if(name==='bank')message('Deep snow','',.72)
+  if(name==='fall')message(rider.ice>.4?'Lost the edge on ice':'Down. Push back up','bad',1.1)
   if(name==='land'&&value>.54)message(value.toFixed(2)+' s airtime','good',1.08)
-  if(name==='style')message(value.clean?(value.angle?value.angle+'° spin':'Clean air')+'   +'+value.points:'Off balance',value.clean?'good':'bad')
+  if(name==='style')message(value.clean?([value.angle?value.angle+'° spin':'',value.grab].filter(Boolean).join(' · ')||'Clean air')+'   +'+value.points:value.late?'Let go before you land':'Off balance',value.clean?'good':'bad')
 }
 function end(){
   if(session){
@@ -447,6 +448,7 @@ function frame(t){
       accumulator-=step
     }
     updateHUD()
+    sound.wind=world.fx?.air;sound.temp=course.m.temp
     sound.update(rider,true)
     if(rider.ended)end()
   }
