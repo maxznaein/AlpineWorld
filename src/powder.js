@@ -2,29 +2,38 @@ import * as T from 'three'
 import {group,put,disposeTree,canvasTexture,vec} from './mesh.js'
 import {random,mix,clamp,smooth} from './trails.js'
 const {abs,cos,sin,min,max}=Math
+const step=(e,x)=>x<e?0:1
 
 // A track is a pair of shallow, broken grooves. The local pressure widens
 // the displaced snow and the texture repeats along the actual travel path.
 class Tracks{
   constructor(parent,c){
     this.course=c
+    // Berm height: a hint on hardpack, a real raised lip in deep snow.
+    this.berm=.012+.085*clamp(c.m.snow/55)
     const rand=random(c.seed*3)
     const map=canvasTexture(160,384,(ctx,w,h)=>{
       const pixels=ctx.createImageData(w,h)
       const pow=clamp(c.m.snow/55)
+      // Coarse clump cells so the berm breaks into chunks like real pushed powder.
+      const cw=10,ch=12,cells=Array.from({length:(w/cw|0)*(h/ch|0)},rand)
+      const clump=(i,j)=>cells[((j/ch|0)%(h/ch|0))*(w/cw|0)+(i/cw|0)]
       for(let j=0;j<h;j++)for(let i=0;i<w;i++){
         const wave=cos(j*.03272)*.042+sin(j*.1473)*.014+.012*sin(j*.31)
-        const grit=rand(),u=i/w*2-1+wave+(grit-.5)*(.11+pow*.14)
+        const grit=rand(),lump=clump(i+((j/ch|0)%2)*5,j),u=i/w*2-1+wave+(grit-.5)*(.08+pow*.1)+(lump-.5)*.09
         const side=abs(u)
-        const core=1-smooth(.0,.77,side)
-        const ridge=Math.exp(-((side-.59)**2)*28)
-        const groove=Math.exp(-((side-.32)**2)*20)
-        const a=(.26*core+.21*groove+.21*ridge)*(.34+.56*grit+.26*pow)*(.87+.15*cos(j*.049))
-        const r=.31+.024*sin(j*.131)+.036*grit+.67*ridge
+        const trough=1-smooth(.18,.66,side)
+        const wall=Math.exp(-((side-.55)**2)*45)*(u<0?1:.55)
+        const ridge=Math.exp(-((side-.76)**2)*70)*(.55+.6*lump)
+        const spill=(1-smooth(.84,1,side))*smooth(.78,.86,side)*step(.58,lump*.7+grit*.3)
+        const a=min(1,(.52*trough+.4*wall)*(.62+.38*pow)+.8*ridge+.75*spill)*(.9+.1*cos(j*.049))
+        // Trough and shaded wall pick up blue skylight; rims catch the sun.
+        const lit=min(1,ridge*1.3+spill)
+        const r=mix(.6-.1*wall+.04*grit,.97+.03*grit,lit),g=mix(.67-.08*wall+.04*grit,.985,lit),b=mix(.9-.02*wall,1,lit)
         const k=(j*w+i)*4
         pixels.data[k]=r*255
-        pixels.data[k+1]=(r+.104-.09*ridge)*255
-        pixels.data[k+2]=(r+.268-.22*ridge)*255
+        pixels.data[k+1]=g*255
+        pixels.data[k+2]=b*255
         pixels.data[k+3]=a*255
       }
       ctx.putImageData(pixels,0,0)
@@ -33,9 +42,9 @@ class Tracks{
     const mat=new T.MeshBasicMaterial({map,opacity:.86,depthWrite:false,transparent:true,polygonOffset:true,polygonOffsetUnits:-2,polygonOffsetFactor:-1,side:T.DoubleSide})
     this.n=276
     this.geom=new T.BufferGeometry()
-    this.pos=new T.BufferAttribute(new Float32Array(this.n*2*6*3),3)
+    this.pos=new T.BufferAttribute(new Float32Array(this.n*2*18*3),3)
     this.pos.setUsage(T.DynamicDrawUsage)
-    this.uv=new T.BufferAttribute(new Float32Array(this.n*2*6*2),2)
+    this.uv=new T.BufferAttribute(new Float32Array(this.n*2*18*2),2)
     this.uv.setUsage(T.DynamicDrawUsage)
     this.geom.setAttribute('uv',this.uv)
     this.geom.setAttribute('position',this.pos)
@@ -56,19 +65,23 @@ class Tracks{
       const shift=cos(r.skid||0)
       const disp=(.191+.019*clamp(r.speed/17)+.094*r.brake-.019*r.tuck)*s*shift
       const displaced=.24*abs(r.skid||0)+.043*r.carve+.056*r.land
-      const size=(r.board?.209:.103)+displaced*(r.board?1.95:.61)+.018*sin(r.length*2.6+s)
+      const size=(r.board?.209:.103)+displaced*(r.board?1.95:.61)+.018*sin(r.length*2.6+s)+this.berm*(r.board?.9:.45)
       const row=[]
-      for(const t of [-1,1]){
+      // Four points across: raised berm, trough floor, trough floor, raised berm.
+      const lift=this.berm*(.55+.45*min(1,size/.2))
+      for(const [t,u,up] of [[-1,0,lift],[-.42,.29,0],[.42,.71,0],[1,1,lift]]){
         const x=baseX+(disp+t*size)*cos(angle),d=baseD-(disp+t*size)*sin(angle)
-        const y=this.course.heightAt(x,d)+.014
-        row.push([x,y,-d,(t+1)*.5,r.length*.82+s*.31])
+        const y=this.course.heightAt(x,d)+.014+up
+        row.push([x,y,-d,u,r.length*.82+s*.31])
       }
       if(last&&last.rows.length===(r.board?1:2)&&r.d-last.d<6){
-        const [a,b]=last.rows[rows.length],[k,l]=row
-        for(const [x,y,z,u,v] of [a,b,k,k,b,l]){
-          this.pos.setXYZ(this.i,x,y,z)
-          this.uv.setXY(this.i,u,v)
-          this.i=(this.i+1)%this.pos.count
+        const a=last.rows[rows.length]
+        for(let q=0;q<3;q++){
+          for(const [x,y,z,u,v] of [a[q],a[q+1],row[q],row[q],a[q+1],row[q+1]]){
+            this.pos.setXYZ(this.i,x,y,z)
+            this.uv.setXY(this.i,u,v)
+            this.i=(this.i+1)%this.pos.count
+          }
         }
       }
       rows.push(row)
