@@ -475,3 +475,4 @@ kbd{font:700 .81em Manrope,sans-serif;padding:.4em .65em;border:1px solid var(--
 .team button,.publish{width:100%;font-size:14px;min-height:44px;margin:6px 0;overflow-wrap:anywhere;white-space:normal}
 .team #tasks button{height:auto;padding:10px 12px}
 .tweak button:disabled{opacity:.5}
+.lift-skip{position:fixed;right:max(18px,env(safe-area-inset-right));bottom:max(18px,env(safe-area-inset-bottom));pointer-events:auto;z-index:5}

@@ -17,7 +17,7 @@ const $=s=>document.querySelector(s)
 const view=$('#view'),pop=$('#pop'),loading=$('#loading'),canvas=$('#game'),notice=$('#toast')
 const player=loadPlayer(),prefs=player.prefs,project=new Project(),sound=new MountainSound(prefs.sound)
 const tour=createTour(mountains,{getItem:key=>localStorage.getItem(key),setItem:(key,value)=>localStorage.setItem(key,value)})
-let chapter=null,outcome=null,landings=0
+let chapter=null,outcome=null,landings=0,liftNext='restart'
 function story(){
   overlay(ui.atlas(tour.view(),outcome))
   outcome=null
@@ -302,6 +302,14 @@ function end(){
     btn.querySelector('span').textContent=outcome.status==='complete'?'Atlas complete':outcome.status==='advanced'?'Next chapter':outcome.status==='partial'?'Map next run':'Retry chapter'
   }
 }
+// Ride the chair back to the top between runs, then continue as the primary finish button would.
+function liftRide(){
+  liftNext=outcome?'story':'restart'
+  closeAll()
+  setScreen('lift')
+  world.view('lift')
+  view.innerHTML=ui.button('lift-skip','jump','Skip to top','glass lift-skip')
+}
 function start(inStory=false){
   if(!course||busy)return
   stopRun()
@@ -367,6 +375,8 @@ function action(str){
       session?.send(key==='launch'?'start':key,{ready:!session.me().ready}).catch(e=>toast(e.message));break
     case 'story':story();break
     case 'chapter':chapterRun(+a);break
+    case 'lift':liftRide();break
+    case 'lift-skip':if(screen==='lift')action(liftNext);break
     case 'start':case 'restart':if(!session)start(!!chapter);break
     case 'pause':pause();break
     case 'resume':if(dialogs.at(-1)==='pause')close();break
@@ -452,6 +462,7 @@ function frame(t){
   }
   if(session?.room?.starts&&screen==='ride')world.guests(session, rider)
   world.frame(freeze?0:delta,rider,freeze)
+  if(screen==='lift'&&world.liftDone)action(liftNext)
 }
 function loop(t){
   try{frame(t);requestAnimationFrame(loop)}

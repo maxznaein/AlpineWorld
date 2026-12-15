@@ -106,6 +106,8 @@ export class World {
     this.angle=mode==='edit'?Math.PI-.36:0
     this.yaw=this.angle
     this.autoAngle=true
+    this.liftDone=false
+    this.liftSeat=null
   }
   frame(dt,state,freeze=false){
     if(!this.rider)return
@@ -113,6 +115,7 @@ export class World {
     this.anim+=dt
     const time=this.time,c=this.c,cam=this.camera,hero=this.rider,ar=cam.aspect,portrait=ar<.89
     const ride=this.mode==='ride',edit=this.mode==='edit'
+    if(this.mode==='lift')return this.liftFrame(dt)
     const r=ride?state:this.idle
     this.field.update(r.d)
     this.scenery.update(r.d,this.showFlags!==false,time,this.quality)
@@ -180,6 +183,36 @@ export class World {
         cam.fov=(far?61:55)+6*k+(1-ratio)*15
       }
     }
+    this.present(dt,freeze,r,ride)
+  }
+  // Ride one real chair up the return side of the loop; the lift runs fast-forward so the climb stays short.
+  liftFrame(dt){
+    const chairs=this.lift.chairs,{sample,total}=chairs.track,cam=this.camera,time=this.time,n=chairs.seats.length
+    if(this.liftSeat==null){
+      this.liftClock=this.time
+      const phase=i=>(this.liftClock*4.1+i*total/n)%total
+      this.liftSeat=[...Array(n).keys()].reduce((a,i)=>{const g=(phase(i)-total/2+total)%total,ga=(phase(a)-total/2+total)%total;return g<ga?i:a},0)
+      this.liftStart=total/2+((phase(this.liftSeat)-total/2+total)%total)
+      this.liftClock0=this.liftClock
+    }
+    this.liftClock+=dt*2.7
+    const s=Math.min(this.liftStart+(this.liftClock-this.liftClock0)*4.1,total-.3)
+    this.liftDone=s>=total-.3
+    const {point,yaw}=sample(s%total)
+    const d=-point.z,r={...this.idle,d,x:point.x,y:point.y-1.4,speed:0}
+    this.field.update(d)
+    this.scenery.update(d,false,time,this.quality)
+    this.sky.update(time,r,false)
+    this.lift.update(this.liftClock,d)
+    chairs.seats[this.liftSeat].visible=false
+    this.rider.root.visible=false
+    cam.position.set(point.x+.06*sin(yaw),point.y-1.28,point.z+.06*cos(yaw))
+    cam.rotation.set(-.16+.012*sin(time*1.3),yaw+Math.PI,.018*sin(time*.9),'YXZ')
+    cam.fov=68
+    this.present(dt,false,r,false)
+  }
+  present(dt,freeze,r,ride){
+    const cam=this.camera,time=this.time
     cam.updateProjectionMatrix()
     this.fx.tick(freeze?0:dt,time,cam,r,ride,this.yaw,this.renderer.domElement.height,this.quality!=='eco',this.snowFX!==false)
     this.renderer.render(this.scene,cam)

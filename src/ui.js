@@ -139,7 +139,7 @@ export function stats(c,r,best,record){
       ${metric('tuck',Math.round(r.top*3.6)+' km/h','Top speed')}
       ${metric('jump',r.maxAir.toFixed(2)+' s','Best air')}
     </div>
-    <div class="actions-list">${button('restart','restart','Ride again','primary')}
+    <div class="actions-list">${button('restart','restart','Ride again','primary')}${button('lift','jump','Chairlift up','glass')}
       <div class="pair">${button('end-map','map','Piste map','glass')}${button('quit','home','Mountain','glass')}</div>
     </div>`,'results','quit')
 }
