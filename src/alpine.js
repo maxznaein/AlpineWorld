@@ -248,7 +248,11 @@ function snowMaterial(assets,c){
       snow.rg*=1.-.074*smoothstep(.52,.93,1.-hollows.b);
       float stratum=sin(vCoord.y*4.5+vCoord.x*.86+detail.g*4.1);
       vec3 gneiss=mix(vec3(.062,.086,.111),vec3(.256,.282,.308),smoothstep(.33,.77,detail.r+.16*stratum));
-      diffuseColor.rgb=mix(snow,gneiss*(.83+.73*(surface.r-.45)+.12*stratum),crags);
+      // Broken rock: fine noise chips the edge so snow packs the ledges and cracks.
+      float cleft=smoothstep(.38,.62,surface.g+.35*(bumps.r-.5)+.5*(crags-.5));
+      float rockMask=crags*mix(.55,1.,cleft);
+      vec3 rockTone=gneiss*(.83+.73*(surface.r-.45)+.12*stratum)*mix(.72,1.08,cleft);
+      diffuseColor.rgb=mix(snow,rockTone,rockMask);
       float fresnel=1.-clamp(dot(normalize(vViewPosition),normalize(vNormal)),0.,1.);
     `).replace('#include <normal_fragment_maps>',`
       #include <normal_fragment_maps>
