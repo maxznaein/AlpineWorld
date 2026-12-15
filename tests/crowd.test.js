@@ -6,7 +6,8 @@ import {makeCourse} from '../src/trails.js'
 import {people} from '../src/people.js'
 test('resort extras stay off the piste and clear of the lift bullwheels',()=>{
   for(let n=0;n<6;n++)for(let r=0;r<3;r++)for(const tuning of [{},{pitch:125,bends:135}]){
-    const c=makeCourse(n,r,tuning,'bumps'),{nodes}=cable(c),{spots}=crowdSpots(c)
+    const c=makeCourse(n,r,tuning,'bumps'),{nodes}=cable(c),{spots,sign}=crowdSpots(c)
+    assert.ok(Math.abs(sign.x-c.center(sign.d))>c.half(sign.d)+2.5,`${n}/${r} sign on piste`)
     assert.deepEqual(crowdSpots(c).spots,spots)
     for(const s of spots){
       assert.ok(people[s.kind])

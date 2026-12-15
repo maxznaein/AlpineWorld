@@ -147,7 +147,34 @@ export function crowdSpots(c){
     if(nodes.some(n=>Math.hypot(x-n.x,d+n.z)<8))continue
     spots.push({kind:'cannon',x,d,ry:-s*PI/2+(rng()-.5)*.6})
   }
-  return {spots,palette:outfits[Math.floor(rng()*outfits.length)]}
+  // Trail board at the start, on the side away from the lift line.
+  const sd=19,ss=low.x>c.center(sd)?-1:1
+  const sign={x:c.center(sd)+ss*(c.half(sd)+2.6),d:sd,ry:-ss*.55}
+  return {spots,sign,palette:outfits[Math.floor(rng()*outfits.length)]}
+}
+// Run colours follow the European grading: blue, red, black.
+const grades=[['#1f5fd1','EASY'],['#d42a22','INTERMEDIATE'],['#16181c','EXPERT']]
+function trailSign(b,parent,c){
+  const {sign:{x,d,ry}}=crowdSpots(c),y=c.heightAt(x,d),[col,label]=grades[Math.min(c.route,2)]
+  // Turned toward the piste so riders read it on approach.
+  const ax=Math.cos(ry),az=-Math.sin(ry)
+  for(const s of [-1,1])b.bar(iron,.05,[x+s*.82*ax,y-.3,-d+s*.82*az],[x+s*.82*ax,y+2.35,-d+s*.82*az])
+  b.block(navy,x-.04*Math.sin(ry),y+1.78,-d-.04*Math.cos(ry),1.92,1.08,.06,0,0,ry)
+  const map=canvasTexture(512,256,(ctx,w,h)=>{
+    ctx.fillStyle='#0d2c4f';ctx.fillRect(0,0,w,h)
+    ctx.strokeStyle='#f4f7fb';ctx.lineWidth=10;ctx.strokeRect(12,12,w-24,h-24)
+    ctx.fillStyle=col;ctx.beginPath();ctx.arc(92,h/2,52,0,TAU);ctx.fill()
+    ctx.strokeStyle='#f4f7fb';ctx.lineWidth=6;ctx.stroke()
+    ctx.fillStyle='#f4f7fb';ctx.font='bold 54px sans-serif';ctx.textAlign='center'
+    ctx.fillText(String(c.route+1),92,h/2+19)
+    ctx.textAlign='left';ctx.font='bold 52px sans-serif'
+    ctx.fillText(c.name.toUpperCase().slice(0,12),168,h/2-8,320)
+    ctx.font='600 30px sans-serif';ctx.fillStyle='#bcd2ea'
+    ctx.fillText(`${c.m.name} · ${label}`,168,h/2+42,320)
+  })
+  const face=put(parent,new T.PlaneGeometry(1.8,.96),new T.MeshLambertMaterial({map}),x+.002*Math.sin(ry),y+1.78,-d+.002*Math.cos(ry))
+  face.rotation.y=ry
+  return face
 }
 function crowd(b,c){
   const {spots,palette}=crowdSpots(c),rng=random(c.seed*11+5)
@@ -202,6 +229,7 @@ export class Scenery{
     }
     const people=new Parts(),folk=group(this.root)
     crowd(people,c)
+    this.sign=trailSign(people,folk,c)
     people.mesh(folk,mat)
     this.folk=folk
     this.flags=[]
