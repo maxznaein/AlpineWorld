@@ -144,14 +144,15 @@ export function crowdSpots(c){
 function crowd(b,c){
   const {spots,palette}=crowdSpots(c),rng=random(c.seed*11+5)
   for(const {kind,x,d,ry} of spots){
-    const {p,c:slot}=people[kind],pos=new Float32Array(p.length),col=new Float32Array(p.length)
+    const {p,c:slot,i:index}=people[kind],pos=new Float32Array(p.length),col=new Float32Array(p.length)
     for(let i=0;i<p.length;i++)pos[i]=p[i]/1000
     const tint=[palette[Math.floor(rng()*5)],pants[Math.floor(rng()*5)],helmets[Math.floor(rng()*4)],...fixed.slice(3)].map(h=>new T.Color(h))
     tint[10]=new T.Color([palette[Math.floor(rng()*5)],'#f2f4f6','#1d2026'][Math.floor(rng()*3)])
-    for(let t=0;t<slot.length;t++)for(let k=0;k<3;k++)tint[slot[t]].toArray(col,(t*3+k)*3)
+    for(let v=0;v<slot.length;v++)tint[slot[v]].toArray(col,v*3)
     const g=new T.BufferGeometry()
     g.setAttribute('position',new T.BufferAttribute(pos,3))
     g.setAttribute('color',new T.BufferAttribute(col,3))
+    g.setIndex(Array.from(index))
     // Weld each body part so jackets and helmets shade round, not faceted.
     const smooth=mergeVertices(g,1e-4)
     g.dispose()
