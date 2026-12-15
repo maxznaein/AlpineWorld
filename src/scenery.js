@@ -40,15 +40,15 @@ function boulder(b,x,y,z,r,random){
   // Same rng calls as before so the shared placement sequence is unchanged.
   const shape=random(),axis=random()*PI,tone=random()
   const h=.53+.48*shape,w=.79+.38*tone,l=1.03+.51*(1-shape)
-  const g=new T.DodecahedronGeometry(r,1),p=g.attributes.position
+  const g=new T.DodecahedronGeometry(r,2),p=g.attributes.position
   const hash=(a,b,c)=>{const v=sin(a*127.1+b*311.7+c*74.7+x*.37+z*.71)*43758.5;return v-Math.floor(v)}
   for(let i=0;i<p.count;i++){
-    const k=1+.24*(hash(Math.round(p.getX(i)*40),Math.round(p.getY(i)*40),Math.round(p.getZ(i)*40))-.5)
+    const k=1+.16*(hash(Math.round(p.getX(i)*40),Math.round(p.getY(i)*40),Math.round(p.getZ(i)*40))-.5)
     p.setXYZ(i,p.getX(i)*k,p.getY(i)*k,p.getZ(i)*k)
   }
   g.scale(w,h,l).rotateX(.19*(shape-.5)).rotateY(axis)
   g.computeVertexNormals()
-  const n=g.attributes.normal,col=new Float32Array(p.count*3),rock=new T.Color(tone<.32?'#5d5b57':tone<.67?'#46505e':'#30394a'),white=new T.Color(snow),c=new T.Color()
+  const n=g.attributes.normal,col=new Float32Array(p.count*3),rock=new T.Color(tone<.32?'#6c737d':tone<.67?'#5a616b':'#4a5058'),white=new T.Color(snow),c=new T.Color()
   for(let f=0;f<p.count;f+=3){
     const ny=(n.getY(f)+n.getY(f+1)+n.getY(f+2))/3,fy=(p.getY(f)+p.getY(f+1)+p.getY(f+2))/3/(r*h)
     const band=.86+.28*hash(Math.round(fy*5),1,2)

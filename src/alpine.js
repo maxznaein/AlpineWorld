@@ -179,6 +179,7 @@ function snowMaterial(assets,c){
       varying vec3 vCoord; varying vec2 vTrail;
       uniform sampler2D snowNoise, smallDrifts;
       uniform float nightLights, fall, groomed;
+      float highlightBase(float b){return pow(smoothstep(.643,.973,b),4.);}
     `+shader.fragmentShader
     shader.fragmentShader=shader.fragmentShader.replace('#include <color_fragment>',`
       vec2 at=vec2(vCoord.x,-vCoord.z);
@@ -233,10 +234,21 @@ function snowMaterial(assets,c){
       normal=normalize(normal+mat3(viewMatrix)*vec3(-wrinkle.x,0.,-wrinkle.y));
     `).replace('#include <opaque_fragment>',`
       // Crystal facets only flash where a direct light reaches the surface.
-      float highlight=pow(smoothstep(.643,.973,surface.b),4.);
-      float glint=sin(vCoord.x*73.+vCoord.z*81.+cameraPosition.x*2.+cameraPosition.z*.79);
-      float sparkle=highlight*pow(max(0.,glint),3.)*(1.-crags);
-      outgoingLight+=vec3(sparkle*.77)*reflectedLight.directDiffuse;
+      // Individual crystals: each small cell flashes only for a narrow range of view angles.
+      vec3 toEye=normalize(cameraPosition-vCoord);
+      vec2 cell=floor(at*22.);
+      float seed=fract(sin(dot(cell,vec2(127.1,311.7)))*43758.5);
+      float facet=fract(seed*17.3+dot(toEye,vec3(9.7,13.1,7.3))*(1.5+seed*3.));
+      float near=1.-smoothstep(9.,34.,length(vViewPosition));
+      float sparkle=step(.94,seed)*smoothstep(.9,1.,1.-abs(facet-.5)*2.)*near*(1.-crags)*(.5+highlightBase(surface.b));
+      outgoingLight+=vec3(sparkle*2.4)*reflectedLight.directDiffuse;
+      #if NUM_DIR_LIGHTS>0
+      // Looking toward the sun, sunlit snow at grazing angles scatters a bright sheen.
+      float forward=max(0.,dot(normalize(vViewPosition),-directionalLights[0].direction));
+      outgoingLight+=reflectedLight.directDiffuse*pow(forward,5.)*pow(fresnel,3.)*.55*(1.-crags);
+      #endif
+      // Light that travels inside the snowpack leaves hollows and troughs bluer.
+      outgoingLight+=reflectedLight.indirectDiffuse*vec3(-.05,-.01,.06)*smoothstep(.45,.15,hollows.b)*(1.-crags)*(1.-nightLights);
       // Skylight fills shade with cool blue; direct sun warms lit snow slightly.
       float tint=(1.-crags)*(1.-nightLights);
       outgoingLight+=(reflectedLight.indirectDiffuse*vec3(-.07,-.015,.09)+reflectedLight.directDiffuse*vec3(.025,.01,-.03))*tint;
