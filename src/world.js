@@ -116,6 +116,7 @@ export class World {
     const r=ride?state:this.idle
     this.field.update(r.d)
     this.scenery.update(r.d,this.showFlags!==false,time,this.quality)
+    if(this.snowFX!==false&&this.quality!=='eco')this.scenery.forest.shed(time,r.d,c.wind,this.puff??=(x,y,z,h)=>this.fx.puff(x,y,z,h))
     this.sky.update(time,r,ride)
     this.lift.update(time,r.d)
     hero.root.visible=true

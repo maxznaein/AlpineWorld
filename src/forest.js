@@ -2,7 +2,53 @@ import * as T from 'three'
 import {vec,group,put,disposeTree,TAU} from './mesh.js'
 import {random,clamp,mix,smooth} from './trails.js'
 import {lightSets} from './alpine.js'
+import {windGLSL,shelter} from './wind.js'
+import {cable} from './chairlift.js'
 const {abs,min,max,sin,cos,round,floor,atan2,exp,pow,hypot}=Math
+
+// A conifer is a damped cantilever. Its natural sway frequency falls with
+// height (about 1.2 Hz at 5 m, 0.6 Hz at 10 m and 0.35 Hz at 20 m) and the
+// push on the crown grows with the square of the wind speed. Branches are
+// lighter and move two to four times faster than the trunk.
+const swayGLSL=windGLSL+`
+vec2 treeBend(vec2 root,float h,float k,float open){
+  float sp=windAt(root)*mix(${shelter.toFixed(3)},1.,open);
+  float f=6.2832*(.095+5.1/max(h,2.5));
+  float phase=root.x*.37+root.y*.21;
+  float push=sp*sp*.00042*h;
+  float along=push*(1.+.55*sin(f*windTime+phase)+.18*sin(f*2.31*windTime+phase*1.7));
+  float across=push*.26*sin(f*.93*windTime+phase+1.3);
+  return (windDir*along+vec2(-windDir.y,windDir.x)*across)*k*k;
+}`
+// Bend a material in world space. Billboards carry their tree in `bend`;
+// instanced crowns and trunks read it from the instance matrix.
+function sway(material,uniforms,instanced){
+  material.onBeforeCompile=s=>{
+    Object.assign(s.uniforms,uniforms)
+    s.vertexShader=swayGLSL+(instanced?'attribute float open;\n':'attribute vec4 bend;\n')+s.vertexShader.replace('#include <project_vertex>',instanced?`
+      vec4 mvPosition=instanceMatrix*vec4(transformed,1.);
+      {
+        vec2 root=instanceMatrix[3].xz;
+        float h=length(instanceMatrix[1].xyz);
+        float reach=length(position.xz)*h;
+        float sp=windAt(root)*mix(${shelter.toFixed(3)},1.,open);
+        float g=gustAt(root);
+        float f=6.2832*(.095+5.1/max(h,2.5));
+        float n=root.x*.72+root.y*.13+position.x*41.+position.z*23.;
+        mvPosition.xz+=treeBend(root,h,position.y,open);
+        mvPosition.xz+=windDir*reach*sp*(.0042+.0052*g)*(.62+.38*sin(f*2.6*windTime+n));
+        mvPosition.y+=reach*(.011+.0047*sp+.026*g)*sin(f*3.1*windTime+n+position.y*16.);
+      }
+      mvPosition=modelViewMatrix*mvPosition;
+      gl_Position=projectionMatrix*mvPosition;`:`
+      vec4 mvPosition=vec4(transformed,1.);
+      mvPosition.xz+=treeBend(bend.xy,bend.z,step(.5,fract(uv.y*2.)),bend.w);
+      mvPosition=modelViewMatrix*mvPosition;
+      gl_Position=projectionMatrix*mvPosition;`)
+  }
+  return material
+}
+const hash=(a,b)=>{const v=sin(a*12.9898+b*78.233)*43758.5453;return v-floor(v)}
 
 // Each bough carries two views rendered from the same needle structure.
 // The outstretched branch, dropped tips and top crust follow a radial
@@ -72,27 +118,49 @@ function stem(){
   g.setAttribute('color',new T.Float32BufferAttribute(color,3))
   return g
 }
-function scatter(c,d0){
+function scatter(c,d0,line){
   const density=c.m.forest*(c.tuning.trees/100)
   const rng=random(Math.floor(c.seed*620+d0*53))
   const result=[]
-  function tree(d,dx,h,tx,glow,near){
+  function tree(d,dx,h,tx,glow,near,planted=false){
     // Keep a break in the forest for the moving cable and its carriers.
     if(d>44&&d<396&&dx>c.half(d)+.5&&dx<c.half(d)+13.4)return
     const x=c.center(d)+dx
-    const y=c.heightAt(x,d)-max(h*.044,.17)
     // A high centre of gravity allows slender trees to bend slightly.
     const rot=atan2(dx,29)*.93+(rng()-.5)*.48
-    const width=(.9+rng()*.38)*(tx===5?.95:1)
-    const sway=h*(rng()-.5)*.047
+    let width=(.9+rng()*.38)*(tx===5?.95:1)
+    let sway=h*(rng()-.5)*.047
     const facing=rng()<.52?-1:1
-    result.push({x,y,d,h,width,rot,sway,facing,near,tx,glow})
+    // Toward the tree line the forest opens into scattered, stunted trees.
+    // Years of prevailing wind leave them leaning and thin on the windward
+    // side. The planted group by the summit station is sheltered.
+    const e=planted?0:c.exposure(d)
+    let lean=0
+    if(e>0){
+      if(hash(d,dx)<e*.8)return
+      h*=1-.5*e*(.7+.6*hash(dx,d))
+      width*=1-.16*e
+      sway+=c.wind.dx*h*.085*e
+      lean=c.wind.dz*h*.085*e
+    }
+    // The carriers hang from straight spans between towers, so on a tight
+    // bend the cable cuts the corner. Measure each crown against the real
+    // span and both chair tracks, not against the curved piste edge.
+    if(line&&d>30&&d<410){
+      const nodes=line.nodes
+      let i=1
+      while(i<nodes.length-1&&-nodes[i].z<d)i++
+      const a=nodes[i-1],b=nodes[i],t=clamp((d+a.z)/(a.z-b.z))
+      if(abs(x-mix(a.x,b.x,t))<2.32+1.75+min(3.4,.27*h*width))return
+    }
+    const y=c.heightAt(x,d)-max(h*.044,.17)
+    result.push({x,y,d,h,width,rot,sway,lean,facing,near:near&&h>2.6,tx,glow,e})
   }
   for(const side of [-1,1]){
     if(d0<0&&density>.25){
       for(const [d,offset,h,tx] of [[8,1.9,13.5,1],[13,3,11.2,0],[16.8,2.5,6.3,4],[23,6,9.4,3],[29,2,5.1,6],[42,4,10,2],[49,1.8,5.5,7]]){
         const distance=d+(side<0?6:0)
-        tree(distance,side*(c.half(distance)+offset),h,tx,1.08,true)
+        tree(distance,side*(c.half(distance)+offset),h,tx,1.08,true,true)
       }
     }
     for(let row=0;row<7;row++){
@@ -118,12 +186,13 @@ function scatter(c,d0){
   return result
 }
 function treeLine(parent,items,material){
-  const pos=[],uv=[],color=[],idx=[]
+  const pos=[],uv=[],color=[],idx=[],bend=[]
   const plane=(t,rot,width,extra)=>{
-    const {x,y,d,h,tx,sway,facing,glow}=t,z=-d
+    const {x,y,d,h,tx,sway,lean,facing,glow}=t,z=-d
     const ax=width*cos(rot)*facing,dz=sin(rot)*width*facing
     const u=.25*(tx%4),v=tx<4?.5:0,i=pos.length/3
-    pos.push(x-ax,y,z-dz,x+ax,y,z+dz,x+ax+sway,y+h,z+dz,x-ax+sway,y+h,z-dz)
+    pos.push(x-ax,y,z-dz,x+ax,y,z+dz,x+ax+sway,y+h,z+dz+lean,x-ax+sway,y+h,z-dz+lean)
+    for(let k=0;k<4;k++)bend.push(x,z,h,t.e)
     uv.push(u+.0007,v+.001,u+.2493,v+.001,u+.2493,v+.499,u+.0007,v+.499)
     idx.push(i,i+1,i+2,i,i+2,i+3)
     const ambient=.56+.14*sin(x)
@@ -141,6 +210,7 @@ function treeLine(parent,items,material){
   g.setAttribute('position',new T.Float32BufferAttribute(pos,3))
   g.setAttribute('uv',new T.Float32BufferAttribute(uv,2))
   g.setAttribute('color',new T.Float32BufferAttribute(color,3))
+  g.setAttribute('bend',new T.Float32BufferAttribute(bend,4))
   const m=put(parent,g,material)
   m.renderOrder=4
 }
@@ -150,20 +220,13 @@ export class Forest{
     this.sections=[]
     this.count=0
     const color=lightSets[c.m.weather][12]
-    const tree=new T.MeshBasicMaterial({map:assets.spruce,color,alphaTest:.31,side:T.DoubleSide,vertexColors:true})
-    const branches=new T.MeshBasicMaterial({map:assets.boughs,color,alphaTest:.38,side:T.DoubleSide,vertexColors:true})
-    const bark=new T.MeshLambertMaterial({vertexColors:true})
-    const breeze=this.breeze={value:0}
-    branches.onBeforeCompile=s=>{
-      s.uniforms.breeze=breeze
-      s.vertexShader='uniform float breeze;\n'+s.vertexShader.replace('#include <begin_vertex>',`
-        #include <begin_vertex>
-        float n=instanceMatrix[3].x*.72+instanceMatrix[3].z*.13;
-        transformed.x+=position.y*position.y*.0038*(sin(breeze*.85+n)+.42*sin(breeze*1.52+n*.37));
-        transformed.y+=length(position.xz)*.012*sin(breeze*2.+n+position.y*16.);
-      `)
-    }
+    const wind=this.wind=c.wind.uniforms()
+    const tree=sway(new T.MeshBasicMaterial({map:assets.spruce,color,alphaTest:.31,side:T.DoubleSide,vertexColors:true}),wind,false)
+    const branches=sway(new T.MeshBasicMaterial({map:assets.boughs,color,alphaTest:.38,side:T.DoubleSide,vertexColors:true}),wind,true)
+    const bark=sway(new T.MeshLambertMaterial({vertexColors:true}),wind,true)
     const withInstances=(g,m,limit)=>{
+      g.setAttribute('open',new T.InstancedBufferAttribute(new Float32Array(limit),1))
+      g.attributes.open.setUsage(T.DynamicDrawUsage)
       const mesh=new T.InstancedMesh(g,m,limit)
       mesh.receiveShadow=true
       mesh.castShadow=true
@@ -177,10 +240,12 @@ export class Forest{
     this.stem=withInstances(stem(),bark,312)
     this.boughs=Array.from({length:4},(_,i)=>withInstances(crown(i),branches,204))
     const pivot=new T.Object3D()
+    const line=cable(c)
+    this.snowy=c.m.snow>23||c.m.weather===3
     for(let d=-28;d<c.length+229;d+=90){
       const g=group(this.root)
       const extra=group(g)
-      const trees=scatter(c,d)
+      const trees=scatter(c,d,line)
       treeLine(g,trees.filter(t=>t.near||t.h>.01&&abs(t.x-c.center(t.d))<41),tree)
       treeLine(extra,trees.filter(t=>!t.near&&abs(t.x-c.center(t.d))>=41),tree)
       this.count+=trees.length
@@ -190,14 +255,16 @@ export class Forest{
         pivot.scale.set(t.h*t.width,t.h,t.h*t.width)
         pivot.rotation.y=t.d*.39
         pivot.updateMatrix()
-        near.push({d:t.d,x:t.x,h:t.h,matrix:pivot.matrix.clone(),shape:[0,3,1,0,2,1,2,3][t.tx]})
+        near.push({d:t.d,x:t.x,y:t.y,h:t.h,e:t.e,loaded:t.tx===4||t.tx===6,matrix:pivot.matrix.clone(),shape:[0,3,1,0,2,1,2,3][t.tx]})
       }
       this.sections.push({g,d,near,extra,trees})
     }
     this.lastD=-Infinity
+    this.grow=new T.Matrix4()
+    this.scale=vec()
   }
   update(t,d,quality){
-    this.breeze.value=t
+    this.wind.windTime.value=t
     if(abs(d-this.lastD)<1&&quality===this.quality)return
     this.quality=quality;this.lastD=d
     const ultra=quality==='ultra',eco=quality==='eco'
@@ -213,13 +280,36 @@ export class Forest{
         if(tree.d-d>detail||tree.d-d< -9)continue
         const o=this.boughs[tree.shape]
         if(o.count>=o.instanceMatrix.count||this.stem.count>=this.stem.instanceMatrix.count)continue
-        o.setMatrixAt(o.count++,tree.matrix)
-        this.stem.setMatrixAt(this.stem.count++,tree.matrix)
+        // Full branches grow out of the flat tree over the last few metres
+        // of approach, so a crown never appears from one frame to the next.
+        const k=smooth(detail,detail-11,tree.d-d)
+        const matrix=k<1?this.grow.copy(tree.matrix).scale(this.scale.set(k,.82+.18*k,k)):tree.matrix
+        o.geometry.attributes.open.setX(o.count,tree.e)
+        o.setMatrixAt(o.count++,matrix)
+        this.stem.geometry.attributes.open.setX(this.stem.count,tree.e)
+        this.stem.setMatrixAt(this.stem.count++,matrix)
       }
     }
     for(const o of [this.stem,...this.boughs]){
       o.visible=o.count>0
-      if(o.visible)o.instanceMatrix.needsUpdate=true
+      if(o.visible)o.instanceMatrix.needsUpdate=o.geometry.attributes.open.needsUpdate=true
+    }
+  }
+  // Loaded branches unload in gusts. Checked a few times a second against
+  // the same gust field that bends the trees, so the snow falls as they move.
+  shed(t,d,wind,emit){
+    const beat=floor(t/.4)
+    if(beat===this.beat)return
+    this.beat=beat
+    for(const sec of this.sections){
+      if(!sec.g.visible)continue
+      for(const tree of sec.near){
+        const ahead=tree.d-d
+        if(ahead<-8||ahead>78)continue
+        const g=wind.gust(t,tree.x,-tree.d)
+        const chance=(tree.loaded?.055:.012)*g*g*(this.snowy?1.7:1)*mix(.55,1,tree.e)
+        if(hash(tree.x+beat*.731,tree.d)<chance)emit(tree.x,tree.y+tree.h*(.4+.34*hash(beat,tree.x)),-tree.d,tree.h)
+      }
     }
   }
   dispose(){disposeTree(this.root)}

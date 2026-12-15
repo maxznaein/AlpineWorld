@@ -85,6 +85,8 @@ function chair(occupied){
 export class Chairlift{
   constructor(parent,c){
     this.root=group(parent)
+    this.course=c
+    this.air={}
     this.track=cable(c)
     const {nodes,path,length,total,sample}=this.track
     const b=new Parts(),mat=new T.MeshLambertMaterial({vertexColors:true})
@@ -117,11 +119,24 @@ export class Chairlift{
     this.root.visible=d<427
     if(!this.root.visible)return
     const {sample,total}=this.track
+    const c=this.course
     this.seats.forEach((m,i)=>{
-      const {point,yaw}=sample((time*4.1+i*total/this.seats.length)%total)
+      const s=(time*4.1+i*total/this.seats.length)%total
+      const {point}=sample(s)
       m.visible=Math.abs(point.z+d)<165
+      if(!m.visible)return
       m.position.copy(point)
-      m.rotation.set(.014*Math.sin(.86*time+i),yaw,.025*Math.sin(time*1.6+i),'YXZ')
+      // Head along the cable over a carrier length, so a chair eases round
+      // each tower instead of snapping to the next span.
+      const a=sample((s+total-1.7)%total).point,b=sample((s+1.7)%total).point
+      const yaw=Math.atan2(b.x-a.x,b.z-a.z)
+      // A hanger is a pendulum of about two metres: it swings near 2 rad/s,
+      // leans away from a crosswind and settles again. Riders stay upright.
+      const air=c.wind.sample(time,point.x,point.z,c.exposure(-point.z),this.air)
+      const cross=air.x*Math.cos(yaw)-air.z*Math.sin(yaw)
+      const push=Math.min(.13,.00105*air.speed*air.speed)
+      m.rotation.set(.012*Math.sin(.86*time+i)+.004*air.speed*Math.sin(2.1*time+i*1.7),yaw,
+        cross*push+(.014+.6*push)*Math.sin(2.1*time+i),'YXZ')
     })
   }
   dispose(){disposeTree(this.root)}

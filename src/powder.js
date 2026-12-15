@@ -1,6 +1,7 @@
 import * as T from 'three'
 import {group,put,disposeTree,canvasTexture,vec} from './mesh.js'
 import {random,mix,clamp,smooth} from './trails.js'
+import {driftThreshold} from './wind.js'
 const {abs,cos,sin,min,max}=Math
 
 // A track is a pair of shallow, broken grooves. The local pressure widens
@@ -134,6 +135,15 @@ export class SnowFX{
     this.data=Array.from({length:860},()=>({life:0}))
     this.snow=c.m.weather===3
     this.flakes=Array.from({length:1800},()=>[this.rng()*26,this.rng()*19,this.rng()*30,this.rng()])
+    // Spindrift: loose grains streaming just above the surface in a gust.
+    this.snakes=particles(this.root,460,tint,assets.noise,11)
+    this.grains=Array.from({length:460},()=>[this.rng()*44,this.rng()*52,this.rng(),this.rng()])
+    // Snow knocked off loaded branches.
+    this.shed=particles(this.root,280,tint,assets.noise,12)
+    this.clumps=Array.from({length:280},()=>({life:0}))
+    this.clump=0
+    this.air={x:0,z:-1,speed:0,gust:0}
+    this.blowX=this.blowZ=0
     this.i=0
     this.residue=0
     this.contact=put(this.root,new T.PlaneGeometry(1.16,2.12),new T.MeshBasicMaterial({
@@ -151,11 +161,32 @@ export class SnowFX{
     this.tracks.reset()
     this.spray.mesh.geometry.setDrawRange(0,0)
     for(const v of this.data)v.life=0
+    for(const v of this.clumps)v.life=0
     this.residue=0
+  }
+  // A branch lets go: a soft cloud that drifts downwind and a few heavier
+  // lumps that drop straight through it.
+  puff(x,y,z,h=8){
+    const rand=this.rng,n=5+Math.floor(rand()*5+h*.4)
+    for(let j=0;j<n;j++){
+      const v=this.clumps[this.clump++%this.clumps.length]
+      const lump=j<2
+      v.x=x+(rand()-.5)*h*.2;v.y=y+(rand()-.5)*h*.12;v.z=z+(rand()-.5)*h*.2
+      v.vx=(rand()-.5)*.7;v.vz=(rand()-.5)*.7;v.vy=-.3-rand()*.9
+      v.life=v.total=lump?.9+rand()*.5:1.5+rand()*1.5
+      v.cloud=!lump
+      v.size=lump?.03+rand()*.05:(.5+rand()*.75)*(.6+h*.045)
+      v.opacity=lump?.9:.16+rand()*.2
+      v.seed=rand()
+    }
   }
   tick(dt,t,cam,r,ride,angle,height,high=true,enabled=true){
     const focal=height*.5/Math.tan(cam.fov*Math.PI/360)
     const c=this.c,rand=this.rng
+    // One sample of the course wind at the camera moves every loose particle.
+    const air=c.wind.sample(t,cam.position.x,cam.position.z,c.exposure(-cam.position.z),this.air)
+    const windX=air.x*air.speed,windZ=air.z*air.speed
+    this.blowX+=windX*dt;this.blowZ+=windZ*dt
     this.contact.position.set(r.x,r.ground+.011,-r.d)
     this.contact.rotation.set(ride?r.pitch-Math.PI/2:-Math.PI/2-.043,0,angle,ride?'YXZ':'XYZ')
     this.contact.quaternion.copy(new T.Quaternion().setFromEuler(new T.Euler(ride?r.pitch:-.043,ride?-r.yaw:angle,ride?r.bank:0,ride?'YXZ':'XYZ'))).multiply(new T.Quaternion().setFromAxisAngle(vec(1,0,0),-Math.PI/2))
@@ -201,7 +232,8 @@ export class SnowFX{
         const age=1-v.life/v.total
         v.vy-=dt*(v.cloud?5.9:9.81)
         const drag=1-(v.cloud?.89:.28)*dt
-        v.vx*=drag;v.vz*=drag
+        if(v.cloud){v.vx=windX+(v.vx-windX)*drag;v.vz=windZ+(v.vz-windZ)*drag}
+        else{v.vx*=drag;v.vz*=drag}
         v.x+=v.vx*dt;v.y+=v.vy*dt;v.z+=v.vz*dt
         if(v.vy<0&&v.y<r.y-1.44-abs(r.d+v.z)*.83){v.life=0;continue}
         spray.position.setXYZ(count,v.x,v.y,v.z)
@@ -217,17 +249,64 @@ export class SnowFX{
     drift.material.uniforms.focal.value=focal
     const sx=cam.position.x,sy=cam.position.y,sz=cam.position.z
     const modulo=(x,span)=>x-span*Math.floor(x/span)
+    // Dendrites fall at about half a metre a second and rimed flakes at
+    // about one, so even a moderate wind carries them nearly sideways.
+    const blowX=this.blowX,blowZ=this.blowZ
     for(let i=0;i<count;i++){
       const [x,y,z,k]=this.flakes[i]
-      const px=modulo(x+t*(.58+k*.73)+sin(t*.84+k*5)*.34-sx,26)-13
-      const py=modulo(y-(.79+k)*t-sy,19)-10
-      const pz=modulo(z-sz+t*.14,30)-26
+      const carry=.72+.5*k
+      const px=modulo(x+blowX*carry+sin(t*.84+k*5)*.34-sx,26)-13
+      const py=modulo(y-(.46+.72*k)*t-sy,19)-10
+      const pz=modulo(z+blowZ*carry-sz,30)-26
       const alpha=clamp((pz+26)/3)*(.26+.57*k)
       drift.position.setXYZ(i,sx+px,sy+py,sz+pz)
       drift.custom.setXYZ(i,(this.snow?.017:.009)+k*.025,alpha,k)
     }
     drift.mesh.geometry.setDrawRange(0,count)
     drift.position.needsUpdate=drift.custom.needsUpdate=true
+    // Snow snakes. Transport starts near 6 m/s and loose, deep snow feeds it.
+    const snakes=this.snakes
+    const blowing=enabled?clamp((air.speed-driftThreshold)/3.4)*clamp(.5+c.m.snow/46):0
+    let live=0
+    if(blowing>.01){
+      const total=high?460:170
+      snakes.material.uniforms.focal.value=focal
+      const ax=-air.z,az=air.x
+      for(let i=0;i<total;i++){
+        const [x,z,k,j]=this.grains[i]
+        const carry=.7+.5*k
+        const px=modulo(x+blowX*carry-sx,44)-22
+        const pz=modulo(z+blowZ*carry-sz,52)-41
+        const wx=sx+px,wz=sz+pz
+        const band=smooth(.3,.92,.5+.5*sin((wx*ax+wz*az)*.42+t*.55+1.7*sin((wx*air.x+wz*air.z)*.11+j*3)))
+        const fade=clamp((pz+41)/6)*clamp((11-pz)/5)*clamp((22-abs(px))/5)
+        const alpha=blowing*band*fade*(.07+.19*k)*mix(.25,1,c.exposure(-wz))
+        if(alpha<.004)continue
+        snakes.position.setXYZ(live,wx,c.heightAt(wx,-wz)+.06+j*j*.5+.05*sin(t*3.1+k*9),wz)
+        snakes.custom.setXYZ(live++,.42+.66*j,alpha,k)
+      }
+      snakes.position.needsUpdate=snakes.custom.needsUpdate=true
+    }
+    snakes.mesh.geometry.setDrawRange(0,live)
+    const shed=this.shed
+    let falling=0
+    shed.material.uniforms.focal.value=focal
+    for(const v of this.clumps){
+      if(v.life<=0)continue
+      v.life-=dt
+      if(v.life<=0)continue
+      const age=1-v.life/v.total
+      if(v.cloud){
+        const ease=1-.8*dt
+        v.vx=windX+(v.vx-windX)*ease;v.vz=windZ+(v.vz-windZ)*ease
+        v.vy=Math.max(-1.5,v.vy-1.9*dt)
+      }else v.vy-=9.81*dt
+      v.x+=v.vx*dt;v.y+=v.vy*dt;v.z+=v.vz*dt
+      shed.position.setXYZ(falling,v.x,v.y,v.z)
+      shed.custom.setXYZ(falling++,v.size*(v.cloud?.5+age*1.7:1),v.opacity*(1-age*age)*smooth(0,.1,age),v.seed)
+    }
+    shed.position.needsUpdate=shed.custom.needsUpdate=true
+    shed.mesh.geometry.setDrawRange(0,falling)
   }
   dispose(){disposeTree(this.root)}
 }
