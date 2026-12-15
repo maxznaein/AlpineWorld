@@ -210,6 +210,29 @@ function snowMaterial(assets,c){
       float old2=1.-smoothstep(.026,.162,trace2);
       float old=old1*(.052+.132*fresh)*smoothstep(.29,.62,macrograin.r)-old2*.116*smoothstep(.40,.62,detail.r);
       old*=(1.-smoothstep(.038,.207,footprint))*(1.-powder)*smoothstep(3.,21.,at.y);
+      // A skied-out piste: many crossing S-shaped carves, each a thin compressed
+      // groove with a shadowed wall and a bright lip. Faded out before they alias.
+      float carveGroove=0.,carveLip=0.,carveTilt=0.;
+      float carveAA=fwidth(vTrail.x)+fwidth(at.y)*.35;
+      float carveFade=(1.-smoothstep(.06,.16,carveAA))*(1.-powder*.8)*(.45+.55*smoothstep(.25,.6,macrograin.b));
+      if(carveFade>.001){
+        for(int k=0;k<9;k++){
+          float fk=float(k);
+          float period=3.4+fk*.71;
+          float wave=(1.8+1.9*fract(fk*.618))*sin(at.y*(.3+.029*fk)+fk*2.1)+.4*sin(at.y*(.11+.02*fk)+fk*1.7);
+          float slant=(fk-4.)*.012*at.y;
+          float u=fract((vTrail.x-wave-slant)/period+fk*.37)-.5;
+          float dist=abs(u)*period;
+          float keep=step(.3,fract(sin(floor((vTrail.x-wave-slant)/period+fk*.37)*91.7+fk*13.1)*4375.85));
+          float w=.045+.025*fract(fk*.41);
+          float g=(1.-smoothstep(w,w+carveAA*1.5,dist))*keep;
+          float lip=(1.-smoothstep(w,w*2.6+carveAA,abs(dist-w*1.6)))*keep;
+          carveGroove=max(carveGroove,g);
+          carveLip=max(carveLip,lip*(1.-g));
+          carveTilt+=g*sign(u);
+        }
+      }
+      carveGroove*=carveFade;carveLip*=carveFade;carveTilt*=carveFade;
       float granules=(surface.r-.5)*.108+(surface.g-.5)*.071+(surface.b-.5)*.18;
       float frost=(detail.g-.5)*(.085+.096*fresh)+(macrograin.r-.5)*(.067+.133*fresh);
       float relief=(hollows.b-.5)*(.102+.225*fresh)+(bumps.b-.5)*(.061+.112*fresh);
@@ -219,7 +242,7 @@ function snowMaterial(assets,c){
       float crest=sin(windPhase)+.33*sin(2.*windPhase-.54);
       // The groomer leaves a low windrow where the corduroy meets untouched snow.
       float lip=exp(-pow((border+.55+.35*(detail.b-.5))/.42,2.))*groomed*(1.-crags);
-      float value=.874+grooming+granules+frost+relief+old+windMask*crest*.033+lip*.045;
+      float value=.874+grooming*(1.-.6*carveFade)+granules+frost+relief+old+windMask*crest*.033+lip*.045-carveGroove*.055+carveLip*.03;
       value*=1.-.133*smoothstep(.0,.35,powder)*(1.-smoothstep(.45,1.,powder));
       vec3 snow=vec3(.952,.983,1.)*value;
       snow.rg*=1.-.074*smoothstep(.52,.93,1.-hollows.b);
@@ -234,6 +257,7 @@ function snowMaterial(assets,c){
       wrinkle+=vec2(.086,.025)*windMask*(cos(windPhase)+.66*cos(2.*windPhase-.54));
       wrinkle+=crags*.42*(surface.rg-.5);
       wrinkle.x+=sign(vTrail.x)*lip*.32*((border+.55)<0.?1.:-1.);
+      wrinkle.x+=carveTilt*.38*(1.-crags);
       normal=normalize(normal+mat3(viewMatrix)*vec3(-wrinkle.x,0.,-wrinkle.y));
     `).replace('#include <opaque_fragment>',`
       // Crystal facets only flash where a direct light reaches the surface.
