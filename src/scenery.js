@@ -1,5 +1,6 @@
 import {Chairlift} from './chairlift.js'
 import * as T from 'three'
+import {mergeVertices} from 'three/addons/utils/BufferGeometryUtils.js'
 import {vec,group,Parts,put,canvasTexture,disposeTree,PI,TAU} from './mesh.js'
 import {random,clamp,mix,smooth} from './trails.js'
 import {Forest} from './forest.js'
@@ -146,11 +147,16 @@ function crowd(b,c){
     const {p,c:slot}=people[kind],pos=new Float32Array(p.length),col=new Float32Array(p.length)
     for(let i=0;i<p.length;i++)pos[i]=p[i]/1000
     const tint=[palette[Math.floor(rng()*5)],pants[Math.floor(rng()*5)],helmets[Math.floor(rng()*4)],...fixed.slice(3)].map(h=>new T.Color(h))
+    tint[10]=new T.Color([palette[Math.floor(rng()*5)],'#f2f4f6','#1d2026'][Math.floor(rng()*3)])
     for(let t=0;t<slot.length;t++)for(let k=0;k<3;k++)tint[slot[t]].toArray(col,(t*3+k)*3)
     const g=new T.BufferGeometry()
     g.setAttribute('position',new T.BufferAttribute(pos,3))
     g.setAttribute('color',new T.BufferAttribute(col,3))
-    b.add(g,null,x,c.heightAt(x,d),-d,0,ry)
+    // Weld each body part so jackets and helmets shade round, not faceted.
+    const smooth=mergeVertices(g,1e-4)
+    g.dispose()
+    smooth.computeVertexNormals()
+    b.add(smooth,null,x,c.heightAt(x,d),-d,0,ry)
   }
 }
 export class Scenery{

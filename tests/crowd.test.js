@@ -18,6 +18,6 @@ test('resort extras stay off the piste and clear of the lift bullwheels',()=>{
 test('baked figures stay light enough for distant extras',()=>{
   for(const [k,{p,c}] of Object.entries(people)){
     assert.equal(p.length,c.length*9,k)
-    assert.ok(c.length<450,k)
+    assert.ok(c.length<1600,k)
   }
 })

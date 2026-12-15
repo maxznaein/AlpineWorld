@@ -200,7 +200,9 @@ export class SnowFX{
         v.vx=throwX*ca+throwZ*sa
         v.vz=throwX*sa-throwZ*ca
         v.vy=throwZ*sin(r.pitch)+(.78+rand()*3.77)*force*(.72+depth*.32)
-        v.life=v.total=.33+rand()*.42+load*.14
+        // Deep snow clouds hang and billow for a second or more, like a real powder plume.
+        v.hang=splash?load*depth*(.5+.5*p):0
+        v.life=v.total=.33+rand()*.42+load*.14+v.hang*(.45+rand()*.7)
         v.seed=rand()
         v.cloud=splash
         v.size=splash?(.32+rand()*.64)*(.53+depth*.59)*(.48+p*.88):(.009+rand()**3*.041)
@@ -212,13 +214,13 @@ export class SnowFX{
         v.life-=dt
         if(v.life<=0)continue
         const age=1-v.life/v.total
-        v.vy-=dt*(v.cloud?5.9:9.81)
-        const drag=1-(v.cloud?.89:.28)*dt
+        v.vy-=dt*(v.cloud?5.9*(1-.5*min(1,v.hang)):9.81)
+        const drag=1-(v.cloud?.89+.9*v.hang:.28)*dt
         v.vx*=drag;v.vz*=drag
         v.x+=v.vx*dt;v.y+=v.vy*dt;v.z+=v.vz*dt
         if(v.vy<0&&v.y<r.y-1.44-abs(r.d+v.z)*.83){v.life=0;continue}
         spray.position.setXYZ(count,v.x,v.y,v.z)
-        spray.custom.setXYZ(count++,v.size*(v.cloud?.38+age*2.22:1),v.opacity*(1-age*age)*smooth(.0,.068,age),v.seed)
+        spray.custom.setXYZ(count++,v.size*(v.cloud?.38+age*(2.22+1.4*v.hang):1),v.opacity*(1-age*age)*smooth(.0,.068,age),v.seed)
       }
       spray.position.needsUpdate=spray.custom.needsUpdate=true
       spray.mesh.geometry.setDrawRange(0,count)
