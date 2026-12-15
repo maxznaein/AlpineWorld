@@ -1,0 +1,187 @@
+import {samplePose} from './race-protocol.js'
+import * as T from 'three'
+import {vec,group,put,disposeTree} from './mesh.js'
+import {makeCourse,clamp,damp,mix,smooth} from './trails.js'
+import {Atmosphere,loadSceneAssets,clearOldRanges,SnowField} from './alpine.js'
+import {Scenery,Lift} from './scenery.js'
+import {SnowFX} from './powder.js'
+import {Rider} from './rider.js'
+import {spawn} from './physics.js'
+const {cos,sin,max,min,atan,abs}=Math
+export class World {
+  constructor(canvas,options={}){
+    this.canvas=canvas
+    this.renderer=new T.WebGLRenderer({canvas,alpha:false,antialias:true,powerPreference:'high-performance', preserveDrawingBuffer:!!options.capture})
+    this.renderer.shadowMap.enabled=options.quality!=='eco'
+    this.renderer.shadowMap.type=T.PCFSoftShadowMap
+    this.camera=new T.PerspectiveCamera(50,1,.072,420)
+    this.scene=new T.Scene()
+    this.quality=options.quality||'high'
+    this.cameraMode=options.camera||'follow'
+    this.mode='menu'
+    this.anim=0
+    this.time=0
+    this.yaw=0
+    this.lastId=0
+    this.angle=0
+    this.autoAngle=true
+    this.fov=50
+    this.ratioLimit=2
+    this.resize()
+  }
+  resize(){
+    const w=this.canvas.clientWidth||innerWidth,h=this.canvas.clientHeight||innerHeight
+    const pixels=this.quality==='ultra'?6280000:this.quality==='eco'?770000:2360000
+    const ratio=Math.min(this.ratioLimit,window.devicePixelRatio||1,Math.sqrt(pixels/(w*h)))
+    this.renderer.setPixelRatio(ratio)
+    this.renderer.setSize(w,h,false)
+    this.camera.aspect=w/h
+    this.width=w;this.height=h
+    this.camera.updateProjectionMatrix()
+  }
+  async load(course,board,look){
+    const id=++this.lastId
+    const assets=await loadSceneAssets(course.m)
+    if(id!==this.lastId)return false
+    for(const k of ['sky','field','scenery','lift','rider','fx'])this[k]?.dispose()
+    this.c=course
+    this.assets=assets
+    this.sky=new Atmosphere(this.scene,course,assets,this.quality)
+    this.field=new SnowField(this.scene,course,assets)
+    this.scenery=new Scenery(this.scene,course,assets)
+    this.lift=new Lift(this.scene,course)
+    this.fx=new SnowFX(this.scene,course,assets)
+    this.setRider(board,look)
+    this.idle=spawn(course,board)
+    clearOldRanges(course.m)
+    return true
+  }
+  clearGuests(){
+    for(const model of this.others?.values()||[])model.dispose()
+    this.others=new Map()
+  }
+  guests(session,local){
+    if(!this.others)this.clearGuests()
+    const active=new Set()
+    for(const p of session.room.players){
+      if(p.slot===session.room.self||!p.active)continue
+      const samples=session.samples.get(p.slot)
+      if(!samples?.length)continue
+      const state=samplePose(samples,samples.at(-1).time-.27+Math.min(.6,(Date.now()-samples.received)/1000),this.c)
+      active.add(p.slot)
+      let model=this.others.get(p.slot)
+      if(!model){
+        model=new Rider(this.scene,p.gear.board,p.gear.look,this.assets.range)
+        this.others.set(p.slot,model)
+      }
+      const gap=Math.hypot(local.x-state.x,local.d-state.d)
+      model.root.visible=gap>.75&&gap<165
+      if(!model.root.visible)continue
+      model.root.position.set(state.x,state.y+.012,-state.d)
+      model.root.rotation.set(state.pitch,-state.yaw,state.bank,'YXZ')
+      model.pose(this.time,state,'ride')
+    }
+    for(const [slot,model] of this.others)if(!active.has(slot)){model.dispose();this.others.delete(slot)}
+  }
+  setRider(board,look){
+    this.rider?.dispose()
+    this.rider=new Rider(this.scene,board,look,this.assets.range)
+    this.board=board
+  }
+  setQuality(quality){
+    this.quality=quality;this.resize()
+    this.renderer.shadowMap.enabled=quality!=='eco'
+    const shadow=this.sky.sun.shadow
+    if(shadow.map)shadow.map.dispose()
+    shadow.map=null
+    shadow.mapSize.setScalar(quality==='ultra'?3072:quality==='high'?2048:1024)
+  }
+  view(mode){
+    this.fx?.reset()
+    this.mode=mode
+    this.anim=0
+    this.followAngle=0
+    this.followPitch=0
+    this.extraY=0
+    this.angle=mode==='edit'?Math.PI-.36:0
+    this.yaw=this.angle
+    this.autoAngle=true
+  }
+  frame(dt,state,freeze=false){
+    if(!this.rider)return
+    this.time+=dt
+    this.anim+=dt
+    const time=this.time,c=this.c,cam=this.camera,hero=this.rider,ar=cam.aspect,portrait=ar<.89
+    const ride=this.mode==='ride',edit=this.mode==='edit'
+    const r=ride?state:this.idle
+    this.field.update(r.d)
+    this.scenery.update(r.d,this.showFlags!==false,time,this.quality)
+    this.sky.update(time,r,ride)
+    this.lift.update(time,r.d)
+    hero.root.visible=true
+    hero.firstPerson(ride&&this.cameraMode==='eyes')
+    if(!ride){
+      const gearW=ar<1.22, small=this.height<540
+      const fov=edit?43:50
+      cam.fov=fov
+      const half=Math.tan(fov*Math.PI/360)
+      const dist=edit?(portrait?6.77:gearW?4.6:3.97):portrait?4.15:small?3.49:3.23
+      const targetX=edit?(portrait?.50:ar<1.17?.73:.695):portrait?.627:ar<1.22?.703:.684
+      const targetY=edit?(portrait?.202:.489):portrait?.409:.515
+      const pitch=edit?.136:portrait?.117:.058
+      const y=.93+Math.tan(pitch+Math.atan((.5-targetY)*2*half))*dist
+      const x=-(targetX-.5)*2*dist*ar*half
+      cam.position.set(x,y,dist)
+      cam.rotation.set(-pitch,0,0,'YXZ')
+      // A portrait viewport has more usable space above the equipment deck.
+      if(portrait){
+        cam.position.y=1.19
+        cam.rotation.x=-Math.atan((1.19-.93)/dist)-Math.atan((.5-targetY)*2*half)
+      }
+      const look=edit?this.angle:(hero.board?.11:.61)+.013*sin(time*.45)
+      this.yaw=damp(this.yaw,look,15,dt||1)
+      if(!edit)this.yaw=look
+      hero.root.position.set(0,.002,0)
+      hero.root.rotation.set(-.043,this.yaw,0,'XYZ')
+      hero.pose(time,null,this.mode)
+    }else{
+      hero.root.position.set(r.x,r.y+.012,-r.d)
+      hero.root.rotation.set(r.pitch,-r.yaw,r.bank,'YXZ')
+      hero.pose(time,r,'ride')
+      const motion=freeze?0:dt
+      const k=clamp(r.speed/32)
+      const fp=this.cameraMode==='eyes'
+      const far=this.cameraMode==='wide'
+      const direction=c.direction(r.d+5)
+      this.followAngle=damp(this.followAngle,mix(direction,r.yaw,fp?.9:.56),fp?7.2:4.4,motion)
+      this.followPitch=damp(this.followPitch,atan((c.middle(r.d+3)-c.middle(r.d+23))/20),4.3,motion)
+      const a=this.followAngle
+      const tilt=this.followPitch
+      this.extraY=damp(this.extraY,r.jump,6.5,motion)
+      const ratio=clamp(ar/.91,.5,1)
+      if(fp){
+        hero.root.visible=true
+        const eyeHeight=1.36-.17*r.tuck-.16*r.land-.10*abs(r.edge)
+        cam.position.set(r.x+.15*r.edge-.28*sin(a),r.y+eyeHeight,-r.d+.28*cos(a))
+        cam.rotation.set(-tilt-.237+r.jump*.009,-a,this.calm?0:-r.edge*.092,'YXZ')
+        cam.fov=70+8*k
+      }else{
+        const back=((far?7.45:4.42)+.48*k)/(ratio*.25+.75)
+        const x=r.x-sin(a)*back, z=-r.d+cos(a)*back
+        const h=(far?3.32:2.16)+k*.28
+        const absorbed=c.moguls?r.bump*c.moguls.height*.74:0
+        const targetY=max(r.ground-absorbed+this.extraY+h+back*Math.tan(tilt),c.heightAt(x,-z)+1.45)
+        if(this.anim<.045)this.camY=targetY
+        this.camY=damp(this.camY??targetY,targetY,c.moguls?10:21,motion)
+        const y=max(this.camY,c.heightAt(x,-z)+1.33)
+        cam.position.set(x,y,z)
+        const dir=atan((y-r.y-.90)/back)-(portrait?.105:.111)
+        cam.rotation.set(-dir,-a,this.calm?0:-r.edge*.035,'YXZ')
+        cam.fov=(far?61:55)+6*k+(1-ratio)*15
+      }
+    }
+    cam.updateProjectionMatrix()
+    this.fx.tick(freeze?0:dt,time,cam,r,ride,this.yaw,this.renderer.domElement.height,this.quality!=='eco',this.snowFX!==false)
+    this.renderer.render(this.scene,cam)
+  }
+}

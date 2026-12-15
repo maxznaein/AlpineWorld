@@ -1,0 +1,23 @@
+{
+  "name": "alpineworld",
+  "version": "2.1.0",
+  "description": "A downhill skiing and snowboarding game",
+  "scripts": {
+    "test": "node --test --test-isolation=none tests/*.test.js",
+    "dev": "node tools/build.mjs --watch",
+    "start": "python3 tools/serve.py",
+    "build": "node tools/build.mjs",
+    "rooms": "node tools/build.mjs --workspace && node workspace/local.js"
+  },
+  "type": "module",
+  "dependencies": {
+    "@fontsource-variable/manrope": "^5.3.2",
+    "@fontsource/barlow": "^5.3.1",
+    "@fontsource/barlow-condensed": "^5.3.1",
+    "esbuild": "^0.25.10",
+    "fflate": "^0.8.2",
+    "lucide": "^0.548.0",
+    "three": "^0.180.0"
+  },
+  "private": "true"
+}

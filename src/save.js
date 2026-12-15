@@ -1,0 +1,37 @@
+import {colors,defaultSkier,defaultBoard} from './rider.js'
+import {modes} from './config.js'
+export const read=(key,backup=null)=>{
+  try{return JSON.parse(localStorage.getItem('aw2.'+key))??backup}catch{return backup}
+}
+export const write=(key,value)=>{
+  try{localStorage.setItem('aw2.'+key,JSON.stringify(value));return true}catch{return false}
+}
+function loadLook(board){
+  const look={...(board?defaultBoard:defaultSkier)},cached=read(board?'board':'skier')
+  for(const k of Object.keys(look))if(Number.isInteger(cached?.[k])&&colors[k][cached[k]])look[k]=cached[k]
+  return look
+}
+export function loadPrefs(){
+  const s=read('settings',{}),def={
+    quality:'high',camera:'follow',sound:true,controls:true,snow:true,assist:true,
+    calm:matchMedia('(prefers-reduced-motion: reduce)').matches
+  }
+  for(const k in def)if(typeof def[k]==='boolean'&&typeof s[k]==='boolean')def[k]=s[k]
+  if(['high','ultra','eco'].includes(s.quality))def.quality=s.quality
+  if(['eyes','wide','follow'].includes(s.camera))def.camera=s.camera
+  return def
+}
+export function loadPlayer(){
+  const data=read('player',{})
+  return {
+    board:!!data.board,
+    n:[0,1,2,3,4,5].includes(data.n)?data.n:0,
+    r:[0,1,2].includes(data.r)?data.r:0,
+    mode:Object.hasOwn(modes,data.mode)?data.mode:'race',
+    looks:[loadLook(false),loadLook(true)],prefs:loadPrefs()
+  }
+}
+export function savePlayer({n,r,mode,board,looks,prefs}){
+  return write('player',{n,r,mode,board})&&write('settings',prefs)&&write('skier',looks[0])&&write('board',looks[1])
+}
+export const recordKey=(c,mode,player)=>['best',c.m.id,c.route,mode,+player.board,+player.prefs.assist,...Object.values(c.tuning)].join('.')

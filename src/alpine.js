@@ -1,0 +1,294 @@
+import * as T from 'three'
+import {PI,vec,put,group,canvasTexture,Parts,disposeTree} from './mesh.js'
+import {clamp, mix, smooth, random} from './trails.js'
+
+const rad=PI/180
+// Sky top, horizon, mist, sky fill, reflected fill, direct light, haze, sun,
+// azimuth, altitude, diffuse and directional intensities, forest exposure.
+export const lightSets=[
+  ['#034486','#bbdbfc','#a0bfdf','#bbd7ff','#d0e3ff','#fff2d9',.0068,'#fff5cf', 24.5,12.6,1.67,3.45,'#ffffff'],
+  ['#0a3c87','#c3e3ff','#afcbe7','#bddaff','#c5ddfe','#fff6e5',.0057,'#fff9df',24,19,1.78,3.16,'#f0f6ff'],
+  ['#3c6295','#ffd294','#e7c6b9','#afbfef','#dec9c9','#ffbd78',.0073,'#fff3ba',28,11,1.6,4.6,'#f7ded4'],
+  ['#657997','#d5e4f0','#c1d2e2','#c4dffa','#b1c6d7','#f3f7ff',.0125,'#fff9f2',-31,17,2.45,1.08,'#dbebff'],
+  ['#545ca4','#ffc09d','#e9bec7','#c7bde9','#d6c1eb','#ffa070',.0072,'#fff2c2',32,14,1.44,4.63,'#ffd6db'],
+  ['#031028','#3864a3','#2b4c78','#5e95da','#5e75b4','#93c7ff',.0088,'#d9efff',-27,17,1.28,1.89,'#819ddd']
+]
+const asset=name=>window.ALPINE_ASSETS?.[name]||'./assets/'+name
+const loader=new T.TextureLoader()
+export const textures={}
+export function getTexture(name,sRGB=true,repeat=false){
+  if(!textures[name]){
+    textures[name]=loader.loadAsync(asset(name)).then(t=>{
+      t.userData.shared=true
+      if(sRGB)t.colorSpace=T.SRGBColorSpace
+      if(repeat)t.wrapS=t.wrapT=T.RepeatWrapping
+      t.anisotropy=repeat?4:1
+      return t
+    }).catch(e=>{delete textures[name];throw e})
+  }
+  return textures[name]
+}
+export async function loadSceneAssets(m){
+  const [range,spruce,noise,sastrugi,boughs]=await Promise.all([getTexture(m.id+'.webp'),getTexture('spruce.webp'),getTexture('frost.webp',false,true),getTexture('sastrugi.webp',false,true),getTexture('boughs.webp')])
+  return {range,spruce,noise,sastrugi,boughs}
+}
+export function clearOldRanges(m){
+  for(const id of Object.keys(textures))if(![m.id+'.webp','spruce.webp','frost.webp','sastrugi.webp','boughs.webp'].includes(id)){
+    textures[id].then(v=>v.dispose()).catch(()=>{})
+    delete textures[id]
+  }
+}
+const skyVS=`
+varying vec3 vRay;
+void main(){
+  vRay=position;
+  gl_Position=projectionMatrix*viewMatrix*vec4(position+cameraPosition,1.0);
+  gl_Position.z=gl_Position.w;
+}`
+const skyFS=`
+uniform sampler2D rangeMap;
+uniform sampler2D grain;
+uniform vec3 topCol,horizon,sunCol,sunDir;
+uniform float clock,weather;
+varying vec3 vRay;
+const float PI=3.14159265359;
+float fbm(vec2 x){
+ vec3 a=texture2D(grain,x).rgb;
+ vec3 b=texture2D(grain,x*2.7+0.22).rgb;
+ return a.r*.62+b.g*.26+b.r*.12;
+}
+float stars(vec2 p){
+  vec2 k=floor(p);
+  vec2 shift=texture2D(grain,(k+.5)/512.).gb;
+  return step(.967,shift.y)*(1.-smoothstep(.006,.119,length(fract(p)-.13-.70*shift)));
+}
+void main(){
+  vec3 d=normalize(vRay);
+  float az=atan(d.x,-d.z);
+  float alt=asin(clamp(d.y,-1.,1.));
+  vec2 uv=vec2(.5+az/3.769911,.5+(alt*1.14+.043)/1.413716);
+  float t=smoothstep(-.055,.60,alt);
+  float sep=length(d-sunDir);
+  vec3 sky=mix(horizon,topCol,pow(t,.55));
+  float cloud=0.;
+  if(weather<4.5){
+    // High cirrus above a lower bank of spindrift.
+    vec2 cp=vec2(az*.44+clock*.0007,alt*1.82);
+    float wisps=fbm(cp+vec2(.0,.18*az-.22*alt));
+    float cum=fbm(cp*vec2(.83,.47)+.87+wisps*.083);
+    cloud=smoothstep(.54,.78,wisps)*.41+smoothstep(.50,.78,cum)*.40;
+    if(weather==3.)cloud+=.32;
+    cloud*=smoothstep(-.04,.19,alt)*(1.-smoothstep(.5,1.1,alt));
+    sky=mix(sky,vec3(.99,.987,.98),cloud);
+  }else{
+    float f=fbm(vec2(az*.19-clock*.002,.07));
+    float u=alt-.10-.056*sin(az*6.+clock*.04)-.16*f;
+    float streak=texture2D(grain,vec2(az*1.31+clock*.003,alt*.082)).r;
+    float light=exp(-abs(u)*13.)*(.22+streak*.7);
+    sky+=vec3(.043,.65,.36)*light*smoothstep(-.05,.04,u);
+    sky+=vec3(.23,.05,.34)*exp(-abs(u-.13)*11.)*streak;
+    sky+=stars(vec2(az,alt)*135.)*.78;
+  }
+  vec4 hills=texture2D(rangeMap,clamp(uv,.001,.999));
+  hills.rgb=sRGBTransferOETF(hills).rgb;
+  float visible=hills.a*(1.-smoothstep(.394,.50,abs(uv.x-.5)))*(1.-smoothstep(.93,.996,uv.y));
+  vec3 color=mix(sky,hills.rgb,visible);
+  float cut=1.-visible*.93;
+  vec2 delta=vec2(az-atan(sunDir.x,-sunDir.z),alt-asin(sunDir.y));
+  float rays=pow(abs(cos(atan(delta.y,delta.x)*7.)),24.);
+  float halo=.028/(.076+sep)+.25*exp(-13.*sep)+.43*exp(-48.*sep);
+  float shine=(1.-smoothstep(.012,.020,sep))+rays*exp(-24.*sep)*.53;
+  float power=weather==5.?.23:weather==3.?.38:1.;
+  color+=sunCol*halo*power*(.91-.65*visible);
+  color+=shine*sunCol*cut*(weather==3.?.18:1.);
+  float valley=1.-smoothstep(-.30,.15,alt);
+  float mist=valley*(.32+.55*fbm(vec2(az*.65+clock*.0004,alt*2.90)));
+  color=mix(color,horizon,mist);
+  gl_FragColor=vec4(color,1.);
+}`
+export class Atmosphere{
+  constructor(scene,course,assets,quality){
+    this.root=group(scene)
+    const m=course.m,w=m.weather
+    const [top,lower,mist,ambient,bounce,light,density,glow,az,alt,ai,di,trees]=lightSets[w]
+    this.forestColor=new T.Color(trees)
+    this.scene=scene
+    scene.background=new T.Color(mist)
+    scene.fog=new T.FogExp2(mist,density)
+    this.night=w===5
+    const linearColor=c=>({value:new T.Color(c).convertLinearToSRGB()})
+    const sunDir=vec(Math.sin(az*rad),Math.tan(alt*rad),-Math.cos(az*rad)).normalize()
+    this.material=new T.ShaderMaterial({
+      vertexShader:skyVS, fragmentShader:skyFS,
+      depthWrite:false,depthTest:true,side:T.BackSide,
+      uniforms:{rangeMap:{value:assets.range},grain:{value:assets.noise},topCol:linearColor(top),horizon:linearColor(lower),
+        sunCol:linearColor(glow),sunDir:{value:sunDir},clock:{value:0},weather:{value:w}}
+    })
+    const sky=new T.Mesh(new T.SphereGeometry(10,44,26),this.material)
+    sky.frustumCulled=false
+    sky.renderOrder=90
+    this.root.add(sky)
+    const fill=new T.HemisphereLight(ambient,bounce,ai)
+    const sun=new T.DirectionalLight(light,di)
+    const reflected=new T.DirectionalLight(w===5?0x98bdf7:0xeaf4ff,w===5?.92:.65)
+    reflected.position.set(-.64,.37,1)
+    this.sun=sun
+    this.root.add(fill,sun,sun.target,reflected)
+    this.delta=vec(az<0?-33:33,w===2||w===4?12:17,-20)
+    sun.castShadow=true
+    const shadow=sun.shadow
+    shadow.mapSize.setScalar(quality==='ultra'?3072:quality==='high'?2048:1024)
+    shadow.normalBias=.013
+    shadow.bias=-.00018
+    shadow.radius=1.8
+    shadow.intensity=w===3?.36:.86
+    shadow.camera.near=.4
+    shadow.camera.far=101
+    this.view=0
+  }
+  update(t,r,ride){
+    this.material.uniforms.clock.value=t
+    const view=ride?27:13
+    const s=this.sun
+    if(this.view!==view){
+      this.view=view
+      Object.assign(s.shadow.camera,{left:-view,right:view,top: view,bottom:-view})
+      s.shadow.camera.updateProjectionMatrix()
+    }
+    const f=ride?9:2.6
+    s.target.position.set(r.x,r.y-f*.20,-r.d-f)
+    s.position.copy(s.target.position).add(this.delta)
+  }
+  dispose(){this.sun.shadow.dispose();disposeTree(this.root)}
+}
+function snowMaterial(assets,c){
+  const mat=new T.MeshLambertMaterial({color:0xfdfefc,vertexColors:false})
+  const m=c.m
+  mat.onBeforeCompile=shader=>{
+    shader.uniforms.snowNoise={value:assets.noise}
+    shader.uniforms.smallDrifts={value:assets.sastrugi}
+    shader.uniforms.nightLights={value:m.weather===5?1:0}
+    shader.uniforms.fall={value:clamp(m.snow/61)}
+    shader.uniforms.groomed={value:c.mode==='bumps'?.34:c.mode==='free'?.29:c.mode==='park'?.72:1}
+    shader.vertexShader='varying vec3 vCoord; varying vec2 vTrail;\n'+shader.vertexShader.replace('#include <begin_vertex>',`
+       #include <begin_vertex>
+       vCoord=position;
+       vTrail=uv;
+    `)
+    shader.fragmentShader=`
+      varying vec3 vCoord; varying vec2 vTrail;
+      uniform sampler2D snowNoise, smallDrifts;
+      uniform float nightLights, fall, groomed;
+    `+shader.fragmentShader
+    shader.fragmentShader=shader.fragmentShader.replace('#include <color_fragment>',`
+      vec2 at=vec2(vCoord.x,-vCoord.z);
+      vec2 st=at+vCoord.y*vec2(.23,-.39);
+      vec3 detail=texture2D(snowNoise,st*.083).rgb;
+      vec3 surface=texture2D(snowNoise,st*.491).rgb;
+      vec3 macrograin=texture2D(snowNoise,st*.017).rgb;
+      vec3 hollows=texture2D(smallDrifts,st*vec2(.065,.054)).rgb;
+      vec3 bumps=texture2D(smallDrifts,st*vec2(.257,.284)+.378).rgb;
+      float slope=1.-abs(normalize(cross(dFdx(vCoord),dFdy(vCoord))).y);
+      float border=abs(vTrail.x)-vTrail.y;
+      float powder=smoothstep(-2.76,.46,border+2.7*(macrograin.g-.5));
+      float fresh=clamp(max(powder,1.-groomed)+fall*.51+.21*(detail.g-.42),.0,1.);
+      float crags=smoothstep(.205,.39,slope+(detail.r-.5)*.28+(macrograin.g-.5)*.17)*smoothstep(2.3,8.,border);
+      float stripe=vTrail.x+.16*sin(vCoord.z*.037)+.031*(detail.g-.5);
+      float footprint=fwidth(stripe);
+      float cordFreq=stripe*143.+.52*surface.r;
+      float grooves=(1.-smoothstep(.010,.042,footprint))*(1.-fresh*.86);
+      float cord=(sin(cordFreq)*.044+sin(2.*cordFreq)*.011)*grooves;
+      float marks=pow(abs(cos(stripe*.927)),164.);
+      float seam=pow(abs(cos(stripe*.927+.068)),124.);
+      float grooming=(cord-.117*marks+.058*seam+.023*step(.50,fract(stripe*.14753)))*(1.-fresh);
+      // Older lines from previous skiers, irregularly buried by spindrift.
+      float trace1=abs(sin(.319*(vTrail.x+sin(at.y*.107+vTrail.x*.068)*3.91+.08*detail.r)))*3.14;
+      float trace2=abs(sin(.438*(vTrail.x-3.21*cos(at.y*.087)-5.86+.054*detail.g)))*2.28;
+      float depth=abs(trace1-.187);
+      float old1=(smoothstep(.0,.105,depth)-1.)+.35*(1.-smoothstep(.035,.088,abs(depth-.117)));
+      float old2=1.-smoothstep(.026,.162,trace2);
+      float old=old1*(.052+.132*fresh)*smoothstep(.29,.62,macrograin.r)-old2*.116*smoothstep(.40,.62,detail.r);
+      old*=(1.-smoothstep(.038,.207,footprint))*(1.-powder)*smoothstep(3.,21.,at.y);
+      float granules=(surface.r-.5)*.108+(surface.g-.5)*.071+(surface.b-.5)*.18;
+      float frost=(detail.g-.5)*(.085+.096*fresh)+(macrograin.r-.5)*(.067+.133*fresh);
+      float relief=(hollows.b-.5)*(.102+.225*fresh)+(bumps.b-.5)*(.061+.112*fresh);
+      // Scoured wind ribs run obliquely across exposed powder.
+      float windPhase=dot(at,vec2(2.8,.82))+macrograin.g*8.+detail.r*1.2;
+      float windMask=fresh*smoothstep(.27,.74,hollows.b)*(1.-smoothstep(.1,.48,footprint));
+      float crest=sin(windPhase)+.33*sin(2.*windPhase-.54);
+      float value=.874+grooming+granules+frost+relief+old+windMask*crest*.033;
+      value*=1.-.133*smoothstep(.0,.35,powder)*(1.-smoothstep(.45,1.,powder));
+      vec3 snow=vec3(.952,.983,1.)*value;
+      snow.rg*=1.-.074*smoothstep(.52,.93,1.-hollows.b);
+      float stratum=sin(vCoord.y*4.5+vCoord.x*.86+detail.g*4.1);
+      vec3 gneiss=mix(vec3(.062,.086,.111),vec3(.256,.282,.308),smoothstep(.33,.77,detail.r+.16*stratum));
+      diffuseColor.rgb=mix(snow,gneiss*(.83+.73*(surface.r-.45)+.12*stratum),crags);
+      float fresnel=1.-clamp(dot(normalize(vViewPosition),normalize(vNormal)),0.,1.);
+    `).replace('#include <normal_fragment_maps>',`
+      #include <normal_fragment_maps>
+      vec2 wrinkle=(hollows.rg-.50)*(.084+.47*fresh)+(bumps.rg-.50)*(.099+.25*fresh);
+      wrinkle.x+=cos(cordFreq)*grooves*.062;
+      wrinkle+=vec2(.086,.025)*windMask*(cos(windPhase)+.66*cos(2.*windPhase-.54));
+      wrinkle+=crags*.42*(surface.rg-.5);
+      normal=normalize(normal+mat3(viewMatrix)*vec3(-wrinkle.x,0.,-wrinkle.y));
+    `).replace('#include <opaque_fragment>',`
+      // Crystal facets only flash where a direct light reaches the surface.
+      float highlight=pow(smoothstep(.643,.973,surface.b),4.);
+      float glint=sin(vCoord.x*73.+vCoord.z*81.+cameraPosition.x*2.+cameraPosition.z*.79);
+      float sparkle=highlight*pow(max(0.,glint),3.)*(1.-crags);
+      outgoingLight+=vec3(sparkle*.77)*reflectedLight.directDiffuse;
+      outgoingLight+=vec3(.042,.053,.078)*pow(fresnel,2.)*(1.-crags);
+      float along=abs(fract((at.y+16.)/45.+.5)-.5)*45.;
+      float across=abs(abs(vTrail.x)-vTrail.y*.41);
+      float flood=exp(-.007*along*along-.008*across*across);
+      outgoingLight+=nightLights*vec3(.453,.534,.609)*flood*(1.-smoothstep(11.,27.,abs(vTrail.x)))*value;
+      #include <opaque_fragment>
+    `)
+  }
+  return mat
+}
+function snowChunk(parent,course,d0,material){
+  const rows=course.moguls?218:102
+  const sides=course.moguls?44:22
+  const axis=[]
+  for(let i=1;i<9;i++)axis.push(-2.8*Math.pow(1.5,8-i)-9)
+  for(let j=-10;j<=10;j+=1)axis.push(j)
+  for(let i=1;i<=8;i++)axis.push(9+2.8*Math.pow(1.5,i-1))
+  const pos=[],uv=[],idx=[]
+  for(let j=0;j<=rows;j++){
+    const d=d0+j*(90/rows),c=course.center(d),w=course.half(d),floor=course.middle(d)
+    const offsets=[...axis.filter(k=>k<0).map(k=>k-w),...Array.from({length:2*sides+1},(_,i)=>w*(i/sides-1)),...axis.filter(k=>k>0).map(k=>k+w)]
+    const cols=offsets.length
+    for(let i=0;i<cols;i++){
+      const offset=offsets[i],x=c+offset,y=course.heightAt(x,d,c,floor,w)
+      pos.push(x,y,-d)
+      uv.push(offset,w)
+      if(j>0&&i>0){
+        const k=j*cols+i
+        idx.push(k-cols-1,k-cols,k-1,k-cols,k,k-1)
+      }
+    }
+  }
+  const g=new T.BufferGeometry()
+  g.setIndex(idx)
+  g.setAttribute('position',new T.Float32BufferAttribute(pos,3))
+  g.setAttribute('uv',new T.Float32BufferAttribute(uv,2))
+  g.computeVertexNormals()
+  const snow=put(parent,g,material)
+  snow.castShadow=false
+  return snow
+}
+export class SnowField{
+  constructor(scene,course,assets){
+    this.root=group(scene)
+    this.material=snowMaterial(assets,course)
+    this.sections=[]
+    for(let d=-28;d<course.length+290;d+=90){
+      const g=group(this.root)
+      snowChunk(g,course,d,this.material)
+      this.sections.push({g,d})
+    }
+  }
+  update(d){for(const q of this.sections)q.g.visible=q.d<d+284&&q.d+90>d-16}
+  dispose(){disposeTree(this.root)}
+}

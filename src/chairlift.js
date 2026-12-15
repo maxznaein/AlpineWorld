@@ -1,0 +1,128 @@
+import * as T from 'three'
+import {vec,group,Parts,put,disposeTree,PI} from './mesh.js'
+import {clamp} from './trails.js'
+
+const steel='#415768',dark='#1e2d3e',snow='#eef6ff',orange='#ed5421'
+const radius=2.32,arc=PI*radius
+
+// Keep the actual carrier and the drawn cable on the same sagging spans.
+// Parameterise by arc length so steep spans don't speed the chairs up.
+export function cable(c){
+  const nodes=[]
+  for(let d=52;d<=388;d+=56){
+    const x=c.center(d)+c.half(d)+6.7
+    nodes.push(vec(x,c.heightAt(x,d)+13.8,-d))
+  }
+  // Survey both tracks on each span. A steep outside bank can be higher
+  // than either tower base, particularly with Studio bends at maximum.
+  for(let i=1;i<nodes.length;i++){
+    const a=nodes[i-1],b=nodes[i]
+    let rise=0
+    for(let j=0;j<=56;j++){
+      const t=j/56,v=a.clone().lerp(b,t)
+      for(const side of [-1,1]){
+        const floor=c.heightAt(v.x+side*radius,-v.z)
+        rise=Math.max(rise,floor+7.5+6.2*t*(1-t)-v.y)
+      }
+    }
+    a.y+=rise;b.y+=rise
+  }
+  const path=[nodes[0]],distance=[0]
+  for(let i=1;i<nodes.length;i++){
+    const a=nodes[i-1],b=nodes[i]
+    for(let j=1;j<=16;j++){
+      const t=j/16,v=a.clone().lerp(b,t)
+      v.y-=6.2*t*(1-t)
+      distance.push(distance.at(-1)+v.distanceTo(path.at(-1)))
+      path.push(v)
+    }
+  }
+  const length=distance.at(-1),total=2*(length+arc)
+  function sample(s){
+    const forward=s<length+arc
+    const q=forward?s:s-length-arc,side=forward?1:-1
+    if(q>length){
+      const p=(q-length)/radius,v=forward?nodes.at(-1):nodes[0]
+      return {point:vec(v.x+side*radius*Math.cos(p),v.y,v.z-side*radius*Math.sin(p)),yaw:(forward?PI:0)+p}
+    }
+    const u=clamp(forward?q:length-q,0,length)
+    let i=1
+    while(i<distance.length-1&&distance[i]<u)i++
+    const a=path[i-1],b=path[i],point=a.clone().lerp(b,(u-distance[i-1])/(distance[i]-distance[i-1]))
+    point.x+=side*radius
+    return {point,yaw:Math.atan2(side*(b.x-a.x),side*(b.z-a.z))}
+  }
+  return {nodes,path,length,total,sample}
+}
+
+function chair(occupied){
+  const b=new Parts()
+  b.block(steel,0,0,0,.18,.17,.55)
+   .bar(steel,.053,[0,0,0],[0,-1.18,-.26])
+   .bar(steel,.054,[-1.25,-1.18,-.26],[1.25,-1.18,-.26])
+   .block(dark,0,-2.17,0,2.6,.15,.62,.06)
+   .block('#187293',0,-1.84,-.28,2.59,.64,.13,.055,-.08)
+  for(const s of [-1,1]){
+    b.bar(steel,.044,[1.25*s,-1.18,-.26],[1.25*s,-2.18,0])
+    b.bar(steel,.032,[1.25*s,-1.64,-.16],[1.25*s,-1.73,.58])
+  }
+  b.bar(steel,.04,[-1.25,-1.73,.58],[1.25,-1.73,.58])
+  if(occupied)for(const x of [-.72,.06,.77]){
+    b.block(x<0?orange:x<.4?'#f6b82a':'#1e4d6e',x,-1.79,0,.46,.66,.36,.12)
+     .oval(dark,x,-1.31,.04,.164,.183,.166,0,0,0,8)
+     .block('#c1d3dd',x,-1.3,.18,.26,.089,.059)
+    for(const side of [-1,1]){
+      const u=x+side*.14
+      b.bar(dark,.096,[u,-2,.09],[u,-2.03,.49])
+       .bar(dark,.081,[u,-2.03,.49],[u,-2.54,.52])
+       .block(steel,u,-2.55,.59,.14,.16,.29)
+       .block('#dbef53',u,-2.66,.59,.103,.035,1.72,0,-.12)
+    }
+  }
+  return b.geo()
+}
+
+export class Chairlift{
+  constructor(parent,c){
+    this.root=group(parent)
+    this.track=cable(c)
+    const {nodes,path,length,total,sample}=this.track
+    const b=new Parts(),mat=new T.MeshLambertMaterial({vertexColors:true})
+    for(const s of [-1,1]){
+      b.line(steel,.038,...path.map(v=>vec(v.x+s*radius,v.y,v.z)))
+      const base=s===1?length:2*length+arc
+      b.line(steel,.038,...Array.from({length:13},(_,i)=>sample(base+i*arc/12).point))
+    }
+    for(const [index,p] of nodes.entries()){
+      const {x,y,z}=p,floor=c.heightAt(x,-z)
+      b.block('#8191a2',x,floor,z,1.65,2.45,1.63)
+       .bar(steel,.47,[x,floor,z],[x,y-.51,z],.29,10)
+       .block(dark,x,y-.57,z,5.95,.36,.55)
+       .block(snow,x,y-.35,z,5.98,.085,.58)
+       .block(orange,x,floor+1.25,z,1.08,1.36,1.06,.13)
+      for(const s of [-1,1]){
+        b.bar(steel,.104,[x,y-2.33,z],[x+s*1.98,y-.6,z])
+        for(const dz of [-.48,0,.48])b.bar(dark,.205,[x+s*radius-.12,y-.205,z+dz],[x+s*radius+.12,y-.205,z+dz])
+      }
+      if(index===0||index===nodes.length-1){
+        b.block('#186680',x,y+1.09,z,6.75,1.7,6.3,.46)
+         .block(snow,x,y+1.97,z,6.86,.29,6.46,.13)
+      }
+    }
+    b.mesh(this.root,mat)
+    const types=[chair(false),chair(true)]
+    this.seats=Array.from({length:Math.round(total/31)},(_,i)=>put(this.root,types[+(i%3!==0)],mat))
+  }
+  update(time,d){
+    this.root.visible=d<427
+    if(!this.root.visible)return
+    const {sample,total}=this.track
+    this.seats.forEach((m,i)=>{
+      const {point,yaw}=sample((time*4.1+i*total/this.seats.length)%total)
+      m.visible=Math.abs(point.z+d)<165
+      m.position.copy(point)
+      m.rotation.set(.014*Math.sin(.86*time+i),yaw,.025*Math.sin(time*1.6+i),'YXZ')
+    })
+  }
+  dispose(){disposeTree(this.root)}
+}
