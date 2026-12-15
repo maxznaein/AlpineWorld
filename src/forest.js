@@ -34,7 +34,7 @@ function crown(type){
       const angle=theta+TAU*j/count+(rand()-.5)*.53
       const x=cos(angle),z=sin(angle)
       const length=l*(.78+.34*rand())
-      const tilt=rand()*.33-.112+h*.184
+      const tilt=rand()*.33-.112+h*.184-.062*load*(1-h)
       const end=vec(x*length,length*tilt,z*length)
       const offset=startAt(h+(rand()-.5)*.041)
       const tile=clamp(round(load+(rand()-.5)*1.86),0,3)
@@ -77,6 +77,8 @@ function scatter(c,d0){
   const rng=random(Math.floor(c.seed*620+d0*53))
   const result=[]
   function tree(d,dx,h,tx,glow,near){
+    // Keep a break in the forest for the moving cable and its carriers.
+    if(d>44&&d<396&&dx>c.half(d)+.5&&dx<c.half(d)+13.4)return
     const x=c.center(d)+dx
     const y=c.heightAt(x,d)-max(h*.044,.17)
     // A high centre of gravity allows slender trees to bend slightly.

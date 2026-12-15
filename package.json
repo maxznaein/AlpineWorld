@@ -1,12 +1,13 @@
 {
   "name": "alpineworld",
-  "version": "2.0.0",
+  "version": "2.1.0",
   "description": "A downhill skiing and snowboarding game",
   "scripts": {
-    "test": "node --test tests/*.test.js",
+    "test": "node --test --test-isolation=none tests/*.test.js",
     "dev": "node tools/build.mjs --watch",
     "start": "python3 tools/serve.py",
-    "build": "node tools/build.mjs"
+    "build": "node tools/build.mjs",
+    "rooms": "node tools/build.mjs --workspace && node workspace/local.js"
   },
   "type": "module",
   "dependencies": {

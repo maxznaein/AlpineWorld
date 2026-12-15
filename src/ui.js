@@ -21,6 +21,8 @@ const start=(txt='Start run')=>button('start','play',txt,'primary start')
 const next=(action,label,ic='right')=>button(action,ic,label,'glass next')
 export const soundBtn=settings=>circle('sound',settings.sound?'sound':'mute',settings.sound?'Mute audio':'Turn sound on')
 export const header=settings=>`<header>${logo}<nav>
+  ${window.ALPINE_WORKSPACE?button('rooms','flag','Race room','glass studio-link','aria-label="Race room"'):''}
+  ${button('story','medal','Story','glass studio-link','aria-label="Story · Winter atlas"')}
   ${button('studio','studio','Studio','glass studio-link','aria-label="Open project studio"')}
   ${soundBtn(settings)}${circle('options','settings','Settings')}
 </nav></header>`
@@ -182,4 +184,21 @@ export function credits(){
     <p>Produced using Copernicus WorldDEM-30 © DLR e.V. 2010–2014 and © Airbus Defence and Space GmbH 2014–2018 provided under COPERNICUS by the European Union and ESA. All rights reserved.</p>
     <h3>Open source</h3><p>Three.js, Lucide, fflate, Manrope and Barlow. Full acknowledgements and licenses are included in the project archive.</p>
   </div>`)
+}
+
+export function atlas({current:c,index,completed,runs,saved},outcome){
+  const m=mountains[index]
+  const log=completed.map(ch=>`<p><strong>${ch.name}</strong> · ${ch.ending}</p>`).join('')
+  return modal('Winter atlas',`<div class="scroll atlas">
+    <div class="chapters" aria-label="${index} of 6 chapters completed">${mountains.map((m,i)=>`<i class="${i<index?'done':i===index?'here':''}"></i>`).join('')}</div>
+    ${!saved?'<p>Storage unavailable. Progress may only last this session.</p>':''}
+    ${outcome?.hint?`<p class="goal">${outcome.hint}</p>`:''}
+    ${outcome?.ending?`<p>${outcome.ending}</p>`:''}
+    ${c?`<div class="region">${m.name} · ${m.country} · ${index+1} / 6</div>
+      <h3>${c.title}</h3><p>“${c.line}”<br><small>${c.who}</small></p>
+      <p class="goal">${c.goal} ${runs.length?'One route mapped.':''}</p>
+      ${m.runs.map(([name],r)=>button('chapter:'+r,'play',dot(r)+name+(runs.includes(String(r))?' · mapped':''),'glass',runs.includes(String(r))?'disabled':'')).join('')}`:
+      '<h3>All six peaks mapped</h3><p>Your winter atlas is complete. Revisit any run from the piste map.</p>'}
+    ${index?`<details ${!c?'open':''}><summary>Field notes · ${index} / 6</summary>${log}</details>`:''}
+    </div>`,'book','quit')
 }

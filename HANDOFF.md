@@ -1,35 +1,40 @@
-# AlpineWorld · Claude handoff · 15 December 2026
+# AlpineWorld 2.1 · Winter Atlas
 
-## Paste this in Claude, ChatGPT or another coding assistant
+Based on the owner's AlpineWorld-Claude.zip. Continue the modular game. The original Git import is the baseline. See CLAUDE.md for the task split.
 
-> Continue development of the AlpineWorld game in this archive. Read HANDOFF.md and README.md, run the tests, and edit the modular source. Keep skiing and snowboarding playable on iPad and computers. Preserve the unlocked mountains, saved looks, helmet view, moguls, piste maps and accessible controls. Finish the online mode and add story mode as described below. Improve the realism of movement, snow, trees, rock and lifts. Verify the new build. Return an updated ZIP with the working game, source, assets and a refreshed handoff.
+## Playable in the standalone game
 
-## Background
+- Six unlocked mountains, 18 runs, skis and snowboard, separate saved looks, helmet view, piste map, free ride, time trial, park and moguls. Vento remains the starting area.
+- Story opens the Winter Atlas. Vento is a free ride, Arolla needs a clean gate run, Kestrel uses moguls, Asahi requires a clean park landing, Lumière requires two different routes, Boreal ends with a clean time trial. The atlas saves separately in browser storage. Ordinary runs never unlock or block story goals. Select a sport before opening the story.
+- Snow depth and skidding affect resistance. Knees prepare for landing. Wind ribs, snow caps and loaded branches vary the surface. A moving two-way chair line with occupied seats and terrain-aware supports joins the summit gondola.
+- Studio in standalone mode changes local tuning only. iOS Files preview may block JavaScript. Play from a browser or a private hosted web build.
 
-This is an original reconstruction based on the owner's supplied gameplay discussion and visual references. The earlier chat's files were unavailable. This ZIP is a complete independent starting point. No previous account, private chat, screenshot or remote workspace is needed. Do not use the minified HTML as the editable source.
+## Workspace development build
 
-The owner wants an immersive winter resort with realistically shaped snow and mountain terrain, natural loaded conifers, tracks, powder spray, a detailed human with moving knees and hips, fitted goggles, jacket, gear and boots, lifts, ramps and a freestyle area. Prioritise an iPad High preset with responsive steering and a more detailed PC Ultra preset. Do not introduce level locks. Vento is the starting area. Only Vento was named in the available earlier material. The five other names, course layouts and statistics are new design choices.
+Run npm run rooms under Node 24. Open http://127.0.0.1:4311 and http://127.0.0.1:4312 on that computer. Each loopback port is a different test member. The server keeps a temporary SQLite database in memory. Do not expose the local server to the internet.
 
-## State of this checkpoint
-- Six mountains with distinct panoramas, weather and 18 selectable runs, mapped at reduced horizontal scale. All are unlocked. Playable timed, free, park and mogul modes with downhill physics, assisted or manual steering, jumping, braking, tucking, gate penalties, spins and local records.
-- Articulated skier and snowboarder, independently saved cosmetics, three cameras, procedural snow, moving gondolas and local sound. Eight procedural conifers plus spatial branches near the camera. Snow has a custom material shader, granular crystals, wind-shaped surface normals, tracks, drifting flakes and pressure-dependent plumes. The rider shifts weight and uses fixed-length limbs, a pre-jump crouch, pole motion and switch landings. The owner likes the helmet view. Preserve it.
-- Studio currently tunes the selected run locally. Online room backend code is included as a separate work in progress in workspace/rooms.js and workspace/common.js with drizzle/0000_race_rooms.sql and src/race-protocol.js. The offline game does not yet connect to it. It has not been deployed or verified. Story mode and shared editing are also still to do. No shared storage credentials are included.
-- Tested the offline build's menu, rider and map in Chromium. Node tests cover 36 assisted finishes, all 18 park slopes, all 18 mogul courses, interactions, joint integrity and parameter validation. The mogul scene was also rendered in Chromium. A physical iPad has not been tested. Software rendering is much slower than on a dedicated GPU.
+Choose a course and sport, open Race room and create. Enter the six-character code on the other seat. Mark ready and have the host start. Mixed gear, shared tuning, opponent poses, standings and rematches are implemented. Rejoin with the same seat and code after a reload. Leaving explicitly removes that entry. A host may rematch after active riders finish. Studio shares individual sliders with revision checks. Refresh loads shared values and tasks. Apply copies the draft to this browser.
 
-## Continue here
-1. Finish online mode for members of the owner’s workspace. Add a lobby to create or join a six-character room, readiness and a common countdown. Use the same course and tuning snapshot for everyone. Skis and boards can race together, with visible opponents and synced finish standings, reconnect and rematch. Include moguls. The existing backend targets a Cloudflare Worker plus D1. Add a trusted identity boundary and test two clients before calling it playable. Keep offline solo play separate.
-2. Add an original story mode. The latest voice request simply asked for a story mode. A mountain tour with characters, different goals on each peak and saved progress is one possible design. Preserve access to all ordinary slopes.
-3. Finish workspace sharing for people and AI. Allow concurrent per-field edits with version checks, a shared task list, AI tools and a way to export updated source. No public access was requested.
-4. Keep improving the natural look of the snow and athletes. Preserve the helmet camera. Next ideas include a snow deformation map, detailed powder normals from a CC0 snow scan, and stronger variation in rocks and slopes. Add chairlift towers, chairs, resort life and better park features. Test on real iPad Safari if possible.
-5. Run npm test, rebuild and return another complete ZIP. Always state which features are ready and which are drafts.
+### Deployment is pending
+
+The standalone ZIP does not operate a public server. The Worker entry is workspace/api.js. Build with node tools/build.mjs --workspace. Provision DB with both drizzle SQL files. Use an ASSETS binding for the web build with the Worker running before static files. Supply a trusted IDENTITY service binding for one private workspace. It must validate the member session, return a stable id, label and member=true only for authorized members, and deny others. The example API fails closed without identity. Never use local test seats for remote identity. No live D1, membership service or external deployment was tested. The service accepts client simulation data and is intended for friendly races. Rejoin uses the last transmitted pose, not an exact physics replay. Rooms expire in three hours. Studio uses manual refresh and lists up to 100 tasks.
+
+## Verification
+
+Use Node 24, Python 3, Playwright, Pillow and WebGL Chromium. AW_CHROMIUM overrides the path in the story, layout and online tests.
+
+    npm ci
+    npm test
+    node tools/build.mjs --test --workspace
+    python3 tests/story.py
+    python3 tests/online.py
+    python3 tests/layout.py home story/story map/quit/map gear/back/edit
+    python3 tests/scene.py
+    npm run build
+    python3 tools/package.py ../AlpineWorld-2.1.zip
+
+The story fixture runs real 120 Hz physics with automated controls and skips intermediate rendering. The two-browser fixture checks shared tuning, edit conflicts, tasks, a common countdown, opponent models, reconnect, a staged final stretch, standings and rematch. The Node service tests simulate both riders from start to finish in all four modes. Physical iPad Safari and real internet races remain unverified.
 
 ## File guide
-- `src/main.js` controls the game, menu, input routing, records and 120 Hz simulation loop. `ui.js`, `icons.js` and `style.css` render the interface. `input.js` and `audio.js` handle user actions and sound.
-- `trails.js` creates seeded runs and elevation. Distances are metres, positive d downhill, y up and z = −d. `moguls.js` creates actual staggered bump fields with smooth shoulders. `physics.js` handles steering, speed, turns, snow contact, air, scoring and gates. `config.js` defines editable ranges.
-- `world.js` owns Three.js, cameras, rendering and resource disposal. `alpine.js` renders skylines, terrain and snow shaders. `powder.js` handles particles and trails. `scenery.js` builds trees, buildings, gates and lift. `relief.js` draws the rotatable piste map.
-- `rider.js` builds and poses the segmented athlete. `mesh.js` contains geometry tools. `save.js` stores preferences and personal bests. `studio.js` is the tuning UI.
-- `public/` contains final game assets. Rebuilding does not require raw elevation files. Optional art tools use Python 3, NumPy, Pillow, SciPy, g++ and OpenMP. Run `python3 art/peaks.py 9136 vento` to regenerate one panorama. The tool downloads the necessary open DEM tiles into the AW_DEM cache. `art/spruce.py` and `art/snow.py` regenerate vegetation and snow textures.
-- `tools/build.mjs` uses esbuild to create a standalone HTML and a smaller separate-asset web build. `npm test` runs gameplay tests. For optional offline screenshots use Python Playwright with a WebGL-capable browser. Run `node tools/build.mjs --test` then `python3 tests/layout.py home map/map gear/back/edit`. Browser executables can be selected with AW_CHROMIUM or AW_WEBKIT.
 
-## Working together
-Split tasks by module, keep one integration copy, and merge before handing off. Two separate downloaded ZIPs do not sync automatically. Always send the latest ZIP with your changes. Exclude credentials, private recordings, workspace data and raw DEM caches.
+src/main.js integrates run lifecycle, controls and UI. src/tour.js owns story progression. src/trails.js defines metres, positive d downhill and z = −d. src/physics.js runs at 120 Hz. src/world.js manages Three.js, camera and remote riders. src/alpine.js and src/powder.js handle snow. src/forest.js, src/scenery.js and src/chairlift.js handle resort details. src/network.js, src/race-protocol.js and workspace/rooms.js handle races. src/studio.js and workspace/studio.js handle local and team editing. public contains ready assets. Keep all credentials, raw elevation caches and private data outside source and release archives.

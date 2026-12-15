@@ -449,3 +449,29 @@ kbd{font:700 .81em Manrope,sans-serif;padding:.4em .65em;border:1px solid var(--
 .modes .switch button{padding:0 .11em;font-size:clamp(11px,.95em,15px)}
 .modes .switch button:nth-child(3){flex:1.15}
 .modes .switch button:last-child{flex:.88}
+.atlas{display:grid;gap:14px;line-height:1.45;grid-auto-rows:max-content;padding:2px 5px 4px 1px}
+.atlas h3{font:800 2em/1 Condensed,system-ui}
+.atlas small,.atlas details p{color:var(--pale);font-size:.9em}
+.atlas details p{margin:12px 0}
+.atlas summary{cursor:pointer;padding:12px 0}
+.atlas .goal{border-left:3px solid var(--accent);padding:9px 14px;background:#ffffff10}
+.atlas button{min-height:48px;justify-content:flex-start}
+.atlas button span{display:flex;align-items:center;gap:10px}
+.atlas button:disabled{opacity:.5}
+.chapters{display:flex;gap:6px}
+.chapters i{height:5px;border-radius:5px;background:#ffffff33;flex:1}
+.chapters .here{background:var(--accent)}
+.chapters .done{background:#8fe4cd}
+@media(max-width:690px){.menu nav .studio-link{width:39px;height:39px;padding:0}.menu nav .studio-link span{display:none}}
+@media(max-width:405px){.menu .brand>span{display:none}}
+.atlas input,.team input{display:block;color:white;background:#071c2e;border:1px solid #7793a7;border-radius:12px;padding:12px;font-size:16px;width:100%;margin:6px 0;user-select:text;-webkit-user-select:text}
+.atlas #code{text-transform:uppercase;letter-spacing:.18em}
+#racers p{padding:9px 0;border-bottom:1px solid var(--hair);overflow-wrap:anywhere}
+.atlas button:disabled{pointer-events:none}
+@media(max-width:780px){.menu nav .studio-link{width:39px;height:39px;padding:0}.menu nav .studio-link span{display:none}}
+@media(max-width:475px){.menu .brand>span{display:none}.menu nav{gap:5px}}
+.team{font-size:.95em;padding-bottom:14px;border-bottom:1px solid var(--hair)}
+.team summary{padding:14px 0;cursor:pointer}
+.team button,.publish{width:100%;font-size:14px;min-height:44px;margin:6px 0;overflow-wrap:anywhere;white-space:normal}
+.team #tasks button{height:auto;padding:10px 12px}
+.tweak button:disabled{opacity:.5}

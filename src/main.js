@@ -1,3 +1,6 @@
+import {Session,roomForm,lobby,standings} from './network.js'
+import {decodeState} from './race-protocol.js'
+import {createTour} from './tour.js'
 import {World} from './world.js'
 import {Relief} from './relief.js'
 import {controls,draggable} from './input.js'
@@ -13,6 +16,94 @@ import * as ui from './ui.js'
 const $=s=>document.querySelector(s)
 const view=$('#view'),pop=$('#pop'),loading=$('#loading'),canvas=$('#game'),notice=$('#toast')
 const player=loadPlayer(),prefs=player.prefs,project=new Project(),sound=new MountainSound(prefs.sound)
+const tour=createTour(mountains,{getItem:key=>localStorage.getItem(key),setItem:(key,value)=>localStorage.setItem(key,value)})
+let chapter=null,outcome=null,landings=0
+function story(){
+  overlay(ui.atlas(tour.view(),outcome))
+  outcome=null
+}
+async function chapterRun(r){
+  const {index,current,runs}=tour.view()
+  if(!current||!mountains[index].runs[r]||runs.includes(String(r)))return
+  sound.unlock()
+  player.n=index;player.r=r;player.mode=current.mode
+  await menu()
+  if(!busy)start(true)
+}
+let session=null
+function leaveRoom(){
+  if(!session)return
+  session.leave()
+  session=null
+  world.clearGuests()
+  Object.assign(player,soloSelection)
+  soloSelection=null
+}
+let soloSelection=null
+function displayLobby(room){
+  const markup=lobby(room)
+  if(dialogs.at(-1)!==markup){
+    const focus=document.activeElement?.dataset?.do
+    const scroll=pop.querySelector('.atlas')?.scrollTop||0
+    closeAll()
+    overlay(markup)
+    if(focus)Array.from(pop.querySelectorAll('[data-do]')).find(b=>b.dataset.do===focus)?.focus({preventScroll:true})
+    pop.querySelector('.atlas').scrollTop=scroll
+  }
+  standings(pop,room)
+}
+async function receive(s,room,previous){
+  if(session!==s)return
+  if(!room.starts){
+    if(previous?.starts){
+      stopRun();world.clearGuests();world.view('menu');rider=null
+      setScreen('menu')
+    }
+    displayLobby(room)
+    return
+  }
+  if(!previous?.starts){
+    const {n,r,mode,tuning}=room.course
+    const me=s.me()
+    const next=makeCourse(n,r,tuning,mode)
+    busy=true
+    try{
+      await world.load(next,me.gear.board,me.gear.look)
+      if(session!==s)return
+      course=next
+      Object.assign(player,{n,r,mode,board:me.gear.board})
+    }catch{
+      busy=false
+      leaveRoom()
+      toast('The race course could not load. Returning to solo play.')
+      await menu(true)
+      return
+    }finally{busy=false}
+    if(me.result){world.view('menu');setScreen('finish');displayLobby(room);return}
+    start()
+    countdown=Math.max(0,s.remaining())
+    if(me.pose){
+      Object.assign(rider,decodeState(me.pose))
+      rider.ground=course.heightAt(rider.x,rider.d)
+      rider.contact=rider.jump<.035
+      rider.switch=!!rider.switch
+      rider.top=rider.speed
+    }
+  }
+  if(screen==='finish')displayLobby(room)
+}
+async function connectRoom(host){
+  if(session)return
+  sound.unlock()
+  soloSelection={n:player.n,r:player.r,mode:player.mode,board:player.board}
+  const s=session=new Session({receive,rider:()=>screen==='ride'||screen==='finish'?rider:null,
+    warn:toast,lost:text=>{toast(text);menu()}})
+  try{
+    await s.connect(host?null:$('#code').value,$('#alias').value.trim(),player,course)
+  }catch(e){
+    if(session===s){leaveRoom();toast(e.tag?e.message:'Could not reach the workspace.')}
+  }
+}
 const cameras={follow:'Chase',wide:'Wide',eyes:'First person'}
 let world,relief,course,rider,freeze=false
 let last=performance.now(),accumulator=0,screen='menu',busy=true,dirty=true,countdown=0,noticeTime
@@ -60,6 +151,7 @@ function setScreen(name){
   redraw()
 }
 function stopRun(){
+  tour.cancel();chapter=null
   runControls?.clear()
   runAbort?.abort()
   runControls=runUI=runAbort=null
@@ -77,8 +169,10 @@ function drawMenu(){
   setScreen('menu')
   view.innerHTML=ui.home(course,player.board,prefs,best(course))
 }
-function save(){savePlayer(player)}
+function save(){savePlayer(session?{...player,...soloSelection}:player)}
 async function menu(refresh=false){
+  if(session)refresh=true
+  leaveRoom()
   stopRun()
   closeAll()
   relief.dispose()
@@ -149,6 +243,10 @@ function overlay(key,push=true){
   view.inert=true
   if(key==='studio')project.open(pop,course,()=>menu(),toast)
   else pop.innerHTML=key==='pause'?ui.paused(course):key==='options'?ui.settings(prefs):key==='help'?ui.help():key==='credits'?ui.credits():key
+  if(key==='pause'&&session){
+    pop.querySelector('[data-do="restart"]').remove()
+    pop.querySelector('.sub').textContent='The race clock keeps running. Resume or leave the room.'
+  }
   if(key!=='studio')pop.querySelector('button')?.focus({preventScroll:true})
   redraw()
 }
@@ -170,6 +268,7 @@ function message(text,level='',seconds=1.3){
   alertUntil=rider.time+seconds
 }
 function event(name,value){
+  if(name==='style'&&value.clean)landings++
   sound.event(name,value)
   if(name==='pass')message(rider.streak>=3?rider.streak+' gates in a row':'Gate clear','good',.8)
   if(name==='miss')message('Missed gate   +'+penalty+'s','bad')
@@ -179,18 +278,31 @@ function event(name,value){
   if(name==='style')message(value.clean?(value.angle?value.angle+'° spin':'Clean air')+'   +'+value.points:'Off balance',value.clean?'good':'bad')
 }
 function end(){
+  if(session){
+    stopRun()
+    setScreen('finish')
+    view.innerHTML=''
+    displayLobby(session.room)
+    return
+  }
   const mode=player.mode
   const prev=record(course)
   const value=mode==='park'?rider.points:rider.result
   const pb=value>0&&(!prev||(mode==='park'?value>prev:value<prev))
+  outcome=chapter?tour.finish(chapter,{finished:true,gatePenalties:rider.index-rider.passes,landedJumps:landings}):null
   if(pb)write(recordKey(course,mode,player),value)
   stopRun()
   setScreen('finish')
   view.innerHTML=''
   world.cameraMode='wide'
   overlay(ui.stats(course,rider,best(course),pb))
+  if(outcome){
+    const btn=pop.querySelector('[data-do="restart"]')
+    btn.dataset.do='story'
+    btn.querySelector('span').textContent=outcome.status==='complete'?'Atlas complete':outcome.status==='advanced'?'Next chapter':outcome.status==='partial'?'Map second run':'Retry chapter'
+  }
 }
-function start(){
+function start(inStory=false){
   if(!course||busy)return
   stopRun()
   closeAll()
@@ -198,6 +310,9 @@ function start(){
   sound.unlock()
   setScreen('ride')
   world.view('ride')
+  landings=0
+  outcome=null
+  if(inStory)chapter=tour.begin({peakId:course.m.id,runId:String(course.route),mode:course.mode})
   rider=spawn(course,player.board)
   countdown=2.52
   view.innerHTML=ui.hud(course,player.board,prefs)
@@ -214,17 +329,20 @@ function updateHUD(){
   h.speed.textContent=speed
   h.speed.parentElement.style.setProperty('--sweep',Math.min(260,speed*2.22)+'deg')
   h.bar.style.setProperty('--progress',clamp(r.d/c.length))
-  h.clock.textContent=elapsedText(r.time+penalty*(r.index-r.passes))
+  h.clock.textContent=elapsedText((session?Math.max(r.time,-session.remaining()):r.time)+penalty*(r.index-r.passes))
   h.gates.textContent=c.moguls?r.fields+' / '+c.moguls.bands.length+' fields':c.mode==='race'?r.passes+' / '+c.gates.length+' gates':c.mode==='park'?(r.air>.1?Math.round(Math.abs(r.spin/Math.PI*180))+'°':r.points+' pts'):Math.max(0,Math.round(c.length-r.d))+' m left'
   if(r.time>0&&r.time>=alertUntil)h.notify.className=''
-  const sign=countdown>0?(countdown>1.68?'3':countdown>.84?'2':'1'):r.time<.48?'GO':''
+  const sign=countdown>0&&session?String(Math.ceil(countdown)):countdown>0?(countdown>1.68?'3':countdown>.84?'2':'1'):r.time<.48?'GO':''
   if(h.launch.dataset.sign!==sign){
     h.launch.dataset.sign=sign
     const tip=c.moguls?'Carve between the bumps':c.mode==='race'?'Ride between the flags':c.mode==='park'?'Hold a turn in the air to spin':'Drag anywhere to carve'
     h.launch.innerHTML=sign?sign+(countdown>0?'<small>'+tip+'</small>':''):''
   }
 }
-function pause(){if(ready())overlay('pause')}
+function pause(){
+  if(!ready())return
+  overlay('pause')
+}
 function camera(){
   const list=Object.keys(cameras)
   prefs.camera=list[(list.indexOf(prefs.camera)+1)%list.length]
@@ -243,7 +361,13 @@ function action(str){
   if(key==='reload'){location.reload();return}
   if(busy)return
   switch(key){
-    case 'start':case 'restart':start();break
+    case 'rooms':if(window.ALPINE_WORKSPACE)overlay(roomForm(course));break
+    case 'host':case 'join':connectRoom(key==='host');break
+    case 'ready':case 'launch':case 'rematch':
+      session?.send(key==='launch'?'start':key,{ready:!session.me().ready}).catch(e=>toast(e.message));break
+    case 'story':story();break
+    case 'chapter':chapterRun(+a);break
+    case 'start':case 'restart':if(!session)start(!!chapter);break
     case 'pause':pause();break
     case 'resume':if(dialogs.at(-1)==='pause')close();break
     case 'camera':camera();break
@@ -285,7 +409,7 @@ function action(str){
 function hotkey(e){
   if(e.defaultPrevented||e.ctrlKey||e.metaKey||e.altKey||e.repeat||busy)return
   if(e.code==='Escape'){
-    if(screen==='finish')action('quit')
+    if(screen==='finish'||(session&&screen==='menu')||pop.querySelector('.atlas'))action('quit')
     else if(dialogs.length)action('close')
     else if(screen==='ride')action('pause')
     else if(screen!=='menu')action('back')
@@ -314,8 +438,8 @@ function frame(t){
   if(ready()){
     let dt=delta
     if(countdown>0){
-      countdown-=dt
-      dt=Math.max(0,-countdown)
+      countdown=session?session.remaining():countdown-dt
+      dt=Math.min(delta,Math.max(0,-countdown))
     }
     accumulator+=dt
     while(accumulator>=step&&!rider.ended){
@@ -326,6 +450,7 @@ function frame(t){
     sound.update(rider,true)
     if(rider.ended)end()
   }
+  if(session?.room?.starts&&screen==='ride')world.guests(session, rider)
   world.frame(freeze?0:delta,rider,freeze)
 }
 function loop(t){
@@ -353,5 +478,14 @@ async function boot(){
     requestAnimationFrame(loop)
   }catch(e){fail('AlpineWorld needs WebGL 2. Use a recent version of Safari, Chrome, Firefox or Edge with graphics acceleration enabled.',e)}
 }
-if(__TEST__)window.testGame={get world(){return world},get player(){return player},get course(){return course},get screen(){return screen},get r(){return rider},get dialogs(){return dialogs},get ready(){return !busy},get controls(){return runControls},project,action,frame,redraw,get launch(){return countdown}}
+if(__TEST__)window.testGame={simulateStory(){
+  for(let i=0;i<36000&&!rider.ended;i++){
+    const gate=course.gates[rider.index]
+    const aim=gate?Math.atan2(gate.x-rider.x,Math.max(3,gate.d-rider.d)):0
+    const steer=gate?clamp(aim*1.6-rider.yaw*.38,-1,1):0
+    tick(rider,course,{steer,jump:course.mode==='park'&&i===430},step,!gate,event)
+  }
+  if(rider.ended)end()
+  return {ended:rider.ended,index:tour.view().index,misses:rider.index-rider.passes,landings}
+},get session(){return session},tour,get world(){return world},get player(){return player},get course(){return course},get screen(){return screen},get r(){return rider},get dialogs(){return dialogs},get ready(){return !busy},get controls(){return runControls},project,action,frame,redraw,get launch(){return countdown}}
 boot()

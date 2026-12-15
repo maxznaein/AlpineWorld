@@ -1,3 +1,4 @@
+import {samplePose} from './race-protocol.js'
 import * as T from 'three'
 import {vec,group,put,disposeTree} from './mesh.js'
 import {makeCourse,clamp,damp,mix,smooth} from './trails.js'
@@ -54,6 +55,33 @@ export class World {
     this.idle=spawn(course,board)
     clearOldRanges(course.m)
     return true
+  }
+  clearGuests(){
+    for(const model of this.others?.values()||[])model.dispose()
+    this.others=new Map()
+  }
+  guests(session,local){
+    if(!this.others)this.clearGuests()
+    const active=new Set()
+    for(const p of session.room.players){
+      if(p.slot===session.room.self||!p.active)continue
+      const samples=session.samples.get(p.slot)
+      if(!samples?.length)continue
+      const state=samplePose(samples,samples.at(-1).time-.27+Math.min(.6,(Date.now()-samples.received)/1000),this.c)
+      active.add(p.slot)
+      let model=this.others.get(p.slot)
+      if(!model){
+        model=new Rider(this.scene,p.gear.board,p.gear.look,this.assets.range)
+        this.others.set(p.slot,model)
+      }
+      const gap=Math.hypot(local.x-state.x,local.d-state.d)
+      model.root.visible=gap>.75&&gap<165
+      if(!model.root.visible)continue
+      model.root.position.set(state.x,state.y+.012,-state.d)
+      model.root.rotation.set(state.pitch,-state.yaw,state.bank,'YXZ')
+      model.pose(this.time,state,'ride')
+    }
+    for(const [slot,model] of this.others)if(!active.has(slot)){model.dispose();this.others.delete(slot)}
   }
   setRider(board,look){
     this.rider?.dispose()

@@ -1,9 +1,9 @@
-# AlpineWorld
+# AlpineWorld 2.1 · Winter Atlas
 
 A downhill skiing and snowboarding game for modern browsers with WebGL 2. This copy is self-contained. No sign-in, app install or download is needed during offline play.
 
 ## Play
-Unzip the archive and open **AlpineWorld.html** in a desktop browser. The html file contains the game, fonts, music-free sound synthesis, textures and all six mountain views. On iPad, use the hosted link when available. The Files preview on iOS may not run scripts.
+In the release ZIP, extract the archive and open **AlpineWorld.html** in a desktop browser. The html file contains the game, fonts, music-free sound synthesis, textures and all six mountain views. On iPad, use the hosted link when available. The Files preview on iOS may not run scripts.
 
 If you already have Python 3 on your device, you can also run `python3 AlpineWorld.zip` from the folder containing the ZIP. Open `http://127.0.0.1:8765` on that same device while Python is running. If your ZIP has another name, use that filename in the command. The optional launcher serves only the game on this device.
 
@@ -14,13 +14,15 @@ If you already have Python 3 on your device, you can also run `python3 AlpineWor
 - **Rider** lets you rotate the athlete and change six items. The appearance does not affect performance.
 - Preferences and records use local storage when the browser allows it. They are separate from the project source.
 
-The bundled game is solo. The online race service is unfinished source only. Story mode and shared Studio editing are pending. See HANDOFF.md.
+**Story** opens the six-chapter Winter Atlas with saved progress. Choose either sport and start with a free ride at Vento. The piste map stays unlocked.
+
+The standalone game runs solo. For a two-rider local race and shared Studio use `npm run rooms` with Node 24. See [HANDOFF.md](HANDOFF.md) for setup, test coverage and private hosting requirements. [CLAUDE.md](CLAUDE.md) assigns parallel work.
 
 ## Continue in another AI
 Upload the whole ZIP and ask the assistant to read **HANDOFF.md**. It contains the project goals, current status and file guide. If the chat cannot accept a ZIP, extract it and upload the handoff, editable source and assets to a project with file support. Keep a copy of the most recent ZIP locally before switching assistants.
 
 ## Develop
-From the extracted directory, use Node 22 or 24 and npm.
+From the extracted directory, use Node 24 and npm.
 
 ```sh
 npm ci
@@ -28,7 +30,7 @@ npm test
 npm run build
 ```
 
-Open the rebuilt `build/AlpineWorld.html`. If preferred, `npm start` runs an optional local Python launcher. The original ZIP's top-level HTML is a release snapshot. Rebuild from the modules for new changes. Run `python3 tools/package.py path/to/AlpineWorld.zip` to generate a fresh archive after building.
+Open the rebuilt `build/AlpineWorld.html`. If preferred, `npm start` runs an optional local Python launcher. Git checkouts contain source only. The release ZIP's top-level HTML is a playable snapshot. Rebuild from the modules for new changes. Run `python3 tools/package.py path/to/AlpineWorld.zip` to generate a fresh archive after building.
 
 ## Credits
 All routes, resort names in their game context, snow reports and maps are designed for play. Do not use them to navigate a real mountain. The original skyline rendering uses elevation samples from [Copernicus DEM GLO-30](https://registry.opendata.aws/copernicus-dem/). The camera locations, slopes, snow cover, lighting, shading and atmosphere are artistically modified.

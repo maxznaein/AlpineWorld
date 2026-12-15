@@ -90,7 +90,10 @@ export function tick(r,c,u,dt,assist=true,emit=()=>{}){
     const drag=((board?.00345:.00312)+field*.0088)*(1-.43*r.tuck)*speed*speed
     const friction=(board?.34:.29)+c.m.snow*.0021+r.off*(1.2+.08*speed)+abs(twist/dt)*speed*.052
     const gravity=9.81*along/hypot(1,along)
-    accel=gravity-drag-friction-r.brake*(6.6+.18*speed)
+    // Loose snow piles up ahead of a skidding edge. On packed snow the
+    // same steering angle costs less speed, especially on a clean carve.
+    const resistance=(c.m.snow/75)*(.12+.88*r.off)*speed*(.029+.083*abs(r.skid)+.035*r.carve)
+    accel=gravity-drag-friction-resistance-r.brake*(6.6+.18*speed)
     // A short push gets the rider over the starting lip and out of a stop.
     if(!brake)accel+=max(0,1-speed/5)*(rising?10.4:5.5)
     if(brake && speed <.09)accel=-10

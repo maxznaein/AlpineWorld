@@ -1,3 +1,4 @@
+import {Chairlift} from './chairlift.js'
 import * as T from 'three'
 import {vec,group,Parts,put,canvasTexture,disposeTree,PI,TAU} from './mesh.js'
 import {random,clamp,mix,smooth} from './trails.js'
@@ -36,11 +37,19 @@ function chalet(b,x,y,z,scale=1){
 }
 function boulder(b,x,y,z,r,random){
   const g=new T.DodecahedronGeometry(r,0)
-  g.scale(1,.82,1.35).rotateX(random()).rotateY(random())
-  b.add(g,random()<.5?'#51555a':'#333f4d',x,y,z)
+  const shape=random(),axis=random()*PI,tone=random()
+  const h=.53+.48*shape,w=.79+.38*tone,l=1.03+.51*(1-shape)
+  g.scale(w,h,l).rotateX(.19*(shape-.5)).rotateY(axis)
+  b.add(g,tone<.32?'#66635e':tone<.67?'#495464':'#303a4b',x,y,z)
+  // A wind-scoured face and a lip of snow extending over the lee side.
   const roof=new T.DodecahedronGeometry(r,1)
-  roof.scale(.99,.65,1.22).rotateY(.21)
-  b.add(roof,snow,x,y+r*.46,z)
+  roof.scale(w*.93,.22+.14*tone,l*.89).rotateY(axis)
+  b.add(roof,snow,x+.074*r,y+r*h*.79,z)
+  if(tone>.54){
+    const chip=new T.IcosahedronGeometry(.5*r)
+    chip.scale(1,.86,1.32).rotateY(axis+.75)
+    b.add(chip,'#44505b',x-.52*r,y+.07*r,z+.87*r)
+  }
 }
 function fencing(b,c,d0,rng){
   const lit=c.m.weather===5
@@ -190,6 +199,7 @@ function gondola(){
 export class Lift{
   constructor(parent,c){
     this.root=group(parent)
+    this.chairs=new Chairlift(parent,c)
     this.groups=[]
     const mat=new T.MeshLambertMaterial({vertexColors:true}),b=new Parts()
     // A cable crossing the summit followed by a long chair line beside the piste.
@@ -217,6 +227,7 @@ export class Lift{
     this.cross=cross
   }
   update(t,d){
+    this.chairs.update(t,d)
     this.root.visible=d<100
     if(d>=100)return
     for(const {m,i} of this.groups){
@@ -226,5 +237,5 @@ export class Lift{
       m.rotation.z=.021*sin(t*.95+i)
     }
   }
-  dispose(){disposeTree(this.root)}
+  dispose(){this.chairs.dispose();disposeTree(this.root)}
 }

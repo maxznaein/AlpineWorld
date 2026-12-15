@@ -445,7 +445,9 @@ export class Rider {
     const airborneTurn=clamp((r?.spinVelocity||0)/7.4,-1,1)
     const bounce=.0055*breathe+.013*quiet+speed*rough+.041*pop
     const stance=(board?.09:.100)*speed+(board?.049:.122)*mass+(board?.041:.053)*pressure
-    const compress=stance+.113*(r?.bump||0)+.105*tuck+.175*land+.087*prepare+.081*brake+.139*air+.051*load+.026*stroke*plant
+    // Draw the knees up ahead of contact instead of snapping into a squat.
+    const anticipate=r&&!r.contact&&r.vy<0?smooth(.04,.34,r.air)*(1-smooth(.1,1.18,r.jump)):0
+    const compress=stance+.052*anticipate+.113*(r?.bump||0)+.105*tuck+.175*land+.087*prepare+.081*brake+.139*air+.051*load+.026*stroke*plant
     const crouch=clamp(compress,-.014,board?.309:.389)
     const pelvisY=board?max(.643+.091*abs(edge)+.072*max(0,edge),.93-crouch+bounce):.982-crouch+bounce
     const bodySway=lean*(board?.434:.484)+.042*edge-.018*transfer

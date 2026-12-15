@@ -212,7 +212,11 @@ function snowMaterial(assets,c){
       float granules=(surface.r-.5)*.108+(surface.g-.5)*.071+(surface.b-.5)*.18;
       float frost=(detail.g-.5)*(.085+.096*fresh)+(macrograin.r-.5)*(.067+.133*fresh);
       float relief=(hollows.b-.5)*(.102+.225*fresh)+(bumps.b-.5)*(.061+.112*fresh);
-      float value=.874+grooming+granules+frost+relief+old;
+      // Scoured wind ribs run obliquely across exposed powder.
+      float windPhase=dot(at,vec2(2.8,.82))+macrograin.g*8.+detail.r*1.2;
+      float windMask=fresh*smoothstep(.27,.74,hollows.b)*(1.-smoothstep(.1,.48,footprint));
+      float crest=sin(windPhase)+.33*sin(2.*windPhase-.54);
+      float value=.874+grooming+granules+frost+relief+old+windMask*crest*.033;
       value*=1.-.133*smoothstep(.0,.35,powder)*(1.-smoothstep(.45,1.,powder));
       vec3 snow=vec3(.952,.983,1.)*value;
       snow.rg*=1.-.074*smoothstep(.52,.93,1.-hollows.b);
@@ -224,6 +228,7 @@ function snowMaterial(assets,c){
       #include <normal_fragment_maps>
       vec2 wrinkle=(hollows.rg-.50)*(.084+.47*fresh)+(bumps.rg-.50)*(.099+.25*fresh);
       wrinkle.x+=cos(cordFreq)*grooves*.062;
+      wrinkle+=vec2(.086,.025)*windMask*(cos(windPhase)+.66*cos(2.*windPhase-.54));
       wrinkle+=crags*.42*(surface.rg-.5);
       normal=normalize(normal+mat3(viewMatrix)*vec3(-wrinkle.x,0.,-wrinkle.y));
     `).replace('#include <opaque_fragment>',`
