@@ -237,6 +237,9 @@ function snowMaterial(assets,c){
       float glint=sin(vCoord.x*73.+vCoord.z*81.+cameraPosition.x*2.+cameraPosition.z*.79);
       float sparkle=highlight*pow(max(0.,glint),3.)*(1.-crags);
       outgoingLight+=vec3(sparkle*.77)*reflectedLight.directDiffuse;
+      // Skylight fills shade with cool blue; direct sun warms lit snow slightly.
+      float tint=(1.-crags)*(1.-nightLights);
+      outgoingLight+=(reflectedLight.indirectDiffuse*vec3(-.07,-.015,.09)+reflectedLight.directDiffuse*vec3(.025,.01,-.03))*tint;
       outgoingLight+=vec3(.042,.053,.078)*pow(fresnel,2.)*(1.-crags);
       float along=abs(fract((at.y+16.)/45.+.5)-.5)*45.;
       float across=abs(abs(vTrail.x)-vTrail.y*.41);

@@ -101,7 +101,7 @@ void main(){
    vec3 n=texture2D(grain,xy*.46+vec2(sprite.y,.37+sprite.y*.53)).rgb;
    a*=max(.0,a*(.43+n.r)+n.g*1.54-.615);
  }
- gl_FragColor=vec4(tint*vec3(.84+sprite.y*.20-xy.y*.34,.91+sprite.y*.143-xy.y*.236,1.02+sprite.y*.061-xy.y*.12),clamp(a*sprite.x,0.,.91));
+ gl_FragColor=vec4(tint*vec3(.95+sprite.y*.08-xy.y*.30,.975+sprite.y*.06-xy.y*.21,1.03+sprite.y*.03-xy.y*.11),clamp(a*sprite.x,0.,.91));
  #include <colorspace_fragment>
 }`
 function particles(parent,maxCount,tint,noise,order){
