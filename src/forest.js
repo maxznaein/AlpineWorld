@@ -133,7 +133,8 @@ function treeLine(parent,items,material){
   for(const tree of items){
     const width=.25*tree.h*tree.width
     plane(tree,tree.rot,width,false)
-    if(tree.near)plane(tree,tree.rot+1.38,width*.89,true)
+    // Every tree gets a crossed card so none turns into an edge-on sliver when seen from the side or the lift.
+    plane(tree,tree.rot+1.38,width*.89,true)
   }
   if(!pos.length)return
   const g=new T.BufferGeometry()
