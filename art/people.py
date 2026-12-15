@@ -1,4 +1,4 @@
-"""Model low-poly resort figures in Blender and bake them into src/people.js.
+"""Model low-poly resort figures, a snow groomer and snow cannons in Blender and bake them into src/people.js.
 Run from the project directory: python3 art/people.py  (needs `pip install bpy`).
 Adapted from the earlier AlpineWorld Blender riders. Figures are static extras for
 lift queues and terminals, so each stays under 1100 triangles and carries colour
@@ -7,9 +7,9 @@ slots (jacket, pants, helmet) that scenery.js tints per mountain and per person.
 import bpy, bmesh, math
 from mathutils import Vector
 
-JACKET, PANTS, HELMET, SKIN, DARK, GOGGLE, SKI, STEEL, HIVIS, WOOD, ACCENT, PACK = range(12)
+JACKET, PANTS, HELMET, SKIN, DARK, GOGGLE, SKI, STEEL, HIVIS, WOOD, ACCENT, PACK, RED, GLASS, TRACK, LAMP, YELLOW = range(17)
 # Slots 0-2 and 10 (jacket panel) are tinted per person at runtime.
-FIXED = ['#000', '#000', '#000', '#d9a27f', '#1c1f24', '#2b3440', '#e8eef5', '#8f99a3', '#ffb21c', '#6c4232', '#000', '#2a2f36']
+FIXED = ['#000', '#000', '#000', '#d9a27f', '#1c1f24', '#2b3440', '#e8eef5', '#8f99a3', '#ffb21c', '#6c4232', '#000', '#2a2f36', '#c4202b', '#1f2c38', '#2b2d30', '#fff3c4', '#f2c21b']
 
 def finish(o, slot):
     bpy.ops.object.transform_apply(location=True, rotation=True, scale=True)
@@ -102,10 +102,46 @@ def figure(kind):
         P.append(prim('cube', STEEL, (-.17, -.31, .15), (.24, .04, .26), rot=(.2, 0, 0)))
     return P
 
+def groomer():
+    """Piste groomer facing -Y: twin tracks, cab, light bar, front blade, rear tiller and comb."""
+    P = []; A = P.append
+    for s in (-1, 1):
+        A(prim('cube', TRACK, (s * 1.45, 0, .5), (.95, 4.6, .95), bevel=.32))
+        for y in (-1.5, -.5, .5, 1.5): A(prim('cyl', STEEL, (s * 1.96, y, .48), rot=(0, math.pi / 2, 0), r=.3, d=.06, v=10))
+    A(prim('cube', RED, (0, .2, 1.18), (2.3, 4.4, .55), bevel=.08))          # chassis
+    A(prim('cube', RED, (0, 1.25, 1.85), (2.0, 2.0, .85), bevel=.12))         # engine hood
+    A(prim('cube', RED, (0, -.75, 2.2), (2.1, 1.8, 1.5), bevel=.1))           # cab
+    A(prim('cube', GLASS, (0, -1.68, 2.3), (1.9, .06, 1.05), rot=(-.22, 0, 0)))  # windscreen
+    for s in (-1, 1):
+        A(prim('cube', GLASS, (s * 1.06, -.75, 2.35), (.04, 1.5, .9)))
+        A(limb((s * 1.05, -1.6, 2.6), (s * 1.35, -1.75, 2.55), .025, STEEL, v=4)); A(prim('cube', DARK, (s * 1.38, -1.75, 2.42), (.06, .14, .26)))
+    A(prim('cube', DARK, (0, -.75, 3.0), (2.15, 1.85, .12), bevel=.03))      # roof
+    A(prim('cube', DARK, (0, -1.45, 3.12), (1.8, .14, .16)))                   # light bar
+    for x in (-.6, -.2, .2, .6): A(prim('cube', LAMP, (x, -1.53, 3.12), (.22, .03, .1)))
+    for s in (-1, 1): A(prim('cube', LAMP, (s * .75, -1.7, 1.25), (.28, .04, .14)))
+    A(prim('cyl', DARK, (.7, 1.7, 2.7), r=.07, d=.7))                          # exhaust
+    A(prim('cube', STEEL, (0, -3.05, .62), (4.4, .18, 1.0), rot=(.18, 0, 0), bevel=.04))  # front blade
+    for s in (-1, 1): A(limb((s * .8, -2.95, .75), (s * .6, -1.9, 1.05), .07, STEEL))
+    A(limb((0, 2.35, 1.0), (0, 3.0, .7), .09, STEEL))                           # tiller arm
+    A(prim('cyl', RED, (0, 3.2, .45), rot=(0, math.pi / 2, 0), r=.42, d=3.9, v=12))  # tiller drum hood
+    A(prim('cube', DARK, (0, 3.85, .12), (3.9, .6, .05), rot=(-.25, 0, 0)))    # rubber comb flap
+    return P
+
+def cannon():
+    """Fan snow gun on a wheeled tower base, barrel tilted toward -Y."""
+    P = []; A = P.append
+    for x in (-.45, .45): A(prim('cyl', TRACK, (x, 0, .25), rot=(0, math.pi / 2, 0), r=.25, d=.14, v=10))
+    A(prim('cube', STEEL, (0, 0, .42), (1.0, .7, .14)))
+    A(limb((0, 0, .45), (0, 0, 1.5), .06, STEEL))
+    A(prim('cyl', YELLOW, (0, -.25, 1.85), rot=(1.25, 0, 0), r=.5, d=.95, v=14))
+    A(prim('cyl', DARK, (0, -.71, 1.7), rot=(1.25, 0, 0), r=.44, d=.05, v=14))
+    A(prim('cube', YELLOW, (0, .3, 1.35), (.45, .35, .5)))
+    return P
+
 out = {}
-for kind in ('queue', 'carry', 'board', 'attendant'):
+for kind in ('queue', 'carry', 'board', 'attendant', 'groomer', 'cannon'):
     bpy.ops.wm.read_factory_settings(use_empty=True)
-    parts = figure(kind)
+    parts = {'groomer': groomer, 'cannon': cannon}.get(kind, lambda: figure(kind))()
     bpy.ops.object.select_all(action='DESELECT')
     for o in parts: o.select_set(True)
     bpy.context.view_layer.objects.active = parts[0]

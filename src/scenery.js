@@ -139,6 +139,14 @@ export function crowdSpots(c){
     const s=i%2?1:-1,d=c.length+5+i*2.2+rng()
     spots.push({kind:['queue','carry','board'][i%3],x:c.center(d)+s*(c.half(d)+3+rng()*2),d,ry:s*PI/2+(rng()-.5)*.8})
   }
+  // A groomer parked beside the loading terminal and snow cannons along the lower piste edge.
+  const gd=-low.z-9,gs=low.x>c.center(gd)?-1:1
+  spots.push({kind:'groomer',x:c.center(gd)+gs*(c.half(gd)+5.5),d:gd,ry:gs*PI/2+.35})
+  for(let d=120;d<c.length-20;d+=70+rng()*30){
+    const s=Math.round(d/10)%2?1:-1,x=c.center(d)+s*(c.half(d)+3.2)
+    if(nodes.some(n=>Math.hypot(x-n.x,d+n.z)<8))continue
+    spots.push({kind:'cannon',x,d,ry:-s*PI/2+(rng()-.5)*.6})
+  }
   return {spots,palette:outfits[Math.floor(rng()*outfits.length)]}
 }
 function crowd(b,c){
