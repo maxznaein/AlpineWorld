@@ -23,3 +23,10 @@ test('baked figures stay light enough for distant extras',()=>{
     assert.ok(i.length/3<1600,k)
   }
 })
+test('bend safety nets sit outside the piste on every course',async()=>{
+  const {bendEdges}=await import('../src/scenery.js')
+  for(let n=0;n<6;n++)for(let r=0;r<3;r++){
+    const c=makeCourse(n,r)
+    for(const run of bendEdges(c,0,c.length))for(const p of run)assert.ok(Math.abs(p.x-c.center(p.d))>c.half(p.d)+.5)
+  }
+})

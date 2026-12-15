@@ -102,6 +102,34 @@ function fencing(b,c,d0,rng){
     }
   }
 }
+// Wooden rail fence with a red safety net on the outside of the sharpest bends (top tenth), where a fall runs off the piste.
+export function bendEdges(c,d0,d1){
+  const runs=[]
+  for(const s of [-1,1]){
+    let run=null
+    for(let d=Math.max(d0,10);d<Math.min(d1,c.length-15);d+=3){
+      const x=c.center(d)+s*(c.half(d)+.9),bend=c.center(d+8)-2*c.center(d)+c.center(d-8)
+      if(-s*bend>.52){(run??=(runs.push([]),runs.at(-1))).push({x,d,y:c.heightAt(x,d)})}else run=null
+    }
+  }
+  return runs.filter(r=>r.length>1)
+}
+function dropFence(b,net,c,d0){
+  for(const run of bendEdges(c,d0,d0+90)){
+    run.forEach((p,i)=>{
+      b.block(wood,p.x,p.y+.62,-p.d,.12,1.4,.12)
+      const q=run[i+1]
+      if(!q)return
+      for(const h of [.55,1.05])b.bar(wood,.055,[p.x,p.y+h,-p.d],[q.x,q.y+h,-q.d])
+      const u=Math.hypot(q.x-p.x,q.d-p.d)/1.1,v=net.u
+      const i0=net.pos.length/3
+      net.pos.push(p.x,p.y+.05,-p.d,q.x,q.y+.05,-q.d,q.x,q.y+1.3,-q.d,p.x,p.y+1.3,-p.d)
+      net.uv.push(v,0,v+u,0,v+u,1,v,1)
+      net.idx.push(i0,i0+1,i0+2,i0,i0+2,i0+3)
+      net.u=v+u
+    })
+  }
+}
 function gantry(b,c){
   const d=c.length,x=c.center(d),y=c.heightAt(x,d),z=-d
   const width=c.half(d)+1.2
@@ -202,10 +230,12 @@ export class Scenery{
     const rng=random(c.seed)
     this.forest=new Forest(this.root,c,assets)
     const mat=new T.MeshLambertMaterial({vertexColors:true})
+    const net={pos:[],uv:[],idx:[],u:0}
     for(let d=-28;d<c.length+230;d+=90){
       const g=group(this.root)
       const b=new Parts()
       fencing(b,c,d,rng)
+      dropFence(b,net,c,d)
       for(let i=0;i<12;i++){
         const u=d+rng()*90,s=(i%2?1:-1),x=c.center(u)+s*(c.half(u)+4.6+rng()*17)
         if(u<5)continue
@@ -232,6 +262,20 @@ export class Scenery{
     this.sign=trailSign(people,folk,c)
     people.mesh(folk,mat)
     this.folk=folk
+    if(net.idx.length){
+      const g=new T.BufferGeometry()
+      g.setIndex(net.idx)
+      g.setAttribute('position',new T.Float32BufferAttribute(net.pos,3))
+      g.setAttribute('uv',new T.Float32BufferAttribute(net.uv,2))
+      g.computeVertexNormals()
+      const map=canvasTexture(64,64,(ctx,w,h)=>{
+        ctx.strokeStyle='#e5301f';ctx.lineWidth=3
+        for(let k=0;k<=w;k+=16){ctx.beginPath();ctx.moveTo(k,0);ctx.lineTo(k,h);ctx.moveTo(0,k);ctx.lineTo(w,k);ctx.stroke()}
+      })
+      map.wrapS=map.wrapT=T.RepeatWrapping
+      map.repeat.set(1,5)
+      put(this.root,g,new T.MeshLambertMaterial({map,alphaTest:.4,side:T.DoubleSide})).castShadow=false
+    }
     this.flags=[]
     for(const red of [false,true]){
       const parts=new Parts(),col=red?'#f43316':'#0066e3'
