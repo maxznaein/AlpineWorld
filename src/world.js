@@ -1,6 +1,6 @@
 import {samplePose} from './race-protocol.js'
 import * as T from 'three'
-import {vec,group,put,disposeTree} from './mesh.js'
+import {vec,group,put,disposeTree,Parts} from './mesh.js'
 import {makeCourse,clamp,damp,mix,smooth} from './trails.js'
 import {Atmosphere,loadSceneAssets,clearOldRanges,SnowField} from './alpine.js'
 import {Scenery,Lift} from './scenery.js'
@@ -115,6 +115,7 @@ export class World {
     this.anim+=dt
     const time=this.time,c=this.c,cam=this.camera,hero=this.rider,ar=cam.aspect,portrait=ar<.89
     const ride=this.mode==='ride',edit=this.mode==='edit'
+    if(this.liftLegs)this.liftLegs.visible=this.mode==='lift'
     if(this.mode==='lift')return this.liftFrame(dt)
     const r=ride?state:this.idle
     this.field.update(r.d)
@@ -209,6 +210,24 @@ export class World {
     cam.position.set(point.x+.06*sin(yaw),point.y-1.28,point.z+.06*cos(yaw))
     cam.rotation.set(-.16+.012*sin(time*1.3),yaw+Math.PI,.018*sin(time*.9),'YXZ')
     cam.fov=68
+    // Your own legs and skis (or board) hang off the seat; rebuilt when the rider's gear changes.
+    if(this.liftLegsFor!==this.rider){
+      if(this.liftLegs)disposeTree(this.liftLegs)
+      const b=new Parts(),{deck,pants}=this.rider.colors
+      for(const s of [-1,1]){
+        // Seated: thighs forward from the hips, shins hanging down.
+        b.bar(pants,.075,[s*.13,-.62,-.05],[s*.13,-.64,-.48]).bar(pants,.06,[s*.13,-.64,-.48],[s*.13,-1.05,-.55])
+         .block('#1c1f24',s*.13,-1.1,-.6,.13,.16,.3)
+        if(!this.rider.board)b.block(deck,s*.13,-1.19,-.85,.09,.03,1.7,0,.3)
+      }
+      if(this.rider.board)b.block(deck,0,-1.19,-.62,1.5,.035,.3,0,.25)
+      this.liftLegs=b.mesh(this.scene,new T.MeshLambertMaterial({vertexColors:true}))
+      this.liftLegs.castShadow=false
+      this.liftLegsFor=this.rider
+    }
+    this.liftLegs.visible=true
+    this.liftLegs.position.copy(cam.position)
+    this.liftLegs.rotation.set(0,cam.rotation.y,0)
     this.present(dt,false,r,false)
   }
   present(dt,freeze,r,ride){
