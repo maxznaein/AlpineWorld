@@ -9,6 +9,7 @@ import {makeCourse,mountains,atlasPeaks,timed,clamp} from './trails.js'
 import {parseDay} from './day.js'
 import {makePack} from './snowpack.js'
 import {createPass,liftFor} from './lifts.js'
+import {createRoam,liftsAt} from './roam.js'
 import {defaultBoard,defaultSkier} from './rider.js'
 import {step,tick,spawn,elapsedText,penalty} from './physics.js'
 import {MountainSound} from './audio.js'
@@ -132,6 +133,110 @@ async function connectRoom(host){
   }catch(e){
     if(session===s){leaveRoom();toast(e.tag?e.message:'Could not reach the workspace.')}
   }
+}
+// Free roam: one long day on a mountain, lap after lap, with no menus in
+// between. It borrows the piste map choice the way a career job does and
+// hands it back through leaveCareer. Rooms never enter it.
+const roam=createRoam({getItem:key=>localStorage.getItem(key),setItem:(key,value)=>localStorage.setItem(key,value)})
+const roamStay=['pause','resume','camera','help','credits','options','close','sound','set','cam','quality','lift-skip']
+let roamPeak=0
+function roamLeave(){roam.stop();leaveCareer()}
+// The way on takes the focus, never the button that ends the day.
+const roamFocus=pick=>pop.querySelector(pick)?.focus({preventScroll:true})
+function roamBegin(again=false){
+  sound.unlock()
+  away??=[player.n,player.r,player.mode,player.day]
+  if(again)roam.again()
+  else roam.begin({n:player.n,sky:parseDay(away[3])?.sky})
+  again?roamTop():roamRun(player.r)
+}
+function roamHud(){
+  runUI.surface.classList.add('roaming')
+  runUI.clock.insertAdjacentHTML('afterend',ui.roamChip(roam.view()))
+}
+async function roamRun(r){
+  const v=roam.view()
+  player.n=v.n;player.r=r;player.mode='free';player.day=v.day
+  await menu()
+  if(busy||!roam.on)return
+  // The same run later in the day still carries this morning's tracks.
+  course.pack=roam.snow(course.mountain+'-'+course.route,course.pack)
+  start()
+  roamHud()
+}
+// The bottom of a run: count it, move the clock on and offer the lifts.
+function roamBottom(){
+  const over=roam.lap({n:course.mountain,r:course.route,drop:course.drop,top:rider.top,falls:rider.falls})
+  if(over){roamSummary();return}
+  stopRun()
+  setScreen('finish')
+  view.innerHTML=''
+  world.cameraMode='wide'
+  overlay(ui.roamBase(course,rider,roam.view(),liftsAt(course)))
+  roamFocus('.primary')
+}
+// The same ride as liftRide, on whichever lift was chosen, ending at the trail board.
+function roamLift(kind){
+  if(!pop.querySelector('.roam-base')||!liftsAt(course).includes(kind)||!roam.lift(kind))return
+  const ride=pass.scan(course.m.id,kind,course.drop)
+  liftNext='roam-top'
+  closeAll()
+  setScreen('lift')
+  world.liftKind=kind
+  world.view('lift')
+  view.innerHTML=ride.ok?ui.gate(course,kind,ride):ui.button('lift-skip','jump','Skip to top','glass lift-skip')
+  sound.tone(ride.upgraded?1175:880)
+}
+// The trail board at the top station. Another mountain can be browsed
+// from it; nothing loads until a run is picked.
+function roamTop(n=roam.view().n){
+  roamPeak=n
+  const day=parseDay(roam.dayAt(n)),focus=document.activeElement?.dataset?.do,turning=!!pop.querySelector('.roam-board')
+  closeAll()
+  setScreen('finish')
+  view.innerHTML=''
+  overlay(ui.roamBoard(roam.view(),mountains[n].runs.map((_,r)=>makeCourse(n,r,project.get(n,r),'free',day))))
+  // Turning to the next mountain is a page of the same board, not a new panel.
+  if(turning)for(const e of pop.querySelectorAll('.shade,.modal'))e.style.animation='none'
+  roamFocus(focus?.startsWith('roam-peak')?'[data-do="'+focus+'"]':'.course')
+}
+function roamSummary(){
+  const day=roam.finish()
+  stopRun()
+  closeAll()
+  setScreen('finish')
+  view.innerHTML=''
+  overlay(ui.roamDay(day))
+  roamFocus('.primary')
+}
+// Calling it a day shows what was skied. With nothing skied there is nothing to show.
+function roamDone(){
+  if(roam.view().laps)roamSummary()
+  else{roamLeave();menu()}
+}
+// Every action passes through here first. Returns true when free roam dealt with it.
+function roamAction(key,a){
+  if(key==='roam'||key==='roam-again'){
+    if(session||roam.on)return true
+    if(roam.open())roamBegin(key==='roam-again')
+    else toast(ui.roamLine,3200)
+    return true
+  }
+  if(!roam.on)return key.startsWith('roam-')
+  // A roam left behind by anything else that went back to the mountain.
+  if(screen==='menu'){roamLeave();menu();return true}
+  switch(key){
+    case 'roam-lift':roamLift(a);return true
+    case 'roam-top':if(screen==='lift')roamTop();return true
+    case 'roam-peak':if(pop.querySelector('.roam-board'))roamTop((roamPeak+mountains.length+(+a||0))%mountains.length);return true
+    case 'roam-run':if(mountains[roamPeak].runs[+a]&&pop.querySelector('.roam-board')){roam.go(roamPeak);roamRun(+a)}return true
+    case 'roam-end':case 'quit':case 'back':roamDone();return true
+    case 'start':case 'restart':if(screen==='ride'){start();roamHud()}return true
+    case 'close':if(screen==='finish'&&dialogs.length<2){roamDone();return true}return false
+  }
+  // Anything else that is not part of riding ends the roam and carries on.
+  if(!roamStay.includes(key))roamLeave()
+  return false
 }
 const cameras={follow:'Chase',wide:'Wide',eyes:'First person'}
 let world,relief,course,rider,freeze=false
@@ -331,6 +436,7 @@ function end(){
     displayLobby(session.room)
     return
   }
+  if(roam.on){roamBottom();return}
   const mode=player.mode
   const prev=record(course)
   const value=mode==='park'?rider.points:rider.result
@@ -451,6 +557,7 @@ function action(str){
   const [key,a,b]=str.split(':')
   if(key==='reload'){location.reload();return}
   if(busy)return
+  if(roamAction(key,a))return
   switch(key){
     case 'rooms':if(window.ALPINE_WORKSPACE)overlay(roomForm(course));break
     case 'host':case 'join':connectRoom(key==='host');break
