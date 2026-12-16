@@ -315,7 +315,7 @@ export function career(v,ask=false){
     if(v.stage==='debrief')body=`${talk(v.lines)}${deltas(v.gain)}
       ${carry}
       ${v.tier==='ok'&&it.best?`<p class="goal">${it.goal}${stretch(it.best,it.need)}</p>${button('job','restart','Run it again','glass')}`:''}`
-    else body=`${talk(v.lines)}${goal}
+    else body=`${talk(v.lines)}${goal}${saga&&v.form<80?`<p><small>Form ${v.form}. Below 80 the legs give less grip, a shallower tuck and less control at speed.</small></p>`:''}
       ${button('job','play',v.stage==='fail'?'Go again':'Go to the start','primary')}`
   }else if(it.type==='choice'){
     body=v.stage==='debrief'?`<p class="goal">${it.options[v.pick].label}</p>${talk(v.lines)}${deltas(v.gain)}${carry}`:
