@@ -43,21 +43,25 @@ function boulder(b,x,y,z,r,random){
   // Same rng calls as before so the shared placement sequence is unchanged.
   const shape=random(),axis=random()*PI,tone=random()
   const h=.53+.48*shape,w=.79+.38*tone,l=1.03+.51*(1-shape)
-  const g=new T.DodecahedronGeometry(r,2),p=g.attributes.position
+  // Welded so facets shade round; the jitter keys on position, so shared corners stay shared.
+  const raw=new T.DodecahedronGeometry(r,2)
+  raw.deleteAttribute('normal');raw.deleteAttribute('uv')
+  const g=mergeVertices(raw,1e-4),p=g.attributes.position
+  raw.dispose()
   const hash=(a,b,c)=>{const v=sin(a*127.1+b*311.7+c*74.7+x*.37+z*.71)*43758.5;return v-Math.floor(v)}
   for(let i=0;i<p.count;i++){
-    const k=1+.16*(hash(Math.round(p.getX(i)*40),Math.round(p.getY(i)*40),Math.round(p.getZ(i)*40))-.5)
+    const k=1+.24*(hash(Math.round(p.getX(i)*40),Math.round(p.getY(i)*40),Math.round(p.getZ(i)*40))-.5)
     p.setXYZ(i,p.getX(i)*k,p.getY(i)*k,p.getZ(i)*k)
   }
   g.scale(w,h,l).rotateX(.19*(shape-.5)).rotateY(axis)
   g.computeVertexNormals()
   const n=g.attributes.normal,col=new Float32Array(p.count*3),rock=new T.Color(tone<.32?'#6c737d':tone<.67?'#5a616b':'#4a5058'),white=new T.Color(snow),c=new T.Color()
-  for(let f=0;f<p.count;f+=3){
-    const ny=(n.getY(f)+n.getY(f+1)+n.getY(f+2))/3,fy=(p.getY(f)+p.getY(f+1)+p.getY(f+2))/3/(r*h)
-    const band=.86+.28*hash(Math.round(fy*5),1,2)
-    if(ny>.5+.25*hash(f,3,4)-.18*fy)c.copy(white).multiplyScalar(.96+.04*hash(f,5,6))
-    else c.copy(rock).multiplyScalar(band)
-    for(let j=0;j<3;j++)c.toArray(col,(f+j)*3)
+  for(let v=0;v<p.count;v++){
+    const fy=p.getY(v)/(r*h),band=.86+.28*hash(Math.round(fy*5),1,2)
+    // Snow settles on upward faces and thins toward the base.
+    const cover=Math.min(1,Math.max(0,(n.getY(v)-.42-.2*hash(v,3,4)+.18*fy)/.16))
+    c.copy(rock).multiplyScalar(band).lerp(white,cover)
+    c.toArray(col,v*3)
   }
   g.setAttribute('color',new T.BufferAttribute(col,3))
   b.add(g,null,x,y,z)
