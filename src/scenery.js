@@ -4,6 +4,7 @@ import {mergeVertices} from 'three/addons/utils/BufferGeometryUtils.js'
 import {vec,group,Parts,put,canvasTexture,disposeTree,PI,TAU} from './mesh.js'
 import {random,clamp,mix,smooth} from './trails.js'
 import {Forest} from './forest.js'
+import {rocks} from './alpine.js'
 import {cable,dragLine} from './chairlift.js'
 import {people,fixed} from './people.js'
 const {abs,min,max,cos,sin}=Math
@@ -38,7 +39,7 @@ function chalet(b,x,y,z,scale=1){
   house.block(slate,-1.8,4.87,-1,.63,2.9,.58).block(snow,-1.8,6.30,-1,.77,.17,.70,.06)
   b.add(house.geo().scale(scale,scale,scale),null,x,y,z,0,.29)
 }
-function boulder(b,x,y,z,r,random){
+function boulder(b,x,y,z,r,random,beds){
   // One craggy mesh: jittered facets, cold strata, snow only where a face looks up.
   // Same rng calls as before so the shared placement sequence is unchanged.
   const shape=random(),axis=random()*PI,tone=random()
@@ -55,7 +56,7 @@ function boulder(b,x,y,z,r,random){
   }
   g.scale(w,h,l).rotateX(.19*(shape-.5)).rotateY(axis)
   g.computeVertexNormals()
-  const n=g.attributes.normal,col=new Float32Array(p.count*3),rock=new T.Color(tone<.32?'#6c737d':tone<.67?'#5a616b':'#4a5058'),white=new T.Color(snow),c=new T.Color()
+  const n=g.attributes.normal,col=new Float32Array(p.count*3),rock=new T.Color(tone<.32?'#6c737d':tone<.67?'#5a616b':'#4a5058').lerp(new T.Color(beds[tone<.5?1:0]),.5),white=new T.Color(snow),c=new T.Color()
   for(let v=0;v<p.count;v++){
     const fy=p.getY(v)/(r*h),band=.86+.28*hash(Math.round(fy*5),1,2)
     // Snow settles on upward faces and thins toward the base.
@@ -68,12 +69,12 @@ function boulder(b,x,y,z,r,random){
   if(tone>.54){
     const chip=new T.IcosahedronGeometry(.5*r)
     chip.scale(1,.86,1.32).rotateY(axis+.75)
-    b.add(chip,'#44505b',x-.52*r,y+.07*r,z+.87*r)
+    b.add(chip,new T.Color('#44505b').lerp(new T.Color(beds[0]),.5),x-.52*r,y+.07*r,z+.87*r)
   }
 }
 // B-net: red poles carrying a tall red net that sags from pole to pole,
 // with a yellow crash pad where a faller would meet the first and last pole.
-function netRun(b,net,run){
+export function netRun(b,net,run){
   run.forEach((p,i)=>{
     b.block(netRed,p.x,p.y+.95,p.z,.07,2.1,.07,0,0,0,.06*sin(p.x*3.1+p.z*1.7))
     const q=run[i+1]
@@ -307,10 +308,10 @@ export class Scenery{
     const rng=random(c.seed)
     this.forest=new Forest(this.root,c,assets)
     const mat=new T.MeshLambertMaterial({vertexColors:true})
-    const net={pos:[],uv:[],idx:[],u:0},drag=dragLine(c)
+    const net={pos:[],uv:[],idx:[],u:0},drag=dragLine(c),beds=rocks[c.m.id]||rocks.vento
     for(let d=-28;d<c.length+230;d+=90){
       const g=group(this.root)
-      const b=new Parts()
+      const b=new Parts(),n0=net.idx.length
       fencing(b,net,c,d,rng)
       dropFence(b,net,c,d)
       for(let i=0;i<12;i++){
@@ -318,7 +319,7 @@ export class Scenery{
         let x=c.center(u)+s*(c.half(u)+4.6+rng()*17)
         if(u<5)continue
         if(drag&&u>drag.d0-5&&u<drag.d1+5&&Math.abs(x-drag.at(u))<5)x=drag.at(u)-6
-        boulder(b,x,c.heightAt(x,u)-.39,-u,.67+rng()*2.4,rng)
+        boulder(b,x,c.heightAt(x,u)-.39,-u,.67+rng()*2.4,rng,beds)
       }
       if(d<=c.length&&d+90>c.length){
         gantry(b,c)
@@ -332,14 +333,9 @@ export class Scenery{
         const u=d<0?36:d+26
         const xx=c.center(u)+(d<0?-1:rng()<.5?1:-1)*(c.half(u)+1)
         chalet(b,xx,c.heightAt(xx,u)-.2,-u,d<0?1.03:.95)
-        // Crash padding on the uphill side of a building that stands at the piste edge.
-        if(d>0){
-          const side=Math.sign(xx-c.center(u)),e=c.center(u-4.6)+side*(c.half(u-4.6)+.9)
-          for(let k=0;k<3;k++)b.block(padYellow,e+side*k*1.56,c.heightAt(e+side*k*1.56,u-4.6)+.62,-(u-4.6),1.5,1.3,.32)
-        }
       }
       if(b.parts.length)b.mesh(g,mat)
-      this.sections.push({g,d})
+      this.sections.push({g,d,n0,n1:net.idx.length})
     }
     const people=new Parts(),folk=group(this.root)
     crowd(people,c)
@@ -364,6 +360,7 @@ export class Scenery{
       const mesh=put(this.root,g,new T.MeshLambertMaterial({map,transparent:true,alphaTest:.08,depthWrite:false,side:T.DoubleSide}))
       mesh.castShadow=false
       mesh.renderOrder=2
+      this.net=g
     }
     this.flags=[]
     for(const red of [false,true]){
@@ -401,7 +398,10 @@ export class Scenery{
   }
   update(d,flags=true,t=0,quality='high'){
     this.forest.update(t,d,quality)
-    for(const q of this.sections)q.g.visible=q.d<d+245&&q.d+90>d-18
+    // The netting is one mesh for the whole run; only the stretch whose poles and snow are drawn is shown.
+    let n0=Infinity,n1=0
+    for(const q of this.sections)if(q.g.visible=q.d<d+245&&q.d+90>d-18){n0=Math.min(n0,q.n0);n1=Math.max(n1,q.n1)}
+    if(this.net)this.net.setDrawRange(Math.min(n0,n1),Math.max(0,n1-n0))
     for(const {g,gate} of this.flags)g.visible=flags&&gate.d>d-12&&gate.d<d+186
     this.finish.visible=d>this.length-208
   }
