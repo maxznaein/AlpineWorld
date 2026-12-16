@@ -52,9 +52,52 @@ class Tracks{
     this.mesh.frustumCulled=false
     this.mesh.castShadow=false
     this.mesh.renderOrder=4
+    // Lines from earlier in the descent and from earlier descents stay on
+    // the snow as a coarser ribbon, and fill in slowly while it snows.
+    this.kept=6200
+    this.oldPos=new T.BufferAttribute(new Float32Array(this.kept*6*3),3)
+    this.oldUV=new T.BufferAttribute(new Float32Array(this.kept*6*2),2)
+    this.oldPos.setUsage(T.DynamicDrawUsage);this.oldUV.setUsage(T.DynamicDrawUsage)
+    const og=new T.BufferGeometry()
+    og.setAttribute('position',this.oldPos);og.setAttribute('uv',this.oldUV)
+    const om=mat.clone()
+    om.opacity=c.m.snowing?.34:.62
+    this.old=put(parent,og,om)
+    this.old.frustumCulled=false
+    this.old.castShadow=false
+    this.old.renderOrder=3
+    this.oi=0;this.written=0;this.queue=[];this.mark=-9
+    og.setDrawRange(0,0)
     this.reset()
   }
-  reset(){this.last=null;this.i=0;this.pos.array.fill(0);this.pos.needsUpdate=true}
+  // Hand rows that the fine ribbon has moved past to the coarse one.
+  keep(until){
+    const q=this.queue
+    let wrote=false
+    while(q.length>1&&q[1].length<until){
+      const a=q.shift(),b=q[0]
+      if(a.rows.length!==b.rows.length||b.d-a.d>6||b.d<a.d)continue
+      for(let s=0;s<a.rows.length;s++){
+        const [p,q2]=a.rows[s],[u,v]=b.rows[s]
+        for(const [point,side,len] of [[p,0,a.length],[q2,1,a.length],[u,0,b.length],[u,0,b.length],[q2,1,a.length],[v,1,b.length]]){
+          this.oldPos.setXYZ(this.oi,point[0],point[1],point[2])
+          this.oldUV.setXY(this.oi,side,len*.82)
+          this.oi=(this.oi+1)%this.oldPos.count
+        }
+        this.written=min(this.oldPos.count,this.written+6)
+      }
+      wrote=true
+    }
+    if(wrote){
+      this.oldPos.needsUpdate=this.oldUV.needsUpdate=true
+      this.old.geometry.setDrawRange(0,this.written)
+    }
+  }
+  reset(){
+    this.keep(Infinity)
+    this.queue.length=0;this.mark=-9
+    this.last=null;this.i=0;this.pos.array.fill(0);this.pos.needsUpdate=true
+  }
   update(r) {
     // Edges leave almost nothing on ice, so the line breaks across a patch.
     if(!r.contact||r.d<.28||r.ice>.62){this.last=null;return}
@@ -70,7 +113,7 @@ class Tracks{
       const locked=clamp(abs(r.edge)*1.35)*(1-clamp((r.slip||0)*1.6))*(1-r.brake)
       const disp=(.191+.019*clamp(r.speed/17)+.094*r.brake-.019*r.tuck)*s*shift+(r.board?.118:.034)*r.edge*locked
       const displaced=.24*abs(r.skid||0)+.043*r.carve+.056*r.land+.05*(r.slip||0)
-      const loose=1+.45*(r.soft||0)+.5*r.off
+      const loose=1+.45*(r.soft||0)+.5*r.off+2.2*(r.sink||0)
       const size=((r.board?.209:.103)*(1-(r.board?.7:.5)*locked)+displaced*(r.board?1.95:.61))*loose+.018*sin(r.length*2.6+s)*(1-locked)
       const row=[]
       // Four points across: raised edge, floor, floor, raised edge. Loose
@@ -93,6 +136,11 @@ class Tracks{
     }
     this.last={d:r.d,rows}
     this.pos.needsUpdate=this.uv.needsUpdate=true
+    if(r.length-this.mark>=1){
+      this.mark=r.length
+      this.queue.push({d:r.d,length:r.length,rows:rows.map(row=>[row[0],row[3]])})
+      this.keep(r.length-46)
+    }
   }
 }
 const particleVertex=`
@@ -150,7 +198,7 @@ export class SnowFX{
     this.spray=particles(this.root,860,tint,assets.noise,12)
     this.drift=particles(this.root,1800,tint,assets.noise,13)
     this.data=Array.from({length:860},()=>({life:0}))
-    this.snow=c.m.weather===3
+    this.snow=c.m.snowing??c.m.weather===3
     this.flakes=Array.from({length:1800},()=>[this.rng()*26,this.rng()*19,this.rng()*30,this.rng()])
     // Spindrift: loose grains streaming just above the surface in a gust.
     this.snakes=particles(this.root,460,tint,assets.noise,11)
@@ -228,15 +276,16 @@ export class SnowFX{
     this.contact.material.opacity=.61*(1-smooth(0,1.8,r.jump))
     this.spray.mesh.visible=ride
     this.tracks.mesh.visible=ride
+    this.tracks.old.visible=ride
     if(ride){
       this.tracks.update(r)
       const k=clamp(r.speed/22)
       const load=clamp(c.m.snow/54)
       // How much snow the edges move: little in a clean carve, a wall of it
       // in a skid, chips and dust on ice, a deep plume in soft snow.
-      const ice=r.ice||0,soft=r.soft||0,slip=r.slip||0,down=r.down>0?1:0
+      const ice=r.ice||0,soft=r.soft||0,slip=r.slip||0,down=r.down>0?1:0,wet=r.wet||0
       const p=clamp(.5*r.carve+.3*abs(r.edge)*(r.load||1)+r.land*1.19+r.off*.82+.35*abs(r.skid||0)+.62*slip+down)
-      const depth=(.6+load*.8)*(c.mode==='free'?1.37:1)*(1+.9*soft+.5*r.off)*(1-.72*ice)
+      const depth=(.6+load*.8)*(c.mode==='free'?1.37:1)*(1+.9*soft+.5*r.off+1.6*(r.sink||0))*(1-.72*ice)*(1-.3*wet)
       const rate=(108+598*p+315*r.land+500*down)*k*(r.board?1.22:1)*(high?1:.55)*(.59+depth*.51)*(1-.45*ice)
       if(r.contact&&enabled)this.residue+=rate*dt
       // The moment of landing throws a ring of snow out from under the feet.
@@ -248,7 +297,8 @@ export class SnowFX{
         const v=this.data[this.i++%this.data.length]
         let s=rand()<.5?-1:1
         if(rand()<abs(r.edge)*.86)s=-Math.sign(r.edge)
-        const splash=rand()<.396*(1-.8*ice)+.2*soft
+        // Wet snow comes off the edge in heavy clots, not in a cloud.
+        const splash=rand()<(.396*(1-.8*ice)+.2*soft)*(1-.65*wet)
         const offset=s*((r.board?.125:.224)+abs(r.skid||0)*rand()*.54)+down*(rand()-.5)*1.1
         const back=.21+.53*rand()+r.speed*dt*rand()
         v.x=r.x+ca*offset-back*sa;v.z=-r.d+sa*offset+back*ca
@@ -261,11 +311,11 @@ export class SnowFX{
         v.vy=throwZ*sin(r.pitch)+(.78+rand()*3.77)*force*(.72+depth*.32)
         // In deep or soft snow the cloud hangs and billows for a second or
         // more. On hardpack and ice it is gone almost at once.
-        v.hang=splash?clamp(load*depth*(.5+.5*p)+.5*soft)*(1-ice):0
+        v.hang=splash?clamp(load*depth*(.5+.5*p)+.5*soft)*(1-ice)*(1-wet):0
         v.life=v.total=.33+rand()*.42+load*.14+.3*soft*rand()+v.hang*(.45+rand()*.7)
         v.seed=rand()
         v.cloud=splash
-        v.size=splash?(.32+rand()*.64)*(.53+depth*.59)*(.48+p*.88):(.009+rand()**3*.041)
+        v.size=splash?(.32+rand()*.64)*(.53+depth*.59)*(.48+p*.88):(.009+rand()**3*.041)*(1+1.6*wet)
         v.opacity=splash?(.139+rand()*.28)*(.73+depth*.34):.56+rand()*.43
       }
       const spray=this.spray

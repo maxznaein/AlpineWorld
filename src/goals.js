@@ -11,7 +11,7 @@ export function pilot(c,r){
 }
 const cache=new Map()
 export function par(c,board){
-  const key=[c.seed,c.mode,+board,...Object.values(c.tuning)].join('.')
+  const key=[c.seed,c.mode,+board,...Object.values(c.tuning),c.dayKey||''].join('.')
   if(!cache.has(key)){
     const r=spawn(c,board),u={steer:0}
     for(let i=0;i<40000&&!r.ended;i++){

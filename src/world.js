@@ -191,7 +191,7 @@ export class World {
       hero.root.rotation.set(-.043,this.yaw,0,'XYZ')
       hero.pose(time,null,this.mode)
     }else{
-      hero.root.position.set(r.x,r.y+.012,-r.d)
+      hero.root.position.set(r.x,r.y+.012-.8*(r.sink||0),-r.d)
       hero.root.rotation.set(r.pitch,-r.yaw,r.bank,'YXZ')
       hero.pose(time,r,'ride')
       const motion=freeze?0:dt

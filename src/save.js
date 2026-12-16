@@ -1,5 +1,6 @@
 import {colors,defaultSkier,defaultBoard} from './rider.js'
 import {modes,peakCount,routeCount} from './config.js'
+import {parseDay} from './day.js'
 export const read=(key,backup=null)=>{
   try{return JSON.parse(localStorage.getItem('aw2.'+key))??backup}catch{return backup}
 }
@@ -29,10 +30,12 @@ export function loadPlayer(){
     n:Number.isInteger(data.n)&&data.n>=0&&data.n<peakCount?data.n:0,
     r:Number.isInteger(data.r)&&data.r>=0&&data.r<routeCount?data.r:0,
     mode:Object.hasOwn(modes,data.mode)?data.mode:'race',
+    // The chosen hour and sky, or '' for each mountain's own conditions.
+    day:parseDay(data.day)?data.day:'',
     looks:[loadLook(false),loadLook(true)],prefs:loadPrefs()
   }
 }
-export function savePlayer({n,r,mode,board,looks,prefs}){
-  return write('player',{n,r,mode,board})&&write('settings',prefs)&&write('skier',looks[0])&&write('board',looks[1])
+export function savePlayer({n,r,mode,board,day,looks,prefs}){
+  return write('player',{n,r,mode,board,day:day||''})&&write('settings',prefs)&&write('skier',looks[0])&&write('board',looks[1])
 }
-export const recordKey=(c,mode,player)=>['best',c.m.id,c.route,mode,+player.board,+player.prefs.assist,...Object.values(c.tuning)].join('.')
+export const recordKey=(c,mode,player)=>['best',c.m.id,c.route,mode,+player.board,+player.prefs.assist,...Object.values(c.tuning),...(c.dayKey?['day'+c.dayKey]:[])].join('.')

@@ -6,6 +6,8 @@ import {World} from './world.js'
 import {Relief} from './relief.js'
 import {controls,draggable} from './input.js'
 import {makeCourse,mountains,atlasPeaks,timed,clamp} from './trails.js'
+import {parseDay} from './day.js'
+import {makePack} from './snowpack.js'
 import {defaultBoard,defaultSkier} from './rider.js'
 import {step,tick,spawn,elapsedText,penalty} from './physics.js'
 import {MountainSound} from './audio.js'
@@ -31,14 +33,14 @@ function office(ask=false){
 }
 function leaveCareer(){
   working=false
-  if(away){[player.n,player.r,player.mode]=away;away=null}
+  if(away){[player.n,player.r,player.mode,player.day]=away;away=null}
 }
 async function jobRun(){
   const item=career.view().item
   if(item.type!=='job')return
   sound.unlock()
-  away??=[player.n,player.r,player.mode]
-  player.n=item.n;player.r=item.r;player.mode=item.mode
+  away??=[player.n,player.r,player.mode,player.day]
+  player.n=item.n;player.r=item.r;player.mode=item.mode;player.day=item.day||''
   await menu()
   if(!busy){working=true;start()}
 }
@@ -160,7 +162,7 @@ function syncSettings(){
 }
 function currentlySelected(){
   const {n,r,mode}=player
-  return makeCourse(n,r,project.get(n,r),mode)
+  return makeCourse(n,r,project.get(n,r),mode,parseDay(player.day))
 }
 function record(c,mode=player.mode){
   const v=read(recordKey(c,mode,player))
@@ -192,7 +194,7 @@ function closeAll(){
   resetClock()
   redraw()
 }
-const medalOf=(c,mode=player.mode)=>medal(c.mode===mode?c:makeCourse(c.mountain,c.route,c.tuning,mode),player.board,record(c,mode))
+const medalOf=(c,mode=player.mode)=>medal(c.mode===mode?c:makeCourse(c.mountain,c.route,c.tuning,mode,c.day?.day),player.board,record(c,mode))
 function drawMenu(){
   setScreen('menu')
   view.innerHTML=ui.home(course,player.board,prefs,best(course),medalOf(course))
@@ -206,7 +208,7 @@ function keepGhost(key,trace){
   if(write('ghost.'+key,trace))write('ghosts',list)
 }
 let pace=null
-function save(){savePlayer(session?{...player,...soloSelection}:away?{...player,n:away[0],r:away[1],mode:away[2]}:player)}
+function save(){savePlayer(session?{...player,...soloSelection}:away?{...player,n:away[0],r:away[1],mode:away[2],day:away[3]}:player)}
 async function menu(refresh=false){
   if(session)refresh=true
   leaveRoom()
@@ -214,13 +216,15 @@ async function menu(refresh=false){
   closeAll()
   relief.dispose()
   const next=currentlySelected()
-  const different=!course||course.seed!==next.seed||course.mode!==next.mode||JSON.stringify(next.tuning)!==JSON.stringify(course.tuning)
+  const different=!course||course.seed!==next.seed||course.mode!==next.mode||course.dayKey!==next.dayKey||JSON.stringify(next.tuning)!==JSON.stringify(course.tuning)
   if(different||refresh){
     busy=true
     const id=setTimeout(()=>{loading.classList.remove('faded')},180)
     try{
       await world.load(next,player.board,look())
       course=next
+      // Solo riders leave their mark on the snow from one descent to the next.
+      course.pack=makePack()
     }catch(e){
       clearTimeout(id)
       fail('The mountain could not load. Check the game files or reload the page.',e)
@@ -452,6 +456,16 @@ function action(str){
     case 'restart-career':if(a==='yes'){career.reset();office()}else office(true);break
     case 'chapter':chapterRun(+a);break
     case 'lift':liftRide();break
+    case 'forecast':if(!session)overlay(ui.forecast(course,parseDay(player.day)));break
+    case 'hour':case 'sky':case 'day-reset':{
+      if(session)break
+      const now=parseDay(player.day)||{hour:1,sky:0}
+      if(key!=='day-reset')now[key]=clamp(+a|0,0,4)
+      player.day=key==='day-reset'?'':now.hour+'-'+now.sky
+      save()
+      menu().then(()=>{if(!busy)overlay(ui.forecast(course,parseDay(player.day)))})
+      break
+    }
     case 'lift-skip':if(screen==='lift')action(liftNext);break
     case 'start':case 'restart':if(!session)start(!!chapter);break
     case 'pause':pause();break

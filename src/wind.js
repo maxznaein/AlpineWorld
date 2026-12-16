@@ -26,8 +26,10 @@ export const driftThreshold=5.6
 // Under a closed canopy it is nearer a quarter, but a piste is a wide cut.
 export const shelter=.34
 
+// Mean, gust and bearing for a mountain, before the day's weather scales it.
+export const windOf=m=>m.wind??climate[m.weather]??climate[0]
 export function makeWind(m,seed=1){
-  const [mean,amp,bearing]=m.wind??climate[m.weather]??climate[0]
+  const [mean,amp,bearing]=windOf(m)
   const rng=random(seed*29+7)
   const phase=[rng()*6.283,rng()*6.283,rng()*6.283]
   // World axes: x across the hill, z = -d. A bearing of zero is downhill.

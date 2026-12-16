@@ -15,6 +15,9 @@ export function spawn(course, board = false) {
     // Snow contact: sideways load in g, how much of the turn is skidded,
     // what is under the edges, and the wind along the direction of travel.
     load:1, slip:0, wash:0, washTime:0, ice:0, soft:0, crust:0, wind:0, gust:0,
+    // How far the skis are in the snow (metres), meltwater under the base,
+    // and how packed or piled the snow here was left by earlier passes.
+    sink:0, wet:0, packed:0, pile:0,
     // Balance: a stagger that the rider saves, or a slide on the hip.
     wobble:0, down:0, downSide:1, falls:0,
     grab:0, grabTime:0, grabKind:0, grabs:0,
@@ -53,9 +56,29 @@ export function tick(r,c,u,dt,assist=true,emit=()=>{}){
   r.wobble=damp(r.wobble,0,2.3,dt)
   const brake=!!u.brake&&!down&&(r.contact||r.air<.1), tuck=!!u.tuck&&!brake&&!down
   const snow=traveling&&c.surface?c.surface(x,d,r.snow??={}):null
+  // Earlier passes changed this spot. A packed line carries the rider
+  // higher and holds better, until a thin snowpack is polished to ice.
+  // A pile pushed up by somebody's skid is soft and catches the skis.
+  const trod=snow&&c.pack?c.pack.read(x,d,r.under??={}):null
+  if(trod&&(trod.pack||trod.pile)){
+    const polish=.3*trod.pack*clamp(1.08-c.m.snow/34)*(1-snow.wet)
+    snow.ice=clamp(snow.ice+polish)
+    snow.soft=clamp(snow.soft*(1-.6*trod.pack)+.8*trod.pile)
+    snow.grip+=.04*trod.pack-.4*polish-.08*trod.pile
+    snow.glide+=-.35*polish-.3*trod.pack*snow.soft+.6*trod.pile
+  }
+  r.packed=damp(r.packed,trod?trod.pack:0,14,dt)
+  r.pile=damp(r.pile,trod?trod.pile:0,14,dt)
   const ice=snow?snow.ice:0
   r.ice=damp(r.ice,ice,18,dt)
   r.soft=damp(r.soft,snow?snow.soft:0,12,dt)
+  r.wet=damp(r.wet,snow?snow.wet||0:0,8,dt)
+  // Loose snow gives way under a slow rider and carries a fast one. A
+  // board has more area than two skis and planes sooner.
+  const loose=min(.5,c.m.snow*.0055)
+  const plane=smooth(3,17,speed)*(board?.8:.62)
+  r.sink=damp(r.sink,snow?snow.soft*loose*(1-plane):0,6,dt)
+  const bogged=clamp(r.sink/.25)
   r.crust=damp(r.crust,snow?snow.crust:0,12,dt)
   // At speed a rider pivots across the fall line to shed velocity. A
   // slower skier can brake with a wedge and the board uses its uphill edge.
@@ -67,7 +90,7 @@ export function tick(r,c,u,dt,assist=true,emit=()=>{}){
   const drift=down?1.22*r.downSide:Math.sign(r.edge)*r.wash*(board?.3:.25)
   r.skid=damp(r.skid,brake&&traveling?check*r.skidSide:traveling?drift:0,brake?5:7.1,dt)
   r.tuck=damp(r.tuck,tuck?1:0,5,dt)
-  r.turn=damp(r.turn,down?0:clamp(u.steer||0,-1,1)*(1-.3*r.wobble),board?6.4:8.8,dt)
+  r.turn=damp(r.turn,down?0:clamp(u.steer||0,-1,1)*(1-.3*r.wobble),(board?6.4:8.8)*(1-.3*bogged),dt)
   const steer=r.turn, side=Math.sign(offset)
   // The steering aid follows the trail tangent. The gates are up to the rider.
   const aim=assist?atan((c.center(d+23)-x)/30):atan(cross*.55)
@@ -147,7 +170,19 @@ export function tick(r,c,u,dt,assist=true,emit=()=>{}){
     const gravity=9.81*along/hypot(1,along)
     // Loose snow piles up ahead of a skidding edge. On packed snow the
     // same steering angle costs less speed, especially on a clean carve.
-    const resistance=(c.m.snow/75)*(.12+.88*r.off)*speed*(.029+.083*abs(r.skid)+.035*r.carve)
+    const resistance=(c.m.snow/75)*(.12+.88*r.off)*speed*(.029+.083*abs(r.skid)+.035*r.carve)+r.sink*6*(.3+.06*speed)
+    if(c.pack&&snow){
+      // Leave this pass in the snow for the next one.
+      const firm=1-.7*ice
+      c.pack.press(x,d,(.2+.25*snow.soft)*firm*speed*dt/1.2)
+      const thrown=max(r.slip,abs(r.skid))*(.25+.75*snow.soft)*firm*speed*dt*.22
+      if(thrown>.0004){
+        const out=brake?0:-(Math.sign(twist)||Math.sign(r.edge)||1)
+        c.pack.push(x+out*cos(r.yaw)*.9+sin(r.yaw)*.5,d-out*sin(r.yaw)*.9+cos(r.yaw)*(brake?1.3:.5),thrown)
+      }
+      // A pile across the line of travel is a soft bump.
+      if(trod&&trod.pile>.5&&speed>9)r.wobble=max(r.wobble,.3*trod.pile*speedK)
+    }
     accel=gravity-drag-friction-resistance-r.brake*(6.6+.18*speed)
     // A short push gets the rider over the starting lip and out of a stop.
     if(!brake)accel+=max(0,1-speed/5)*(rising?10.4:5.5)

@@ -527,3 +527,13 @@ p.say.sms small{color:#9db5c9}
 .career>*{min-width:0}
 .career .region{white-space:normal;flex-wrap:wrap;row-gap:0}
 .lift-skip{position:fixed;right:max(18px,env(safe-area-inset-right));bottom:max(18px,env(safe-area-inset-bottom));pointer-events:auto;z-index:5}
+
+/* Snow report */
+.report-btn{display:flex;align-items:center;gap:10px;margin-top:10px;padding:8px 12px;border-radius:14px;background:var(--soft);color:inherit;text-align:left;max-width:100%;pointer-events:auto}
+.report-btn span{display:grid;gap:1px;min-width:0}
+.report-btn b{font-weight:750;font-size:.92em}
+.report-btn small{color:var(--pale);font-size:.78em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.forecast .switch.wrap{flex-wrap:wrap;height:auto;gap:3px}
+.forecast .switch.wrap button{flex:1 1 30%;height:calc(var(--btn) * .7);font-size:.9em}
+.report{margin:4px 0 0;padding-left:1.15em;display:grid;gap:4px}
+.report li{line-height:1.35}

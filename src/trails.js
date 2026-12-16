@@ -1,6 +1,7 @@
 import {buildMoguls} from './moguls.js'
 import {settingsFor} from './config.js'
-import {makeWind} from './wind.js'
+import {makeWind,windOf} from './wind.js'
+import {conditions} from './day.js'
 export const clamp = (x, a = 0, b = 1) => Math.min(b, Math.max(a, x))
 export const mix = (a, b, k) => a + (b - a) * k
 export const damp = (a, b, rate, dt) => mix(a, b, -Math.expm1(-dt * rate))
@@ -44,7 +45,7 @@ export const mountains = [
 export const atlasPeaks = mountains.slice(0,6)
 export const timed = mode => mode==='race'||mode==='slalom'||mode==='downhill'
 
-export function makeCourse(mountain = 0, route = 0, patch = {}, mode = 'race') {
+export function makeCourse(mountain = 0, route = 0, patch = {}, mode = 'race', day = null) {
   const tuning = settingsFor(mountains[mountain],patch)
   const m = {...mountains[mountain], snow:tuning.powder}, [name, length] = m.runs[route]
   const seed = m.seed + route * 123, rng = random(seed)
@@ -57,6 +58,14 @@ export function makeCourse(mountain = 0, route = 0, patch = {}, mode = 'race') {
   const grade = (m.pitch + k * .065)*tuning.pitch/100*(downhill?1.13:1), width = (wild ? 11.2 : 16 - route * 2.15)*(downhill?1.16:1)
   const amp = (13 + k * 3.25)*tuning.bends/100, freq = (.85 + .22 * rng()) / (76 - k * 5)
   const taper = d => smooth(4, 108, d)
+  // A chosen hour and sky change the snowpack, the light and the wind.
+  // With none, the mountain keeps its own signature conditions.
+  const cond = conditions(mountains[mountain], day, grade*length)
+  if(cond){
+    m.wind = windOf(mountains[mountain]).map((v,i)=>i<2?v*cond.wind:v)
+    m.snow += cond.fresh
+    Object.assign(m,{temp:cond.air,weather:cond.look,light:cond.set,snowing:cond.snowing,sky:cond.label,type:cond.look===5?'moon':cond.sky.type})
+  }
   // A cross course snakes: a tight S every ninety metres, each one banked.
   const wiggle = cross ? 5.4*tuning.bends/100 : 0, pace = .068
   const snake = d => wiggle*smooth(70,150,d)*(1-smooth(length-120,length-50,d))
@@ -81,23 +90,38 @@ export function makeCourse(mountain = 0, route = 0, patch = {}, mode = 'race') {
   // sets, the loose snow that was pushed off them collects in soft piles
   // toward the sides, and above the trees the wind packs a rippled crust.
   // Thin, cold snowpacks scrape out soonest. Deep fresh snow hides the ice.
-  const icy=clamp(1.08-m.snow/34)*(.56+.2*k)*(timed(mode)?.8:1)*(moguls||wild?0:1)
+  // Every pass scrapes a little more off the steeps, so a piste that is
+  // grippy at nine can be boilerplate by three.
+  const icy=clamp(clamp(1.08-m.snow/34)*(.56+.2*k)*(timed(mode)?.8:1)*(moguls||wild?0:1)*(cond?.4+1.6*cond.traffic:1),0,1.12)
+  const busy=cond?.55+.9*cond.traffic:1
+  // New snow lies over everything until enough people have packed it.
+  const powder=cond?clamp(cond.fresh/45)*(1-.4*cond.traffic):0
   const windy=clamp((wind.mean-2.6)/3.6)
   function surface(x,d,out={}){
     const offset=x-center(d),w=half(d),v=abs(offset)
     const on=(1-smooth(w-1.3,w+.5,v))*smooth(46,96,d)*(1-smooth(length-64,length-22,d))
     const steep=smooth(-.01,.09,-(.063*cos(.030*d+q)+.0637*cos(.049*d+p)))
     const n=sin(.047*d+p*2.1)*sin(.19*x+.023*d+q)+.55*sin(.083*d-.27*x+p)
-    const ice=icy>0?on*smooth(1.26-icy*.92,1.5-icy*.92,.6*n+.56*steep):0
-    const pile=smooth(w*.52,w-.4,v)*(.3+m.snow/58)
+    let ice=icy>0?on*smooth(1.26-icy*.92,1.5-icy*.92,.6*n+.56*steep):0
+    // Meltwater softens ice, and snow that thawed and froze again sets
+    // into wide hard sheets, worst where the pitch is steep.
+    const local=cond?cond.at(clamp(d/length),out):null
+    const wetness=local?local.wet:0,frozen=local?local.refrozen:0
+    if(local)ice=max(ice,on*frozen*smooth(-.9,.5,n+.8*steep))*(1-.85*wetness)
+    const pile=smooth(w*.52,w-.4,v)*(.3+m.snow/58)*busy
     const patch=smooth(.52,1.05,sin(.071*d+q*1.7)*sin(.23*x-.04*d+p)+.4*sin(.13*d+.31*x))*m.snow/52+(wild?.5+.3*sin(.05*d+.2*x+p):0)
-    const soft=clamp(max(pile,patch))*(1-ice)*smooth(20,70,d)
+    const wet=wetness*(1-ice)*smooth(20,70,d)
+    const soft=clamp(max(pile,patch,powder)+.35*wet)*(1-ice)*smooth(20,70,d)
     const ripple=.5+.5*sin((x*wind.dx-d*wind.dz)*.42+1.8*sin((x*wind.dz+d*wind.dx)*.057+p))
-    const crust=on*exposure(d)*windy*smooth(.42,.8,ripple)*(1-ice)*(1-soft)
-    out.ice=ice;out.soft=soft;out.crust=crust
-    // Edge hold and base friction relative to fresh corduroy.
-    out.grip=1-.4*ice-.1*soft-.05*crust
-    out.glide=1-.4*ice+.75*soft+.3*crust
+    // Off the piste a refreeze leaves a crust that breaks under a ski.
+    const crust=max(on*exposure(d)*windy*smooth(.42,.8,ripple),(1-on)*frozen*.8)*(1-ice)*(1-soft)
+    // Untouched corduroy holds an edge better than anything else all day.
+    const cord=cond?on*(1-cond.traffic)*(1-ice)*(1-soft):0
+    out.ice=ice;out.soft=soft;out.crust=crust;out.wet=wet
+    // Edge hold and base friction relative to packed snow. Wet snow grabs
+    // at the base, and very cold dry snow is slow as well.
+    out.grip=1-.4*ice-.1*soft-.05*crust-.06*wet+.05*cord
+    out.glide=1-.4*ice+.75*soft+.3*crust+.5*wet+(cond?.14*cond.cold:0)
     return out
   }
   const rolls = []
@@ -193,5 +217,5 @@ export function makeCourse(mountain = 0, route = 0, patch = {}, mode = 'race') {
     }
   }
   const drop=Math.round(-middle(length)), distance = Math.round(Math.hypot(length,drop))
-  return {mountain, route, m, tuning, mode, seed, name, length, distance, grade, width, drop, center, direction, half, middle, heightAt, exposure, wind, surface, moguls, gates:timed(mode)?gates:[], rolls, waves, trees, lane, trap, wild}
+  return {mountain, route, m, tuning, mode, seed, name, length, distance, grade, width, drop, center, direction, half, middle, heightAt, exposure, wind, surface, day:cond, dayKey:cond?cond.key:'', moguls, gates:timed(mode)?gates:[], rolls, waves, trees, lane, trap, wild}
 }

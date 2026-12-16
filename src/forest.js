@@ -229,7 +229,7 @@ export class Forest{
     this.root=group(parent)
     this.sections=[]
     this.count=0
-    const color=lightSets[c.m.weather][12]
+    const color=(c.m.light||lightSets[c.m.weather])[12]
     const wind=this.wind=c.wind.uniforms()
     const tree=sway(new T.MeshBasicMaterial({map:assets.spruce,color,alphaTest:.31,side:T.DoubleSide,vertexColors:true}),wind,false)
     const branches=sway(new T.MeshBasicMaterial({map:assets.boughs,color,alphaTest:.38,side:T.DoubleSide,vertexColors:true}),wind,true)

@@ -5,6 +5,7 @@ import {colors} from './rider.js'
 import {modes} from './config.js'
 import {elapsedText,penalty} from './physics.js'
 import {cast,members,majority} from './career.js'
+import {hours,skies as weathers} from './day.js'
 export const dist=c=>(c.distance/1000).toFixed(2)+' km'
 export const num=x=>x.toLocaleString('en-US')
 export const button=(a,i,txt='',cls='',attrs='')=>`<button type="button" data-do="${a}" class="${cls}" ${attrs}>${i?icon(i):''}${txt?'<span>'+txt+'</span>':''}</button>`
@@ -39,6 +40,7 @@ export function home(c,b,settings,best,medal=-1){
         ${region(m)}
         <h1 class="${m.name.length>=7?'long':''}">${m.name}</h1>
         ${skies(m)}
+        <button class="report-btn" data-do="forecast" aria-label="Snow report. Choose the hour and the weather">${icon('timer',17)}<span><b>${c.day?c.day.clock+' · '+c.day.label:'Snow report'}</b><small>${c.day?c.day.notes[0]:'Choose the hour and the weather'}</small></span>${icon('right',16)}</button>
       </div>
       <div class="play-block">
         <button class="run-pick" data-do="map" aria-label="Change run on piste map">${dot(c.route)}<strong>${c.name}</strong><i></i><span>${dist(c)}</span>${icon('down',16)}</button>
@@ -154,6 +156,21 @@ export function stats(c,r,best,record,goal=null){
     <div class="actions-list">${button('restart','restart','Ride again','primary')}${button('lift','jump','Chairlift up','glass')}
       <div class="pair">${button('end-map','map','Piste map','glass')}${button('quit','home','Mountain','glass')}</div>
     </div>`,'results','quit')
+}
+// The hour and the sky decide what the snow is like. Each combination
+// keeps its own records, so a slushy afternoon never spoils a morning time.
+export function forecast(c,day){
+  const d=c.day
+  const pick=(list,key,now)=>`<div class="switch wrap">${list.map((v,i)=>button(key+':'+i,'',v.label,i===now?'selected':'',`aria-pressed="${i===now}"`)).join('')}</div>`
+  return modal('Snow report',`
+  <div class="scroll prefs forecast">
+    <p class="sub">${c.m.name} · ${d?d.clock+' · '+d.air+'°C':'the mountain’s own conditions'}</p>
+    <h3>Time of day</h3>${pick(hours,'hour',day?day.hour:-1)}
+    <h3>Weather</h3>${pick(weathers,'sky',day?day.sky:-1)}
+    ${d?`<ul class="report">${d.notes.map(n=>`<li>${n}</li>`).join('')}</ul>`:'<p>Pick an hour or a sky. The snow, the light and the wind follow: corduroy at first chair, scraped ice by the afternoon, slush in a thaw and a hard refreeze when the sun goes.</p>'}
+    <p><small>Your own tracks stay on the piste until you change mountain or conditions. Records, medals and ghosts are kept separately for each report.</small></p>
+    ${day?button('day-reset','restart','Back to the mountain’s own conditions','text-btn'):''}
+  </div>`,'settings')
 }
 export function settings(p){
   const toggle=(k,i,label)=>`<button class="toggle" data-do="set:${k}" role="switch" aria-checked="${!!p[k]}">${icon(i,19)}<span>${label}</span><i></i></button>`

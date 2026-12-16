@@ -1,18 +1,11 @@
 import * as T from 'three'
 import {PI,vec,put,group,canvasTexture,Parts,disposeTree} from './mesh.js'
 import {clamp, mix, smooth, random} from './trails.js'
+import {lights} from './day.js'
 
 const rad=PI/180
-// Sky top, horizon, mist, sky fill, reflected fill, direct light, haze, sun,
-// azimuth, altitude, diffuse and directional intensities, forest exposure.
-export const lightSets=[
-  ['#034486','#bbdbfc','#a0bfdf','#bbd7ff','#d0e3ff','#fff2d9',.0068,'#fff5cf', 24.5,12.6,1.67,3.45,'#ffffff'],
-  ['#0a3c87','#c3e3ff','#afcbe7','#bddaff','#c5ddfe','#fff6e5',.0057,'#fff9df',24,19,1.78,3.16,'#f0f6ff'],
-  ['#3c6295','#ffd294','#e7c6b9','#afbfef','#dec9c9','#ffbd78',.0073,'#fff3ba',28,11,1.6,4.6,'#f7ded4'],
-  ['#657997','#d5e4f0','#c1d2e2','#c4dffa','#b1c6d7','#f3f7ff',.0125,'#fff9f2',-31,17,2.45,1.08,'#dbebff'],
-  ['#545ca4','#ffc09d','#e9bec7','#a6b8ec','#b4c3e8','#ffa060',.0072,'#fff2c2',32,10,1.44,4.9,'#ffd6db'],
-  ['#031028','#3864a3','#2b4c78','#5e95da','#5e75b4','#93c7ff',.0088,'#d9efff',-27,17,1.28,1.89,'#819ddd']
-]
+// The light tables live with the day model, which blends them by the hour.
+export const lightSets=lights
 const asset=name=>window.ALPINE_ASSETS?.[name]||'./assets/'+name
 const loader=new T.TextureLoader()
 export const textures={}
@@ -110,7 +103,7 @@ export class Atmosphere{
   constructor(scene,course,assets,quality){
     this.root=group(scene)
     const m=course.m,w=m.weather
-    const [top,lower,mist,ambient,bounce,light,density,glow,az,alt,ai,di,trees]=lightSets[w]
+    const [top,lower,mist,ambient,bounce,light,density,glow,az,alt,ai,di,trees]=m.light||lightSets[w]
     this.forestColor=new T.Color(trees)
     this.scene=scene
     scene.background=new T.Color(mist)
@@ -134,7 +127,7 @@ export class Atmosphere{
     reflected.position.set(-.64,.37,1)
     this.sun=sun
     this.root.add(fill,sun,sun.target,reflected)
-    this.delta=vec(az<0?-33:33,w===2||w===4?12:17,-20)
+    this.delta=vec(az<0?-33:33,alt<11.5?12:alt>24?26:17,-20)
     sun.castShadow=true
     const shadow=sun.shadow
     shadow.mapSize.setScalar(quality==='ultra'?3072:quality==='high'?2048:1024)
@@ -168,24 +161,28 @@ function snowMaterial(assets,c){
     shader.uniforms.snowNoise={value:assets.noise}
     shader.uniforms.smallDrifts={value:assets.sastrugi}
     shader.uniforms.nightLights={value:m.weather===5?1:0}
+    // The day's wear on the piste. With no day chosen these are neutral.
+    const day=c.day
+    shader.uniforms.cordK={value:day?clamp(1.3-1.15*day.traffic,.12,1.3):1}
+    shader.uniforms.wetLook={value:day?1:0}
     shader.uniforms.fall={value:clamp(m.snow/61)}
     shader.uniforms.groomed={value:c.wild?.22:c.mode==='bumps'?.34:c.mode==='free'?.29:c.mode==='glade'?.4:c.mode==='park'||c.mode==='cross'?.72:1}
     // How many people have been down since the groomer: a race lane is
     // closed to the public, a free-ride afternoon is tracked from edge to edge.
-    shader.uniforms.wear={value:c.wild?.3:c.moguls?0:c.mode==='free'?1:c.mode==='park'?.7:c.mode==='glade'?.45:c.mode==='cross'?.4:.22}
+    shader.uniforms.wear={value:(c.wild?.3:c.moguls?0:c.mode==='free'?1:c.mode==='park'?.7:c.mode==='glade'?.45:c.mode==='cross'?.4:.22)*(day?day.fresh?.25:.35+1.1*day.traffic:1)}
     // Downwind direction on the snow plane, so the ribs lie across the
     // same wind that bends the trees.
     shader.uniforms.blow={value:new T.Vector2(c.wind.dx,-c.wind.dz)}
-    shader.vertexShader='attribute vec3 cond; varying vec3 vCoord, vCond; varying vec2 vTrail;\n'+shader.vertexShader.replace('#include <begin_vertex>',`
+    shader.vertexShader='attribute vec4 cond; varying vec3 vCoord; varying vec4 vCond; varying vec2 vTrail;\n'+shader.vertexShader.replace('#include <begin_vertex>',`
        #include <begin_vertex>
        vCoord=position;
        vTrail=uv;
        vCond=cond;
     `)
     shader.fragmentShader=`
-      varying vec3 vCoord, vCond; varying vec2 vTrail;
+      varying vec3 vCoord; varying vec4 vCond; varying vec2 vTrail;
       uniform sampler2D snowNoise, smallDrifts;
-      uniform float nightLights, fall, groomed, wear;
+      uniform float nightLights, fall, groomed, wear, cordK, wetLook;
       uniform vec2 blow;
     `+shader.fragmentShader
     shader.fragmentShader=shader.fragmentShader.replace('#include <color_fragment>',`
@@ -204,13 +201,15 @@ function snowMaterial(assets,c){
       float ice=smoothstep(.34,.66,vCond.x+.34*(detail.r-.5)+.2*(macrograin.b-.5));
       float soft=smoothstep(.2,.8,vCond.y+.3*(detail.b-.5));
       float crust=vCond.z;
+      // Wet spring snow: grey, coarse and glazed with meltwater.
+      float wet=wetLook*smoothstep(.12,.7,vCond.w+.25*(macrograin.r-.5));
       float fresh=clamp(max(powder,1.-groomed)+fall*.51+.21*(detail.g-.42)+soft*.62,.0,1.);
       float crags=smoothstep(.205,.39,slope+(detail.r-.5)*.28+(macrograin.g-.5)*.17)*smoothstep(2.3,8.,border);
       float stripe=vTrail.x+.16*sin(vCoord.z*.037)+.031*(detail.g-.5);
       float footprint=fwidth(stripe);
       float cordFreq=stripe*143.+.52*surface.r;
       float grooves=(1.-smoothstep(.010,.042,footprint))*(1.-fresh*.86)*(1.-ice)*(1.-.7*crust);
-      float cord=(sin(cordFreq)*.044+sin(2.*cordFreq)*.011)*grooves;
+      float cord=(sin(cordFreq)*.044+sin(2.*cordFreq)*.011)*grooves*cordK;
       float marks=pow(abs(cos(stripe*.927)),164.);
       float seam=pow(abs(cos(stripe*.927+.068)),124.);
       float grooming=(cord-.117*marks+.058*seam+.023*step(.50,fract(stripe*.14753)))*(1.-fresh);
@@ -273,8 +272,10 @@ function snowMaterial(assets,c){
       float scrape=.5+.5*sin(vTrail.x*6.1+at.y*.41+detail.g*9.);
       value=mix(value,.69+.07*scrape+.06*(surface.g-.5),ice);
       value+=.022*soft-.018*crust;
+      // Water between the grains swallows light, and old dirt comes up.
+      value*=1.-wet*(.085+.07*(macrograin.g-.35)+.05*(surface.r-.5));
       value*=1.-.133*smoothstep(.0,.35,powder)*(1.-smoothstep(.45,1.,powder));
-      vec3 snow=mix(vec3(.952,.983,1.),vec3(.82,.93,1.02),ice)*value;
+      vec3 snow=mix(mix(vec3(.952,.983,1.),vec3(.955,.955,.93),wet*.7),vec3(.82,.93,1.02),ice)*value;
       snow.rg*=1.-.074*smoothstep(.52,.93,1.-hollows.b);
       float stratum=sin(vCoord.y*4.5+vCoord.x*.86+detail.g*4.1);
       vec3 gneiss=mix(vec3(.062,.086,.111),vec3(.256,.282,.308),smoothstep(.33,.77,detail.r+.16*stratum));
@@ -286,12 +287,12 @@ function snowMaterial(assets,c){
     `).replace('#include <normal_fragment_maps>',`
       #include <normal_fragment_maps>
       vec2 wrinkle=(hollows.rg-.50)*(.084+.47*fresh)+(bumps.rg-.50)*(.099+.25*fresh);
-      wrinkle.x+=cos(cordFreq)*grooves*.062;
+      wrinkle.x+=cos(cordFreq)*grooves*.062*cordK;
       wrinkle+=blow*.15*windMask*ribSlope;
       wrinkle+=crags*.42*(surface.rg-.5);
       wrinkle.x+=sign(vTrail.x)*windrow*.32*((border+.55)<0.?1.:-1.);
       wrinkle.x+=carveTilt*.26*(1.-crags);
-      wrinkle*=1.-.82*ice;
+      wrinkle*=(1.-.82*ice)*(1.+.5*wet);
       normal=normalize(normal+mat3(viewMatrix)*vec3(-wrinkle.x,0.,-wrinkle.y));
     `).replace('#include <opaque_fragment>',`
       // Crystal facets only flash where a direct light reaches the surface.
@@ -304,7 +305,7 @@ function snowMaterial(assets,c){
       float seed=fract(sin(dot(cell,vec2(127.1,311.7)))*43758.5);
       float facet=fract(seed*17.3+dot(toEye,vec3(9.7,13.1,7.3))*(1.5+seed*3.));
       float close=1.-smoothstep(9.,34.,length(vViewPosition));
-      float sparkle=step(.94,seed)*smoothstep(.9,1.,1.-abs(facet-.5)*2.)*close*(1.-crags)*(1.-ice)*(.5+highlight)*(.7+.6*fresh);
+      float sparkle=step(.94,seed)*smoothstep(.9,1.,1.-abs(facet-.5)*2.)*close*(1.-crags)*(1.-ice)*(.5+highlight)*(.7+.6*fresh)*(1.-.85*wet);
       outgoingLight+=vec3(sparkle*2.2)*reflectedLight.directDiffuse;
       #if NUM_DIR_LIGHTS > 0
         // Towards a low sun, lit snow at a grazing angle throws back a sheen.
@@ -321,7 +322,7 @@ function snowMaterial(assets,c){
       #if NUM_DIR_LIGHTS > 0
         vec3 halfway=normalize(directionalLights[0].direction+normalize(vViewPosition));
         float shine=pow(max(dot(normal,halfway),0.),56.)+.16*pow(max(dot(normal,halfway),0.),7.);
-        outgoingLight+=ice*(1.-crags)*shine*.95*reflectedLight.directDiffuse;
+        outgoingLight+=max(ice,wet*.3)*(1.-crags)*shine*.95*reflectedLight.directDiffuse;
       #endif
       outgoingLight+=ice*(1.-crags)*vec3(.05,.085,.14)*pow(fresnel,3.)*2.2;
       float along=abs(fract((at.y+16.)/45.+.5)-.5)*45.;
@@ -350,7 +351,7 @@ function snowChunk(parent,course,d0,material){
       pos.push(x,y,-d)
       uv.push(offset,w)
       const s=course.surface(x,d,snow0)
-      cond.push(s.ice,s.soft,s.crust)
+      cond.push(s.ice,s.soft,s.crust,s.wet||0)
       if(j>0&&i>0){
         const k=j*cols+i
         idx.push(k-cols-1,k-cols,k-1,k-cols,k,k-1)
@@ -361,7 +362,7 @@ function snowChunk(parent,course,d0,material){
   g.setIndex(idx)
   g.setAttribute('position',new T.Float32BufferAttribute(pos,3))
   g.setAttribute('uv',new T.Float32BufferAttribute(uv,2))
-  g.setAttribute('cond',new T.Float32BufferAttribute(cond,3))
+  g.setAttribute('cond',new T.Float32BufferAttribute(cond,4))
   g.computeVertexNormals()
   const snow=put(parent,g,material)
   snow.castShadow=false
