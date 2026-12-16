@@ -2,6 +2,7 @@ import {Session,roomForm,lobby,standings} from './network.js'
 import {decodeState} from './race-protocol.js'
 import {createTour} from './tour.js'
 import {createCareer,hint} from './career.js'
+import {createSaga,cut} from './saga.js'
 import {World} from './world.js'
 import {Relief} from './relief.js'
 import {controls,draggable} from './input.js'
@@ -22,12 +23,15 @@ const $=s=>document.querySelector(s)
 const view=$('#view'),pop=$('#pop'),loading=$('#loading'),canvas=$('#game'),notice=$('#toast')
 const player=loadPlayer(),prefs=player.prefs,project=new Project(),sound=new MountainSound(prefs.sound)
 const tour=createTour(atlasPeaks,{getItem:key=>localStorage.getItem(key),setItem:(key,value)=>localStorage.setItem(key,value)})
-const career=createCareer({getItem:key=>localStorage.getItem(key),setItem:(key,value)=>localStorage.setItem(key,value)})
+// Two stories on one engine. The Story button opens Fall Line; One winter at Vento is a link away.
+const books={saga:createSaga({getItem:key=>localStorage.getItem(key),setItem:(key,value)=>localStorage.setItem(key,value)}),vento:createCareer({getItem:key=>localStorage.getItem(key),setItem:(key,value)=>localStorage.setItem(key,value)})}
+let career=books.saga
+const thump=(name,value)=>sound.event(name,value)
 const pass=createPass({getItem:key=>localStorage.getItem(key),setItem:(key,value)=>localStorage.setItem(key,value)},mountains)
 let chapter=null,outcome=null,landings=0,liftNext='restart'
 // The career borrows the mountain for one job at a time. The rider's own
 // piste map choice is put back when they leave the story.
-let job=null,working=false,away=null,brief=null,warned=false
+let job=null,working=false,away=null,brief=null,warned=false,ends=null
 function office(ask=false){
   if(dialogs.at(-1)==='career')dialogs.pop()
   overlay('career')
@@ -35,6 +39,7 @@ function office(ask=false){
 }
 function leaveCareer(){
   working=false
+  view.classList.remove('blackout')
   if(away){[player.n,player.r,player.mode,player.day]=away;away=null}
 }
 async function jobRun(){
@@ -353,6 +358,8 @@ function end(){
     btn.dataset.do='career'
     btn.querySelector('span').textContent='Report back'
     pop.querySelector('.pair')?.remove()
+    // A run the story cut short has no time to show. Straight to what happened next.
+    if(brief.crash||brief.until)office()
   }
   if(outcome){
     const btn=pop.querySelector('[data-do="restart"]')
@@ -387,6 +394,12 @@ function start(inStory=false){
   brief=job?career.view().item:null
   warned=false
   rider=spawn(course,player.board)
+  // A story job rides on the form the story has left in the legs, and a childhood one at a child's size.
+  if(job)rider.form=career.fitness()
+  // Where a job stops short of the finish, the bar and the counters measure to there.
+  ends=brief?.until?{d:course.length*brief.until,gates:course.gates.filter(g=>g.d<course.length*brief.until).length}:null
+  world.riderScale=brief?.small||1
+  view.classList.remove('blackout')
   const saved=prefs.ghost&&!session&&course.mode!=='park'&&course.mode!=='free'?read('ghost.'+recordKey(course,player.mode,player)):null
   pace=validTrace(saved)?{trace:saved,i:0,owed:penalty*Math.max(0,Math.round(((record(course)||0)-(saved.length-1)/10)/penalty))}:null
   world.setGhost(pace?.trace,player.board,look())
@@ -404,9 +417,9 @@ function updateHUD(){
   const speed=Math.round(r.speed*3.6)
   h.speed.textContent=speed
   h.speed.parentElement.style.setProperty('--sweep',Math.min(260,speed*2.22)+'deg')
-  h.bar.style.setProperty('--progress',clamp(r.d/c.length))
+  h.bar.style.setProperty('--progress',clamp(r.d/(ends?.d||c.length)))
   h.clock.textContent=elapsedText((session?Math.max(r.time,-session.remaining()):r.time)+penalty*(r.index-r.passes))
-  h.gates.textContent=c.moguls?r.fields+' / '+c.moguls.bands.length+' fields':timed(c.mode)?r.passes+' / '+c.gates.length+' gates':c.mode==='park'?(r.air>.1?Math.round(Math.abs(r.spin/Math.PI*180))+'°':r.points+' pts'):c.mode==='glade'&&r.hits?r.hits+' tree'+(r.hits===1?'':'s')+' hit':Math.max(0,Math.round(c.length-r.d))+' m left'
+  h.gates.textContent=c.moguls?r.fields+' / '+c.moguls.bands.length+' fields':timed(c.mode)?r.passes+' / '+(ends?.gates??c.gates.length)+' gates':c.mode==='park'?(r.air>.1?Math.round(Math.abs(r.spin/Math.PI*180))+'°':r.points+' pts'):c.mode==='glade'&&r.hits?r.hits+' tree'+(r.hits===1?'':'s')+' hit':Math.max(0,Math.round((ends?.d||c.length)-r.d))+' m left'
   // What is under the skis right now, when it is anything but packed snow.
   const under=!r.contact?'':r.ice>.5?'Ice':r.wet>.5?'Slush':r.sink>.07?'Deep snow':r.pile>.4?'Pushed-up snow':r.soft>.55?'Soft snow':r.crust>.5?'Wind crust':r.packed>.55&&c.m.snow>22?'Your track':''
   if(h.snow&&h.snow.textContent!==under){h.snow.textContent=under;h.snow.className=under==='Ice'?'ice':under?'on':''}
@@ -463,6 +476,7 @@ function action(str){
     case 'carry':if(career.advance())office();break
     case 'new-winter':career.reset();office();break
     case 'restart-career':if(a==='yes'){career.reset();office()}else office(true);break
+    case 'book':if(!session&&books[a]){career.cancel();leaveCareer();career=books[a];office()}break
     case 'chapter':chapterRun(+a);break
     case 'lift':liftRide();break
     case 'pass':overlay(ui.pass(pass.view()));break
@@ -554,8 +568,10 @@ function frame(t){
     accumulator+=dt
     while(accumulator>=step&&!rider.ended){
       tick(rider,course,runControls.input,step,prefs.assist,event)
+      if(brief)cut(rider,course,brief,thump)
       accumulator-=step
     }
+    if(rider.cut)view.classList.add('blackout')
     updateHUD()
     sound.wind=world.fx?.air;sound.temp=course.m.temp
     sound.update(rider,true)
@@ -602,9 +618,10 @@ if(__TEST__)window.testGame={simulateStory(){
 },simulateJob(){
   const limit=career.view().item?.need?.top
   for(let i=0;i<60000&&!rider.ended;i++){
-    tick(rider,course,{steer:pilot(course,rider)??0,jump:course.mode==='park'&&rider.contact&&rider.launch>0,brake:!!limit&&rider.speed*3.6>limit-12},step,true,event)
+    tick(rider,course,{steer:pilot(course,rider)??0,jump:course.mode==='park'&&rider.contact&&rider.launch>0,brake:!!limit&&rider.speed*3.6>limit-12,tuck:course.mode==='downhill'&&!limit},step,true,event)
+    if(brief)cut(rider,course,brief,thump)
   }
   if(rider.ended)end()
   return {ended:rider.ended,view:career.view()}
-},get session(){return session},tour,career,get world(){return world},get player(){return player},get course(){return course},get screen(){return screen},get r(){return rider},get dialogs(){return dialogs},get ready(){return !busy},get controls(){return runControls},project,action,frame,redraw,get launch(){return countdown}}
+},get session(){return session},tour,get career(){return career},books,get world(){return world},get player(){return player},get course(){return course},get screen(){return screen},get r(){return rider},get dialogs(){return dialogs},get ready(){return !busy},get controls(){return runControls},project,action,frame,redraw,get launch(){return countdown}}
 boot()

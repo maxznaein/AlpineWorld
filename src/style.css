@@ -568,3 +568,7 @@ body[data-screen="lift"] .lift-skip{pointer-events:auto}
 
 /* Five runs: the list scrolls instead of squeezing its rows. */
 .course-list{grid-auto-rows:max-content;align-content:start}
+.career .ledger.two{grid-template-columns:1fr 1fr}
+.f-dad{background:#ffcf8a}.f-mum{background:#a8dcc0}.f-gamper{background:#ffb0a0}.f-gerard{background:#c9d6ff}.f-marta{background:#f3c1dd}.f-pip{background:#d7e89a}
+#view.blackout::after{content:'';position:absolute;inset:0;background:#03070d;pointer-events:none;animation:blackout 1.9s ease-in forwards}
+@keyframes blackout{from{opacity:0}to{opacity:1}}
