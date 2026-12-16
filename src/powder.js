@@ -9,23 +9,31 @@ const {abs,cos,sin,min,max}=Math
 class Tracks{
   constructor(parent,c){
     this.course=c
+    // Height of the pushed-up edge: a hint on hardpack, a real lip in deep snow.
+    this.berm=.012+.085*clamp(c.m.snow/55)
     const rand=random(c.seed*3)
     const map=canvasTexture(160,384,(ctx,w,h)=>{
       const pixels=ctx.createImageData(w,h)
       const pow=clamp(c.m.snow/55)
+      // Coarse cells break the edge into chunks, the way pushed snow piles up.
+      const cw=10,ch=12,cells=Array.from({length:(w/cw|0)*(h/ch|0)},rand)
+      const clump=(i,j)=>cells[((j/ch|0)%(h/ch|0))*(w/cw|0)+((i/cw|0)%(w/cw|0))]
       for(let j=0;j<h;j++)for(let i=0;i<w;i++){
         const wave=cos(j*.03272)*.042+sin(j*.1473)*.014+.012*sin(j*.31)
-        const grit=rand(),u=i/w*2-1+wave+(grit-.5)*(.11+pow*.14)
+        const grit=rand(),lump=clump(i+((j/ch|0)%2)*5,j),u=i/w*2-1+wave+(grit-.5)*(.08+pow*.1)+(lump-.5)*.09
         const side=abs(u)
-        const core=1-smooth(.0,.77,side)
-        const ridge=Math.exp(-((side-.59)**2)*28)
-        const groove=Math.exp(-((side-.32)**2)*20)
-        const a=(.26*core+.21*groove+.21*ridge)*(.34+.56*grit+.26*pow)*(.87+.15*cos(j*.049))
-        const r=.31+.024*sin(j*.131)+.036*grit+.67*ridge
+        const trough=1-smooth(.18,.66,side)
+        const wall=Math.exp(-((side-.55)**2)*45)*(u<0?1:.55)
+        const ridge=Math.exp(-((side-.76)**2)*70)*(.55+.6*lump)
+        const spill=(1-smooth(.84,1,side))*smooth(.78,.86,side)*(lump*.7+grit*.3>.58?1:0)
+        const a=min(1,(.4*trough+.34*wall)*(.5+.5*pow)+.74*ridge+.7*spill)*(.9+.1*cos(j*.049))
+        // The floor and shaded wall take blue skylight. The rims catch the sun.
+        const lit=min(1,ridge*1.3+spill)
+        const r=mix(.6-.1*wall+.04*grit,.97+.03*grit,lit),g=mix(.67-.08*wall+.04*grit,.985,lit),b=mix(.9-.02*wall,1,lit)
         const k=(j*w+i)*4
         pixels.data[k]=r*255
-        pixels.data[k+1]=(r+.104-.09*ridge)*255
-        pixels.data[k+2]=(r+.268-.22*ridge)*255
+        pixels.data[k+1]=g*255
+        pixels.data[k+2]=b*255
         pixels.data[k+3]=a*255
       }
       ctx.putImageData(pixels,0,0)
@@ -34,9 +42,9 @@ class Tracks{
     const mat=new T.MeshBasicMaterial({map,opacity:.86,depthWrite:false,transparent:true,polygonOffset:true,polygonOffsetUnits:-2,polygonOffsetFactor:-1,side:T.DoubleSide})
     this.n=276
     this.geom=new T.BufferGeometry()
-    this.pos=new T.BufferAttribute(new Float32Array(this.n*2*6*3),3)
+    this.pos=new T.BufferAttribute(new Float32Array(this.n*2*18*3),3)
     this.pos.setUsage(T.DynamicDrawUsage)
-    this.uv=new T.BufferAttribute(new Float32Array(this.n*2*6*2),2)
+    this.uv=new T.BufferAttribute(new Float32Array(this.n*2*18*2),2)
     this.uv.setUsage(T.DynamicDrawUsage)
     this.geom.setAttribute('uv',this.uv)
     this.geom.setAttribute('position',this.pos)
@@ -65,14 +73,17 @@ class Tracks{
       const loose=1+.45*(r.soft||0)+.5*r.off
       const size=((r.board?.209:.103)*(1-(r.board?.7:.5)*locked)+displaced*(r.board?1.95:.61))*loose+.018*sin(r.length*2.6+s)*(1-locked)
       const row=[]
-      for(const t of [-1,1]){
+      // Four points across: raised edge, floor, floor, raised edge. Loose
+      // and deep snow is pushed up. A locked edge on hardpack lifts nothing.
+      const lift=this.berm*(.55+.45*min(1,size/.2))*(1-.85*locked)*min(2.2,loose+.6*(r.soft||0))
+      for(const [t,u,up] of [[-1,0,lift],[-.42,.29,0],[.42,.71,0],[1,1,lift]]){
         const x=baseX+(disp+t*size)*cos(angle),d=baseD-(disp+t*size)*sin(angle)
-        const y=this.course.heightAt(x,d)+.014
-        row.push([x,y,-d,(t+1)*.5,r.length*.82+s*.31])
+        const y=this.course.heightAt(x,d)+.014+up
+        row.push([x,y,-d,u,r.length*.82+s*.31])
       }
       if(last&&last.rows.length===(r.board?1:2)&&r.d-last.d<6){
-        const [a,b]=last.rows[rows.length],[k,l]=row
-        for(const [x,y,z,u,v] of [a,b,k,k,b,l]){
+        const a=last.rows[rows.length]
+        for(let q=0;q<3;q++)for(const [x,y,z,u,v] of [a[q],a[q+1],row[q],row[q],a[q+1],row[q+1]]){
           this.pos.setXYZ(this.i,x,y,z)
           this.uv.setXY(this.i,u,v)
           this.i=(this.i+1)%this.pos.count
@@ -108,7 +119,7 @@ void main(){
    vec3 n=texture2D(grain,xy*.46+vec2(sprite.y,.37+sprite.y*.53)).rgb;
    a*=max(.0,a*(.43+n.r)+n.g*1.54-.615);
  }
- gl_FragColor=vec4(tint*vec3(.84+sprite.y*.20-xy.y*.34,.91+sprite.y*.143-xy.y*.236,1.02+sprite.y*.061-xy.y*.12),clamp(a*sprite.x,0.,.91));
+ gl_FragColor=vec4(tint*vec3(.93+sprite.y*.1-xy.y*.31,.965+sprite.y*.07-xy.y*.215,1.03+sprite.y*.035-xy.y*.11),clamp(a*sprite.x,0.,.91));
  #include <colorspace_fragment>
 }`
 function particles(parent,maxCount,tint,noise,order){
@@ -181,6 +192,7 @@ export class SnowFX{
       v.vz=cos(a)*out-cos(r.yaw)*r.speed*.5
       v.vy=.9+rand()*2.6
       v.life=v.total=.45+rand()*.5
+      v.hang=0
       v.seed=rand()
       v.cloud=cloud
       v.size=cloud?(.4+rand()*.7)*(.5+depth*.5):.012+rand()**3*.04
@@ -247,7 +259,10 @@ export class SnowFX{
         v.vx=throwX*ca+throwZ*sa
         v.vz=throwX*sa-throwZ*ca
         v.vy=throwZ*sin(r.pitch)+(.78+rand()*3.77)*force*(.72+depth*.32)
-        v.life=v.total=.33+rand()*.42+load*.14+.3*soft*rand()
+        // In deep or soft snow the cloud hangs and billows for a second or
+        // more. On hardpack and ice it is gone almost at once.
+        v.hang=splash?clamp(load*depth*(.5+.5*p)+.5*soft)*(1-ice):0
+        v.life=v.total=.33+rand()*.42+load*.14+.3*soft*rand()+v.hang*(.45+rand()*.7)
         v.seed=rand()
         v.cloud=splash
         v.size=splash?(.32+rand()*.64)*(.53+depth*.59)*(.48+p*.88):(.009+rand()**3*.041)
@@ -259,14 +274,15 @@ export class SnowFX{
         v.life-=dt
         if(v.life<=0)continue
         const age=1-v.life/v.total
-        v.vy-=dt*(v.cloud?5.9:9.81)
-        const drag=1-(v.cloud?.89:.28)*dt
+        const hang=v.hang||0
+        v.vy-=dt*(v.cloud?5.9*(1-.5*min(1,hang)):9.81)
+        const drag=1-(v.cloud?.89+.9*hang:.28)*dt
         if(v.cloud){v.vx=windX+(v.vx-windX)*drag;v.vz=windZ+(v.vz-windZ)*drag}
         else{v.vx*=drag;v.vz*=drag}
         v.x+=v.vx*dt;v.y+=v.vy*dt;v.z+=v.vz*dt
         if(v.vy<0&&v.y<r.y-1.44-abs(r.d+v.z)*.83){v.life=0;continue}
         spray.position.setXYZ(count,v.x,v.y,v.z)
-        spray.custom.setXYZ(count++,v.size*(v.cloud?.38+age*2.22:1),v.opacity*(1-age*age)*smooth(.0,.068,age),v.seed)
+        spray.custom.setXYZ(count++,v.size*(v.cloud?.38+age*(2.22+1.4*hang):1),v.opacity*(1-age*age)*smooth(.0,.068,age),v.seed)
       }
       spray.position.needsUpdate=spray.custom.needsUpdate=true
       spray.mesh.geometry.setDrawRange(0,count)

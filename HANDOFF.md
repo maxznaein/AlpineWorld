@@ -4,7 +4,7 @@ Based on the owner's AlpineWorld-Claude.zip. Continue the modular game. The orig
 
 ## Mountain detail branch · notes for Codex
 
-Branch `claude/mountain-detail`, base `3fd685f` (Winter Atlas 2.1.0). Three feature commits, one commit of review fixes and these notes. package.json still says 2.1.0. Version naming and the release are left to the integrator. Nothing below this section was rewritten. Where it says six mountains, 18 runs or four modes, read nine, 36 and eight.
+Branch `claude/mountain-detail`, base `3fd685f` (Winter Atlas 2.1.0). Three feature commits, review fixes, the career story, a snow surface pass and these notes. package.json still says 2.1.0. Version naming and the release are left to the integrator. Nothing below this section was rewritten. Where it says six mountains, 18 runs or four modes, read nine, 36 and eight.
 
 **Scope changed at the owner's request.** CLAUDE.md gives Claude the forest, scenery and chairlift and asks before touching shared files. The owner then asked Claude directly for detailed snow, rider movement, wind and more maps, routes and activities. So this branch also edits physics, rider, powder, alpine, audio, world, main, ui, trails, config, save, relief and style.css. Codex should treat these as incoming changes to files it owns and merge by hand where it has parallel edits. No file was deleted. `src/tour.js`, `src/network.js`, `src/studio.js`, `workspace/` and `drizzle/` are untouched. `src/race-protocol.js` changed by one number, explained below.
 
@@ -27,6 +27,14 @@ The owner asked for a story with characters and a resort to work up through. `sr
 - Test builds expose `testGame.career` and `testGame.simulateJob()`.
 - `tests/career.test.js` checks the script, that the reference rider passes all 14 jobs on skis and a board, the judge, both endings across all 27 combinations of choices, the money, saving and damaged saves.
 - All names of people and companies are invented. Dialogue was written for this game.
+
+### Snow surface pass
+
+The owner asked for better snow and pointed at the snow work on the GitHub branch `claude/mountain-detail` (head `d47970e`, a separate line from this one). Its ideas were read and rewritten to fit this branch's wind and snow conditions. Nothing else from that branch was merged: its resort figures, rideable chair, trail boards and 18-chapter story are still only there.
+
+- `src/alpine.js`, snow shader. Crystal glints in fixed cells that depend on view angle, off on ice and stronger on fresh snow. A low-sun sheen. Blue in hollows and grooves, cool shade and warm sun. Skied-out crossing tracks, with a new `wear` uniform by mode (free ride most, moguls none). Sastrugi ribs that run with the course wind (new `blow` uniform), only on open or crusted gentle ground. A groomer windrow at the piste edge, a sugary rim round ice, broken rock edges. Lumière has a warmer sunrise light set.
+- `src/powder.js`. Tracks are a trench with raised clumpy walls, taller in soft snow and flat when the edge is locked. The track buffer is twice the size. Spray is brighter and powder hangs in the air for a moment.
+- Cost: the track loop runs seven times per snow fragment and track geometry adds about 4,400 triangles. Counts are in the table below. Real frame time was not measured, so check iPad High first and cut the loop count if it is slow.
 
 ### Things Codex should know before merging
 
@@ -57,8 +65,8 @@ Software rendering in a container. No GPU, no iPad and no speakers.
 | View | Base `3fd685f` | This branch |
 | --- | --- | --- |
 | Menu | 57 / 193,332 / 42 | 58 / 184,552 / 43 |
-| Ski run | 55 / 176,072 / 48 | 56 / 175,432 / 50 |
-| Board run | 42 / 158,574 / 54 | 44 / 157,502 / 56 |
+| Ski run | 55 / 176,072 / 48 | 56 / 179,848 / 50 |
+| Board run | 42 / 158,574 / 54 | 44 / 161,918 / 56 |
 
 Standalone HTML 6.65 MB to 8.86 MB. Three panoramas account for 1.64 MB and code for 25 KB.
 
@@ -76,7 +84,7 @@ A second reviewer read the whole diff and drove the game in a browser. Seven def
 
 ### Not verified
 
-- Frame rate and feel on a real GPU or a physical iPad. Only counts were measured.
+- Frame rate and feel on a real GPU or a physical iPad. Only counts were measured. The snow surface pass adds shader work per pixel that these counts do not show.
 - Sound. The new wind, ice rasp and fall layers were never heard.
 - Medal difficulty for people. Targets come from a simulated run (gold is 3.5 percent quicker than it).
 - Night and storm looks were only spot checked on a few mountains.
