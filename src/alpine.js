@@ -260,7 +260,7 @@ function snowMaterial(assets,c){
       float windMask=max(open,crust)*(1.-crags)*(1.-smoothstep(.25,.7,length(fwidth(at))))*(1.-smoothstep(.1,.26,slope));
       float rib=fract(windPhase/6.2832);
       float drop=smoothstep(.76,.82,rib)*(1.-smoothstep(.9,.97,rib));
-      float crest=smoothstep(0.,.8,rib)*(1.-smoothstep(.8,.92,rib))-.5-drop*.9;
+      float crest=.3*smoothstep(0.,.8,rib)*(1.-smoothstep(.8,.92,rib))-.15-drop*.9;
       float ribSlope=(1.-smoothstep(.76,.82,rib))*.7-drop*2.4;
       // The groomer leaves a low windrow where corduroy meets untouched snow.
       float windrow=exp(-pow((border+.55+.35*(detail.b-.5))/.42,2.))*groomed*(1.-crags);
