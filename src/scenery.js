@@ -7,7 +7,7 @@ import {Forest} from './forest.js'
 import {cable,dragLine} from './chairlift.js'
 import {people,fixed} from './people.js'
 const {abs,min,max,cos,sin}=Math
-const posts='#ff451c',navy='#122336',wood='#6c4232',snow='#edf3ff',slate='#495967',iron='#253647',glass='#283c4e',lamp='#ffcf80'
+const posts='#ff451c',netRed='#e3261c',padYellow='#f4c417',navy='#122336',wood='#6c4232',snow='#edf3ff',slate='#495967',iron='#253647',glass='#283c4e',lamp='#ffcf80'
 
 function chalet(b,x,y,z,scale=1){
   const house=new Parts()
@@ -19,7 +19,7 @@ function chalet(b,x,y,z,scale=1){
       house.block(wood,0,3.37+.19*j,0,6.15-6.06*j/7,.215,4.53)
     }
     house.block(navy,1.8*s,4.1,0,4.06,.23,5.9,0,0,0,-s*.41)
-     .block(snow,1.8*s,4.34,0,4.25,.41,6.05,.16,0,0,-s*.41)
+     .block(snow,1.8*s,4.43,0,4.3,.6,6.12,.2,0,0,-s*.41)
      .block(wood,s*3.05,1.86,0,.27,3.12,4.83)
     for(let j=-1;j<2;j++){
       house.block(iron,j*1.84,2.1,2.306*s,1.18,1.45,.13)
@@ -71,7 +71,25 @@ function boulder(b,x,y,z,r,random){
     b.add(chip,'#44505b',x-.52*r,y+.07*r,z+.87*r)
   }
 }
-function fencing(b,c,d0,rng){
+// B-net: red poles carrying a tall red net that sags from pole to pole,
+// with a yellow crash pad where a faller would meet the first and last pole.
+function netRun(b,net,run){
+  run.forEach((p,i)=>{
+    b.block(netRed,p.x,p.y+.95,p.z,.07,2.1,.07,0,0,0,.06*sin(p.x*3.1+p.z*1.7))
+    const q=run[i+1]
+    if(!i||!q){
+      const o=q||run[i-1]
+      b.block(padYellow,p.x,p.y+.7,p.z,.34,1.3,.62,0,0,Math.atan2(o.x-p.x,o.z-p.z))
+    }
+    if(!q)return
+    const u=Math.hypot(q.x-p.x,q.z-p.z)/.42,v=net.u,i0=net.pos.length/3,mx=(p.x+q.x)/2,my=(p.y+q.y)/2,mz=(p.z+q.z)/2
+    net.pos.push(p.x,p.y+.1,p.z,mx,my+.1,mz,q.x,q.y+.1,q.z,q.x,q.y+1.86,q.z,mx,my+1.7,mz,p.x,p.y+1.86,p.z)
+    net.uv.push(v,0,v+u/2,0,v+u,0,v+u,1,v+u/2,.91,v,1)
+    net.idx.push(i0,i0+1,i0+4,i0,i0+4,i0+5,i0+1,i0+2,i0+3,i0+1,i0+3,i0+4)
+    net.u=v+u
+  })
+}
+function fencing(b,net,c,d0,rng){
   const lit=c.m.weather===5
   for(let i=0;i<5;i++){
     const d=d0+18*i+4
@@ -97,16 +115,15 @@ function fencing(b,c,d0,rng){
   }
   if(d0>0&&d0<c.length-80&&rng()<.69){
     const s=rng()>.42?1:-1
-    let prev=null
+    const run=[]
     for(let i=0;i<11;i++){
-      const d=d0+3.3*i,x=c.center(d)+s*(c.half(d)+.68),y=c.heightAt(x,d),z=-d
-      b.block(posts,x,y+.71,z,.066,1.74,.072)
-      if(prev)for(const h of [.23,.47,.78,1.14,1.35])b.bar('#ff5422',.029,[x,y+h,z],[prev.x,prev.y+h,prev.z])
-      prev={x,y,z}
+      const d=d0+3.3*i,x=c.center(d)+s*(c.half(d)+.68)
+      run.push({x,y:c.heightAt(x,d),z:-d})
     }
+    netRun(b,net,run)
   }
 }
-// Wooden rail fence with a red safety net on the outside of the sharpest bends (top tenth), where a fall runs off the piste.
+// Red safety netting on the outside of the sharpest bends (top tenth), where a fall runs off the piste.
 export function bendEdges(c,d0,d1){
   const runs=[]
   for(const s of [-1,1]){
@@ -119,20 +136,7 @@ export function bendEdges(c,d0,d1){
   return runs.filter(r=>r.length>1)
 }
 function dropFence(b,net,c,d0){
-  for(const run of bendEdges(c,d0,d0+90)){
-    run.forEach((p,i)=>{
-      b.block(wood,p.x,p.y+.62,-p.d,.12,1.4,.12)
-      const q=run[i+1]
-      if(!q)return
-      for(const h of [.55,1.05])b.bar(wood,.055,[p.x,p.y+h,-p.d],[q.x,q.y+h,-q.d])
-      const u=Math.hypot(q.x-p.x,q.d-p.d)/1.1,v=net.u
-      const i0=net.pos.length/3
-      net.pos.push(p.x,p.y+.05,-p.d,q.x,q.y+.05,-q.d,q.x,q.y+1.3,-q.d,p.x,p.y+1.3,-p.d)
-      net.uv.push(v,0,v+u,0,v+u,1,v,1)
-      net.idx.push(i0,i0+1,i0+2,i0,i0+2,i0+3)
-      net.u=v+u
-    })
-  }
+  for(const run of bendEdges(c,d0,d0+90))netRun(b,net,run.map(p=>({x:p.x,y:p.y,z:-p.d})))
 }
 function gantry(b,c){
   const d=c.length,x=c.center(d),y=c.heightAt(x,d),z=-d
@@ -241,10 +245,17 @@ function crowd(b,c){
   // Built at the origin, then dropped in place facing +z (local front).
   const h=new Parts()
   // A stone plinth keeps the hut grounded on steep banks.
-  h.block(slate,0,-1.,0,2.5,2.2,2).block(wood,0,1.2,0,2.4,2.4,1.9).block(slate,0,2.55,0,2.9,.3,2.4).block(snow,0,2.75,0,2.8,.14,2.3)
+  h.block(slate,0,-1.,0,2.5,2.2,2).block(wood,0,1.2,0,2.4,2.4,1.9).block(slate,0,2.55,0,2.9,.3,2.4).block(snow,0,2.93,0,3,.5,2.5,.2)
    .block(glass,0,1.55,.96,1.5,.8,.04).block(wood,0,1.05,1.12,1.7,.08,.36).block('#f2c21b',0,2.15,.98,1.6,.34,.05)
    .block('#d42a22',0,1.98,1.22,2.2,.06,.55,0,-.35)
   b.add(h.geo(),null,hut.x,Math.min(...[[-1.3,-1],[-1.3,1],[1.3,-1],[1.3,1]].map(([u,v])=>c.heightAt(hut.x+u,hut.d+v))),-hut.d,0,hut.ry)
+  // Blue fabric lane dividers funnel the lift queue, as at any busy base station.
+  const low=cable(c).nodes.at(-1),blue='#1763d6'
+  for(const side of [-1,1])for(let k=0;k<4;k++){
+    const x=low.x+4.4+k*2.3,d=-low.z+.2+side*1.5,y=c.heightAt(x,d),y1=c.heightAt(x+1.5,d)
+    b.block(blue,x,y+.5,-d,.05,1.2,.05).block(blue,x+1.5,y1+.5,-d,.05,1.2,.05)
+     .block(blue,x+.75,(y+y1)/2+.72,-d,1.5,.5,.03,0,0,0,Math.atan((y1-y)/1.5))
+  }
   const e=new Parts()
   for(const x of [-.8,.8])e.block(iron,x,.22,0,.07,.44,.42).block(iron,x,.62,-.2,.07,.5,.06)
   e.block(wood,0,.46,0,2,.06,.42).block(wood,0,.7,-.22,2,.18,.05).block(snow,0,.5,0,2,.03,.4)
@@ -300,7 +311,7 @@ export class Scenery{
     for(let d=-28;d<c.length+230;d+=90){
       const g=group(this.root)
       const b=new Parts()
-      fencing(b,c,d,rng)
+      fencing(b,net,c,d,rng)
       dropFence(b,net,c,d)
       for(let i=0;i<12;i++){
         const u=d+rng()*90,s=(i%2?1:-1)
@@ -321,6 +332,11 @@ export class Scenery{
         const u=d<0?36:d+26
         const xx=c.center(u)+(d<0?-1:rng()<.5?1:-1)*(c.half(u)+1)
         chalet(b,xx,c.heightAt(xx,u)-.2,-u,d<0?1.03:.95)
+        // Crash padding on the uphill side of a building that stands at the piste edge.
+        if(d>0){
+          const side=Math.sign(xx-c.center(u)),e=c.center(u-4.6)+side*(c.half(u-4.6)+.9)
+          for(let k=0;k<3;k++)b.block(padYellow,e+side*k*1.56,c.heightAt(e+side*k*1.56,u-4.6)+.62,-(u-4.6),1.5,1.3,.32)
+        }
       }
       if(b.parts.length)b.mesh(g,mat)
       this.sections.push({g,d})
@@ -337,13 +353,17 @@ export class Scenery{
       g.setAttribute('position',new T.Float32BufferAttribute(net.pos,3))
       g.setAttribute('uv',new T.Float32BufferAttribute(net.uv,2))
       g.computeVertexNormals()
+      // Up close the mesh is open; from far off the cords merge into a red veil, as netting does.
       const map=canvasTexture(64,64,(ctx,w,h)=>{
-        ctx.strokeStyle='#e5301f';ctx.lineWidth=3
+        ctx.fillStyle='rgba(227,38,28,.46)';ctx.fillRect(0,0,w,h)
+        ctx.strokeStyle=netRed;ctx.lineWidth=4.5
         for(let k=0;k<=w;k+=16){ctx.beginPath();ctx.moveTo(k,0);ctx.lineTo(k,h);ctx.moveTo(0,k);ctx.lineTo(w,k);ctx.stroke()}
       })
       map.wrapS=map.wrapT=T.RepeatWrapping
-      map.repeat.set(1,5)
-      put(this.root,g,new T.MeshLambertMaterial({map,alphaTest:.4,side:T.DoubleSide})).castShadow=false
+      map.repeat.set(1,4.4)
+      const mesh=put(this.root,g,new T.MeshLambertMaterial({map,transparent:true,alphaTest:.08,depthWrite:false,side:T.DoubleSide}))
+      mesh.castShadow=false
+      mesh.renderOrder=2
     }
     this.flags=[]
     for(const red of [false,true]){

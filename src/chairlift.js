@@ -3,7 +3,7 @@ import {vec,group,Parts,put,disposeTree,PI} from './mesh.js'
 import {clamp} from './trails.js'
 import {dragKind} from './lifts.js'
 
-const steel='#415768',dark='#1e2d3e',snow='#eef6ff',orange='#ed5421'
+const steel='#415768',dark='#1e2d3e',snow='#eef6ff',orange='#ed5421',zinc='#98a4ae',plate='#f4c417',black='#15181c',timber='#6c4232'
 const radius=2.32,arc=PI*radius
 
 // Keep the actual carrier and the drawn cable on the same sagging spans.
@@ -105,15 +105,21 @@ class DragLift{
       const d=d0+(d1-d0)*k/n,x=at(d),g=c.heightAt(x,d)
       towers.push({d,y:g+cableH})
       if(k===0||k===n){
-        // Drive and return stations: a bullwheel on a short gantry over a hut.
-        b.block('#8191a2',x-2.6,g+1,-d,2.2,2.6,2.2).block(snow,x-2.6,g+2.38,-d,2.4,.16,2.4)
-         .bar(steel,.2,[x,g-.3,-d],[x,g+cableH+.2,-d],.16,8)
+        // Drive and return stations: a bullwheel on a short gantry over a timber hut under a thick cap of snow.
+        b.block(timber,x-2.6,g+1,-d,2.2,2.6,2.2).block(dark,x-2.6,g+2.34,-d,2.5,.12,2.5).block(snow,x-2.6,g+2.62,-d,2.56,.46,2.56,.18)
+         .block('#283c4e',x-1.49,g+1.5,-d,.04,.7,1.1)
+         .bar(zinc,.2,[x,g-.3,-d],[x,g+cableH+.2,-d],.16,8)
          .add(new T.CylinderGeometry(sheave+.12,sheave+.12,.16,20),dark,x,g+cableH,-d)
       }else{
-        b.bar(steel,.17,[x,g-.3,-d],[x,g+cableH+.5,-d],.12,8)
-         .block(dark,x,g+cableH+.35,-d,2.3,.16,.22)
-        for(const s of [-1,1])b.block(orange,x+s*sheave,g+cableH+.2,-d,.14,.3,.5)
+        // A galvanised column carrying a lattice T: two beams, a railed catwalk and a sheave train at each end.
+        b.bar(zinc,.17,[x,g-.3,-d],[x,g+cableH+.42,-d],.13,8)
+        for(const e of [-.2,.2])b.block(zinc,x,g+cableH+.4,-d+e,2.6,.09,.07).block(zinc,x,g+cableH+1.18,-d+e*1.6,2.6,.04,.04)
+        for(const s of [-1,-.34,.34,1])b.block(zinc,x+s*1.26,g+cableH+.4,-d,.06,.07,.46).block(zinc,x+s*1.26,g+cableH+.8,-d+.32*Math.sign(s),.04,.76,.04)
+        for(const s of [-1,1])b.block(dark,x+s*sheave,g+cableH+.2,-d,.1,.16,1.15).block(orange,x+s*sheave,g+cableH+.25,-d,.16,.1,.4)
       }
+      // Padding round the foot of every tower, and its number where a rider can read it going up or coming down.
+      b.block(orange,x,g+.95,-d,.74,2.1,.74)
+      for(const e of [-1,1])b.block(plate,x,g+2.5,-d+e*.2,.34,.28,.03).block(black,x,g+2.5,-d+e*.218,.08,.16,.012)
     }
     this.cableY=d=>{
       const k=clamp(Math.floor((d-d0)/(d1-d0)*n),0,n-1),a=towers[k],e=towers[k+1]
@@ -127,16 +133,21 @@ class DragLift{
     b.mesh(this.root,mat)
     this.ground=d=>c.heightAt(at(d)+sheave,d)
     this.length=d1-d0
-    const count=Math.round(2*this.length/13),m=new T.MeshLambertMaterial({color:'#2b3440'})
-    const rope=new T.CylinderGeometry(.012,.012,1,4).translate(0,-.5,0)
-    const box=new T.BoxGeometry(.22,.5,.16).translate(0,-.35,0)
-    // A T-bar carries two riders side by side. A button is one small
-    // disc on a pole that goes between the legs.
+    // A hanger every twelve metres: a gooseneck grip on the cable, a small
+    // grey spring box, a thin cord and the pole it pays out.
+    const count=Math.round(2*this.length/12)
+    const rope=new Parts().add(new T.CylinderGeometry(.011,.011,1,4).translate(0,-.5,0),black).geo()
+    const box=new Parts().add(new T.TubeGeometry(new T.CatmullRomCurve3([vec(0,0,0),vec(.03,.07,0),vec(.17,.02,0),vec(.2,-.2,0),vec(.06,-.4,0),vec(0,-.5,0)]),7,.022,4),steel)
+      .block(zinc,0,-.66,0,.15,.3,.13).block(dark,0,-.83,0,.09,.05,.09).geo()
+    // A T-bar carries two riders side by side. A button is one small black
+    // disc on an orange pole that goes between the legs. Both hang from
+    // their top end, under a black sleeve where the cord goes in.
     this.kind=dragKind(c)
-    const bar=this.kind==='button'
-      ?new Parts().add(new T.CylinderGeometry(.15,.15,.035,12).rotateX(PI/2),'#f2c21b',0,.02,0).bar('#f2c21b',.022,[0,0,0],[0,.4,0]).geo()
-      :new Parts().bar('#f2c21b',.035,[-.55,0,0],[.55,0,0]).bar('#f2c21b',.03,[0,0,0],[0,.35,0]).geo()
-    this.parts=[rope,box,bar].map(g=>{const im=new T.InstancedMesh(g,g===bar?mat:m,count);im.frustumCulled=false;this.root.add(im);return im})
+    const bar=(this.kind==='button'
+      ?new Parts().add(new T.CylinderGeometry(.14,.14,.04,12).rotateX(PI/2),black,0,.02,0).add(new T.CylinderGeometry(.05,.05,.07,8).rotateX(PI/2),black,0,.02,0)
+      :new Parts().bar(timber,.034,[-.55,0,0],[.55,0,0]).bar(black,.04,[-.12,0,0],[.12,0,0]))
+      .bar(orange,.024,[0,0,0],[0,1.02,0],.024,6).bar(black,.031,[0,1.02,0],[0,1.3,0],.031,6).geo()
+    this.parts=[rope,box,bar].map(g=>{const im=new T.InstancedMesh(g,mat,count);im.frustumCulled=false;this.root.add(im);return im})
     this.count=count
     this.sheave=sheave
   }
@@ -147,8 +158,8 @@ class DragLift{
     for(let i=0;i<this.count;i++){
       const s=(time*2.4+i*2*L/this.count)%(2*L),up=s<L
       const d=up?d1-s:d0+(s-L),x=at(d)+(up?sheave:-sheave),y=this.cableY(d)
-      // Uphill bars hang at hip height off the spring box; returning bars ride retracted.
-      const drop=up?Math.max(.6,y-(this.ground(d)+.95)):.75
+      // Uphill bars hang at hip height off the spring box; returning ones hang free at their full 2.3 m.
+      const drop=up?Math.max(2.2,y-(this.ground(d)+.95)):2.25
       o.position.set(x,y,-d);o.rotation.set(0,0,0);o.scale.set(1,1,1);o.updateMatrix();box.setMatrixAt(i,o.matrix)
       o.scale.set(1,drop,1);o.updateMatrix();rope.setMatrixAt(i,o.matrix)
       o.position.y=y-drop;o.scale.set(1,1,1);o.rotation.y=PI/2;o.updateMatrix();bar.setMatrixAt(i,o.matrix)
@@ -177,14 +188,21 @@ export class Chairlift{
        .bar(steel,.47,[x,floor,z],[x,y-.51,z],.29,10)
        .block(dark,x,y-.57,z,5.95,.36,.55)
        .block(snow,x,y-.35,z,5.98,.085,.58)
-       .block(orange,x,floor+1.25,z,1.08,1.36,1.06,.13)
+       .block(orange,x,floor+1.6,z,1.12,2.1,1.1,.13)
+       // Number plate, a ladder up the side and a railed catwalk along the crossarm.
+       .block(plate,x-.2,floor+3.2,z+.44,.5,.4,.04).block(black,x-.2,floor+3.2,z+.462,.12,.24,.012)
+       .block(dark,x+.44,(floor+2.7+y-.6)/2,z,.05,y-.6-floor-2.7,.34)
+       .block(steel,x,y+.42,z-.34,5.9,.05,.05).block(steel,x,y+.42,z+.34,5.9,.05,.05)
       for(const s of [-1,1]){
         b.bar(steel,.104,[x,y-2.33,z],[x+s*1.98,y-.6,z])
         for(const dz of [-.48,0,.48])b.bar(dark,.205,[x+s*radius-.12,y-.205,z+dz],[x+s*radius+.12,y-.205,z+dz])
+        b.block(steel,x+s*2.92,y-.08,z-.34,.05,.98,.05).block(steel,x+s*2.92,y-.08,z+.34,.05,.98,.05)
       }
       if(index===0||index===nodes.length-1){
         b.block('#186680',x,y+1.09,z,6.75,1.7,6.3,.46)
-         .block(snow,x,y+1.97,z,6.86,.29,6.46,.13)
+         .block(snow,x,y+2.05,z,6.9,.44,6.5,.18)
+        // Dark glazing across both ends of the station.
+        for(const e of [-1,1])b.block('#16222e',x,y+1.12,z+e*3.13,5.6,.95,.06)
       }
     }
     b.mesh(this.root,mat)
