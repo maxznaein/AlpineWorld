@@ -53,7 +53,13 @@ export function tick(r,c,u,dt,assist=true,emit=()=>{}){
   const rising = r.time<.48
   const down=r.down>0
   r.down=max(0,r.down-dt)
-  r.wobble=damp(r.wobble,0,2.3,dt)
+  // A rider short of form (r.form below 1, set only by the story) has less
+  // in the legs: the edge lets go sooner, the feet answer later, a stagger
+  // lasts longer, a tuck cannot be held as low and high speed starts to
+  // shake them. Absent, nothing changes.
+  const weak=1-clamp(r.form??1)
+  r.wobble=damp(r.wobble,0,2.3*(1-.45*weak),dt)
+  if(weak&&r.contact&&r.speed>34-16*weak)r.wobble=max(r.wobble,min(.8,(r.speed-34+16*weak)/9))
   const brake=!!u.brake&&!down&&(r.contact||r.air<.1), tuck=!!u.tuck&&!brake&&!down
   const snow=traveling&&c.surface?c.surface(x,d,r.snow??={}):null
   // Earlier passes changed this spot. A packed line carries the rider
@@ -90,7 +96,7 @@ export function tick(r,c,u,dt,assist=true,emit=()=>{}){
   const drift=down?1.22*r.downSide:Math.sign(r.edge)*r.wash*(board?.3:.25)
   r.skid=damp(r.skid,brake&&traveling?check*r.skidSide:traveling?drift:0,brake?5:7.1,dt)
   r.tuck=damp(r.tuck,tuck?1:0,5,dt)
-  r.turn=damp(r.turn,down?0:clamp(u.steer||0,-1,1)*(1-.3*r.wobble),(board?6.4:8.8)*(1-.3*bogged),dt)
+  r.turn=damp(r.turn,down?0:clamp(u.steer||0,-1,1)*(1-.3*r.wobble),(board?6.4:8.8)*(1-.3*bogged)*(1-.28*weak),dt)
   const steer=r.turn, side=Math.sign(offset)
   // The steering aid follows the trail tangent. The gates are up to the rider.
   const aim=assist?atan((c.center(d+23)-x)/30):atan(cross*.55)
@@ -105,7 +111,7 @@ export function tick(r,c,u,dt,assist=true,emit=()=>{}){
   // An edge holds only so much. Groomed snow carries well over two g for a
   // strong skier, a little less for one board edge, and ice far less.
   // Past that the turn opens out whatever the rider asks for.
-  const hold=9.81*(board?2.1:2.3)*(snow?snow.grip:1)*(1-.28*r.off)
+  const hold=9.81*(board?2.1:2.3)*(snow?snow.grip:1)*(1-.28*r.off)*(1-.2*weak)
   let demand=speed*abs(twist)/dt
   if(traveling&&demand>hold*1.22){twist*=hold*1.22/demand;demand=hold*1.22}
   r.yaw+=twist
@@ -162,7 +168,7 @@ export function tick(r,c,u,dt,assist=true,emit=()=>{}){
     const tail=air?(air.x*sin(r.yaw)-air.z*cos(r.yaw))*air.speed*.6:0
     r.wind=tail;r.gust=air?air.gust:0
     const through=speed-tail
-    const drag=((board?.00345:.00312)+field*.0088)*(1-.43*r.tuck)*through*abs(through)
+    const drag=((board?.00345:.00312)+field*.0088)*(1-.43*r.tuck*(1-.45*weak))*through*abs(through)
     // A carved turn costs little. A skidded one ploughs snow sideways,
     // though on ice there is not much to plough.
     const turning=demand*(.03+.07*r.slip*(1-.45*ice))

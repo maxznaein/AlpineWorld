@@ -237,9 +237,10 @@ export function judge(item,result){
     if(!rule)return false
     const r=result
     return !(rule.misses<r.misses||rule.hits<r.hits||rule.falls<r.falls||rule.top<r.top*3.6||
-      rule.landings>r.landings||rule.points>r.points||rule.trap>(r.trap||0)*3.6||(rule.medal&&!(r.medal>=0))||
+      rule.landings>r.landings||rule.points>r.points||rule.trap>(r.trap||0)*3.6||(rule.medal&&!(r.medal>=0))||(rule.gold&&r.medal!==0)||
       // Work jobs: share of the lane groomed (percent, at least), jolts to the sled and seconds taken (no more than).
-      rule.cover>(r.cover||0)||rule.jolts<r.jolts||rule.time<r.time)
+      // A run that measured none of these (the job ridden as a plain descent) is not failed on them.
+      rule.cover>(r.cover??rule.cover)||rule.jolts<r.jolts||rule.time<r.time)
   }
   if(!meets(item.need))return 'fail'
   return !item.best||meets(item.best)?'good':'ok'
@@ -249,7 +250,10 @@ export function hint(item){
   const n=item?.need
   if(!n)return ''
   return n.top?'Stay under '+n.top+' km/h':n.hits!==undefined?'Touch no more than '+n.hits+(n.hits===1?' tree':' trees'):
-    n.misses!==undefined?'No more than '+n.misses+' missed '+(n.misses===1?'gate':'gates'):n.landings?'Land one jump cleanly':''
+    n.misses!==undefined?'No more than '+n.misses+' missed '+(n.misses===1?'gate':'gates'):n.landings?'Land one jump cleanly':
+    n.cover?'Groom at least '+n.cover+'% of the lane':n.jolts!==undefined?'No more than '+n.jolts+' hard '+(n.jolts===1?'knock':'knocks')+' to the sled':
+    n.time?'Down inside '+Math.floor(n.time/60)+':'+String(n.time%60).padStart(2,'0'):n.gold?'Only a gold-medal time wins':
+    n.falls!==undefined?(n.falls?'No more than '+n.falls+(n.falls===1?' fall':' falls'):'Stay on your feet'):''
 }
 const whole=v=>Number.isInteger(v)
 export function month(guests){
@@ -278,49 +282,84 @@ export function finale(result,cash){
     ['corinne','I meant what I said about the offer being fair. I also need somebody to run this mountain who knows where tower six leaks. The job’s yours if you want it.'],
     ['davide','Take it. Somebody has to tell them where not to put the car park.']]
 }
-export function createCareer(storage,key='alpineworld.career.v1'){
-  let s={step:0,stage:'brief',tier:'',pick:-1,...start,picks:{},tiers:{}},saved=true,active=null
+// A book is one story for the engine below: its script, where the numbers
+// start, how far a saved number may stray (range) and where a gain stops
+// (hold), plus whatever its month ends and its last scene need.
+export const vento=Object.freeze({id:'vento',title:'One winter at Vento',key:'alpineworld.career.v1',script,start,
+  range:{cash:[-5e6,5e6],guests:[0,5000],votes:[-20,80]},hold:{guests:[0,Infinity]},
+  role(step){
+    let name=roles[0]
+    for(let i=0;i<step;i++)if(script[i].type==='close')name=script[i].role
+    return name
+  },
+  close(s){s.cash+=month(s.guests).net},
+  view(out,s,item){
+    if(item.type==='close')out.statement=month(s.guests)
+    if(item.type==='vote'){out.result=tally(s);out.lines=finale(out.result,s.cash)}
+  }})
+// The last item of a script is its ending: the vote, or "end".
+const last=item=>item.type==='vote'||item.type==='end'
+export function createCareer(storage,key=vento.key,book=vento){
+  const {script,range}=book,names=Object.keys(book.start)
+  const fresh=()=>({step:0,stage:'brief',tier:'',pick:-1,...book.start,picks:{},tiers:{}})
+  let s=fresh(),saved=true,active=null
   try{
     const raw=storage.getItem(key)
     if(raw!=null){
       const v=JSON.parse(raw)
       if(!whole(v.step)||v.step<0||v.step>=script.length||!['brief','fail','debrief'].includes(v.stage)||
-        !['','ok','good'].includes(v.tier)||!whole(v.pick)||![v.cash,v.guests,v.votes].every(whole)||
-        v.votes<-20||v.votes>80||v.guests<0||v.guests>5000||Math.abs(v.cash)>5e6||
+        !['','ok','good'].includes(v.tier)||!whole(v.pick)||!names.every(k=>whole(v[k])&&v[k]>=range[k][0]&&v[k]<=range[k][1])||
         typeof v.picks!=='object'||!v.picks||typeof v.tiers!=='object'||!v.tiers)throw Error()
       const item=script[v.step]
       if(v.stage==='debrief'&&(item.type==='job'?!item.after[v.tier]:item.type==='choice'?!item.options[v.pick]:true))throw Error()
-      s={step:v.step,stage:v.stage,tier:v.tier,pick:v.pick,cash:v.cash,guests:v.guests,votes:v.votes,picks:{},tiers:{}}
+      s={step:v.step,stage:v.stage,tier:v.tier,pick:v.pick,picks:{},tiers:{}}
+      for(const k of names)s[k]=v[k]
       for(const it of script){
         if(it.type==='choice'&&whole(v.picks[it.id])&&it.options[v.picks[it.id]])s.picks[it.id]=v.picks[it.id]
         if(it.type==='job'&&['ok','good'].includes(v.tiers[it.id]))s.tiers[it.id]=v.tiers[it.id]
       }
     }
   }catch{saved=false}
+  // Winning the main story opens free roam, for good.
+  const unlock=()=>{if(book.unlock&&script[s.step].type==='end')try{storage.setItem(book.unlock,'1')}catch{}}
+  unlock()
   function save(){
     try{storage.setItem(key,JSON.stringify(s));saved=true}catch{saved=false}
   }
   const apply=gain=>{
-    if(!gain)return
-    s.cash+=gain.cash||0;s.guests=Math.max(0,s.guests+(gain.guests||0));s.votes+=gain.votes||0
+    for(const k of names)if(gain?.[k]){
+      const [low,high]=book.hold?.[k]||[-Infinity,Infinity]
+      s[k]=Math.max(low,Math.min(high,s[k]+gain[k]))
+    }
   }
-  const role=()=>{
-    let name=roles[0]
-    for(let i=0;i<s.step;i++)if(script[i].type==='close')name=script[i].role
-    return name
+  // "knee:2" is true when that decision went that way, "last:good" when
+  // that job ended on that tier, and "!" turns either round. A line or a
+  // whole job can depend on one.
+  const met=rule=>{
+    const not=rule[0]==='!',[id,value]=rule.slice(+not).split(':')
+    return (String(s.picks[id]??s.tiers[id]??'')===value)!==not
   }
+  const said=lines=>lines.filter(l=>!l[2]||met(l[2])).map(([who,text])=>[who,text])
+  // A job that is only for one branch of a decision, or for a rider short of a number.
+  const skipped=it=>(it.only&&!met(it.only))||(!!it.skip&&Object.keys(it.skip).every(k=>s[k]>=it.skip[k]))
   function view(){
     const item=script[s.step]
-    const out={step:s.step,total:script.length,item,stage:s.stage,tier:s.tier,pick:s.pick,cash:s.cash,guests:s.guests,votes:s.votes,role:role(),saved,
-      jobs:script.filter(i=>i.type==='job').length,done:script.slice(0,s.step).filter(i=>i.type==='job').length}
-    if(item.type==='job'&&s.stage==='debrief')out.gain=item.gain[s.tier]||null
-    if(item.type==='choice'&&s.stage==='debrief'){
+    const counted=i=>i.type==='job'&&(!(i.only||i.skip)||!!s.tiers[i.id]||i===item)
+    const out={book:book.id,title:book.title,step:s.step,total:script.length,item,stage:s.stage,tier:s.tier,pick:s.pick,role:book.role(s.step,s),saved,
+      jobs:script.filter(counted).length,done:script.slice(0,s.step).filter(counted).length}
+    for(const k of names)out[k]=s[k]
+    if(item.type==='job'){
+      if(s.stage==='debrief')out.gain=item.gain[s.tier]||null
+      out.lines=said(s.stage==='debrief'?item.after[s.tier]:s.stage==='fail'&&item.after.fail?item.after.fail:item.brief)
+    }else if(item.type==='choice'){
       const o=item.options[s.pick]
-      out.gain={...o.gain,cash:(o.gain.cash||0)+item.fund-o.cost}
+      if(s.stage==='debrief')out.gain='cash' in s?{...o.gain,cash:(o.gain.cash||0)+item.fund-o.cost}:o.gain||null
+      out.lines=said(s.stage==='debrief'?o.reply:item.brief)
+    }else if(item.brief){
+      out.lines=said(item.brief)
+      if(item.gain)out.gain=item.gain
     }
-    if(item.type==='close')out.statement=month(s.guests)
-    if(item.type==='vote')out.result=tally(s)
-    if(item.type==='vote')out.lines=finale(out.result,s.cash)
+    book.view?.(out,s,item,said)
     return out
   }
   // Call only from the story's own start action and keep the handle with
@@ -348,29 +387,34 @@ export function createCareer(storage,key='alpineworld.career.v1'){
     if(item.type!=='choice'||s.stage!=='brief'||!item.options[i])return false
     const o=item.options[i]
     s.pick=i;s.picks[item.id]=i;s.stage='debrief'
-    s.cash+=item.fund-o.cost
+    if('cash' in s)s.cash+=(item.fund||0)-(o.cost||0)
     apply(o.gain)
     save()
     return true
   }
   function advance(){
     const item=script[s.step]
-    if(item.type==='vote')return false
+    if(last(item))return false
     if(item.type==='job'){
       if(s.stage!=='debrief')return false
       s.tiers[item.id]=s.tier
       apply(item.gain[s.tier])
     }else if(item.type==='choice'){
       if(s.stage!=='debrief')return false
-    }else s.cash+=month(s.guests).net
-    s.step++;s.stage='brief';s.tier='';s.pick=-1
+    }else if(item.type==='close')book.close(s)
+    else apply(item.gain)
+    do s.step++;while(skipped(script[s.step]))
+    s.stage='brief';s.tier='';s.pick=-1
     save()
+    unlock()
     return true
   }
   function reset(){
-    s={step:0,stage:'brief',tier:'',pick:-1,...start,picks:{},tiers:{}}
+    s=fresh()
     active=null
     save()
   }
-  return {view,begin,finish,choose,advance,reset,cancel(){active=null}}
+  // How much of their strength the rider has on a job: 1, unless the book keeps a form.
+  const fitness=()=>book.fitness?book.fitness(s):1
+  return {book,view,begin,finish,choose,advance,reset,fitness,cancel(){active=null}}
 }

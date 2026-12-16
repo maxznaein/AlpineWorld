@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import {script,cast,judge,hint,createCareer,tally,month,finale,members,majority,roles} from '../src/career.js'
+import {script,cast,judge,hint,createCareer,tally,month,finale,members,majority,roles,vento} from '../src/career.js'
 import {makeCourse,mountains} from '../src/trails.js'
 import {parseDay} from '../src/day.js'
 import {modes,validCourse} from '../src/config.js'
@@ -190,4 +190,40 @@ test('only the story’s own run moves it on, a retry never loses a result, and 
   broken.finish(broken.begin({n:0,r:0,mode:'free'}),good)
   assert.ok(broken.advance())
   assert.equal(broken.view().saved,false)
+})
+test('the winter runs on the shared engine as its own book, with the lines the panel shows',()=>{
+  assert.equal(vento.script,script)
+  assert.equal(vento.key,'alpineworld.career.v1')
+  const store=memory(),career=createCareer(store),same=createCareer(memory(),vento.key,vento)
+  assert.equal(career.book,vento)
+  assert.deepEqual(same.view(),career.view())
+  assert.equal(career.fitness(),1,'this story never weakens the rider')
+  let v=career.view()
+  assert.deepEqual([v.book,v.title,v.role,v.jobs,v.done],['vento','One winter at Vento','Piste hand',14,0])
+  assert.deepEqual(v.lines,script[0].brief)
+  career.finish(career.begin(v.item),good);assert.deepEqual(career.view().lines,script[0].after.good)
+  career.advance()
+  const poles=career.view().item
+  career.finish(career.begin(poles),{...good,misses:5});assert.deepEqual(career.view().lines,poles.after.fail)
+  career.finish(career.begin(poles),{...good,misses:2});assert.deepEqual(career.view().lines,poles.after.ok)
+  for(let i=0;i<9&&career.view().item.type!=='choice';i++){
+    v=career.view()
+    if(v.item.type==='job'&&v.stage!=='debrief')career.finish(career.begin(v.item),good)
+    else career.advance()
+  }
+  const pick=career.view().item
+  assert.deepEqual(career.view().lines,pick.brief)
+  career.choose(0)
+  assert.deepEqual(career.view().lines,pick.options[0].reply)
+  assert.deepEqual(career.view().gain,{...pick.options[0].gain,cash:pick.fund-pick.options[0].cost})
+  career.advance()
+  assert.deepEqual(career.view().lines,career.view().item.brief)
+  assert.equal(career.view().done,3)
+  // The winter never opens free roam and keeps to its own key.
+  assert.deepEqual([...play(good,[1,2,0],store).store.data.keys()],['alpineworld.career.v1'])
+  // A work rule that the run never measured does not fail it; one it did measure does.
+  assert.equal(judge({need:{cover:70}},good),'good')
+  assert.equal(judge({need:{cover:70}},{...good,cover:60}),'fail')
+  assert.equal(judge({need:{jolts:2}},{...good,jolts:3}),'fail')
+  assert.equal(judge({need:{gold:true}},{...good,medal:1}),'fail')
 })
