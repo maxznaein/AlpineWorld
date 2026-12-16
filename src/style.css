@@ -568,3 +568,38 @@ body[data-screen="lift"] .lift-skip{pointer-events:auto}
 
 /* Five runs: the list scrolls instead of squeezing its rows. */
 .course-list{grid-auto-rows:max-content;align-content:start}
+
+/* Free roam */
+.roam-btn{margin-top:6px}
+.roam-btn.locked{cursor:default}
+.roam-btn.locked b,.roam-btn.locked>.icon{opacity:.62}
+.roaming #clock,.roaming #delta{display:none}
+.roam-chip{display:grid;grid-template-columns:auto 1fr;align-items:baseline;column-gap:.55em;margin:.1em 0 .34em}
+.roam-chip b{font:700 2.1em/1.12 Stats,'Arial Narrow',sans-serif;letter-spacing:-.012em}
+.roam-chip span{font-size:.8em;font-weight:800;color:#e1f0fb;white-space:nowrap}
+.roam-chip small{grid-column:1/-1;font-size:.74em;font-weight:700;color:var(--pale);white-space:nowrap}
+.shade:has(.roam-base),.shade:has(.roam-board){background:#02122552;backdrop-filter:blur(3px);-webkit-backdrop-filter:blur(3px)}
+.roam-base .metric b,.roam-day .metric b{font-size:1.5em;white-space:nowrap}
+.roam-board{width:min(100%,520px)}
+.roam-board .summit h2{margin:.1em 0 0}
+.roam-board .sub{margin-top:0}
+.roam-board .sub .icon{display:inline;vertical-align:-2px;margin-right:.45em;color:var(--accent)}
+.roam-board .sub b{color:#fff}
+.roam-board .course .icon{opacity:.75}
+.roam-foot{display:flex;align-items:center;justify-content:space-between;gap:var(--gap)}
+.roam-foot small{color:var(--pale)}
+.roam-lifts{display:flex;align-items:center;gap:.55em;font-size:.95em}
+.roam-lifts .icon{color:var(--accent)}
+@media (min-aspect-ratio:89/100) and (max-height:660px){
+ .roam-btn{position:absolute;right:var(--right);bottom:calc(var(--bottom) + 42px);margin:0;background:var(--glass);max-width:250px}
+}
+@media (min-aspect-ratio:89/100) and (max-height:565px){
+ .roam-board{width:min(100%,660px)}
+ .roam-board .course-list{grid-template-columns:1fr 1fr}
+ .roam-board .summit h2{font-size:30px}
+ .roam-base .metrics,.roam-day .metrics{padding:.7em 0}
+}
+@media (max-width:420px){
+ .roam-day .metrics{flex-wrap:wrap;row-gap:.9em}
+ .roam-day .metric{flex:1 0 40%}
+}
