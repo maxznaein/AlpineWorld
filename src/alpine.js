@@ -122,7 +122,11 @@ void main(){
   float lum=dot(hills.rgb,vec3(.3,.55,.15));
   float rock=(1.-smoothstep(.2,.52,lum))*smoothstep(.02,.09,alt)*farSun.z;
   float beds=.82+.36*texture2D(grain,vec2(az*1.9+alt*2.6,alt*9.-az*3.1)).g;
-  hills.rgb=mix(hills.rgb,(lum+.27)*beds*mix(vec3(1.13,1.06,.96),vec3(1.,1.,1.03),farSun.y),rock);
+  hills.rgb=mix(hills.rgb,(lum*1.3+.17)*beds*mix(vec3(1.14,1.06,.95),vec3(1.,1.,1.03),farSun.y),rock);
+  // Rows of avalanche barriers step up one snow face above the valley.
+  vec2 face=vec2(az-.52,alt-.075);
+  float rows=step(.62,fract(face.y*138.+face.x*31.))*step(.24,fract(face.x*47.+floor(face.y*138.+face.x*31.)*.37));
+  hills.rgb*=1.-.3*rows*smoothstep(.5,.62,lum)*(1.-smoothstep(.07,.1,abs(face.x)))*(1.-smoothstep(.022,.03,abs(face.y)));
   float lit=smoothstep(-.014,.014,alt-farSun.x+.085*(lum-.5)+.016*sin(az*17.)+.011*sin(az*41.+1.3));
   hills.rgb=mix(hills.rgb,hills.rgb*mix(shadeCol,glowCol,lit),farSun.y);
   float visible=hills.a*(1.-smoothstep(.394,.50,abs(uv.x-.5)))*(1.-smoothstep(.93,.996,uv.y));
@@ -137,7 +141,7 @@ void main(){
   color+=sunCol*halo*power*(.91-.65*visible)*(.3+.7*sunSeen);
   color+=shine*sunCol*cut*(weather==3.?.18:1.)*sunSeen;
   float valley=1.-smoothstep(-.30,.15,alt);
-  float mist=valley*(.32+.55*fbm(vec2(az*.65+clock*.0004,alt*2.90)))*(1.+1.2*farSun.y);
+  float mist=valley*(.32+.55*fbm(vec2(az*.65+clock*.0004,alt*2.90)))*(1.+1.1*farSun.y);
   color=mix(color,valleyCol,mist);
   gl_FragColor=vec4(color,1.);
 }`
@@ -160,9 +164,9 @@ export class Atmosphere{
       uniforms:{rangeMap:{value:assets.range},grain:{value:assets.noise},topCol:linearColor(top),horizon:linearColor(lower),
         sunCol:linearColor(glow),sunDir:{value:sunDir},clock:{value:0},weather:{value:w},
         // Bluebird means it: only a trace of cirrus. The valley fills with the shade colour, not the sky's.
-        cirrus:{value:mix(.1,1,clamp(shade.haze*1.6))},valleyCol:linearColor(low?mist:lower),
+        cirrus:{value:mix(.1,1,clamp(shade.haze*1.6))},valleyCol:{value:new T.Color(low?mist:lower).convertLinearToSRGB().multiply(new T.Color(mix(1,.7,low),mix(1,.78,low),mix(1,.94,low)))},
         // Height on the far range of the sun line, how strongly it is drawn, and how tan the rock is.
-        farSun:{value:new T.Vector4(mix(-.025,.04,clamp((.46-shade.reach)/.3)),low,shade.clear?.7:.25,0)},sunSeen:{value:1},
+        farSun:{value:new T.Vector4(mix(-.05,.02,clamp((.46-shade.reach)/.3)),low,shade.clear?.7:.25,0)},sunSeen:{value:1},
         glowCol:{value:new T.Color(light).convertLinearToSRGB().lerp(new T.Color(1,1,1),.3).multiplyScalar(1.2)},shadeCol:{value:new T.Color(ambient).convertLinearToSRGB().multiply(new T.Color(.7,.7,.68))}}
     })
     const sky=new T.Mesh(new T.SphereGeometry(10,44,26),this.material)
@@ -212,7 +216,7 @@ export class Atmosphere{
 }
 // Two tones of bedrock for each range, dark bed and light bed (linear).
 // Vento is pale dolomite, Lumière rusty granite, Boreal and Asahi dark.
-const rocks={vento:['#6e5a43','#c9b190'],arolla:['#544c45','#a39582'],kestrel:['#5c5143','#b3a288'],asahi:['#3a3837','#77706a'],lumiere:['#6b4f3a','#c29f7c'],
+export const rocks={vento:['#6e5a43','#c9b190'],arolla:['#544c45','#a39582'],kestrel:['#5c5143','#b3a288'],asahi:['#3a3837','#77706a'],lumiere:['#6b4f3a','#c29f7c'],
   boreal:['#343a44','#77818e'],tasman:['#4b4c4d','#989a98'],cairn:['#5d4c48','#a8928a'],condor:['#6a4636','#b98a68']}
 function snowMaterial(assets,c){
   const mat=new T.MeshLambertMaterial({color:0xfdfefc,vertexColors:false})
@@ -256,6 +260,8 @@ function snowMaterial(assets,c){
       uniform vec2 blow;
       uniform vec3 bedDark, bedLight;
       uniform vec4 tow;
+      // Wrapped before hashing, so cells a kilometre down the run keep their precision.
+      float cellHash(vec2 p){p=mod(p,vec2(1021.,509.));return fract(sin(dot(p,vec2(12.9898,78.233)))*43758.5453);}
     `+sunGLSL+shader.fragmentShader
     shader.fragmentShader=shader.fragmentShader.replace('#include <color_fragment>',`
       vec2 at=vec2(vCoord.x,-vCoord.z);
@@ -280,7 +286,7 @@ function snowMaterial(assets,c){
       // Wet spring snow: grey, coarse and glazed with meltwater.
       float wet=wetLook*smoothstep(.12,.7,vCond.w+.25*(macrograin.r-.5));
       float fresh=clamp(max(powder,(1.-groomed)*(1.-towLane))+fall*.51+.21*(detail.g-.42)+soft*.62,.0,1.);
-      float crags=smoothstep(.205,.39,slope+(detail.r-.5)*.28+(macrograin.g-.5)*.17)*smoothstep(2.3,8.,border);
+      float crags=smoothstep(.205,.39,slope+(detail.r-.5)*.28+(macrograin.g-.5)*.17)*smoothstep(2.3,8.,border)*(1.-towLane);
       float stripe=vTrail.x+.16*sin(vCoord.z*.037)+.031*(detail.g-.5);
       float footprint=fwidth(stripe);
       float cordFreq=stripe*143.+.52*surface.r;
@@ -365,15 +371,19 @@ function snowMaterial(assets,c){
       float ledge=smoothstep(.5,.86,sin(bed*2.+1.1)+.5*(surface.b-.5)+.9*(macrograin.g-.5));
       float rockMask=crags*mix(.55,1.,cleft)*(1.-.9*ledge);
       // Dead grass and weed stalks stand through thin snow on steep banks.
-      float bank=smoothstep(.035,.12,slope)*(1.-crags)*smoothstep(2.2,6.5,border)*(1.-towLane);
-      float patchy=bank*bare*smoothstep(.46,.62,macrograin.r*.55+detail.b*.45+.12*bare);
-      float tuft=patchy*smoothstep(.57,.66,surface.g+.22*(bumps.g-.5))*(1.-smoothstep(.1,.4,fwidth(st.x)));
-      snow=mix(snow*(1.-.16*patchy*vec3(.5,.8,1.4)*smoothstep(.4,.7,bumps.b)),vec3(.13,.105,.05)*(.5+1.1*surface.r),tuft*.9);
+      float bank=smoothstep(.02,.08,slope)*(1.-crags)*smoothstep(2.2,6.5,border)*(1.-towLane);
+      float patchy=bank*min(1.,bare*1.7)*smoothstep(.42,.58,macrograin.r*.55+detail.b*.45+.12*bare);
+      vec2 clump=at*2.6,tuftId=floor(clump);
+      float th=cellHash(tuftId);
+      float tuft=step(1.-.42*patchy,fract(th*13.7))*(1.-smoothstep(.04,.14+.26*fract(th*5.1),length(fract(clump)-.5-(vec2(th,fract(th*7.3))-.5)*.6)+.4*(surface.r-.5)))*(1.-smoothstep(.06,.26,fwidth(clump.x)));
+      snow=mix(snow,vec3(.17,.14,.075)*(.45+1.2*surface.g),tuft*.8);
       // Needles and twigs shed by the firs lie on the snow near the forest.
-      float near=1.-smoothstep(7.,24.,length(vViewPosition));
-      vec2 twig=floor(at*vec2(47.,13.)+vec2(0.,at.x*3.));
-      float fleck=step(1.-.016*litter*(.4+smoothstep(-5.,2.,border)+towLane),fract(sin(dot(twig,vec2(91.7,247.3)))*43758.5));
-      snow*=1.-.7*fleck*near*(1.-smoothstep(22.,34.,border));
+      // They lie every way up, thick under the trees and few on the groomed piste.
+      float near=1.-smoothstep(3.,12.,length(vViewPosition));
+      vec2 lay=mix(at,at.yx,step(.5,fract(floor(at.x*1.9)*.37+floor(at.y*1.3)*.61)));
+      vec2 twig=floor(lay*vec2(130.,24.)+vec2(0.,lay.x*5.));
+      float fleck=step(1.-.014*litter*(.05+smoothstep(-3.5,1.5,border)+.5*towLane),cellHash(twig));
+      snow=mix(snow,vec3(.15,.115,.07),.62*fleck*near*(1.-smoothstep(22.,34.,border)));
       diffuseColor.rgb=mix(snow,gneiss*(.8+.7*(surface.r-.45)+.14*stratum)*mix(.66,1.08,cleft),rockMask);
       float fresnel=1.-clamp(dot(normalize(vViewPosition),normalize(vNormal)),0.,1.);
     `).replace('#include <normal_fragment_maps>',`
@@ -393,7 +403,7 @@ function snowMaterial(assets,c){
       float sunny=sunReach(vCoord);
       #if NUM_DIR_LIGHTS > 1
         vec3 skyFill=saturate(dot(normal,directionalLights[1].direction))*directionalLights[1].color*BRDF_Lambert(diffuseColor.rgb);
-        reflectedLight.directDiffuse=skyFill+max(reflectedLight.directDiffuse-skyFill,0.)*sunGain*sunny*mix(vec3(1.),vec3(1.68,1.78,1.5),sunEdge.w);
+        reflectedLight.directDiffuse=skyFill+max(reflectedLight.directDiffuse-skyFill,0.)*sunGain*sunny*mix(vec3(1.),vec3(1.6,1.72,1.48),sunEdge.w);
       #endif
       // An eye that has settled on sunlit snow sees less of the skylight in it.
       reflectedLight.indirectDiffuse*=1.-.45*sunEdge.w*sunny;

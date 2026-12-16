@@ -15,9 +15,9 @@ const mix=(a,b,k)=>a+(b-a)*k
 export const lights=[
   ['#034486','#bbdbfc','#a0bfdf','#bbd7ff','#d0e3ff','#fff2d9',.0068,'#fff5cf', 24.5,12.6,1.67,3.45,'#ffffff'],
   ['#0a3c87','#c3e3ff','#afcbe7','#bddaff','#c5ddfe','#fff6e5',.0057,'#fff9df',24,19,1.78,3.16,'#f0f6ff'],
-  ['#2b5cab','#ffd9a4','#b6c4e4','#8caef4','#bcc6e8','#ffd08e',.0062,'#fff0b8',28,11,2.1,4.6,'#dcd8e8'],
+  ['#2b5cab','#ffd9a4','#98acd8','#8caef4','#bcc6e8','#ffd08e',.0062,'#fff0b8',28,11,2.1,4.6,'#dcd8e8'],
   ['#657997','#d5e4f0','#c1d2e2','#c4dffa','#b1c6d7','#f3f7ff',.0125,'#fff9f2',-31,17,2.45,1.08,'#dbebff'],
-  ['#3a58ad','#ffcbac','#c0c2e6','#8dacf2','#b4c3ec','#ffcc98',.0062,'#ffefc4',32,10,2,4.8,'#e4d4e4'],
+  ['#3a58ad','#ffcbac','#9eaad8','#8dacf2','#b4c3ec','#ffcc98',.0062,'#ffefc4',32,10,2,4.8,'#e4d4e4'],
   ['#031028','#3864a3','#2b4c78','#5e95da','#5e75b4','#93c7ff',.0088,'#d9efff',-27,17,1.28,1.89,'#819ddd']
 ]
 
