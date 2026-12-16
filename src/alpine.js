@@ -238,11 +238,11 @@ function snowMaterial(assets,c){
       float relief=(hollows.b-.5)*(.102+.225*fresh)+(bumps.b-.5)*(.061+.112*fresh);
       // Scoured wind ribs run obliquely across exposed powder.
       float windPhase=dot(at,vec2(3.9,1.15))+macrograin.g*8.+detail.r*1.2;
-      float windMask=smoothstep(1.,4.,border)*(1.-crags)*smoothstep(.1,.55,hollows.b)*(1.-smoothstep(.25,.7,length(fwidth(at))));
+      float windMask=smoothstep(1.,4.,border)*(1.-crags)*(1.-smoothstep(.12,.34,slope))*smoothstep(.1,.55,hollows.b)*(1.-smoothstep(.25,.7,length(fwidth(at))));
       // Sastrugi: long windward ramp, sharp shadowed lee drop.
       float rib=fract(windPhase/6.2832);
       float drop=smoothstep(.76,.82,rib)*(1.-smoothstep(.9,.97,rib));
-      float crest=smoothstep(0.,.8,rib)*(1.-smoothstep(.8,.92,rib))-.5-drop*.9;
+      float crest=.3*smoothstep(0.,.8,rib)*(1.-smoothstep(.8,.92,rib))-.15-drop*.9;
       float ribSlope=(1.-smoothstep(.76,.82,rib))*.7-drop*2.4;
       // The groomer leaves a low windrow where the corduroy meets untouched snow.
       float lip=exp(-pow((border+.55+.35*(detail.b-.5))/.42,2.))*groomed*(1.-crags);
@@ -262,7 +262,7 @@ function snowMaterial(assets,c){
       #include <normal_fragment_maps>
       vec2 wrinkle=(hollows.rg-.50)*(.084+.47*fresh)+(bumps.rg-.50)*(.099+.25*fresh);
       wrinkle.x+=cos(cordFreq)*grooves*.062;
-      wrinkle+=vec2(.22,.065)*windMask*ribSlope;
+      wrinkle+=vec2(.15,.044)*windMask*ribSlope;
       wrinkle+=crags*.42*(surface.rg-.5);
       wrinkle.x+=sign(vTrail.x)*lip*.32*((border+.55)<0.?1.:-1.);
       wrinkle.x+=carveTilt*.38*(1.-crags);
