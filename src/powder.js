@@ -302,7 +302,8 @@ export class SnowFX{
         const back=.21+.53*rand()+r.speed*dt*rand()
         v.x=r.x+ca*offset-back*sa;v.z=-r.d+sa*offset+back*ca
         v.y=r.y+.068-back*sin(r.pitch)+r.bank*offset
-        const force=(.28+p*.88+.36*r.land)*k
+        // A slow skid only lifts a low puff off the edge; the wall of snow needs speed.
+        const force=(.28+p*.88+.36*r.land)*k*(.45+.55*clamp(r.speed/16))
         const throwX=(.78+rand()*5.14)*s*force
         const throwZ=(.20+rand()*.48)*r.speed
         v.vx=throwX*ca+throwZ*sa
