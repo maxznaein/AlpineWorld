@@ -17,6 +17,7 @@ import {medal,targets,validTrace,gap,pilot} from './goals.js'
 import {Project} from './studio.js'
 import {icon,logo} from './icons.js'
 import * as ui from './ui.js'
+import {startWork,debrief} from './work.js'
 
 const $=s=>document.querySelector(s)
 const view=$('#view'),pop=$('#pop'),loading=$('#loading'),canvas=$('#game'),notice=$('#toast')
@@ -28,6 +29,9 @@ let chapter=null,outcome=null,landings=0,liftNext='restart'
 // The career borrows the mountain for one job at a time. The rider's own
 // piste map choice is put back when they leave the story.
 let job=null,working=false,away=null,brief=null,warned=false
+// A work run (night grooming, rescue) steps the rider in place of the plain
+// physics. `duty` asks for one outside the story.
+let work=null,duty=''
 function office(ask=false){
   if(dialogs.at(-1)==='career')dialogs.pop()
   overlay('career')
@@ -182,6 +186,7 @@ function setScreen(name){
 function stopRun(){
   tour.cancel();chapter=null
   career.cancel();job=null
+  work=null
   runControls?.clear()
   runAbort?.abort()
   runControls=runUI=runAbort=null
@@ -215,6 +220,7 @@ async function menu(refresh=false){
   if(session)refresh=true
   leaveRoom()
   stopRun()
+  duty=''
   closeAll()
   relief.dispose()
   const next=currentlySelected()
@@ -317,6 +323,7 @@ function event(name,value){
   if(name==='miss')message('Missed gate   +'+penalty+'s','bad')
   if(name==='field')message(value+' / '+course.moguls.bands.length+' mogul fields','good')
   if(name==='bank')message('Deep snow','',.72)
+  if(name==='work')message(value.text,value.level,value.seconds)
   if(name==='tree')message('Tree!','bad',1.1)
   if(name==='trap')message('Speed trap   '+Math.round(value*3.6)+' km/h','good',1.6)
   if(name==='fall')message(rider.ice>.4?'Lost the edge on ice':'Down. Push back up','bad',1.1)
@@ -331,13 +338,13 @@ function end(){
     displayLobby(session.room)
     return
   }
-  const mode=player.mode
+  const mode=player.mode,shift=work
   const prev=record(course)
   const value=mode==='park'?rider.points:rider.result
-  const pb=value>0&&(!prev||(mode==='park'?value>prev:value<prev))
+  const pb=!shift&&value>0&&(!prev||(mode==='park'?value>prev:value<prev))
   outcome=chapter?tour.finish(chapter,{finished:true,gatePenalties:rider.index-rider.passes,landedJumps:landings}):null
   const verdict=job?career.finish(job,{finished:true,misses:rider.index-rider.passes,hits:rider.hits,falls:rider.falls,top:rider.top,trap:rider.trapSpeed,
-    points:rider.points,landings,medal:medal(course,player.board,value)}):null
+    points:rider.points,landings,medal:medal(course,player.board,value),...shift?.result()}):null
   if(pb){
     write(recordKey(course,mode,player),value)
     if(mode!=='park'&&mode!=='free')keepGhost(recordKey(course,mode,player),rider.trace)
@@ -348,6 +355,7 @@ function end(){
   view.innerHTML=''
   world.cameraMode='wide'
   overlay(ui.stats(course,rider,best(course),pb,goal))
+  if(shift)debrief(pop,shift,rider)
   if(verdict&&verdict.status!=='ignored'){
     const btn=pop.querySelector('[data-do="restart"]')
     btn.dataset.do='career'
@@ -387,6 +395,8 @@ function start(inStory=false){
   brief=job?career.view().item:null
   warned=false
   rider=spawn(course,player.board)
+  work=startWork(brief?.work||duty,course,rider)
+  world.setWork(work)
   const saved=prefs.ghost&&!session&&course.mode!=='park'&&course.mode!=='free'?read('ghost.'+recordKey(course,player.mode,player)):null
   pace=validTrace(saved)?{trace:saved,i:0,owed:penalty*Math.max(0,Math.round(((record(course)||0)-(saved.length-1)/10)/penalty))}:null
   world.setGhost(pace?.trace,player.board,look())
@@ -406,7 +416,7 @@ function updateHUD(){
   h.speed.parentElement.style.setProperty('--sweep',Math.min(260,speed*2.22)+'deg')
   h.bar.style.setProperty('--progress',clamp(r.d/c.length))
   h.clock.textContent=elapsedText((session?Math.max(r.time,-session.remaining()):r.time)+penalty*(r.index-r.passes))
-  h.gates.textContent=c.moguls?r.fields+' / '+c.moguls.bands.length+' fields':timed(c.mode)?r.passes+' / '+c.gates.length+' gates':c.mode==='park'?(r.air>.1?Math.round(Math.abs(r.spin/Math.PI*180))+'°':r.points+' pts'):c.mode==='glade'&&r.hits?r.hits+' tree'+(r.hits===1?'':'s')+' hit':Math.max(0,Math.round(c.length-r.d))+' m left'
+  h.gates.textContent=work?work.hud(r):c.moguls?r.fields+' / '+c.moguls.bands.length+' fields':timed(c.mode)?r.passes+' / '+c.gates.length+' gates':c.mode==='park'?(r.air>.1?Math.round(Math.abs(r.spin/Math.PI*180))+'°':r.points+' pts'):c.mode==='glade'&&r.hits?r.hits+' tree'+(r.hits===1?'':'s')+' hit':Math.max(0,Math.round(c.length-r.d))+' m left'
   // What is under the skis right now, when it is anything but packed snow.
   const under=!r.contact?'':r.ice>.5?'Ice':r.wet>.5?'Slush':r.sink>.07?'Deep snow':r.pile>.4?'Pushed-up snow':r.soft>.55?'Soft snow':r.crust>.5?'Wind crust':r.packed>.55&&c.m.snow>22?'Your track':''
   if(h.snow&&h.snow.textContent!==under){h.snow.textContent=under;h.snow.className=under==='Ice'?'ice':under?'on':''}
@@ -427,7 +437,7 @@ function updateHUD(){
   if(h.launch.dataset.sign!==sign){
     h.launch.dataset.sign=sign
     const tip=c.moguls?'Carve between the bumps':c.mode==='race'?'Ride between the flags':c.mode==='slalom'?'Quick turns. Set each one early':c.mode==='downhill'?'Tuck the straights. Speed trap ahead':c.mode==='cross'?'Ride the banks, absorb the rollers':c.mode==='glade'?'Follow the open lane through the trees':c.mode==='park'?'Spin with a turn. Hold Tuck to grab':'Drag anywhere to carve'
-    h.launch.innerHTML=sign?sign+(countdown>0?'<small>'+(job&&hint(brief)||tip)+'</small>':''):''
+    h.launch.innerHTML=sign?sign+(countdown>0?'<small>'+(job&&hint(brief)||work?.tip||tip)+'</small>':''):''
   }
 }
 function pause(){
@@ -553,7 +563,8 @@ function frame(t){
     }
     accumulator+=dt
     while(accumulator>=step&&!rider.ended){
-      tick(rider,course,runControls.input,step,prefs.assist,event)
+      if(work)work.tick(rider,course,runControls.input,step,prefs.assist,event)
+      else tick(rider,course,runControls.input,step,prefs.assist,event)
       accumulator-=step
     }
     updateHUD()
@@ -602,9 +613,18 @@ if(__TEST__)window.testGame={simulateStory(){
 },simulateJob(){
   const limit=career.view().item?.need?.top
   for(let i=0;i<60000&&!rider.ended;i++){
-    tick(rider,course,{steer:pilot(course,rider)??0,jump:course.mode==='park'&&rider.contact&&rider.launch>0,brake:!!limit&&rider.speed*3.6>limit-12},step,true,event)
+    if(work)work.tick(rider,course,work.pilot(rider),step,true,event)
+    else tick(rider,course,{steer:pilot(course,rider)??0,jump:course.mode==='park'&&rider.contact&&rider.launch>0,brake:!!limit&&rider.speed*3.6>limit-12},step,true,event)
   }
   if(rider.ended)end()
   return {ended:rider.ended,view:career.view()}
-},get session(){return session},tour,career,get world(){return world},get player(){return player},get course(){return course},get screen(){return screen},get r(){return rider},get dialogs(){return dialogs},get ready(){return !busy},get controls(){return runControls},project,action,frame,redraw,get launch(){return countdown}}
+},async work(kind,n=player.n,r=player.r,day=player.day){
+  // Start a free ride on that run with a work task, as a story job with `work` would.
+  Object.assign(player,{n,r,mode:'free',day:day||''})
+  await menu()
+  if(busy)return false
+  duty=kind
+  start()
+  return !!work
+},get task(){return work},get session(){return session},tour,career,get world(){return world},get player(){return player},get course(){return course},get screen(){return screen},get r(){return rider},get dialogs(){return dialogs},get ready(){return !busy},get controls(){return runControls},project,action,frame,redraw,get launch(){return countdown}}
 boot()

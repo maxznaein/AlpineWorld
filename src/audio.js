@@ -33,6 +33,8 @@ export class MountainSound {
       this.gale=layer(240,.9,1.4)
       this.rasp=layer(3100,1.6,3.1)
       this.squeak=layer(2050,7,.4)
+      // The diesel of the snowcat on a grooming shift.
+      this.motor=layer(74,2.4,2.9)
       ctx.resume().catch(()=>{})
     } catch {this.ctx=null}
   }
@@ -61,6 +63,9 @@ export class MountainSound {
     const cold=clamp((-(this.temp??0)-8.5)/4)
     this.squeak.gain.setTargetAtTime(action&&r.contact?cold*(.05*carve+.035*(r?.press||0))*(1-ice)*clamp(1.4-v*1.5):0,now,.05)
     this.squeak.hz.setTargetAtTime(1900+500*carve,now,.1)
+    const rev=action&&r.engine!=null?r.engine:-1
+    this.motor.gain.setTargetAtTime(rev<0?0:.34+.4*rev,now,.15)
+    this.motor.hz.setTargetAtTime(62+46*Math.max(0,rev),now,.25)
   }
   tone(f,d=.16,vol=.09,delay=0){
     if(!this.master||!this.enabled)return
