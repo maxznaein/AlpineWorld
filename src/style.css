@@ -537,3 +537,26 @@ p.say.sms small{color:#9db5c9}
 .forecast .switch.wrap button{flex:1 1 30%;height:calc(var(--btn) * .7);font-size:.9em}
 .report{margin:4px 0 0;padding-left:1.15em;display:grid;gap:4px}
 .report li{line-height:1.35}
+
+/* Lift gate and pass */
+.gate{position:fixed;left:50%;top:max(18px,env(safe-area-inset-top));transform:translateX(-50%);display:flex;align-items:center;gap:12px;padding:10px 18px 10px 12px;border-radius:99px;background:var(--glass);backdrop-filter:blur(10px);animation:gate 4.2s ease forwards;pointer-events:none;z-index:5}
+.gate i{width:16px;height:16px;border-radius:50%;background:#58e08a;box-shadow:0 0 0 4px #58e08a33,0 0 14px #58e08a}
+.gate span{display:grid}.gate b{font-weight:800}.gate small{color:var(--pale);font-size:.8em}
+@keyframes gate{0%{opacity:0;transform:translate(-50%,-12px)}8%,78%{opacity:1;transform:translate(-50%,0)}100%{opacity:0;transform:translate(-50%,-8px)}}
+.pass-card{position:relative;display:grid;gap:6px;padding:16px 18px 44px;border-radius:16px;color:#071522;background:linear-gradient(135deg,#eef4f9,#b9c9d8);box-shadow:0 8px 24px #0005;overflow:hidden}
+.pass-card.tier-1{background:linear-gradient(135deg,#d7f0ff,#7fc4f3)}
+.pass-card.tier-2{background:linear-gradient(135deg,#f3ffc0,#c5e63a)}
+.pass-card.tier-3{background:linear-gradient(135deg,#ffe9a8,#e7a92e)}
+.pass-card .flex span{font:800 .8em/1 Condensed,system-ui;letter-spacing:.12em;text-transform:uppercase}
+.pass-card .flex b{font-weight:800}
+.pass-card strong{font:800 1.7em/1.1 Condensed,system-ui;letter-spacing:.06em}
+.pass-card small{opacity:.75}
+.pass-card .bars{position:absolute;left:18px;right:18px;bottom:12px;height:22px;background:repeating-linear-gradient(90deg,#071522 0 2px,transparent 2px 5px,#071522 5px 6px,transparent 6px 10px,#071522 10px 13px,transparent 13px 15px)}
+.pass-stats{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+.pass-stats div{background:var(--soft);border-radius:12px;padding:10px 12px;display:grid;gap:2px;min-width:0}
+.pass-stats b{font:800 1.4em/1 Condensed,system-ui;white-space:nowrap}
+.pass-stats span{color:var(--pale);font-size:.74em}
+.resorts{display:flex;flex-wrap:wrap;gap:6px 12px}
+.resorts span{display:inline-flex;align-items:center;gap:6px;opacity:.38}
+.resorts span.been{opacity:1}
+body[data-screen="lift"] .lift-skip{pointer-events:auto}

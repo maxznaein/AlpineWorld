@@ -8,6 +8,7 @@ import {controls,draggable} from './input.js'
 import {makeCourse,mountains,atlasPeaks,timed,clamp} from './trails.js'
 import {parseDay} from './day.js'
 import {makePack} from './snowpack.js'
+import {createPass,liftFor} from './lifts.js'
 import {defaultBoard,defaultSkier} from './rider.js'
 import {step,tick,spawn,elapsedText,penalty} from './physics.js'
 import {MountainSound} from './audio.js'
@@ -22,6 +23,7 @@ const view=$('#view'),pop=$('#pop'),loading=$('#loading'),canvas=$('#game'),noti
 const player=loadPlayer(),prefs=player.prefs,project=new Project(),sound=new MountainSound(prefs.sound)
 const tour=createTour(atlasPeaks,{getItem:key=>localStorage.getItem(key),setItem:(key,value)=>localStorage.setItem(key,value)})
 const career=createCareer({getItem:key=>localStorage.getItem(key),setItem:(key,value)=>localStorage.setItem(key,value)})
+const pass=createPass({getItem:key=>localStorage.getItem(key),setItem:(key,value)=>localStorage.setItem(key,value)},mountains)
 let chapter=null,outcome=null,landings=0,liftNext='restart'
 // The career borrows the mountain for one job at a time. The rider's own
 // piste map choice is put back when they leave the story.
@@ -360,11 +362,15 @@ function end(){
 }
 // Ride the chair back to the top between runs, then continue as the primary finish button would.
 function liftRide(){
-  liftNext=outcome?'story':'restart'
+  liftNext=outcome?'story':job||working?'career':'restart'
+  if(pop.querySelector('[data-do="career"]'))liftNext='career'
+  const kind=liftFor(course),ride=pass.scan(course.m.id,kind,course.drop)
   closeAll()
   setScreen('lift')
+  world.liftKind=kind
   world.view('lift')
-  view.innerHTML=ui.button('lift-skip','jump','Skip to top','glass lift-skip')
+  view.innerHTML=ride.ok?ui.gate(course,kind,ride):ui.button('lift-skip','jump','Skip to top','glass lift-skip')
+  sound.tone(ride.upgraded?1175:880)
 }
 function start(inStory=false){
   if(!course||busy)return
@@ -456,6 +462,7 @@ function action(str){
     case 'restart-career':if(a==='yes'){career.reset();office()}else office(true);break
     case 'chapter':chapterRun(+a);break
     case 'lift':liftRide();break
+    case 'pass':overlay(ui.pass(pass.view()));break
     case 'forecast':if(!session)overlay(ui.forecast(course,parseDay(player.day)));break
     case 'hour':case 'sky':case 'day-reset':{
       if(session)break

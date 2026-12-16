@@ -6,6 +6,7 @@ import {modes} from './config.js'
 import {elapsedText,penalty} from './physics.js'
 import {cast,members,majority} from './career.js'
 import {hours,skies as weathers} from './day.js'
+import {liftNames,liftFor,tiers} from './lifts.js'
 export const dist=c=>(c.distance/1000).toFixed(2)+' km'
 export const num=x=>x.toLocaleString('en-US')
 export const button=(a,i,txt='',cls='',attrs='')=>`<button type="button" data-do="${a}" class="${cls}" ${attrs}>${i?icon(i):''}${txt?'<span>'+txt+'</span>':''}</button>`
@@ -51,7 +52,7 @@ export function home(c,b,settings,best,medal=-1){
       </div>
     </div>
     <div class="menu-foot">
-      ${button('help','help','How to play','text-btn')}
+      ${button('help','help','How to play','text-btn')}${button('pass','pin','Lift pass','text-btn')}
       ${best?`<span class="record">${medal>=0?medalTag(medal):icon('medal',18)} Best ${best}</span>`:''}
     </div>
   </section>`
@@ -153,9 +154,31 @@ export function stats(c,r,best,record,goal=null){
       ${c.trap&&r.trapSpeed?metric('tuck',Math.round(r.trapSpeed*3.6)+' km/h','Speed trap'):metric('tuck',Math.round(r.top*3.6)+' km/h','Top speed')}
       ${park&&r.grabs?metric('jump',r.grabs+' grab'+(r.grabs===1?'':'s'),'Held'):metric('jump',r.maxAir.toFixed(2)+' s','Best air')}
     </div>
-    <div class="actions-list">${button('restart','restart','Ride again','primary')}${button('lift','jump','Chairlift up','glass')}
+    <div class="actions-list">${button('restart','restart','Ride again','primary')}${button('lift','jump',liftNames[liftFor(c)]+' up','glass')}
       <div class="pair">${button('end-map','map','Piste map','glass')}${button('quit','home','Mountain','glass')}</div>
     </div>`,'results','quit')
+}
+// The reader at the lift gate: a light, a beep and what the pass now says.
+export function gate(c,kind,ride){
+  return `<div class="gate" role="status"><i></i><span><b>${ride.upgraded?ride.tier+' issued':ride.first?'Welcome to '+c.m.name:'Pass accepted'}</b>
+    <small>${liftNames[kind]} · ride ${ride.here} at ${c.m.name}</small></span></div>${button('lift-skip','jump','Skip to top','glass lift-skip')}`
+}
+export function pass(v){
+  const stat=(n,label)=>`<div><b>${n}</b><span>${label}</span></div>`
+  return modal('Lift pass',`
+  <div class="scroll prefs passbook">
+    <div class="pass-card tier-${v.level}">
+      <div class="flex"><span>AlpineWorld</span><b>${v.tier}</b></div>
+      <strong>${v.number||'Not yet scanned'}</strong>
+      <small>Valid on all ${v.count} mountains · every lift</small>
+      <span class="bars" aria-hidden="true"></span>
+    </div>
+    ${!v.saved?'<p>Storage unavailable. The pass may only last this session.</p>':''}
+    <div class="ledger pass-stats">${stat(num(v.total),'lifts ridden')}${stat(num(v.climbed)+' m','climbed by lift')}${stat(v.resorts.length+' / '+v.count,'resorts')}</div>
+    <p class="resorts">${mountains.map(m=>`<span class="${v.resorts.includes(m.id)?'been':''}"><i class="flag flag-${m.id}"></i>${m.name}</span>`).join('')}</p>
+    <p>${Object.entries(liftNames).map(([k,name])=>`${name} ${v.by[k]}`).join(' · ')}</p>
+    <p><small>${v.next?`${v.next.left} more ride${v.next.left===1?'':'s'} to a ${v.next.name.toLowerCase()}.`:'There is no pass above this one.'} Take a lift from the results screen after any run. Nothing is locked: the pass only keeps count.</small></p>
+  </div>`,'settings')
 }
 // The hour and the sky decide what the snow is like. Each combination
 // keeps its own records, so a slushy afternoon never spoils a morning time.

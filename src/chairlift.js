@@ -1,6 +1,7 @@
 import * as T from 'three'
 import {vec,group,Parts,put,disposeTree,PI} from './mesh.js'
 import {clamp} from './trails.js'
+import {dragKind} from './lifts.js'
 
 const steel='#415768',dark='#1e2d3e',snow='#eef6ff',orange='#ed5421'
 const radius=2.32,arc=PI*radius
@@ -85,7 +86,7 @@ function chair(occupied){
 // Beginner drag lift: a straight T-bar line up the last stretch of the easy run,
 // on the side away from the chairlift, kept clear of the piste edge.
 export function dragLine(c){
-  if(c.route!==0)return null
+  if(c.route!==0&&c.route!==4)return null
   const d0=c.length-205,d1=c.length-28,edge=d=>c.center(d)-c.half(d)
   let xa=edge(d0)-7,xb=edge(d1)-7,push=0
   const at=d=>xa+(xb-xa)*(d-d0)/(d1-d0)
@@ -129,10 +130,18 @@ class DragLift{
     const count=Math.round(2*this.length/13),m=new T.MeshLambertMaterial({color:'#2b3440'})
     const rope=new T.CylinderGeometry(.012,.012,1,4).translate(0,-.5,0)
     const box=new T.BoxGeometry(.22,.5,.16).translate(0,-.35,0)
-    const bar=new Parts().bar('#f2c21b',.035,[-.55,0,0],[.55,0,0]).bar('#f2c21b',.03,[0,0,0],[0,.35,0]).geo()
+    // A T-bar carries two riders side by side. A button is one small
+    // disc on a pole that goes between the legs.
+    this.kind=dragKind(c)
+    const bar=this.kind==='button'
+      ?new Parts().add(new T.CylinderGeometry(.15,.15,.035,12).rotateX(PI/2),'#f2c21b',0,.02,0).bar('#f2c21b',.022,[0,0,0],[0,.4,0]).geo()
+      :new Parts().bar('#f2c21b',.035,[-.55,0,0],[.55,0,0]).bar('#f2c21b',.03,[0,0,0],[0,.35,0]).geo()
     this.parts=[rope,box,bar].map(g=>{const im=new T.InstancedMesh(g,g===bar?mat:m,count);im.frustumCulled=false;this.root.add(im);return im})
     this.count=count
+    this.sheave=sheave
   }
+  // Distance up the line of bar i, as update() draws it.
+  along(time,i){return (time*2.4+i*2*this.length/this.count)%(2*this.length)}
   update(time){
     const {d0,d1,at}=this.line,L=this.length,o=new T.Object3D(),[rope,box,bar]=this.parts
     for(let i=0;i<this.count;i++){

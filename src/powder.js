@@ -276,7 +276,6 @@ export class SnowFX{
     this.contact.material.opacity=.61*(1-smooth(0,1.8,r.jump))
     this.spray.mesh.visible=ride
     this.tracks.mesh.visible=ride
-    this.tracks.old.visible=ride
     if(ride){
       this.tracks.update(r)
       const k=clamp(r.speed/22)
