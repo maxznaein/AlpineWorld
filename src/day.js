@@ -10,14 +10,22 @@ const mix=(a,b,k)=>a+(b-a)*k
 
 // Sky top, horizon, mist, sky fill, reflected fill, direct light, haze, sun,
 // azimuth, altitude, diffuse and directional intensities, forest exposure.
+// Sets 2 and 4 are the sunset and sunrise mountains: a warm band on the
+// horizon under a blue sky, gold light and blue shade.
 export const lights=[
   ['#034486','#bbdbfc','#a0bfdf','#bbd7ff','#d0e3ff','#fff2d9',.0068,'#fff5cf', 24.5,12.6,1.67,3.45,'#ffffff'],
   ['#0a3c87','#c3e3ff','#afcbe7','#bddaff','#c5ddfe','#fff6e5',.0057,'#fff9df',24,19,1.78,3.16,'#f0f6ff'],
-  ['#3c6295','#ffd294','#e7c6b9','#afbfef','#dec9c9','#ffbd78',.0073,'#fff3ba',28,11,1.6,4.6,'#f7ded4'],
+  ['#2b5cab','#ffd9a4','#98acd8','#8caef4','#bcc6e8','#ffd08e',.0062,'#fff0b8',28,11,2.1,4.6,'#dcd8e8'],
   ['#657997','#d5e4f0','#c1d2e2','#c4dffa','#b1c6d7','#f3f7ff',.0125,'#fff9f2',-31,17,2.45,1.08,'#dbebff'],
-  ['#545ca4','#ffc09d','#e9bec7','#a6b8ec','#b4c3e8','#ffa060',.0072,'#fff2c2',32,10,1.44,4.9,'#ffd6db'],
+  ['#3a58ad','#ffcbac','#9eaad8','#8dacf2','#b4c3ec','#ffcc98',.0062,'#ffefc4',32,10,2,4.8,'#e4d4e4'],
   ['#031028','#3864a3','#2b4c78','#5e95da','#5e75b4','#93c7ff',.0088,'#d9efff',-27,17,1.28,1.89,'#819ddd']
 ]
+
+// The ends of a bluebird day in midwinter: no cloud and no haze, a deep
+// sky paling to cyan at the horizon, cream light on what the low sun still
+// reaches and clear blue skylight on everything else.
+const dawn=['#3f69c0','#7ab6fb','#9dbfee','#86aaf0','#a4baf0','#ffe2b0',.0048,'#fff3d0',29,10.5,2.2,4.5,'#c2cff0']
+const dusk=['#3a62b8','#80b6f8','#9ab8e8','#80a2ee','#9fb4ea','#ffd094',.005,'#ffeabc',-30,8.5,2.1,4.7,'#b9c6ea']
 
 // Sun strength on the snow, how far the air has warmed since mid-morning
 // (degrees under a clear sky) and how many people have been down since
@@ -59,11 +67,11 @@ function light(m,hour,sky){
     return {set,look:3}
   }
   let set,look=0
-  if(hour===0){set=blend(lights[4],noon,.3);look=4}
+  if(hour===0){set=[...dawn];look=4}
   else if(hour===1)set=[...noon]
   else if(hour===2){set=[...noon];set[8]=7;set[9]=27;set[11]*=1.06}
-  else if(hour===3){set=blend(noon,lights[2],.28);set[8]=-26;set[9]=15}
-  else{set=[...lights[2]];set[8]=-30;set[9]=8.5;look=2}
+  else if(hour===3){set=blend(noon,dusk,.3);set[8]=-26;set[9]=15}
+  else{set=[...dusk];look=2}
   // Meltwater in the air on a thaw, hard clarity in a frost.
   if(sky.id==='thaw')set[6]*=1.18
   if(sky.id==='frost')set[6]*=.82
