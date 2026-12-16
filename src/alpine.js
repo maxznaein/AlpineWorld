@@ -72,7 +72,7 @@ uniform sampler2D rangeMap;
 uniform sampler2D grain;
 uniform vec3 topCol,horizon,sunCol,sunDir,valleyCol,glowCol,shadeCol;
 uniform vec4 farSun;
-uniform float clock,weather,cirrus,sunSeen;
+uniform float clock,weather,cirrus,sunSeen,aurora;
 varying vec3 vRay;
 const float PI=3.14159265359;
 float fbm(vec2 x){
@@ -110,8 +110,8 @@ void main(){
     float u=alt-.10-.056*sin(az*6.+clock*.04)-.16*f;
     float streak=texture2D(grain,vec2(az*1.31+clock*.003,alt*.082)).r;
     float light=exp(-abs(u)*13.)*(.22+streak*.7)*seam;
-    sky+=vec3(.043,.65,.36)*light*smoothstep(-.05,.04,u);
-    sky+=vec3(.23,.05,.34)*exp(-abs(u-.13)*11.)*streak*seam;
+    sky+=vec3(.043,.65,.36)*light*smoothstep(-.05,.04,u)*aurora;
+    sky+=vec3(.23,.05,.34)*exp(-abs(u-.13)*11.)*streak*seam*aurora;
     sky+=stars(vec2(az,alt)*135.)*.78;
   }
   vec4 hills=texture2D(rangeMap,clamp(uv,.001,.999));
@@ -162,7 +162,7 @@ export class Atmosphere{
       vertexShader:skyVS, fragmentShader:skyFS,
       depthWrite:false,depthTest:true,side:T.BackSide,
       uniforms:{rangeMap:{value:assets.range},grain:{value:assets.noise},topCol:linearColor(top),horizon:linearColor(lower),
-        sunCol:linearColor(glow),sunDir:{value:sunDir},clock:{value:0},weather:{value:w},
+        sunCol:linearColor(glow),sunDir:{value:sunDir},clock:{value:0},weather:{value:w},aurora:{value:m.dark?0:1},
         // Bluebird means it: only a trace of cirrus. The valley fills with the shade colour, not the sky's.
         cirrus:{value:mix(.1,1,clamp(shade.haze*1.6))},valleyCol:{value:new T.Color(low?mist:lower).convertLinearToSRGB().multiply(new T.Color(mix(1,.7,low),mix(1,.78,low),mix(1,.94,low)))},
         // Height on the far range of the sun line, how strongly it is drawn, and how tan the rock is.

@@ -260,8 +260,8 @@ export class World {
     this.liftDone=s>=total-.3
     const {point,yaw}=sample(s%total)
     const d=-point.z,r={...this.idle,d,x:point.x,y:point.y-1.4,speed:0}
-    this.field.update(d)
-    this.scenery.update(d,false,this.wind,this.quality)
+    this.field.update(d-150)
+    this.scenery.update(d-150,false,this.wind,this.quality)
     this.sky.update(time,r,false)
     this.lift.update(this.liftClock,d,this.wind)
     chairs.seats[this.liftSeat].visible=false

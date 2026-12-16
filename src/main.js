@@ -19,7 +19,7 @@ import {medal,targets,validTrace,gap,pilot} from './goals.js'
 import {Project} from './studio.js'
 import {icon,logo} from './icons.js'
 import * as ui from './ui.js'
-import {startWork,debrief} from './work.js'
+import {startWork,debrief,afterDark} from './work.js'
 
 const $=s=>document.querySelector(s)
 const view=$('#view'),pop=$('#pop'),loading=$('#loading'),canvas=$('#game'),notice=$('#toast')
@@ -36,14 +36,14 @@ let chapter=null,outcome=null,landings=0,liftNext='restart'
 let job=null,working=false,away=null,brief=null,warned=false,ends=null
 // A work run (night grooming, rescue) steps the rider in place of the plain
 // physics. `duty` asks for one outside the story.
-let work=null,duty=''
+let work=null,duty='',night=false
 function office(ask=false){
   if(dialogs.at(-1)==='career')dialogs.pop()
   overlay('career')
   if(ask)pop.innerHTML=ui.career(career.view(),true)
 }
 function leaveCareer(){
-  working=false
+  working=false;night=false
   view.classList.remove('blackout')
   if(away){[player.n,player.r,player.mode,player.day]=away;away=null}
 }
@@ -52,7 +52,7 @@ async function jobRun(){
   if(item.type!=='job')return
   sound.unlock()
   away??=[player.n,player.r,player.mode,player.day]
-  player.n=item.n;player.r=item.r;player.mode=item.mode;player.day=item.day||''
+  player.n=item.n;player.r=item.r;player.mode=item.mode;player.day=item.day||'';night=item.work==='groom'
   await menu()
   if(!busy){working=true;start()}
 }
@@ -278,7 +278,8 @@ function syncSettings(){
 }
 function currentlySelected(){
   const {n,r,mode}=player
-  return makeCourse(n,r,project.get(n,r),mode,parseDay(player.day))
+  const c=makeCourse(n,r,project.get(n,r),mode,parseDay(player.day))
+  return night?afterDark(c):c
 }
 function record(c,mode=player.mode){
   const v=read(recordKey(c,mode,player))
@@ -744,7 +745,8 @@ if(__TEST__)window.testGame={simulateStory(){
   return {ended:rider.ended,view:career.view()}
 },async work(kind,n=player.n,r=player.r,day=player.day){
   // Start a free ride on that run with a work task, as a story job with `work` would.
-  Object.assign(player,{n,r,mode:'free',day:day||''})
+  night=day==='night'
+  Object.assign(player,{n,r,mode:'free',day:night?'4-4':day||''})
   await menu()
   if(busy)return false
   duty=kind

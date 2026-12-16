@@ -4,6 +4,14 @@
 // physics tick and reports what the job is judged on.
 import {GroomRun,Snowcat} from './groomer.js'
 import {RescueRun,RescueView} from './rescue.js'
+import {lights} from './day.js'
+
+// A grooming shift is driven after the lifts close. The course keeps its
+// snow and takes the night's light, with stars and no aurora.
+export function afterDark(c){
+  if(c.m.weather!==5){c.m={...c.m,weather:5,light:lights[5],dark:true};c.dayKey=(c.dayKey||'')+'n'}
+  return c
+}
 
 // Returns null for an ordinary ride. `rider` is the freshly spawned state.
 export function startWork(kind,course,rider){
