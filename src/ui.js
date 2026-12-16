@@ -7,6 +7,7 @@ import {elapsedText,penalty} from './physics.js'
 import {cast,members,majority} from './career.js'
 import {hours,skies as weathers} from './day.js'
 import {liftNames,liftFor,tiers} from './lifts.js'
+import {unlocked} from './roam.js'
 export const dist=c=>(c.distance/1000).toFixed(2)+' km'
 export const num=x=>x.toLocaleString('en-US')
 export const button=(a,i,txt='',cls='',attrs='')=>`<button type="button" data-do="${a}" class="${cls}" ${attrs}>${i?icon(i):''}${txt?'<span>'+txt+'</span>':''}</button>`
@@ -42,6 +43,7 @@ export function home(c,b,settings,best,medal=-1){
         <h1 class="${m.name.length>=7?'long':''}">${m.name}</h1>
         ${skies(m)}
         <button class="report-btn" data-do="forecast" aria-label="Snow report. Choose the hour and the weather">${icon('timer',17)}<span><b>${c.day?c.day.clock+' · '+c.day.label:'Snow report'}</b><small>${c.day?c.day.notes[0]:'Choose the hour and the weather'}</small></span>${icon('right',16)}</button>
+        ${roamEntry(m)}
       </div>
       <div class="play-block">
         <button class="run-pick" data-do="map" aria-label="Change run on piste map">${dot(c.route)}<strong>${c.name}</strong><i></i><span>${dist(c)}</span>${icon('down',16)}</button>
@@ -337,4 +339,51 @@ export function career(v,ask=false){
     ${body}
     <div class="pair foot">${button('story','map','Winter atlas','text-btn')}${v.step&&it.type!=='vote'?button(ask?'restart-career:yes':'restart-career','restart',ask?'Really start over?':'Start over','text-btn'):''}</div>
     </div>`,'book','quit')
+}
+
+// Free roam: a whole day on one mountain, opened by winning the story.
+const padlock='<svg class="icon" aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.88" stroke-linecap="round" stroke-linejoin="round"><rect x="4.5" y="10.5" width="15" height="10.5" rx="2.4"/><path d="M8 10.5V7.2a4 4 0 0 1 8 0v3.3"/></svg>'
+export const roamLine='Win the story to open free roam'
+export function roamEntry(m,open=(()=>{try{return unlocked(localStorage)}catch{return false}})()){
+  return `<button class="report-btn roam-btn ${open?'':'locked'}" data-do="roam" aria-label="Free roam. ${open?'A whole day on '+m.name+', lift after lift':roamLine}">${icon('route',17)}<span><b>Free roam</b><small>${open?'A whole day on '+m.name+', lift after lift':roamLine}</small></span>${open?icon('right',16):padlock}</button>`
+}
+// Where the run clock would be: the hour of the day, and the day so far.
+export const roamChip=v=>`<div class="roam-chip" aria-label="Free roam. ${v.label}, lap ${v.laps+1}"><b>${v.clock}</b><span>${v.label}</span><small>Lap ${v.laps+1} · ↓ ${num(v.vertical)} m today</small></div>`
+const roamTile=(i,v,k)=>`<div class="metric">${icon(i,20)}<b>${v}</b><span>${k}</span></div>`
+// At the bottom of a run: no times, only the way back up.
+export function roamBase(c,r,v,kinds){
+  return modal(c.name,`
+    <p class="sub">${c.m.name} · lap ${v.laps} done · ${v.left===1?'one more before the lifts close':'next up '+v.clock+', '+v.label.toLowerCase()}</p>
+    <div class="metrics">${roamTile('peak',num(c.drop)+' m','This run')}${roamTile('tuck',Math.round(r.top*3.6)+' km/h','Top speed')}${roamTile('mountain',num(v.vertical)+' m','Today')}</div>
+    <div class="actions-list">${kinds.map((k,i)=>button('roam-lift:'+k,'jump',liftNames[k]+' up',i?'glass':'primary')).join('')}
+      ${button('roam-end','home','Call it a day','text-btn')}
+    </div>`,'results roam-base','roam-end')
+}
+// The board at the top station: every run on the mountain and what the
+// snow is doing this hour. `list` is the five courses as they are now.
+export function roamBoard(v,list){
+  const m=list[0].m,d=list[0].day,n=list[0].mountain
+  return `<div class="shade"><section role="dialog" aria-modal="true" aria-label="Trail board, ${m.name}" class="panel modal roam-board">
+    <div class="summit">
+      <div class="flex">${region(m)}<small class="count">0${n+1} / 0${mountains.length}</small></div>
+      <div class="flex"><h2>${m.name}</h2><div class="flex arrows">${circle('roam-peak:-1','left','Previous mountain')}${circle('roam-peak:1','right','Next mountain')}</div></div>
+    </div>
+    <p class="sub">${icon('clock',15)}<b>${v.clock} · ${v.label}</b> · ${d?d.sky.label+' · '+d.air+'°C · '+d.notes[0]:m.sky}</p>
+    <div class="course-list scroll">
+      ${list.map(c=>`<button data-do="roam-run:${c.route}" class="course">
+        ${dot(c.route)}<span><b>${c.name}</b><small>${grades[c.route]} · ${dist(c)} · ↓ ${c.drop} m · ${liftNames[liftFor(c)]}</small></span>${icon('play',15)}
+      </button>`).join('')}
+    </div>
+    <div class="roam-foot"><small>Lap ${v.laps+1} of the day · ↓ ${num(v.vertical)} m so far</small>${button('roam-end','home','Call it a day','text-btn')}</div>
+  </section></div>`
+}
+export function roamDay(s){
+  const rode=Object.entries(liftNames).filter(([k])=>s.lifts[k]).map(([k,name])=>name+' '+s.lifts[k]).join(' · ')
+  const t=s.totals
+  return modal(s.full?'Last lift':'Day done',`
+    <p class="sub">${s.runs?s.peaks.map(n=>mountains[n].name).join(' · ')+' · '+s.from+(s.until===s.from?'':' to '+s.until):'Nothing skied yet. The lifts are still turning.'}</p>
+    <div class="metrics">${roamTile('route',s.runs,s.runs===1?'Run':'Runs')}${roamTile('mountain',num(s.vertical)+' m','Vertical')}${roamTile('tuck',Math.round(s.top*3.6)+' km/h','Top speed')}${roamTile('brake',s.falls,s.falls===1?'Fall':'Falls')}</div>
+    <p class="roam-lifts">${icon('jump',16)}<span>${rode?'Lifts ridden · '+rode:'No lifts ridden'}</span></p>
+    <p><small>${t.days?`All your roaming: ${num(t.days)} day${t.days===1?'':'s'} · ${num(t.runs)} run${t.runs===1?'':'s'} · ${num(t.vertical)} m of vertical.`:'A day counts once a run is finished.'}${t.saved?'':' Storage unavailable: the total may only last this session.'}</small></p>
+    <div class="actions-list">${button('roam-again','restart','Roam again','primary')}${button('quit','home','Home','glass')}</div>`,'results roam-day','quit')
 }
