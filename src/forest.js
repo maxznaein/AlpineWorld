@@ -1,7 +1,7 @@
 import * as T from 'three'
 import {vec,group,put,disposeTree,TAU} from './mesh.js'
 import {random,clamp,mix,smooth} from './trails.js'
-import {lightSets} from './alpine.js'
+import {lightSets,sunGLSL,sunShade} from './alpine.js'
 import {windGLSL,shelter} from './wind.js'
 import {cable,dragLine} from './chairlift.js'
 const {abs,min,max,sin,cos,round,floor,atan2,exp,pow,hypot}=Math
@@ -25,7 +25,12 @@ vec2 treeBend(vec2 root,float h,float k,float open){
 function sway(material,uniforms,instanced){
   material.onBeforeCompile=s=>{
     Object.assign(s.uniforms,uniforms)
-    s.vertexShader=swayGLSL+(instanced?'attribute float open;\n':'attribute vec4 bend;\n')+s.vertexShader.replace('#include <project_vertex>',instanced?`
+    // Firs below the sun line are near-black against the lit range, their
+    // snow loads blue. A crown that stands up into the sun is gold from the top.
+    s.fragmentShader='uniform vec3 treeShade,treeSun;uniform float deepen;varying float vSun;\n'+s.fragmentShader.replace('#include <color_fragment>',`
+      #include <color_fragment>
+      diffuseColor.rgb*=mix(1.,smoothstep(.0,.3,dot(diffuseColor.rgb,vec3(.34))),deepen*(1.-vSun))*mix(treeShade,treeSun,vSun);`)
+    s.vertexShader=swayGLSL+sunGLSL+'varying float vSun;\n'+(instanced?'attribute float open;\n':'attribute vec4 bend;\n')+s.vertexShader.replace('#include <project_vertex>',instanced?`
       vec4 mvPosition=instanceMatrix*vec4(transformed,1.);
       {
         vec2 root=instanceMatrix[3].xz;
@@ -39,10 +44,12 @@ function sway(material,uniforms,instanced){
         mvPosition.xz+=windDir*reach*sp*(.0042+.0052*g)*(.62+.38*sin(f*2.6*windTime+n));
         mvPosition.y+=reach*(.011+.0047*sp+.026*g)*sin(f*3.1*windTime+n+position.y*16.);
       }
+      vSun=sunReach(mvPosition.xyz);
       mvPosition=modelViewMatrix*mvPosition;
       gl_Position=projectionMatrix*mvPosition;`:`
       vec4 mvPosition=vec4(transformed,1.);
       mvPosition.xz+=treeBend(bend.xy,bend.z,step(.5,fract(uv.y*2.)),bend.w);
+      vSun=sunReach(mvPosition.xyz);
       mvPosition=modelViewMatrix*mvPosition;
       gl_Position=projectionMatrix*mvPosition;`)
   }
@@ -230,7 +237,9 @@ export class Forest{
     this.sections=[]
     this.count=0
     const color=(c.m.light||lightSets[c.m.weather])[12]
-    const wind=this.wind=c.wind.uniforms()
+    const wind=this.wind=c.wind.uniforms(),shade=sunShade(c),low=shade.low
+    Object.assign(wind,{sunEdge:shade.uniforms.sunEdge,deepen:{value:.85*low},
+      treeShade:{value:new T.Color().setRGB(mix(1,.4,low),mix(1,.5,low),mix(1,.78,low))},treeSun:{value:new T.Color().setRGB(1+.16*low,1,1-.2*low)}})
     const tree=sway(new T.MeshBasicMaterial({map:assets.spruce,color,alphaTest:.31,side:T.DoubleSide,vertexColors:true}),wind,false)
     const branches=sway(new T.MeshBasicMaterial({map:assets.boughs,color,alphaTest:.38,side:T.DoubleSide,vertexColors:true}),wind,true)
     const bark=sway(new T.MeshLambertMaterial({vertexColors:true}),wind,true)

@@ -2,6 +2,7 @@ import * as T from 'three'
 import {PI,vec,put,group,canvasTexture,Parts,disposeTree} from './mesh.js'
 import {clamp, mix, smooth, random} from './trails.js'
 import {lights} from './day.js'
+import {dragLine} from './chairlift.js'
 
 const rad=PI/180
 // The light tables live with the day model, which blends them by the hour.
@@ -31,6 +32,34 @@ export function clearOldRanges(m){
     delete textures[id]
   }
 }
+// At the ends of a clear day the sun only reaches the top of the run and
+// the high peaks. Everything below a jagged line lies in the blue shade of
+// the range. One set of numbers per course is shared by the snow, the trees,
+// the far range and the sun itself, so they all agree where the line is.
+export const sunGLSL=`
+uniform vec4 sunEdge;
+float sunReach(vec3 p){
+  float skyline=5.*sin(p.z*.021+p.x*.013)+3.*sin(p.z*.057-p.x*.031+1.7)+1.6*sin(p.x*.11+p.z*.083);
+  return smoothstep(-sunEdge.z,sunEdge.z,p.y-sunEdge.x-sunEdge.y*p.x+skyline);
+}
+`
+const shades=new WeakMap()
+export function sunShade(c){
+  let s=shades.get(c)
+  if(s)return s
+  const m=c.m,day=c.day,w=m.weather,set=m.light||lightSets[w]
+  // Share of the run, from the top, still in the sun. Sunrise and sunset
+  // mountains keep more of it than first chair and last lift do.
+  const clear=w!==3&&w!==5&&!(day&&day.cloud>.5)
+  const reach=!clear?9:day?[.34,9,9,9,.16][day.day.hour]:w===4?.46:w===2?.38:9
+  const low=reach<1?1:day&&clear&&day.day.hour===3?.35:0
+  const line=reach<1?c.middle(reach*c.length):-9000,slant=set[8]<0?-.22:.22,soft=3.2
+  const {sin}=Math
+  s={low,reach,clear,haze:day?day.cloud:w<2?.6:1,uniforms:{sunEdge:{value:new T.Vector4(line,slant,soft,low)},sunGain:{value:1}},
+    at:(x,y,z)=>smooth(-soft,soft,y-line-slant*x+5*sin(z*.021+x*.013)+3*sin(z*.057-x*.031+1.7)+1.6*sin(x*.11+z*.083))}
+  shades.set(c,s)
+  return s
+}
 const skyVS=`
 varying vec3 vRay;
 void main(){
@@ -41,8 +70,9 @@ void main(){
 const skyFS=`
 uniform sampler2D rangeMap;
 uniform sampler2D grain;
-uniform vec3 topCol,horizon,sunCol,sunDir;
-uniform float clock,weather;
+uniform vec3 topCol,horizon,sunCol,sunDir,valleyCol,glowCol,shadeCol;
+uniform vec4 farSun;
+uniform float clock,weather,cirrus,sunSeen;
 varying vec3 vRay;
 const float PI=3.14159265359;
 float fbm(vec2 x){
@@ -62,6 +92,8 @@ void main(){
   vec2 uv=vec2(.5+az/3.769911,.5+(alt*1.14+.043)/1.413716);
   float t=smoothstep(-.055,.60,alt);
   float sep=length(d-sunDir);
+  // The noise is wrapped round the compass and meets itself straight uphill, so the cloud thins out there.
+  float seam=1.-smoothstep(2.5,3.05,abs(az));
   vec3 sky=mix(horizon,topCol,pow(t,.55));
   float cloud=0.;
   if(weather<4.5){
@@ -71,19 +103,28 @@ void main(){
     float cum=fbm(cp*vec2(.83,.47)+.87+wisps*.083);
     cloud=smoothstep(.54,.78,wisps)*.41+smoothstep(.50,.78,cum)*.40;
     if(weather==3.)cloud+=.32;
-    cloud*=smoothstep(-.04,.19,alt)*(1.-smoothstep(.5,1.1,alt));
+    cloud*=smoothstep(-.04,.19,alt)*(1.-smoothstep(.5,1.1,alt))*cirrus*seam;
     sky=mix(sky,vec3(.99,.987,.98),cloud);
   }else{
     float f=fbm(vec2(az*.19-clock*.002,.07));
     float u=alt-.10-.056*sin(az*6.+clock*.04)-.16*f;
     float streak=texture2D(grain,vec2(az*1.31+clock*.003,alt*.082)).r;
-    float light=exp(-abs(u)*13.)*(.22+streak*.7);
+    float light=exp(-abs(u)*13.)*(.22+streak*.7)*seam;
     sky+=vec3(.043,.65,.36)*light*smoothstep(-.05,.04,u);
-    sky+=vec3(.23,.05,.34)*exp(-abs(u-.13)*11.)*streak;
+    sky+=vec3(.23,.05,.34)*exp(-abs(u-.13)*11.)*streak*seam;
     sky+=stars(vec2(az,alt)*135.)*.78;
   }
   vec4 hills=texture2D(rangeMap,clamp(uv,.001,.999));
   hills.rgb=sRGBTransferOETF(hills).rgb;
+  // Bare rock on the far range is bedded limestone, tan where the baked
+  // light is grey. Low sun then lights the range from the top down: cream
+  // on the faces it reaches, blue shade below a line that follows the relief.
+  float lum=dot(hills.rgb,vec3(.3,.55,.15));
+  float rock=(1.-smoothstep(.2,.52,lum))*smoothstep(.02,.09,alt)*farSun.z;
+  float beds=.82+.36*texture2D(grain,vec2(az*1.9+alt*2.6,alt*9.-az*3.1)).g;
+  hills.rgb=mix(hills.rgb,(lum+.27)*beds*mix(vec3(1.13,1.06,.96),vec3(1.,1.,1.03),farSun.y),rock);
+  float lit=smoothstep(-.014,.014,alt-farSun.x+.085*(lum-.5)+.016*sin(az*17.)+.011*sin(az*41.+1.3));
+  hills.rgb=mix(hills.rgb,hills.rgb*mix(shadeCol,glowCol,lit),farSun.y);
   float visible=hills.a*(1.-smoothstep(.394,.50,abs(uv.x-.5)))*(1.-smoothstep(.93,.996,uv.y));
   vec3 color=mix(sky,hills.rgb,visible);
   float cut=1.-visible*.93;
@@ -92,11 +133,12 @@ void main(){
   float halo=.028/(.076+sep)+.25*exp(-13.*sep)+.43*exp(-48.*sep);
   float shine=(1.-smoothstep(.012,.020,sep))+rays*exp(-24.*sep)*.53;
   float power=weather==5.?.23:weather==3.?.38:1.;
-  color+=sunCol*halo*power*(.91-.65*visible);
-  color+=shine*sunCol*cut*(weather==3.?.18:1.);
+  // From the shade the sun itself is behind the ridge and only its glow is left.
+  color+=sunCol*halo*power*(.91-.65*visible)*(.3+.7*sunSeen);
+  color+=shine*sunCol*cut*(weather==3.?.18:1.)*sunSeen;
   float valley=1.-smoothstep(-.30,.15,alt);
-  float mist=valley*(.32+.55*fbm(vec2(az*.65+clock*.0004,alt*2.90)));
-  color=mix(color,horizon,mist);
+  float mist=valley*(.32+.55*fbm(vec2(az*.65+clock*.0004,alt*2.90)))*(1.+1.2*farSun.y);
+  color=mix(color,valleyCol,mist);
   gl_FragColor=vec4(color,1.);
 }`
 export class Atmosphere{
@@ -104,6 +146,7 @@ export class Atmosphere{
     this.root=group(scene)
     const m=course.m,w=m.weather
     const [top,lower,mist,ambient,bounce,light,density,glow,az,alt,ai,di,trees]=m.light||lightSets[w]
+    const shade=this.shade=sunShade(course),low=shade.low
     this.forestColor=new T.Color(trees)
     this.scene=scene
     scene.background=new T.Color(mist)
@@ -115,7 +158,12 @@ export class Atmosphere{
       vertexShader:skyVS, fragmentShader:skyFS,
       depthWrite:false,depthTest:true,side:T.BackSide,
       uniforms:{rangeMap:{value:assets.range},grain:{value:assets.noise},topCol:linearColor(top),horizon:linearColor(lower),
-        sunCol:linearColor(glow),sunDir:{value:sunDir},clock:{value:0},weather:{value:w}}
+        sunCol:linearColor(glow),sunDir:{value:sunDir},clock:{value:0},weather:{value:w},
+        // Bluebird means it: only a trace of cirrus. The valley fills with the shade colour, not the sky's.
+        cirrus:{value:mix(.1,1,clamp(shade.haze*1.6))},valleyCol:linearColor(low?mist:lower),
+        // Height on the far range of the sun line, how strongly it is drawn, and how tan the rock is.
+        farSun:{value:new T.Vector4(mix(-.025,.04,clamp((.46-shade.reach)/.3)),low,shade.clear?.7:.25,0)},sunSeen:{value:1},
+        glowCol:{value:new T.Color(light).convertLinearToSRGB().lerp(new T.Color(1,1,1),.3).multiplyScalar(1.2)},shadeCol:{value:new T.Color(ambient).convertLinearToSRGB().multiply(new T.Color(.7,.7,.68))}}
     })
     const sky=new T.Mesh(new T.SphereGeometry(10,44,26),this.material)
     sky.frustumCulled=false
@@ -123,9 +171,11 @@ export class Atmosphere{
     this.root.add(sky)
     const fill=new T.HemisphereLight(ambient,bounce,ai)
     const sun=new T.DirectionalLight(light,di)
-    const reflected=new T.DirectionalLight(w===5?0x98bdf7:0xeaf4ff,w===5?.92:.65)
+    // Skylight from behind keeps relief in the snow where the sun is gone.
+    const reflected=new T.DirectionalLight(w===5?0x98bdf7:low?0xbcd4ff:0xeaf4ff,w===5?.92:.65+.3*low)
     reflected.position.set(-.64,.37,1)
     this.sun=sun
+    this.power=di
     this.root.add(fill,sun,sun.target,reflected)
     this.delta=vec(az<0?-33:33,alt<11.5?12:alt>24?26:17,-20)
     sun.castShadow=true
@@ -133,8 +183,8 @@ export class Atmosphere{
     shadow.mapSize.setScalar(quality==='ultra'?3072:quality==='high'?2048:1024)
     shadow.normalBias=.013
     shadow.bias=-.00018
-    shadow.radius=1.8
-    shadow.intensity=w===3?.36:.86
+    shadow.radius=shade.clear?1.35:1.8
+    shadow.intensity=w===3?.36:shade.clear?.93:.86
     shadow.camera.near=.4
     shadow.camera.far=101
     this.view=0
@@ -151,9 +201,19 @@ export class Atmosphere{
     const f=ride?9:2.6
     s.target.position.set(r.x,r.y-f*.20,-r.d-f)
     s.position.copy(s.target.position).add(this.delta)
+    // The sun has the strength it has where the rider stands. The snow undoes
+    // this and works out its own shade for every fragment.
+    const k=Math.max(.05,this.shade.at(r.x,r.y,-r.d))
+    s.intensity=this.power*k
+    this.material.uniforms.sunSeen.value=k
+    this.shade.uniforms.sunGain.value=1/k
   }
   dispose(){this.sun.shadow.dispose();disposeTree(this.root)}
 }
+// Two tones of bedrock for each range, dark bed and light bed (linear).
+// Vento is pale dolomite, Lumière rusty granite, Boreal and Asahi dark.
+const rocks={vento:['#6e5a43','#c9b190'],arolla:['#544c45','#a39582'],kestrel:['#5c5143','#b3a288'],asahi:['#3a3837','#77706a'],lumiere:['#6b4f3a','#c29f7c'],
+  boreal:['#343a44','#77818e'],tasman:['#4b4c4d','#989a98'],cairn:['#5d4c48','#a8928a'],condor:['#6a4636','#b98a68']}
 function snowMaterial(assets,c){
   const mat=new T.MeshLambertMaterial({color:0xfdfefc,vertexColors:false})
   const m=c.m
@@ -173,6 +233,16 @@ function snowMaterial(assets,c){
     // Downwind direction on the snow plane, so the ribs lie across the
     // same wind that bends the trees.
     shader.uniforms.blow={value:new T.Vector2(c.wind.dx,-c.wind.dz)}
+    Object.assign(shader.uniforms,sunShade(c).uniforms)
+    const [bedDark,bedLight]=rocks[m.id]||rocks.vento
+    shader.uniforms.bedDark={value:new T.Color(bedDark)}
+    shader.uniforms.bedLight={value:new T.Color(bedLight)}
+    // Thin cover lets dead grass through on the banks; a deep winter buries it.
+    shader.uniforms.bare={value:clamp(1.25-m.snow/26)*(m.weather===5?.5:1)}
+    shader.uniforms.litter={value:clamp(m.forest*1.2)}
+    // The drag lift's track: where it starts, its slope across, and its two ends.
+    const tow=dragLine(c)
+    shader.uniforms.tow={value:tow?new T.Vector4(tow.at(tow.d0)+.9,(tow.at(tow.d1)-tow.at(tow.d0))/(tow.d1-tow.d0),tow.d0,tow.d1):new T.Vector4(0,0,9000,-9000)}
     shader.vertexShader='attribute vec4 cond; varying vec3 vCoord; varying vec4 vCond; varying vec2 vTrail;\n'+shader.vertexShader.replace('#include <begin_vertex>',`
        #include <begin_vertex>
        vCoord=position;
@@ -182,9 +252,11 @@ function snowMaterial(assets,c){
     shader.fragmentShader=`
       varying vec3 vCoord; varying vec4 vCond; varying vec2 vTrail;
       uniform sampler2D snowNoise, smallDrifts;
-      uniform float nightLights, fall, groomed, wear, cordK, wetLook;
+      uniform float nightLights, fall, groomed, wear, cordK, wetLook, sunGain, bare, litter;
       uniform vec2 blow;
-    `+shader.fragmentShader
+      uniform vec3 bedDark, bedLight;
+      uniform vec4 tow;
+    `+sunGLSL+shader.fragmentShader
     shader.fragmentShader=shader.fragmentShader.replace('#include <color_fragment>',`
       vec2 at=vec2(vCoord.x,-vCoord.z);
       vec2 st=at+vCoord.y*vec2(.23,-.39);
@@ -196,6 +268,10 @@ function snowMaterial(assets,c){
       float slope=1.-abs(normalize(cross(dFdx(vCoord),dFdy(vCoord))).y);
       float border=abs(vTrail.x)-vTrail.y;
       float powder=smoothstep(-2.76,.46,border+2.7*(macrograin.g-.5));
+      // The tow track is packed by every rider who has gone up it.
+      float towX=vCoord.x-tow.x-tow.y*(at.y-tow.z);
+      float towLane=(1.-smoothstep(1.7,3.1,abs(towX)+.5*(detail.g-.5)))*step(tow.z-6.,at.y)*step(at.y,tow.w+6.);
+      powder*=1.-towLane;
       // The same scraped ice, pushed-up soft snow and wind crust that the
       // rider feels. A noisy edge keeps the patches from reading as decals.
       float ice=smoothstep(.34,.66,vCond.x+.34*(detail.r-.5)+.2*(macrograin.b-.5));
@@ -203,7 +279,7 @@ function snowMaterial(assets,c){
       float crust=vCond.z;
       // Wet spring snow: grey, coarse and glazed with meltwater.
       float wet=wetLook*smoothstep(.12,.7,vCond.w+.25*(macrograin.r-.5));
-      float fresh=clamp(max(powder,1.-groomed)+fall*.51+.21*(detail.g-.42)+soft*.62,.0,1.);
+      float fresh=clamp(max(powder,(1.-groomed)*(1.-towLane))+fall*.51+.21*(detail.g-.42)+soft*.62,.0,1.);
       float crags=smoothstep(.205,.39,slope+(detail.r-.5)*.28+(macrograin.g-.5)*.17)*smoothstep(2.3,8.,border);
       float stripe=vTrail.x+.16*sin(vCoord.z*.037)+.031*(detail.g-.5);
       float footprint=fwidth(stripe);
@@ -268,6 +344,9 @@ function snowMaterial(assets,c){
       float sugar=smoothstep(.1,.3,vCond.x+.3*(detail.b-.5))*(1.-ice);
       float value=.874+grooming*(1.-ice)*(1.-.6*carveFade)+granules*(1.-.6*ice)+frost+relief*(1.+.5*soft)+old*(1.-ice)
         +windMask*crest*(.06+.05*crust)+windrow*.045-carveGroove*.038+carveLip*.026+sugar*(.026+.11*(surface.b-.5));
+      // Long shallow ruts where skis have run up under the cable.
+      float rut=sin(towX*11.+1.3*sin(at.y*.21)+detail.r*2.4);
+      value+=towLane*(.03*rut-.05*smoothstep(.55,.95,rut*sin(towX*4.3+.7)))*(1.-smoothstep(.02,.2,fwidth(towX)));
       // Scraped ice is grey-blue and streaked where edges have skated over it.
       float scrape=.5+.5*sin(vTrail.x*6.1+at.y*.41+detail.g*9.);
       value=mix(value,.69+.07*scrape+.06*(surface.g-.5),ice);
@@ -277,12 +356,25 @@ function snowMaterial(assets,c){
       value*=1.-.133*smoothstep(.0,.35,powder)*(1.-smoothstep(.45,1.,powder));
       vec3 snow=mix(mix(vec3(.952,.983,1.),vec3(.955,.955,.93),wet*.7),vec3(.82,.93,1.02),ice)*value;
       snow.rg*=1.-.074*smoothstep(.52,.93,1.-hollows.b);
-      float stratum=sin(vCoord.y*4.5+vCoord.x*.86+detail.g*4.1);
-      vec3 gneiss=mix(vec3(.062,.086,.111),vec3(.256,.282,.308),smoothstep(.33,.77,detail.r+.16*stratum));
+      // Tilted beds: the rock steps down in bands, and snow lies on every ledge.
+      float bed=vCoord.y*2.6+vCoord.x*.83-vCoord.z*.36+detail.g*3.4+macrograin.b*5.;
+      float stratum=sin(bed);
+      vec3 gneiss=mix(bedDark,bedLight,smoothstep(.3,.74,detail.r+.2*stratum));
       // Broken rock: fine noise chips the edge so snow packs ledges and cracks.
       float cleft=smoothstep(.38,.62,surface.g+.35*(bumps.r-.5)+.5*(crags-.5));
-      float rockMask=crags*mix(.55,1.,cleft);
-      diffuseColor.rgb=mix(snow,gneiss*(.83+.73*(surface.r-.45)+.12*stratum)*mix(.72,1.08,cleft),rockMask);
+      float ledge=smoothstep(.5,.86,sin(bed*2.+1.1)+.5*(surface.b-.5)+.9*(macrograin.g-.5));
+      float rockMask=crags*mix(.55,1.,cleft)*(1.-.9*ledge);
+      // Dead grass and weed stalks stand through thin snow on steep banks.
+      float bank=smoothstep(.035,.12,slope)*(1.-crags)*smoothstep(2.2,6.5,border)*(1.-towLane);
+      float patchy=bank*bare*smoothstep(.46,.62,macrograin.r*.55+detail.b*.45+.12*bare);
+      float tuft=patchy*smoothstep(.57,.66,surface.g+.22*(bumps.g-.5))*(1.-smoothstep(.1,.4,fwidth(st.x)));
+      snow=mix(snow*(1.-.16*patchy*vec3(.5,.8,1.4)*smoothstep(.4,.7,bumps.b)),vec3(.13,.105,.05)*(.5+1.1*surface.r),tuft*.9);
+      // Needles and twigs shed by the firs lie on the snow near the forest.
+      float near=1.-smoothstep(7.,24.,length(vViewPosition));
+      vec2 twig=floor(at*vec2(47.,13.)+vec2(0.,at.x*3.));
+      float fleck=step(1.-.016*litter*(.4+smoothstep(-5.,2.,border)+towLane),fract(sin(dot(twig,vec2(91.7,247.3)))*43758.5));
+      snow*=1.-.7*fleck*near*(1.-smoothstep(22.,34.,border));
+      diffuseColor.rgb=mix(snow,gneiss*(.8+.7*(surface.r-.45)+.14*stratum)*mix(.66,1.08,cleft),rockMask);
       float fresnel=1.-clamp(dot(normalize(vViewPosition),normalize(vNormal)),0.,1.);
     `).replace('#include <normal_fragment_maps>',`
       #include <normal_fragment_maps>
@@ -294,6 +386,17 @@ function snowMaterial(assets,c){
       wrinkle.x+=carveTilt*.26*(1.-crags);
       wrinkle*=(1.-.82*ice)*(1.+.5*wet);
       normal=normalize(normal+mat3(viewMatrix)*vec3(-wrinkle.x,0.,-wrinkle.y));
+    `).replace('#include <aomap_fragment>',`
+      #include <aomap_fragment>
+      // Below the sun line only skylight is left. The line is worked out
+      // here for every fragment, so it lies across the piste as an edge.
+      float sunny=sunReach(vCoord);
+      #if NUM_DIR_LIGHTS > 1
+        vec3 skyFill=saturate(dot(normal,directionalLights[1].direction))*directionalLights[1].color*BRDF_Lambert(diffuseColor.rgb);
+        reflectedLight.directDiffuse=skyFill+max(reflectedLight.directDiffuse-skyFill,0.)*sunGain*sunny*mix(vec3(1.),vec3(1.68,1.78,1.5),sunEdge.w);
+      #endif
+      // An eye that has settled on sunlit snow sees less of the skylight in it.
+      reflectedLight.indirectDiffuse*=1.-.45*sunEdge.w*sunny;
     `).replace('#include <opaque_fragment>',`
       // Crystal facets only flash where a direct light reaches the surface.
       // Single crystals: each small cell flashes only over a narrow range
@@ -316,7 +419,7 @@ function snowMaterial(assets,c){
       // grooves and shade blue. Direct sun warms what it reaches.
       float day=(1.-crags)*(1.-nightLights);
       outgoingLight+=reflectedLight.indirectDiffuse*vec3(-.05,-.01,.06)*(smoothstep(.45,.15,hollows.b)+carveGroove)*day;
-      outgoingLight+=(reflectedLight.indirectDiffuse*vec3(-.07,-.015,.09)+reflectedLight.directDiffuse*vec3(.025,.01,-.03))*day;
+      outgoingLight+=(reflectedLight.indirectDiffuse*vec3(-.07,-.015,.09)*(1.+.3*sunEdge.w)+reflectedLight.directDiffuse*vec3(.025,.01,-.03))*day;
       outgoingLight+=vec3(.042,.053,.078)*pow(fresnel,2.)*(1.-crags);
       // Ice is the one snow surface that mirrors the sun and the sky.
       #if NUM_DIR_LIGHTS > 0
