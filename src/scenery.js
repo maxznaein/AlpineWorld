@@ -249,6 +249,45 @@ function crowd(b,c){
   e.block(wood,0,.46,0,2,.06,.42).block(wood,0,.7,-.22,2,.18,.05).block(snow,0,.5,0,2,.03,.4)
   b.add(e.geo(),null,bench.x,c.heightAt(bench.x,bench.d),-bench.d,0,bench.ry)
 }
+// Packed, footprinted snow where people stand (ski school, bench): terrain-hugging decals sharing one texture.
+function trampled(parent,c){
+  // shortcut: flat finish-area patches only; on steep banks (lift queue, hut) a decal cannot follow the drawn terrain, needs a snow-shader mask.
+  const {bench}=crowdSpots(c)
+  const kd=c.length+16,kx=c.center(kd)-(c.half(kd)+7)
+  const patches=[[kx+1.4,kd,4.2,4.6],[bench.x-1.9,bench.d,2.4,2.4]]
+  const pos=[],uv=[],idx=[],n=8
+  for(const [x0,d0,sx,sd] of patches){
+    const base=pos.length/3
+    for(let i=0;i<=n;i++)for(let j=0;j<=n;j++){
+      const x=x0+(i/n-.5)*sx,d=d0+(j/n-.5)*sd
+      // The drawn terrain is linear between samples, so in hollows it sits above heightAt: take the local high.
+      let y=-Infinity
+      for(const [u,v] of [[0,0],[-2,0],[2,0],[0,-2],[0,2]])y=Math.max(y,c.heightAt(x+u,d+v))
+      pos.push(x,y+.06,-d);uv.push(i/n,j/n)
+      if(i<n&&j<n){const a=base+i*(n+1)+j;idx.push(a,a+n+1,a+1,a+1,a+n+1,a+n+2)}
+    }
+  }
+  const g=new T.BufferGeometry()
+  g.setIndex(idx)
+  g.setAttribute('position',new T.Float32BufferAttribute(pos,3))
+  g.setAttribute('uv',new T.Float32BufferAttribute(uv,2))
+  g.computeVertexNormals()
+  const map=canvasTexture(128,128,(ctx,w,h)=>{
+    const r=random(17)
+    const fade=ctx.createRadialGradient(w/2,h/2,8,w/2,h/2,w/2)
+    fade.addColorStop(0,'rgba(168,180,198,.75)');fade.addColorStop(.65,'rgba(178,190,208,.45)');fade.addColorStop(1,'rgba(190,200,218,0)')
+    ctx.fillStyle=fade;ctx.fillRect(0,0,w,h)
+    // Boot and ski-tail prints, dense in the middle, sparse at the edge.
+    for(let k=0;k<70;k++){
+      const a=r()*TAU,q=Math.sqrt(r())*w*.42,x=w/2+Math.cos(a)*q,y=h/2+Math.sin(a)*q
+      ctx.fillStyle=`rgba(132,146,170,${.22+.28*r()})`
+      ctx.beginPath();ctx.ellipse(x,y,2.2,4.4,r()*PI,0,TAU);ctx.fill()
+    }
+  })
+  const m=put(parent,g,new T.MeshLambertMaterial({map,transparent:true,depthWrite:false,polygonOffset:true,polygonOffsetFactor:-2}))
+  m.receiveShadow=true
+  return m
+}
 export class Scenery{
   constructor(parent,c,assets){
     this.root=group(parent)
@@ -287,6 +326,7 @@ export class Scenery{
     }
     const people=new Parts(),folk=group(this.root)
     crowd(people,c)
+    trampled(folk,c)
     this.sign=trailSign(people,folk,c)
     people.mesh(folk,mat)
     this.folk=folk
