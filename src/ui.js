@@ -117,6 +117,7 @@ export function hud(c,b,prefs){
       ${hold('left','left','Left')}${hold('right','right','Right')}<i></i>
     </div>
     <div class="speed"><b id="speed">0</b><span>km/h</span></div>
+    <div id="underfoot" aria-label="Snow under your skis"></div>
     <div class="actions">${hold('brake','brake','Brake')}${hold('tuck','tuck','Tuck')}${hold('jump','jump','Jump','jump')}</div>
     <div class="launch" id="launch"></div>
   </section>`

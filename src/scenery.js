@@ -190,10 +190,11 @@ export function crowdSpots(c){
   const sign={x:c.center(sd)+ss*(c.half(sd)+2.6),d:sd,ry:-ss*.55}
   return {spots,sign,hut,bench,palette:outfits[Math.floor(rng()*outfits.length)]}
 }
-// Run colours follow the European grading: blue, red, black.
-const grades=[['#1f5fd1','EASY'],['#d42a22','INTERMEDIATE'],['#16181c','EXPERT']]
+// Run colours follow the European grading: blue, red, black, then the
+// orange of an itinerary and the green of the road home.
+const grades=[['#1f5fd1','EASY'],['#d42a22','INTERMEDIATE'],['#16181c','EXPERT'],['#d9820a','ITINERARY'],['#1e8f4d','HOME RUN']]
 function trailSign(b,parent,c){
-  const {sign:{x,d,ry}}=crowdSpots(c),y=c.heightAt(x,d),[col,label]=grades[Math.min(c.route,2)]
+  const {sign:{x,d,ry}}=crowdSpots(c),y=c.heightAt(x,d),[col,label]=grades[c.route]||grades[2]
   // Turned toward the piste so riders read it on approach.
   const ax=Math.cos(ry),az=-Math.sin(ry)
   for(const s of [-1,1])b.bar(iron,.05,[x+s*.82*ax,y-.3,-d+s*.82*az],[x+s*.82*ax,y+2.35,-d+s*.82*az])

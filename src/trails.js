@@ -15,31 +15,32 @@ export function random(seed) {
   }
 }
 // The fourth line on every mountain is an itinerary: marked and patrolled,
-// but narrow, steep and never groomed.
-export const grades = ['Easy', 'Intermediate', 'Expert', 'Itinerary']
-export const gradeColors = ['#3ba9ff', '#ff574b', '#152035', '#f5a524']
+// but narrow, steep and never groomed. The fifth is the home run: a long,
+// gentle road that winds through the forest down to the village.
+export const grades = ['Easy', 'Intermediate', 'Expert', 'Itinerary', 'Home run']
+export const gradeColors = ['#3ba9ff', '#ff574b', '#152035', '#f5a524', '#35b56a']
 // The 3D panoramas use real elevation samples. Routes are designed for play.
 export const mountains = [
   { id: 'vento', name: 'Vento', area: 'Dolomites', country: 'Italy', summit: 2840, temp: -6, sky: 'Sunny', type: 'sun', snow: 19, weather: 0, forest: 1, open: 0.1, pitch: .225, seed: 131, 
-    runs: [['Suncrest', 1020], ['Falcon Ridge', 1490], ['La Rocca', 1670], ['Canalone', 1760]] },
+    runs: [['Suncrest', 1020], ['Falcon Ridge', 1490], ['La Rocca', 1670], ['Canalone', 1760], ['Strada del Bosco', 2620]] },
   { id: 'arolla', name: 'Arolla', area: 'Valais', country: 'Switzerland', summit: 3420, temp: -11, sky: 'Clear', type: 'sun', snow: 12, weather: 1, forest: .45, open: 0.3, pitch: .255, seed: 362, 
-    runs: [['Glacier View', 1190], ['Blue Ice', 1380], ['La Face', 2080], ['Sérac', 2240]] },
+    runs: [['Glacier View', 1190], ['Blue Ice', 1380], ['La Face', 2080], ['Sérac', 2240], ['Chemin des Mayens', 2840]] },
   { id: 'kestrel', name: 'Kestrel', area: 'Rockies', country: 'Canada', summit: 2580, temp: -8, sky: 'Sunset', type: 'sunset', snow: 27, weather: 2, forest: 1.1, open: 0.1, pitch: .24, seed: 571, 
-    runs: [['Golden Mile', 1530], ['Cedar Run', 1820], ['Grizzly Bowl', 1910], ['Avalanche Path', 2050]] },
+    runs: [['Golden Mile', 1530], ['Cedar Run', 1820], ['Grizzly Bowl', 1910], ['Avalanche Path', 2050], ['Homesteader', 2760]] },
   { id: 'asahi', name: 'Asahi', area: 'Nagano', country: 'Japan', summit: 2180, temp: -5, sky: 'Snowfall', type: 'snow', snow: 46, weather: 3, forest: 1.28, open: 0.06, pitch: .215, seed: 446, 
-    runs: [['Birch Path', 870], ['Snow Garden', 1470], ['White Fox', 1660], ['Kitakaze', 1790]] },
+    runs: [['Birch Path', 870], ['Snow Garden', 1470], ['White Fox', 1660], ['Kitakaze', 1790], ['Yukimichi', 2480]] },
   { id: 'lumiere', name: 'Lumière', area: 'Chamonix', country: 'France', summit: 3210, temp: -4, sky: 'Sunrise', type: 'sunset', snow: 16, weather: 4, forest: .74, open: 0.2, pitch: .26, seed: 237, 
-    runs: [['Rosée', 940], ['Vallon Blanc', 1720], ['Aiguille', 2280], ['Couloir Nord', 2360]] },
+    runs: [['Rosée', 940], ['Vallon Blanc', 1720], ['Aiguille', 2280], ['Couloir Nord', 2360], ['Route du Lac', 2900]] },
   { id: 'boreal', name: 'Boreal', area: 'Lyngen', country: 'Norway', summit: 1280, temp: -14, sky: 'Aurora', type: 'moon', snow: 23, weather: 5, forest: .82, open: 0.17, pitch: .23, seed: 769, 
-    runs: [['North Star', 1130], ['Polar Line', 1370], ['Midnight', 1700], ['Fjordfall', 1880]] },
+    runs: [['North Star', 1130], ['Polar Line', 1370], ['Midnight', 1700], ['Fjordfall', 1880], ['Lantern Trail', 2540]] },
   // Beyond the six peaks of the Winter Atlas. Each has its own snowpack,
   // tree line and prevailing wind (mean and gust in m/s, bearing in radians).
   { id: 'tasman', name: 'Tasman', area: 'Southern Alps', country: 'New Zealand', summit: 2310, temp: -7, sky: 'First light', type: 'sunset', snow: 31, weather: 4, forest: .36, open: 0.36, pitch: .25, seed: 905, wind: [5.2,5.6,2.05],
-    runs: [['Tussock', 1210], ['Kea Traverse', 1640], ['Icefall', 2150], ['The Nor’wester', 2420]] },
+    runs: [['Tussock', 1210], ['Kea Traverse', 1640], ['Icefall', 2150], ['The Nor’wester', 2420], ['Musterer’s Track', 2700]] },
   { id: 'cairn', name: 'Cairn', area: 'Cairngorms', country: 'Scotland', summit: 1245, temp: -3, sky: 'Blizzard', type: 'snow', snow: 22, weather: 3, forest: .16, open: 0.62, pitch: .2, seed: 1187, wind: [9.4,7.2,-1.32],
-    runs: [['Heather Way', 980], ['The Corrie', 1350], ['Ptarmigan', 1580], ['Headwall', 1690]] },
+    runs: [['Heather Way', 980], ['The Corrie', 1350], ['Ptarmigan', 1580], ['Headwall', 1690], ['Drovers’ Road', 2380]] },
   { id: 'condor', name: 'Cóndor', area: 'Andes', country: 'Chile', summit: 3670, temp: -9, sky: 'Alpenglow', type: 'sunset', snow: 14, weather: 2, forest: .05, open: 0.9, pitch: .265, seed: 1466, wind: [4.6,4.8,.62],
-    runs: [['Altiplano', 1360], ['Las Águilas', 1810], ['Cornisa', 2190], ['El Embudo', 2480]] }
+    runs: [['Altiplano', 1360], ['Las Águilas', 1810], ['Cornisa', 2190], ['El Embudo', 2480], ['Camino del Valle', 3100]] }
 ]
 // The first six are the Winter Atlas story, in this order.
 export const atlasPeaks = mountains.slice(0,6)
@@ -53,10 +54,10 @@ export function makeCourse(mountain = 0, route = 0, patch = {}, mode = 'race', d
   const p = rng() * 6, q = rng() * 6
   // An itinerary is a little steeper than the black beside it and much
   // narrower. A downhill course is set on the steepest, widest line.
-  const wild = route===3, k = wild ? 2.55 : route
+  const wild = route===3, green = route===4, k = wild ? 2.55 : green ? -1 : route
   const downhill = mode==='downhill', cross = mode==='cross'
-  const grade = (m.pitch + k * .065)*tuning.pitch/100*(downhill?1.13:1), width = (wild ? 11.2 : 16 - route * 2.15)*(downhill?1.16:1)
-  const amp = (13 + k * 3.25)*tuning.bends/100, freq = (.85 + .22 * rng()) / (76 - k * 5)
+  const grade = (m.pitch + k * .065)*tuning.pitch/100*(downhill?1.13:1), width = (wild ? 11.2 : green ? 12.6 : 16 - route * 2.15)*(downhill?1.16:1)
+  const amp = (13 + k * 3.25)*(green?2.1:1)*tuning.bends/100, freq = (.85 + .22 * rng()) / (76 - k * 5)
   const taper = d => smooth(4, 108, d)
   // A chosen hour and sky change the snowpack, the light and the wind.
   // With none, the mountain keeps its own signature conditions.
@@ -84,7 +85,7 @@ export function makeCourse(mountain = 0, route = 0, patch = {}, mode = 'race', d
   const open=m.open??.15
   const exposure=d=>1-smooth(length*open*.55,length*open*1.3+36,d)
   const wind=makeWind(m,seed)
-  const moguls=mode==='bumps'?buildMoguls(length,route,seed,tuning.moguls/100):null
+  const moguls=mode==='bumps'?buildMoguls(length,green?0:route,seed,tuning.moguls/100):null
   // What the snow is like under the rider. A piste is not one material:
   // the steeper pitches are scraped to hard, shiny ice where every edge
   // sets, the loose snow that was pushed off them collects in soft piles

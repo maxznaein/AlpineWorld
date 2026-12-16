@@ -16,7 +16,10 @@ export const cast=Object.freeze({
 })
 const start=Object.freeze({cash:-18400,guests:610,votes:9})
 const yieldPerVisit=29, weeks=4.3, running=88000
-const job=(id,title,when,n,r,mode,goal,need,best,gain,brief,after)=>({type:'job',id,title,when,n,r,mode,goal,need,best,gain,brief,after})
+// The hour and sky some jobs are ridden in, as a snow report key. The
+// rest keep the mountain's own conditions.
+const reports={first:'0-0',poles:'0-0',sweep:'4-0',forerun:'0-0',snake:'1-1',wind:'3-1',zonale:'2-0',trees:'1-2',offer:'3-0',cross:'1-3',closing:'4-0',coppa:'1-0'}
+const job=(id,title,when,n,r,mode,goal,need,best,gain,brief,after)=>({type:'job',id,title,when,n,r,mode,day:reports[id]||'',goal,need,best,gain,brief,after})
 const choice=(id,title,when,fund,brief,options)=>({type:'choice',id,title,when,fund,brief,options})
 const close=(id,title,when,role,brief)=>({type:'close',id,title,when,role,brief})
 // A line is [speaker, text]. The speaker "note" is paper left by Hannes

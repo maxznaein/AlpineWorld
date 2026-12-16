@@ -2,6 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import {script,cast,judge,hint,createCareer,tally,month,finale,members,majority,roles} from '../src/career.js'
 import {makeCourse,mountains} from '../src/trails.js'
+import {parseDay} from '../src/day.js'
 import {modes,validCourse} from '../src/config.js'
 import {spawn,step,tick} from '../src/physics.js'
 import {pilot,medal} from '../src/goals.js'
@@ -13,7 +14,7 @@ const memory=(seed={})=>{
 const jobs=script.filter(i=>i.type==='job'),choices=script.filter(i=>i.type==='choice')
 // The reference rider, with the brake held near a speed limit.
 function ride(item,board){
-  const c=makeCourse(item.n,item.r,{},item.mode),r=spawn(c,board),limit=item.need.top
+  const c=makeCourse(item.n,item.r,{},item.mode,parseDay(item.day)),r=spawn(c,board),limit=item.need.top
   let landings=0
   for(let i=0;i<60000&&!r.ended;i++){
     tick(r,c,{steer:pilot(c,r)??0,jump:c.mode==='park'&&r.contact&&r.launch>0,brake:!!limit&&r.speed*3.6>limit-12},step,true,

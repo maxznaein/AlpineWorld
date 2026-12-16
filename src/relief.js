@@ -75,7 +75,7 @@ export class Relief{
       for(let k=0;k<=148;k++){
         const t=k/148
         const z=-4.84+t*(7.5+2.77*course.distance/longest)
-        const x=(r-1.5)*(1.0+1.62*sin(t*2.82)+.34*t)+course.center(t*course.length)*.041
+        const x=(r===4?-2.6:r-1.5)*(1.0+1.62*sin(t*2.82)+.34*t)+course.center(t*course.length)*.041
         track.push(vec(x,h(x,z)+.146,z))
       }
       lineData.push(track)

@@ -394,7 +394,7 @@ function start(inStory=false){
   view.innerHTML=ui.hud(course,player.board,prefs)
   runAbort=new AbortController()
   runControls=controls($('#surface'),ready,()=>false,runAbort.signal)
-  runUI={surface:$('#surface'),bar:$('.track-progress'),clock:$('#clock'),gates:$('#counter'),notify:$('#notify'),launch:$('#launch'),speed:$('#speed'),delta:$('#delta')}
+  runUI={surface:$('#surface'),bar:$('.track-progress'),clock:$('#clock'),gates:$('#counter'),notify:$('#notify'),launch:$('#launch'),speed:$('#speed'),delta:$('#delta'),snow:$('#underfoot')}
   alertUntil=0
   resetClock()
   updateHUD()
@@ -407,6 +407,9 @@ function updateHUD(){
   h.bar.style.setProperty('--progress',clamp(r.d/c.length))
   h.clock.textContent=elapsedText((session?Math.max(r.time,-session.remaining()):r.time)+penalty*(r.index-r.passes))
   h.gates.textContent=c.moguls?r.fields+' / '+c.moguls.bands.length+' fields':timed(c.mode)?r.passes+' / '+c.gates.length+' gates':c.mode==='park'?(r.air>.1?Math.round(Math.abs(r.spin/Math.PI*180))+'°':r.points+' pts'):c.mode==='glade'&&r.hits?r.hits+' tree'+(r.hits===1?'':'s')+' hit':Math.max(0,Math.round(c.length-r.d))+' m left'
+  // What is under the skis right now, when it is anything but packed snow.
+  const under=!r.contact?'':r.ice>.5?'Ice':r.wet>.5?'Slush':r.sink>.07?'Deep snow':r.pile>.4?'Pushed-up snow':r.soft>.55?'Soft snow':r.crust>.5?'Wind crust':r.packed>.55&&c.m.snow>22?'Your track':''
+  if(h.snow&&h.snow.textContent!==under){h.snow.textContent=under;h.snow.className=under==='Ice'?'ice':under?'on':''}
   // A job with a speed limit says so once, the moment it is broken.
   if(job&&brief.need.top&&!warned&&r.top*3.6>brief.need.top){warned=true;message('Over '+brief.need.top+' km/h','bad',2.4)}
   // Ahead of or behind the personal best at this point on the piste.

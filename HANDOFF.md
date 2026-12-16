@@ -4,9 +4,20 @@ Based on the owner's AlpineWorld-Claude.zip. Continue the modular game. The orig
 
 ## Mountain detail branch · notes for Codex
 
-Branch `claude/mountain-detail`, base `3fd685f` (Winter Atlas 2.1.0). Three feature commits, review fixes, the career story, a snow surface pass and these notes. package.json still says 2.1.0. Version naming and the release are left to the integrator. Nothing below this section was rewritten. Where it says six mountains, 18 runs or four modes, read nine, 36 and eight.
+Branch `claude/mountain-detail`. It now contains both lines of work: the one built on `3fd685f` (wind, physics, disciplines, mountains, career) and the one on GitHub (`d47970e`: resort figures, rideable chair, trail boards, fences, T-bar, 18-chapter atlas), joined by a merge commit, then the final pass described next. GitHub's `claude/mountain-detail` is an ancestor, so pushing this branch there is a fast-forward. package.json still says 2.1.0. Version naming and the release are left to the integrator. Nothing below this section was rewritten. Where it says six mountains, 18 runs or four modes, read nine, 45 and eight.
 
 **Scope changed at the owner's request.** CLAUDE.md gives Claude the forest, scenery and chairlift and asks before touching shared files. The owner then asked Claude directly for detailed snow, rider movement, wind and more maps, routes and activities. So this branch also edits physics, rider, powder, alpine, audio, world, main, ui, trails, config, save, relief and style.css. Codex should treat these as incoming changes to files it owns and merge by hand where it has parallel edits. No file was deleted. `src/tour.js`, `src/network.js`, `src/studio.js`, `workspace/` and `drizzle/` are untouched. `src/race-protocol.js` changed by one number, explained below.
+
+### Final combined pass
+
+The owner asked for snow that reacts to being skied, lift passes, a button lift, chairlifts and a gondola, weather and afternoon ice, more runs, and one packet that joins this work with GitHub.
+
+- **Merge.** `b8d3b0c` on GitHub has the same source tree as `3fd685f`, so the two branches were merged three-way against it. Snow shader and tracks keep this side. Everything else from GitHub is in. `AlpineWorld-Transfer.zip` stays in the tree as it is on GitHub.
+- **Snow report** (`src/day.js`, `src/trails.js`). `makeCourse(n,r,patch,mode,day)` takes an optional `{hour,sky}`: five hours from first chair to last lift and five skies (bluebird, overcast, snowing, spring thaw, hard frost). The day model gives air temperature, sun, traffic, new snow, meltwater and refreeze, warmer toward the bottom of the run. `course.surface` reads it: corduroy early, steeps scraped to ice as the day goes on, slush in a thaw, a hard refreeze at last lift, soft new snow while it falls. Light sets are blended by the hour (the table moved to `day.js`), wind is scaled, and the snow shader has a wet look and fading corduroy. With no day the course is exactly as before, which is what rooms use. `player.day` is saved, and `recordKey` gains a `.dayH-S` suffix so each report has its own records, medals and ghosts.
+- **Snow that is skied on** (`src/physics.js`, `src/snowpack.js`, `src/powder.js`). `r.sink`: a slow rider sinks into soft snow, a fast one planes, a board floats better. `course.pack` (solo play only, never in rooms or tests unless added) is a grid of what earlier passes left: packed lines carry and hold better and polish to ice on thin snow, and piles pushed up by skids are soft bumps. Old tracks stay drawn as a coarse ribbon. The HUD names what is under the skis.
+- **Lifts and pass** (`src/lifts.js`, `src/world.js`, `src/chairlift.js`). `liftFor(course)` picks the button lift or T-bar (easy run and home run), chair, or gondola (itineraries and the top runs of mountains over 3000 m). `world.liftKind` selects the ride: `dragFrame` tows the rider up the drag line in third person, `gondolaFrame` rides a cabin above the run, the chair ride is GitHub's. The pass is stored under `alpineworld.pass.v1`, counts rides, metres and resorts, and is upgraded with use. Nothing is locked.
+- **Home runs** (`src/trails.js`, `src/config.js`). A fifth route on every mountain: a long gentle road, 2.4 to 3.1 km. `routeCount=5`, `validCourse` accepts `0-4`. Existing route numbers are unchanged.
+- **Career.** Twelve of the fourteen jobs now name a snow report (`item.day`), for example the Föhn job is ridden in slush and Closing at last lift. The reference rider still passes all of them.
 
 ### What was added
 
@@ -53,10 +64,11 @@ Software rendering in a container. No GPU, no iPad and no speakers.
 
 | Check | Result |
 | --- | --- |
-| `npm test` | 59 of 59 pass (base 25 of 25) |
+| `npm test` | 78 of 78 pass (base 25 of 25) |
 | `node tools/build.mjs --test --workspace` | builds, 13 assets |
 | `tests/story.py`, `tests/online.py`, `tests/layout.py` | all pass |
-| Every mode × mountain × route × sport with the reference pilot | 576 runs finish |
+| Every mode × mountain × route × sport with the reference pilot | 576 runs finish, plus 144 on the home runs |
+| Three lift rides, snow report panel, pass panel in a browser | no script or shader errors |
 | 30 mountain, route and mode changes | returns to 43 geometries, 7 textures, 18 programs |
 | Map and home at 844×390, 667×375 and 820×1180 | fit, no script errors |
 
@@ -64,11 +76,11 @@ Software rendering in a container. No GPU, no iPad and no speakers.
 
 | View | Base `3fd685f` | This branch |
 | --- | --- | --- |
-| Menu | 57 / 193,332 / 42 | 58 / 184,552 / 43 |
-| Ski run | 55 / 176,072 / 48 | 56 / 179,848 / 50 |
-| Board run | 42 / 158,574 / 54 | 44 / 161,918 / 56 |
+| Menu | 57 / 193,332 / 42 | 63 / 223,564 / 47 |
+| Ski run | 55 / 176,072 / 48 | 59 / 220,576 / 54 |
+| Board run | 42 / 158,574 / 54 | 47 / 202,364 / 60 |
 
-Standalone HTML 6.65 MB to 8.86 MB. Three panoramas account for 1.64 MB and code for 25 KB.
+Most of the rise in triangles comes from GitHub's crossed tree cards and resort figures. Standalone HTML 6.65 MB to about 9 MB: three panoramas are 1.64 MB and the resort figures about 0.1 MB.
 
 ### Review pass
 
@@ -87,7 +99,8 @@ A second reviewer read the whole diff and drove the game in a browser. Seven def
 - Frame rate and feel on a real GPU or a physical iPad. Only counts were measured. The snow surface pass adds shader work per pixel that these counts do not show.
 - Sound. The new wind, ice rasp and fall layers were never heard.
 - Medal difficulty for people. Targets come from a simulated run (gold is 3.5 percent quicker than it).
-- Night and storm looks were only spot checked on a few mountains.
+- Night and storm looks were only spot checked on a few mountains. Of the 25 snow reports, five were looked at on Vento and the rest only run through the tests.
+- The lift rides were checked for errors and looked at in still frames, not judged in motion.
 - Real internet races, as before.
 
 ### Research behind the numbers

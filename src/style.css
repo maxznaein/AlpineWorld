@@ -560,3 +560,11 @@ p.say.sms small{color:#9db5c9}
 .resorts span{display:inline-flex;align-items:center;gap:6px;opacity:.38}
 .resorts span.been{opacity:1}
 body[data-screen="lift"] .lift-skip{pointer-events:auto}
+
+/* What the snow is under the skis */
+#underfoot{position:absolute;left:50%;bottom:calc(var(--bottom) + 8.4em);transform:translateX(-50%);padding:3px 11px;border-radius:99px;background:var(--glass);font-size:.78em;font-weight:700;letter-spacing:.04em;opacity:0;transition:opacity .25s;pointer-events:none;white-space:nowrap}
+#underfoot.on,#underfoot.ice{opacity:.92}
+#underfoot.ice{color:#bfe6ff}
+
+/* Five runs: the list scrolls instead of squeezing its rows. */
+.course-list{grid-auto-rows:max-content;align-content:start}

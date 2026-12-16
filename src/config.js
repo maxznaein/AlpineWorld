@@ -21,8 +21,8 @@ export function settingsFor(m,patch={}){
   return result
 }
 export const courseKey=(n,r)=>n+'-'+r
-// Nine mountains with four lines each. The tests keep these in step with
+// Nine mountains with five lines each. The tests keep these in step with
 // the mountain table.
-export const peakCount=9, routeCount=4
-export const validCourse=k=>typeof k==='string'&&/^[0-8]-[0-3]$/.test(k)
+export const peakCount=9, routeCount=5
+export const validCourse=k=>typeof k==='string'&&/^[0-8]-[0-4]$/.test(k)
 export const modes={race:'Time trial',slalom:'Slalom',downhill:'Downhill',cross:'Cross',glade:'Tree run',bumps:'Moguls',park:'Snow park',free:'Free ride'}
