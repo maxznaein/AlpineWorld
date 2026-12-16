@@ -175,10 +175,20 @@ export function crowdSpots(c){
     if(nodes.some(n=>Math.hypot(x-n.x,d+n.z)<8))continue
     spots.push({kind:'cannon',x,d,ry:-s*PI/2+(rng()-.5)*.6})
   }
+  // Ski school past the finish: an instructor in school red facing five small pupils.
+  const kd=c.length+16,ks=-1,kx=c.center(kd)+ks*(c.half(kd)+7)
+  spots.push({kind:'queue',x:kx,d:kd,ry:ks*PI/2,jacket:'#d42a22'})
+  for(let i=0;i<5;i++){
+    const a=(i-2)*.42
+    spots.push({kind:['carry','queue','board','queue','carry'][i],x:kx-ks*2.6*Math.cos(a),d:kd+2.6*Math.sin(a),ry:-ks*PI/2-a,s:.62,jacket:['#f0b323','#33c1d6','#ff7a00'][i%3]})
+  }
+  // Ticket hut at the end of the lift queue, and a bench facing the finish.
+  const hut={x:low.x+3.2,d:-low.z-5.5,ry:-PI/2}
+  const bd=c.length+10.5,bench={x:c.center(bd)+c.half(bd)+8.5,d:bd,ry:-PI/2}
   // Trail board at the start, on the side away from the lift line.
   const sd=19,ss=low.x>c.center(sd)?-1:1
   const sign={x:c.center(sd)+ss*(c.half(sd)+2.6),d:sd,ry:-ss*.55}
-  return {spots,sign,palette:outfits[Math.floor(rng()*outfits.length)]}
+  return {spots,sign,hut,bench,palette:outfits[Math.floor(rng()*outfits.length)]}
 }
 // Run colours follow the European grading: blue, red, black.
 const grades=[['#1f5fd1','EASY'],['#d42a22','INTERMEDIATE'],['#16181c','EXPERT']]
@@ -205,11 +215,12 @@ function trailSign(b,parent,c){
   return face
 }
 function crowd(b,c){
-  const {spots,palette}=crowdSpots(c),rng=random(c.seed*11+5)
-  for(const {kind,x,d,ry} of spots){
+  const {spots,hut,bench,palette}=crowdSpots(c),rng=random(c.seed*11+5)
+  for(const {kind,x,d,ry,s=1,jacket} of spots){
     const {p,c:slot,i:index}=people[kind],pos=new Float32Array(p.length),col=new Float32Array(p.length)
-    for(let i=0;i<p.length;i++)pos[i]=p[i]/1000
+    for(let i=0;i<p.length;i++)pos[i]=p[i]*s/1000
     const tint=[palette[Math.floor(rng()*5)],pants[Math.floor(rng()*5)],helmets[Math.floor(rng()*4)],...fixed.slice(3)].map(h=>new T.Color(h))
+    if(jacket)tint[0].set(jacket)
     tint[10]=new T.Color([palette[Math.floor(rng()*5)],'#f2f4f6','#1d2026'][Math.floor(rng()*3)])
     for(let v=0;v<slot.length;v++)tint[slot[v]].toArray(col,v*3)
     const g=new T.BufferGeometry()
@@ -222,6 +233,17 @@ function crowd(b,c){
     smooth.computeVertexNormals()
     b.add(smooth,null,x,c.heightAt(x,d),-d,0,ry)
   }
+  // Built at the origin, then dropped in place facing +z (local front).
+  const h=new Parts()
+  // A stone plinth keeps the hut grounded on steep banks.
+  h.block(slate,0,-1.,0,2.5,2.2,2).block(wood,0,1.2,0,2.4,2.4,1.9).block(slate,0,2.55,0,2.9,.3,2.4).block(snow,0,2.75,0,2.8,.14,2.3)
+   .block(glass,0,1.55,.96,1.5,.8,.04).block(wood,0,1.05,1.12,1.7,.08,.36).block('#f2c21b',0,2.15,.98,1.6,.34,.05)
+   .block('#d42a22',0,1.98,1.22,2.2,.06,.55,0,-.35)
+  b.add(h.geo(),null,hut.x,Math.min(...[[-1.3,-1],[-1.3,1],[1.3,-1],[1.3,1]].map(([u,v])=>c.heightAt(hut.x+u,hut.d+v))),-hut.d,0,hut.ry)
+  const e=new Parts()
+  for(const x of [-.8,.8])e.block(iron,x,.22,0,.07,.44,.42).block(iron,x,.62,-.2,.07,.5,.06)
+  e.block(wood,0,.46,0,2,.06,.42).block(wood,0,.7,-.22,2,.18,.05).block(snow,0,.5,0,2,.03,.4)
+  b.add(e.geo(),null,bench.x,c.heightAt(bench.x,bench.d),-bench.d,0,bench.ry)
 }
 export class Scenery{
   constructor(parent,c,assets){

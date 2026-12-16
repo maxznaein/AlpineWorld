@@ -7,7 +7,9 @@ import {people} from '../src/people.js'
 test('resort extras stay off the piste and clear of the lift bullwheels',()=>{
   for(let n=0;n<6;n++)for(let r=0;r<3;r++)for(const tuning of [{},{pitch:125,bends:135}]){
     const c=makeCourse(n,r,tuning,'bumps'),{nodes}=cable(c),{spots,sign}=crowdSpots(c)
-    assert.ok(Math.abs(sign.x-c.center(sign.d))>c.half(sign.d)+2.5,`${n}/${r} sign on piste`)
+    const {hut,bench}=crowdSpots(c)
+    for(const [k,o] of Object.entries({sign,hut,bench}))assert.ok(Math.abs(o.x-c.center(o.d))>c.half(o.d)+2.5,`${n}/${r} ${k} on piste`)
+    for(const p of [nodes[0],nodes.at(-1)])assert.ok(Math.hypot(hut.x-p.x,hut.d+p.z)>5,`${n}/${r} hut in bullwheel`)
     assert.deepEqual(crowdSpots(c).spots,spots)
     for(const s of spots){
       assert.ok(people[s.kind])
