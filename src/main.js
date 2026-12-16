@@ -20,7 +20,7 @@ const view=$('#view'),pop=$('#pop'),loading=$('#loading'),canvas=$('#game'),noti
 const player=loadPlayer(),prefs=player.prefs,project=new Project(),sound=new MountainSound(prefs.sound)
 const tour=createTour(atlasPeaks,{getItem:key=>localStorage.getItem(key),setItem:(key,value)=>localStorage.setItem(key,value)})
 const career=createCareer({getItem:key=>localStorage.getItem(key),setItem:(key,value)=>localStorage.setItem(key,value)})
-let chapter=null,outcome=null,landings=0
+let chapter=null,outcome=null,landings=0,liftNext='restart'
 // The career borrows the mountain for one job at a time. The rider's own
 // piste map choice is put back when they leave the story.
 let job=null,working=false,away=null,brief=null,warned=false
@@ -47,11 +47,11 @@ function story(){
   outcome=null
 }
 async function chapterRun(r){
-  const {index,current,runs}=tour.view()
-  if(!current||!mountains[index].runs[r]||runs.includes(String(r)))return
+  const {current,runs}=tour.view()
+  if(!current||!mountains[current.peak].runs[r]||runs.includes(String(r))||(current.route!=null&&r!==current.route))return
   leaveCareer()
   sound.unlock()
-  player.n=index;player.r=r;player.mode=current.mode
+  player.n=current.peak;player.r=r;player.mode=current.mode
   await menu()
   if(!busy)start(true)
 }
@@ -351,8 +351,16 @@ function end(){
   if(outcome){
     const btn=pop.querySelector('[data-do="restart"]')
     btn.dataset.do='story'
-    btn.querySelector('span').textContent=outcome.status==='complete'?'Atlas complete':outcome.status==='advanced'?'Next chapter':outcome.status==='partial'?'Map second run':'Retry chapter'
+    btn.querySelector('span').textContent=outcome.status==='complete'?'Atlas complete':outcome.status==='advanced'?'Next chapter':outcome.status==='partial'?'Map next run':'Retry chapter'
   }
+}
+// Ride the chair back to the top between runs, then continue as the primary finish button would.
+function liftRide(){
+  liftNext=outcome?'story':'restart'
+  closeAll()
+  setScreen('lift')
+  world.view('lift')
+  view.innerHTML=ui.button('lift-skip','jump','Skip to top','glass lift-skip')
 }
 function start(inStory=false){
   if(!course||busy)return
@@ -443,6 +451,8 @@ function action(str){
     case 'new-winter':career.reset();office();break
     case 'restart-career':if(a==='yes'){career.reset();office()}else office(true);break
     case 'chapter':chapterRun(+a);break
+    case 'lift':liftRide();break
+    case 'lift-skip':if(screen==='lift')action(liftNext);break
     case 'start':case 'restart':if(!session)start(!!chapter);break
     case 'pause':pause();break
     case 'resume':if(dialogs.at(-1)==='pause')close();break
@@ -529,6 +539,7 @@ function frame(t){
   }
   if(session?.room?.starts&&screen==='ride')world.guests(session, rider)
   world.frame(freeze?0:delta,rider,freeze)
+  if(screen==='lift'&&world.liftDone)action(liftNext)
 }
 function loop(t){
   try{frame(t);requestAnimationFrame(loop)}

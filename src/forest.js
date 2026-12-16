@@ -3,7 +3,7 @@ import {vec,group,put,disposeTree,TAU} from './mesh.js'
 import {random,clamp,mix,smooth} from './trails.js'
 import {lightSets} from './alpine.js'
 import {windGLSL,shelter} from './wind.js'
-import {cable} from './chairlift.js'
+import {cable,dragLine} from './chairlift.js'
 const {abs,min,max,sin,cos,round,floor,atan2,exp,pow,hypot}=Math
 
 // A conifer is a damped cantilever. Its natural sway frequency falls with
@@ -121,10 +121,11 @@ function stem(){
 function scatter(c,d0,line){
   const density=c.m.forest*(c.tuning.trees/100)
   const rng=random(Math.floor(c.seed*620+d0*53))
-  const result=[]
+  const result=[],drag=dragLine(c)
   function tree(d,dx,h,tx,glow,near,planted=false){
     // Keep a break in the forest for the moving cable and its carriers.
     if(d>44&&d<396&&dx>c.half(d)+.5&&dx<c.half(d)+13.4)return
+    if(drag&&d>drag.d0-5&&d<drag.d1+5&&Math.abs(c.center(d)+dx-drag.at(d))<5.5)return
     const x=c.center(d)+dx
     // A high centre of gravity allows slender trees to bend slightly.
     const rot=atan2(dx,29)*.93+(rng()-.5)*.48
@@ -210,7 +211,8 @@ function treeLine(parent,items,material){
   for(const tree of items){
     const width=.25*tree.h*tree.width
     plane(tree,tree.rot,width,false)
-    if(tree.near)plane(tree,tree.rot+1.38,width*.89,true)
+    // Every tree gets a crossed card so none turns into an edge-on sliver when seen from the side or the lift.
+    plane(tree,tree.rot+1.38,width*.89,true)
   }
   if(!pos.length)return
   const g=new T.BufferGeometry()

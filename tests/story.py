@@ -34,6 +34,6 @@ with sync_playwright() as pw:
             wait()
             assert page.evaluate('testGame.tour.view().index')==3
     click('story')
-    assert 'All six peaks mapped' in page.inner_text('body')
+    assert 'Storm season' in page.inner_text('body')
     assert not errors,errors
     b.close()

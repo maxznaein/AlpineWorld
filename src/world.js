@@ -1,6 +1,6 @@
 import {samplePose} from './race-protocol.js'
 import * as T from 'three'
-import {vec,group,put,disposeTree} from './mesh.js'
+import {vec,group,put,disposeTree,Parts} from './mesh.js'
 import {makeCourse,clamp,damp,mix,smooth} from './trails.js'
 import {Atmosphere,loadSceneAssets,clearOldRanges,SnowField} from './alpine.js'
 import {Scenery,Lift} from './scenery.js'
@@ -132,6 +132,8 @@ export class World {
     this.angle=mode==='edit'?Math.PI-.36:0
     this.yaw=this.angle
     this.autoAngle=true
+    this.liftDone=false
+    this.liftSeat=null
   }
   frame(dt,state,freeze=false){
     if(!this.rider)return
@@ -139,6 +141,8 @@ export class World {
     this.anim+=dt
     const time=this.time,c=this.c,cam=this.camera,hero=this.rider,ar=cam.aspect,portrait=ar<.89
     const ride=this.mode==='ride',edit=this.mode==='edit'
+    if(this.liftLegs)this.liftLegs.visible=this.mode==='lift'
+    if(this.mode==='lift')return this.liftFrame(dt)
     const r=ride?state:this.idle
     // The run clock drives the wind once the rider is moving, so the gust
     // that bends the trees is the gust the rider feels. It counts down to
@@ -222,8 +226,57 @@ export class World {
         cam.fov=(far?61:55)+6*k+(1-ratio)*15
       }
     }
+    this.present(dt,freeze,r,ride)
+  }
+  // Ride one real chair up the return side of the loop; the lift runs fast-forward so the climb stays short.
+  liftFrame(dt){
+    const chairs=this.lift.chairs,{sample,total}=chairs.track,cam=this.camera,time=this.time,n=chairs.seats.length
+    if(this.liftSeat==null){
+      this.liftClock=this.time
+      const phase=i=>(this.liftClock*4.1+i*total/n)%total
+      this.liftSeat=[...Array(n).keys()].reduce((a,i)=>{const g=(phase(i)-total/2+total)%total,ga=(phase(a)-total/2+total)%total;return g<ga?i:a},0)
+      this.liftStart=total/2+((phase(this.liftSeat)-total/2+total)%total)
+      this.liftClock0=this.liftClock
+    }
+    this.liftClock+=dt*2.7
+    this.wind=(this.wind||0)+dt
+    const s=Math.min(this.liftStart+(this.liftClock-this.liftClock0)*4.1,total-.3)
+    this.liftDone=s>=total-.3
+    const {point,yaw}=sample(s%total)
+    const d=-point.z,r={...this.idle,d,x:point.x,y:point.y-1.4,speed:0}
+    this.field.update(d)
+    this.scenery.update(d,false,this.wind,this.quality)
+    this.sky.update(time,r,false)
+    this.lift.update(this.liftClock,d,this.wind)
+    chairs.seats[this.liftSeat].visible=false
+    this.rider.root.visible=false
+    cam.position.set(point.x+.06*sin(yaw),point.y-1.28,point.z+.06*cos(yaw))
+    cam.rotation.set(-.16+.012*sin(time*1.3),yaw+Math.PI,.018*sin(time*.9),'YXZ')
+    cam.fov=68
+    // Your own legs and skis (or board) hang off the seat; rebuilt when the rider's gear changes.
+    if(this.liftLegsFor!==this.rider){
+      if(this.liftLegs)disposeTree(this.liftLegs)
+      const b=new Parts(),{deck,pants}=this.rider.colors
+      for(const s of [-1,1]){
+        // Seated: thighs forward from the hips, shins hanging down.
+        b.bar(pants,.075,[s*.13,-.62,-.05],[s*.13,-.64,-.48]).bar(pants,.06,[s*.13,-.64,-.48],[s*.13,-1.05,-.55])
+         .block('#1c1f24',s*.13,-1.1,-.6,.13,.16,.3)
+        if(!this.rider.board)b.block(deck,s*.13,-1.19,-.85,.09,.03,1.7,0,.3)
+      }
+      if(this.rider.board)b.block(deck,0,-1.19,-.62,1.5,.035,.3,0,.25)
+      this.liftLegs=b.mesh(this.scene,new T.MeshLambertMaterial({vertexColors:true}))
+      this.liftLegs.castShadow=false
+      this.liftLegsFor=this.rider
+    }
+    this.liftLegs.visible=true
+    this.liftLegs.position.copy(cam.position)
+    this.liftLegs.rotation.set(0,cam.rotation.y,0)
+    this.present(dt,false,r,false)
+  }
+  present(dt,freeze,r,ride){
+    const cam=this.camera,time=this.time
     cam.updateProjectionMatrix()
-    this.fx.windTime=air
+    this.fx.windTime=this.wind
     this.fx.tick(freeze?0:dt,time,cam,r,ride,this.yaw,this.renderer.domElement.height,this.quality!=='eco',this.snowFX!==false)
     this.renderer.render(this.scene,cam)
   }

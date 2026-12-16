@@ -1,8 +1,11 @@
 import {Chairlift} from './chairlift.js'
 import * as T from 'three'
+import {mergeVertices} from 'three/addons/utils/BufferGeometryUtils.js'
 import {vec,group,Parts,put,canvasTexture,disposeTree,PI,TAU} from './mesh.js'
 import {random,clamp,mix,smooth} from './trails.js'
 import {Forest} from './forest.js'
+import {cable,dragLine} from './chairlift.js'
+import {people,fixed} from './people.js'
 const {abs,min,max,cos,sin}=Math
 const posts='#ff451c',navy='#122336',wood='#6c4232',snow='#edf3ff',slate='#495967',iron='#253647',glass='#283c4e',lamp='#ffcf80'
 
@@ -36,15 +39,28 @@ function chalet(b,x,y,z,scale=1){
   b.add(house.geo().scale(scale,scale,scale),null,x,y,z,0,.29)
 }
 function boulder(b,x,y,z,r,random){
-  const g=new T.DodecahedronGeometry(r,0)
+  // One craggy mesh: jittered facets, cold strata, snow only where a face looks up.
+  // Same rng calls as before so the shared placement sequence is unchanged.
   const shape=random(),axis=random()*PI,tone=random()
   const h=.53+.48*shape,w=.79+.38*tone,l=1.03+.51*(1-shape)
+  const g=new T.DodecahedronGeometry(r,2),p=g.attributes.position
+  const hash=(a,b,c)=>{const v=sin(a*127.1+b*311.7+c*74.7+x*.37+z*.71)*43758.5;return v-Math.floor(v)}
+  for(let i=0;i<p.count;i++){
+    const k=1+.16*(hash(Math.round(p.getX(i)*40),Math.round(p.getY(i)*40),Math.round(p.getZ(i)*40))-.5)
+    p.setXYZ(i,p.getX(i)*k,p.getY(i)*k,p.getZ(i)*k)
+  }
   g.scale(w,h,l).rotateX(.19*(shape-.5)).rotateY(axis)
-  b.add(g,tone<.32?'#66635e':tone<.67?'#495464':'#303a4b',x,y,z)
-  // A wind-scoured face and a lip of snow extending over the lee side.
-  const roof=new T.DodecahedronGeometry(r,1)
-  roof.scale(w*.93,.22+.14*tone,l*.89).rotateY(axis)
-  b.add(roof,snow,x+.074*r,y+r*h*.79,z)
+  g.computeVertexNormals()
+  const n=g.attributes.normal,col=new Float32Array(p.count*3),rock=new T.Color(tone<.32?'#6c737d':tone<.67?'#5a616b':'#4a5058'),white=new T.Color(snow),c=new T.Color()
+  for(let f=0;f<p.count;f+=3){
+    const ny=(n.getY(f)+n.getY(f+1)+n.getY(f+2))/3,fy=(p.getY(f)+p.getY(f+1)+p.getY(f+2))/3/(r*h)
+    const band=.86+.28*hash(Math.round(fy*5),1,2)
+    if(ny>.5+.25*hash(f,3,4)-.18*fy)c.copy(white).multiplyScalar(.96+.04*hash(f,5,6))
+    else c.copy(rock).multiplyScalar(band)
+    for(let j=0;j<3;j++)c.toArray(col,(f+j)*3)
+  }
+  g.setAttribute('color',new T.BufferAttribute(col,3))
+  b.add(g,null,x,y,z)
   if(tone>.54){
     const chip=new T.IcosahedronGeometry(.5*r)
     chip.scale(1,.86,1.32).rotateY(axis+.75)
@@ -86,6 +102,34 @@ function fencing(b,c,d0,rng){
     }
   }
 }
+// Wooden rail fence with a red safety net on the outside of the sharpest bends (top tenth), where a fall runs off the piste.
+export function bendEdges(c,d0,d1){
+  const runs=[]
+  for(const s of [-1,1]){
+    let run=null
+    for(let d=Math.max(d0,10);d<Math.min(d1,c.length-15);d+=3){
+      const x=c.center(d)+s*(c.half(d)+.9),bend=c.center(d+8)-2*c.center(d)+c.center(d-8)
+      if(-s*bend>.52){(run??=(runs.push([]),runs.at(-1))).push({x,d,y:c.heightAt(x,d)})}else run=null
+    }
+  }
+  return runs.filter(r=>r.length>1)
+}
+function dropFence(b,net,c,d0){
+  for(const run of bendEdges(c,d0,d0+90)){
+    run.forEach((p,i)=>{
+      b.block(wood,p.x,p.y+.62,-p.d,.12,1.4,.12)
+      const q=run[i+1]
+      if(!q)return
+      for(const h of [.55,1.05])b.bar(wood,.055,[p.x,p.y+h,-p.d],[q.x,q.y+h,-q.d])
+      const u=Math.hypot(q.x-p.x,q.d-p.d)/1.1,v=net.u
+      const i0=net.pos.length/3
+      net.pos.push(p.x,p.y+.05,-p.d,q.x,q.y+.05,-q.d,q.x,q.y+1.3,-q.d,p.x,p.y+1.3,-p.d)
+      net.uv.push(v,0,v+u,0,v+u,1,v,1)
+      net.idx.push(i0,i0+1,i0+2,i0,i0+2,i0+3)
+      net.u=v+u
+    })
+  }
+}
 function gantry(b,c){
   const d=c.length,x=c.center(d),y=c.heightAt(x,d),z=-d
   const width=c.half(d)+1.2
@@ -103,6 +147,104 @@ function gantry(b,c){
     b.block((i+j)%2?snow:navy,k,y+5.49+.44*j,z+.28,.51,.44,.024)
   }
 }
+// Each resort dresses its guests differently; helmets and pants stay muted.
+const outfits=[['#d8322a','#1f5fbf','#f2f2f2','#f0b323','#2d2d2d'],['#2a7d6f','#e86f2c','#3a3f8f','#c9c2b0','#9c2638'],
+  ['#5b8f2a','#f4d03f','#2b2b2b','#4a7fb5','#e45b9a'],['#ff4f6d','#33c1d6','#7d4dc2','#ffe14d','#1e1e1e'],
+  ['#1b3b6f','#c8a165','#8c1c13','#e9e4d8','#4f6d7a'],['#ff7a00','#00a19a','#e8e8e8','#b51f5a','#3155c4']]
+const pants=['#1c2230','#2f3a2c','#3b3f46','#121212','#4b3a2a'],helmets=['#f4f4f4','#1d1d1d','#c0c6cc','#2c4f7c']
+// Static resort life kept clear of the piste: a lift queue with an attendant at
+// the loading terminal, one at the top terminal, and spectators past the finish.
+export function crowdSpots(c){
+  const rng=random(c.seed*7+3),{nodes}=cable(c),spots=[]
+  const low=nodes.at(-1),top=nodes[0]
+  for(let i=0;i<7;i++){
+    const kind=['queue','queue','board','queue','carry','queue','board'][(i+Math.floor(rng()*3))%7]
+    spots.push({kind,x:low.x+4.8+i*1.15+rng()*.25,d:-low.z+(rng()-.5)*.7+(i%2)*.45,ry:-PI/2+(rng()-.5)*.5})
+  }
+  spots.push({kind:'attendant',x:low.x+4.2,d:-low.z+2.6,ry:-PI*.8})
+  spots.push({kind:'attendant',x:top.x+4.4,d:-top.z-2.4,ry:-PI*.3})
+  for(let i=0;i<5;i++){
+    const s=i%2?1:-1,d=c.length+5+i*2.2+rng()
+    spots.push({kind:['queue','carry','board'][i%3],x:c.center(d)+s*(c.half(d)+3+rng()*2),d,ry:s*PI/2+(rng()-.5)*.8})
+  }
+  // A groomer parked beside the loading terminal and snow cannons along the lower piste edge.
+  const gd=-low.z-9,gs=low.x>c.center(gd)?-1:1
+  spots.push({kind:'groomer',x:c.center(gd)+gs*(c.half(gd)+5.5),d:gd,ry:gs*PI/2+.35})
+  for(let d=120;d<c.length-20;d+=70+rng()*30){
+    const s=Math.round(d/10)%2?1:-1,x=c.center(d)+s*(c.half(d)+3.2)
+    if(nodes.some(n=>Math.hypot(x-n.x,d+n.z)<8))continue
+    spots.push({kind:'cannon',x,d,ry:-s*PI/2+(rng()-.5)*.6})
+  }
+  // Ski school past the finish: an instructor in school red facing five small pupils.
+  const kd=c.length+16,ks=-1,kx=c.center(kd)+ks*(c.half(kd)+7)
+  spots.push({kind:'queue',x:kx,d:kd,ry:ks*PI/2,jacket:'#d42a22'})
+  for(let i=0;i<5;i++){
+    const a=(i-2)*.42
+    spots.push({kind:['carry','queue','board','queue','carry'][i],x:kx-ks*2.6*Math.cos(a),d:kd+2.6*Math.sin(a),ry:-ks*PI/2-a,s:.62,jacket:['#f0b323','#33c1d6','#ff7a00'][i%3]})
+  }
+  // Ticket hut at the end of the lift queue, and a bench facing the finish.
+  const hut={x:low.x+3.2,d:-low.z-5.5,ry:-PI/2}
+  const bd=c.length+10.5,bench={x:c.center(bd)+c.half(bd)+8.5,d:bd,ry:-PI/2}
+  // Trail board at the start, on the side away from the lift line.
+  const sd=19,ss=low.x>c.center(sd)?-1:1
+  const sign={x:c.center(sd)+ss*(c.half(sd)+2.6),d:sd,ry:-ss*.55}
+  return {spots,sign,hut,bench,palette:outfits[Math.floor(rng()*outfits.length)]}
+}
+// Run colours follow the European grading: blue, red, black.
+const grades=[['#1f5fd1','EASY'],['#d42a22','INTERMEDIATE'],['#16181c','EXPERT']]
+function trailSign(b,parent,c){
+  const {sign:{x,d,ry}}=crowdSpots(c),y=c.heightAt(x,d),[col,label]=grades[Math.min(c.route,2)]
+  // Turned toward the piste so riders read it on approach.
+  const ax=Math.cos(ry),az=-Math.sin(ry)
+  for(const s of [-1,1])b.bar(iron,.05,[x+s*.82*ax,y-.3,-d+s*.82*az],[x+s*.82*ax,y+2.35,-d+s*.82*az])
+  b.block(navy,x-.04*Math.sin(ry),y+1.78,-d-.04*Math.cos(ry),1.92,1.08,.06,0,0,ry)
+  const map=canvasTexture(512,256,(ctx,w,h)=>{
+    ctx.fillStyle='#0d2c4f';ctx.fillRect(0,0,w,h)
+    ctx.strokeStyle='#f4f7fb';ctx.lineWidth=10;ctx.strokeRect(12,12,w-24,h-24)
+    ctx.fillStyle=col;ctx.beginPath();ctx.arc(92,h/2,52,0,TAU);ctx.fill()
+    ctx.strokeStyle='#f4f7fb';ctx.lineWidth=6;ctx.stroke()
+    ctx.fillStyle='#f4f7fb';ctx.font='bold 54px sans-serif';ctx.textAlign='center'
+    ctx.fillText(String(c.route+1),92,h/2+19)
+    ctx.textAlign='left';ctx.font='bold 52px sans-serif'
+    ctx.fillText(c.name.toUpperCase().slice(0,12),168,h/2-8,320)
+    ctx.font='600 30px sans-serif';ctx.fillStyle='#bcd2ea'
+    ctx.fillText(`${c.m.name} · ${label}`,168,h/2+42,320)
+  })
+  const face=put(parent,new T.PlaneGeometry(1.8,.96),new T.MeshLambertMaterial({map}),x+.002*Math.sin(ry),y+1.78,-d+.002*Math.cos(ry))
+  face.rotation.y=ry
+  return face
+}
+function crowd(b,c){
+  const {spots,hut,bench,palette}=crowdSpots(c),rng=random(c.seed*11+5)
+  for(const {kind,x,d,ry,s=1,jacket} of spots){
+    const {p,c:slot,i:index}=people[kind],pos=new Float32Array(p.length),col=new Float32Array(p.length)
+    for(let i=0;i<p.length;i++)pos[i]=p[i]*s/1000
+    const tint=[palette[Math.floor(rng()*5)],pants[Math.floor(rng()*5)],helmets[Math.floor(rng()*4)],...fixed.slice(3)].map(h=>new T.Color(h))
+    if(jacket)tint[0].set(jacket)
+    tint[10]=new T.Color([palette[Math.floor(rng()*5)],'#f2f4f6','#1d2026'][Math.floor(rng()*3)])
+    for(let v=0;v<slot.length;v++)tint[slot[v]].toArray(col,v*3)
+    const g=new T.BufferGeometry()
+    g.setAttribute('position',new T.BufferAttribute(pos,3))
+    g.setAttribute('color',new T.BufferAttribute(col,3))
+    g.setIndex(Array.from(index))
+    // Weld each body part so jackets and helmets shade round, not faceted.
+    const smooth=mergeVertices(g,1e-4)
+    g.dispose()
+    smooth.computeVertexNormals()
+    b.add(smooth,null,x,c.heightAt(x,d),-d,0,ry)
+  }
+  // Built at the origin, then dropped in place facing +z (local front).
+  const h=new Parts()
+  // A stone plinth keeps the hut grounded on steep banks.
+  h.block(slate,0,-1.,0,2.5,2.2,2).block(wood,0,1.2,0,2.4,2.4,1.9).block(slate,0,2.55,0,2.9,.3,2.4).block(snow,0,2.75,0,2.8,.14,2.3)
+   .block(glass,0,1.55,.96,1.5,.8,.04).block(wood,0,1.05,1.12,1.7,.08,.36).block('#f2c21b',0,2.15,.98,1.6,.34,.05)
+   .block('#d42a22',0,1.98,1.22,2.2,.06,.55,0,-.35)
+  b.add(h.geo(),null,hut.x,Math.min(...[[-1.3,-1],[-1.3,1],[1.3,-1],[1.3,1]].map(([u,v])=>c.heightAt(hut.x+u,hut.d+v))),-hut.d,0,hut.ry)
+  const e=new Parts()
+  for(const x of [-.8,.8])e.block(iron,x,.22,0,.07,.44,.42).block(iron,x,.62,-.2,.07,.5,.06)
+  e.block(wood,0,.46,0,2,.06,.42).block(wood,0,.7,-.22,2,.18,.05).block(snow,0,.5,0,2,.03,.4)
+  b.add(e.geo(),null,bench.x,c.heightAt(bench.x,bench.d),-bench.d,0,bench.ry)
+}
 export class Scenery{
   constructor(parent,c,assets){
     this.root=group(parent)
@@ -110,13 +252,17 @@ export class Scenery{
     const rng=random(c.seed)
     this.forest=new Forest(this.root,c,assets)
     const mat=new T.MeshLambertMaterial({vertexColors:true})
+    const net={pos:[],uv:[],idx:[],u:0},drag=dragLine(c)
     for(let d=-28;d<c.length+230;d+=90){
       const g=group(this.root)
       const b=new Parts()
       fencing(b,c,d,rng)
+      dropFence(b,net,c,d)
       for(let i=0;i<12;i++){
-        const u=d+rng()*90,s=(i%2?1:-1),x=c.center(u)+s*(c.half(u)+4.6+rng()*17)
+        const u=d+rng()*90,s=(i%2?1:-1)
+        let x=c.center(u)+s*(c.half(u)+4.6+rng()*17)
         if(u<5)continue
+        if(drag&&u>drag.d0-5&&u<drag.d1+5&&Math.abs(x-drag.at(u))<5)x=drag.at(u)-6
         boulder(b,x,c.heightAt(x,u)-.39,-u,.67+rng()*2.4,rng)
       }
       if(d<=c.length&&d+90>c.length){
@@ -134,6 +280,25 @@ export class Scenery{
       }
       if(b.parts.length)b.mesh(g,mat)
       this.sections.push({g,d})
+    }
+    const people=new Parts(),folk=group(this.root)
+    crowd(people,c)
+    this.sign=trailSign(people,folk,c)
+    people.mesh(folk,mat)
+    this.folk=folk
+    if(net.idx.length){
+      const g=new T.BufferGeometry()
+      g.setIndex(net.idx)
+      g.setAttribute('position',new T.Float32BufferAttribute(net.pos,3))
+      g.setAttribute('uv',new T.Float32BufferAttribute(net.uv,2))
+      g.computeVertexNormals()
+      const map=canvasTexture(64,64,(ctx,w,h)=>{
+        ctx.strokeStyle='#e5301f';ctx.lineWidth=3
+        for(let k=0;k<=w;k+=16){ctx.beginPath();ctx.moveTo(k,0);ctx.lineTo(k,h);ctx.moveTo(0,k);ctx.lineTo(w,k);ctx.stroke()}
+      })
+      map.wrapS=map.wrapT=T.RepeatWrapping
+      map.repeat.set(1,5)
+      put(this.root,g,new T.MeshLambertMaterial({map,alphaTest:.4,side:T.DoubleSide})).castShadow=false
     }
     this.flags=[]
     for(const red of [false,true]){

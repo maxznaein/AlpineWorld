@@ -526,3 +526,4 @@ p.say.sms small{color:#9db5c9}
 .career .foot .text-btn{min-height:36px;justify-content:center}
 .career>*{min-width:0}
 .career .region{white-space:normal;flex-wrap:wrap;row-gap:0}
+.lift-skip{position:fixed;right:max(18px,env(safe-area-inset-right));bottom:max(18px,env(safe-area-inset-bottom));pointer-events:auto;z-index:5}
