@@ -10,7 +10,7 @@ export const lightSets=[
   ['#0a3c87','#c3e3ff','#afcbe7','#bddaff','#c5ddfe','#fff6e5',.0057,'#fff9df',24,19,1.78,3.16,'#f0f6ff'],
   ['#3c6295','#ffd294','#e7c6b9','#afbfef','#dec9c9','#ffbd78',.0073,'#fff3ba',28,11,1.6,4.6,'#f7ded4'],
   ['#657997','#d5e4f0','#c1d2e2','#c4dffa','#b1c6d7','#f3f7ff',.0125,'#fff9f2',-31,17,2.45,1.08,'#dbebff'],
-  ['#545ca4','#ffc09d','#e9bec7','#c7bde9','#d6c1eb','#ffa070',.0072,'#fff2c2',32,14,1.44,4.63,'#ffd6db'],
+  ['#545ca4','#ffc09d','#e9bec7','#a6b8ec','#b4c3e8','#ffa060',.0072,'#fff2c2',32,10,1.44,4.9,'#ffd6db'],
   ['#031028','#3864a3','#2b4c78','#5e95da','#5e75b4','#93c7ff',.0088,'#d9efff',-27,17,1.28,1.89,'#819ddd']
 ]
 const asset=name=>window.ALPINE_ASSETS?.[name]||'./assets/'+name
