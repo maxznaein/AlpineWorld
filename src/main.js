@@ -223,7 +223,7 @@ function roamDone(){
 function roamAction(key,a){
   if(key==='roam'||key==='roam-again'){
     if(session||roam.on)return true
-    if(roam.open())roamBegin(key==='roam-again')
+    if(roam.open()){working=false;roamBegin(key==='roam-again')}
     else toast(ui.roamLine,3200)
     return true
   }

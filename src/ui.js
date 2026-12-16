@@ -335,6 +335,7 @@ export function career(v,ask=false){
   else if(it.type==='end')body=`${talk(v.lines)}
       <p class="goal">Olympic downhill champion. Free roam is now open on every mountain.</p>
       <p><small>What you chose along the way changed what people said and what you had in your legs. Starting again keeps free roam and everything else you have.</small></p>
+      ${button('roam','map','Free roam','primary')}
       ${button('new-winter','restart','Start the story again','glass')}`
   else{
     const r=v.result
