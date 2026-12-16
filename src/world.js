@@ -8,6 +8,7 @@ import {SnowFX} from './powder.js'
 import {Rider} from './rider.js'
 import {spawn} from './physics.js'
 import {ghostState} from './goals.js'
+import {workView} from './work.js'
 const {cos,sin,max,min,atan,abs}=Math
 export class World {
   constructor(canvas,options={}){
@@ -44,8 +45,8 @@ export class World {
     const id=++this.lastId
     const assets=await loadSceneAssets(course.m)
     if(id!==this.lastId)return false
-    for(const k of ['sky','field','scenery','lift','rider','fx','shade'])this[k]?.dispose()
-    this.shade=null
+    for(const k of ['sky','field','scenery','lift','rider','fx','shade','work'])this[k]?.dispose()
+    this.shade=this.work=null
     this.c=course
     this.assets=assets
     this.sky=new Atmosphere(this.scene,course,assets,this.quality)
@@ -109,6 +110,11 @@ export class World {
     })
     model.root.visible=false
   }
+  // The snowcat or the rescue sled of a work run, until the ride view is left.
+  setWork(run){
+    this.work?.dispose()
+    this.work=run?workView(this.scene,this.c,run):null
+  }
   setRider(board,look){
     this.rider?.dispose()
     this.rider=new Rider(this.scene,board,look,this.assets.range)
@@ -123,6 +129,7 @@ export class World {
     shadow.mapSize.setScalar(quality==='ultra'?3072:quality==='high'?2048:1024)
   }
   view(mode){
+    if(mode!=='ride')this.setWork(null)
     this.fx?.reset()
     this.mode=mode
     this.anim=0
@@ -234,6 +241,7 @@ export class World {
         cam.fov=(far?61:55)+6*k+(1-ratio)*15
       }
     }
+    if(ride&&this.work?.frame(this,dt,r,freeze))return
     this.present(dt,freeze,r,ride)
   }
   // Ride one real chair up the return side of the loop; the lift runs fast-forward so the climb stays short.
