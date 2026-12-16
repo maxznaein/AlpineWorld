@@ -551,7 +551,7 @@ p.say.sms small{color:#9db5c9}
 .pass-card .flex b{font-weight:800}
 .pass-card strong{font:800 1.7em/1.1 Condensed,system-ui;letter-spacing:.06em}
 .pass-card small{opacity:.75}
-.pass-card .bars{position:absolute;left:18px;right:18px;bottom:12px;height:22px;background:repeating-linear-gradient(90deg,#071522 0 2px,transparent 2px 5px,#071522 5px 6px,transparent 6px 10px,#071522 10px 13px,transparent 13px 15px)}
+.pass-card .pass-code{position:absolute;left:18px;right:18px;bottom:12px;height:22px;background:repeating-linear-gradient(90deg,#071522 0 2px,transparent 2px 5px,#071522 5px 6px,transparent 6px 10px,#071522 10px 13px,transparent 13px 15px)}
 .pass-stats{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
 .pass-stats div{background:var(--soft);border-radius:12px;padding:10px 12px;display:grid;gap:2px;min-width:0}
 .pass-stats b{font:800 1.4em/1 Condensed,system-ui;white-space:nowrap}

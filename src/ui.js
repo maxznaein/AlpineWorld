@@ -172,7 +172,7 @@ export function pass(v){
       <div class="flex"><span>AlpineWorld</span><b>${v.tier}</b></div>
       <strong>${v.number||'Not yet scanned'}</strong>
       <small>Valid on all ${v.count} mountains · every lift</small>
-      <span class="bars" aria-hidden="true"></span>
+      <span class="pass-code" aria-hidden="true"></span>
     </div>
     ${!v.saved?'<p>Storage unavailable. The pass may only last this session.</p>':''}
     <div class="ledger pass-stats">${stat(num(v.total),'lifts ridden')}${stat(num(v.climbed)+' m','climbed by lift')}${stat(v.resorts.length+' / '+v.count,'resorts')}</div>
