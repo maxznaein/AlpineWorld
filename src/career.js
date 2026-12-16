@@ -237,7 +237,9 @@ export function judge(item,result){
     if(!rule)return false
     const r=result
     return !(rule.misses<r.misses||rule.hits<r.hits||rule.falls<r.falls||rule.top<r.top*3.6||
-      rule.landings>r.landings||rule.points>r.points||rule.trap>(r.trap||0)*3.6||(rule.medal&&!(r.medal>=0)))
+      rule.landings>r.landings||rule.points>r.points||rule.trap>(r.trap||0)*3.6||(rule.medal&&!(r.medal>=0))||
+      // Work jobs: share of the lane groomed (percent, at least), jolts to the sled and seconds taken (no more than).
+      rule.cover>(r.cover||0)||rule.jolts<r.jolts||rule.time<r.time)
   }
   if(!meets(item.need))return 'fail'
   return !item.best||meets(item.best)?'good':'ok'

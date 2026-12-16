@@ -26,3 +26,5 @@ export const courseKey=(n,r)=>n+'-'+r
 export const peakCount=9, routeCount=5
 export const validCourse=k=>typeof k==='string'&&/^[0-8]-[0-4]$/.test(k)
 export const modes={race:'Time trial',slalom:'Slalom',downhill:'Downhill',cross:'Cross',glade:'Tree run',bumps:'Moguls',park:'Snow park',free:'Free ride'}
+// Set to '1' once the main story is won. Free roam reads it; nothing else does.
+export const roamKey='alpineworld.roam.v1'
