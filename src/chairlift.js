@@ -82,9 +82,76 @@ function chair(occupied){
   return b.geo()
 }
 
+// Beginner drag lift: a straight T-bar line up the last stretch of the easy run,
+// on the side away from the chairlift, kept clear of the piste edge.
+export function dragLine(c){
+  if(c.route!==0)return null
+  const d0=c.length-205,d1=c.length-28,edge=d=>c.center(d)-c.half(d)
+  let xa=edge(d0)-7,xb=edge(d1)-7,push=0
+  const at=d=>xa+(xb-xa)*(d-d0)/(d1-d0)
+  for(let d=d0;d<=d1;d+=2)push=Math.max(push,at(d)-(edge(d)-6))
+  xa-=push;xb-=push
+  return {d0,d1,at}
+}
+const sheave=.9,cableH=6.4
+class DragLift{
+  constructor(parent,c,line){
+    this.root=group(parent)
+    this.line=line
+    const {d0,d1,at}=line,b=new Parts(),mat=new T.MeshLambertMaterial({vertexColors:true})
+    const n=Math.round((d1-d0)/30),towers=[]
+    for(let k=0;k<=n;k++){
+      const d=d0+(d1-d0)*k/n,x=at(d),g=c.heightAt(x,d)
+      towers.push({d,y:g+cableH})
+      if(k===0||k===n){
+        // Drive and return stations: a bullwheel on a short gantry over a hut.
+        b.block('#8191a2',x-2.6,g+1,-d,2.2,2.6,2.2).block(snow,x-2.6,g+2.38,-d,2.4,.16,2.4)
+         .bar(steel,.2,[x,g-.3,-d],[x,g+cableH+.2,-d],.16,8)
+         .add(new T.CylinderGeometry(sheave+.12,sheave+.12,.16,20),dark,x,g+cableH,-d)
+      }else{
+        b.bar(steel,.17,[x,g-.3,-d],[x,g+cableH+.5,-d],.12,8)
+         .block(dark,x,g+cableH+.35,-d,2.3,.16,.22)
+        for(const s of [-1,1])b.block(orange,x+s*sheave,g+cableH+.2,-d,.14,.3,.5)
+      }
+    }
+    this.cableY=d=>{
+      const k=clamp(Math.floor((d-d0)/(d1-d0)*n),0,n-1),a=towers[k],e=towers[k+1]
+      return a.y+(e.y-a.y)*(d-a.d)/(e.d-a.d)-.25*Math.sin(PI*(d-a.d)/(e.d-a.d))
+    }
+    for(const s of [-1,1]){
+      const pts=[]
+      for(let d=d0;d<=d1+.01;d+=(d1-d0)/(n*6))pts.push(vec(at(d)+s*sheave,this.cableY(d),-d))
+      b.line(steel,.025,...pts)
+    }
+    b.mesh(this.root,mat)
+    this.ground=d=>c.heightAt(at(d)+sheave,d)
+    this.length=d1-d0
+    const count=Math.round(2*this.length/13),m=new T.MeshLambertMaterial({color:'#2b3440'})
+    const rope=new T.CylinderGeometry(.012,.012,1,4).translate(0,-.5,0)
+    const box=new T.BoxGeometry(.22,.5,.16).translate(0,-.35,0)
+    const bar=new Parts().bar('#f2c21b',.035,[-.55,0,0],[.55,0,0]).bar('#f2c21b',.03,[0,0,0],[0,.35,0]).geo()
+    this.parts=[rope,box,bar].map(g=>{const im=new T.InstancedMesh(g,g===bar?mat:m,count);im.frustumCulled=false;this.root.add(im);return im})
+    this.count=count
+  }
+  update(time){
+    const {d0,d1,at}=this.line,L=this.length,o=new T.Object3D(),[rope,box,bar]=this.parts
+    for(let i=0;i<this.count;i++){
+      const s=(time*2.4+i*2*L/this.count)%(2*L),up=s<L
+      const d=up?d1-s:d0+(s-L),x=at(d)+(up?sheave:-sheave),y=this.cableY(d)
+      // Uphill bars hang at hip height off the spring box; returning bars ride retracted.
+      const drop=up?Math.max(.6,y-(this.ground(d)+.95)):.75
+      o.position.set(x,y,-d);o.rotation.set(0,0,0);o.scale.set(1,1,1);o.updateMatrix();box.setMatrixAt(i,o.matrix)
+      o.scale.set(1,drop,1);o.updateMatrix();rope.setMatrixAt(i,o.matrix)
+      o.position.y=y-drop;o.scale.set(1,1,1);o.rotation.y=PI/2;o.updateMatrix();bar.setMatrixAt(i,o.matrix)
+    }
+    for(const p of this.parts)p.instanceMatrix.needsUpdate=true
+  }
+}
 export class Chairlift{
   constructor(parent,c){
     this.root=group(parent)
+    const line=dragLine(c)
+    this.drag=line&&new DragLift(parent,c,line)
     this.track=cable(c)
     const {nodes,path,length,total,sample}=this.track
     const b=new Parts(),mat=new T.MeshLambertMaterial({vertexColors:true})
@@ -114,6 +181,10 @@ export class Chairlift{
     this.seats=Array.from({length:Math.round(total/31)},(_,i)=>put(this.root,types[+(i%3!==0)],mat))
   }
   update(time,d){
+    if(this.drag){
+      this.drag.root.visible=d>this.drag.line.d0-260
+      if(this.drag.root.visible)this.drag.update(time)
+    }
     this.root.visible=d<427
     if(!this.root.visible)return
     const {sample,total}=this.track
@@ -124,5 +195,5 @@ export class Chairlift{
       m.rotation.set(.014*Math.sin(.86*time+i),yaw,.025*Math.sin(time*1.6+i),'YXZ')
     })
   }
-  dispose(){disposeTree(this.root)}
+  dispose(){disposeTree(this.root);if(this.drag)disposeTree(this.drag.root)}
 }

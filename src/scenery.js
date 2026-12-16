@@ -4,7 +4,7 @@ import {mergeVertices} from 'three/addons/utils/BufferGeometryUtils.js'
 import {vec,group,Parts,put,canvasTexture,disposeTree,PI,TAU} from './mesh.js'
 import {random,clamp,mix,smooth} from './trails.js'
 import {Forest} from './forest.js'
-import {cable} from './chairlift.js'
+import {cable,dragLine} from './chairlift.js'
 import {people,fixed} from './people.js'
 const {abs,min,max,cos,sin}=Math
 const posts='#ff451c',navy='#122336',wood='#6c4232',snow='#edf3ff',slate='#495967',iron='#253647',glass='#283c4e',lamp='#ffcf80'
@@ -252,15 +252,17 @@ export class Scenery{
     const rng=random(c.seed)
     this.forest=new Forest(this.root,c,assets)
     const mat=new T.MeshLambertMaterial({vertexColors:true})
-    const net={pos:[],uv:[],idx:[],u:0}
+    const net={pos:[],uv:[],idx:[],u:0},drag=dragLine(c)
     for(let d=-28;d<c.length+230;d+=90){
       const g=group(this.root)
       const b=new Parts()
       fencing(b,c,d,rng)
       dropFence(b,net,c,d)
       for(let i=0;i<12;i++){
-        const u=d+rng()*90,s=(i%2?1:-1),x=c.center(u)+s*(c.half(u)+4.6+rng()*17)
+        const u=d+rng()*90,s=(i%2?1:-1)
+        let x=c.center(u)+s*(c.half(u)+4.6+rng()*17)
         if(u<5)continue
+        if(drag&&u>drag.d0-5&&u<drag.d1+5&&Math.abs(x-drag.at(u))<5)x=drag.at(u)-6
         boulder(b,x,c.heightAt(x,u)-.39,-u,.67+rng()*2.4,rng)
       }
       if(d<=c.length&&d+90>c.length){

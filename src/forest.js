@@ -2,6 +2,7 @@ import * as T from 'three'
 import {vec,group,put,disposeTree,TAU} from './mesh.js'
 import {random,clamp,mix,smooth} from './trails.js'
 import {lightSets} from './alpine.js'
+import {dragLine} from './chairlift.js'
 const {abs,min,max,sin,cos,round,floor,atan2,exp,pow,hypot}=Math
 
 // Each bough carries two views rendered from the same needle structure.
@@ -75,10 +76,11 @@ function stem(){
 function scatter(c,d0){
   const density=c.m.forest*(c.tuning.trees/100)
   const rng=random(Math.floor(c.seed*620+d0*53))
-  const result=[]
+  const result=[],drag=dragLine(c)
   function tree(d,dx,h,tx,glow,near){
     // Keep a break in the forest for the moving cable and its carriers.
     if(d>44&&d<396&&dx>c.half(d)+.5&&dx<c.half(d)+13.4)return
+    if(drag&&d>drag.d0-5&&d<drag.d1+5&&Math.abs(c.center(d)+dx-drag.at(d))<5.5)return
     const x=c.center(d)+dx
     const y=c.heightAt(x,d)-max(h*.044,.17)
     // A high centre of gravity allows slender trees to bend slightly.

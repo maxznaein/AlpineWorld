@@ -32,3 +32,12 @@ test('bend safety nets sit outside the piste on every course',async()=>{
     for(const run of bendEdges(c,0,c.length))for(const p of run)assert.ok(Math.abs(p.x-c.center(p.d))>c.half(p.d)+.5)
   }
 })
+test('beginner drag lift stays off the piste and clear of resort extras',async()=>{
+  const {dragLine}=await import('../src/chairlift.js')
+  for(let n=0;n<6;n++){
+    assert.equal(dragLine(makeCourse(n,1)),null)
+    const c=makeCourse(n,0),line=dragLine(c),{spots,hut,bench}=crowdSpots(c)
+    for(let d=line.d0;d<=line.d1;d+=2)assert.ok(c.center(d)-c.half(d)-line.at(d)>=5.9,`${n} line on piste at ${d}`)
+    for(const s of [...spots,hut,bench])if(s.d>line.d0-3&&s.d<line.d1+3)assert.ok(Math.abs(s.x-line.at(s.d))>2.5,`${n} ${s.kind||'prop'} under the T-bar`)
+  }
+})
