@@ -171,9 +171,10 @@ test('the snow field has three levels of detail and lite is the cheapest',async(
   const shader={uniforms:{},vertexShader:'#include <begin_vertex>',fragmentShader:'#include <color_fragment>#include <normal_fragment_maps>#include <aomap_fragment>#include <opaque_fragment>'}
   field.material.onBeforeCompile(shader)
   const reads=part=>(part.match(/texture2D\(/g)||[]).length
-  const [head,rest]=shader.fragmentShader.split('#if SNOW_DETAIL > 0\n        vec3 macrograin')
+  // The snow's own five; the carved-snow and plume maps are read in helpers above this point (ground.test.js counts those).
+  const [head,rest]=shader.fragmentShader.slice(shader.fragmentShader.indexOf('vec2 at=')).split('#if SNOW_DETAIL > 0\n        vec3 macrograin')
   assert.equal(reads(head),3,'three reads at every level')
-  assert.equal(reads(rest),2,'two more above lite')
+  assert.equal(reads(rest),2,'two more of grain above lite')
   assert.ok(/for\(int k=0;k<SNOW_CARVES;k\+\+\)/.test(shader.fragmentShader))
   // A second field on another mountain starts at standard again and puts the shared maps back.
   field.setDetail(0)
