@@ -88,7 +88,8 @@ export function towers(kind,lift){
     const {d0,d1}=chairs.drag.line,n=max(1,round((d1-d0)/30))
     return Array.from({length:n+1},(_,k)=>d0+(d1-d0)*k/n)
   }
-  // The gondola's line is not built tower by tower: one every 64 m.
+  // The gondola's towers and both station mouths (gondola.js); one every 64 m if there is no line.
+  if(kind==='gondola'&&chairs?.gondola?.line){const g=chairs.gondola.line;return [g.at(18).d,...g.towers.map(t=>t.d),g.at(g.length-18).d]}
   if(kind==='gondola')return Array.from({length:12},(_,k)=>96+64*k)
   return []
 }

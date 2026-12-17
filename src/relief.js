@@ -6,6 +6,24 @@ const {sin,cos,abs,pow,max,min,hypot,exp,PI}=Math
 // A rotatable piste guide. Lengths and meanders come from the ride's
 // actual course functions. Separating the lines is deliberate, as on a
 // printed piste map. It is not intended for real-world navigation.
+// A run's line on the map: its own lane, fanning out from the summit, plus
+// its real centre line. The map is seen from the valley, so the rider's right
+// is the viewer's left. Bends are drawn larger than life, by the same factor
+// for every run of a mountain where it can (so a straight run looks straight
+// beside a winding one), and never so large that a line strays more than
+// 0.38 of the way to its neighbour's lane.
+export const fan=t=>1+1.3*smooth(0,.3,t)
+export const laneOf=r=>r===4?-2.6:r-1.5
+export function mapLine(course,longest,n=148,boost=4){
+  const units=(7.5+2.77*course.distance/longest)/course.length,pts=[]
+  let k=boost*units
+  for(let i=1;i<=n;i++){const t=i/n,c=abs(course.center(t*course.length));if(c>1e-6)k=min(k,.38*fan(t)/c)}
+  for(let i=0;i<=n;i++){
+    const t=i/n
+    pts.push({x:laneOf(course.route)*fan(t)-course.center(t*course.length)*k,z:-4.84+t*(7.5+2.77*course.distance/longest)})
+  }
+  return pts
+}
 export class Relief{
   constructor(renderer){
     this.renderer=renderer
@@ -71,13 +89,7 @@ export class Relief{
     this.lines=[]
     for(const course of this.courses){
       const r=course.route
-      const track=[]
-      for(let k=0;k<=148;k++){
-        const t=k/148
-        const z=-4.84+t*(7.5+2.77*course.distance/longest)
-        const x=(r===4?-2.6:r-1.5)*(1.0+1.62*sin(t*2.82)+.34*t)+course.center(t*course.length)*.041
-        track.push(vec(x,h(x,z)+.146,z))
-      }
+      const track=mapLine(course,longest).map(({x,z})=>vec(x,h(x,z)+.146,z))
       lineData.push(track)
       const curve=new T.CatmullRomCurve3(track)
       const line=put(g,new T.TubeGeometry(curve,238,.071,8),new T.MeshBasicMaterial({color:gradeColors[r]}))

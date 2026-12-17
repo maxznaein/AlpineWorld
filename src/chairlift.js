@@ -1,8 +1,9 @@
 import * as T from 'three'
 import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js'
 import {vec,group,Parts,put,disposeTree,canvasTexture,PI} from './mesh.js'
-import {clamp,smooth,random} from './trails.js'
+import {clamp,smooth,random,towLine} from './trails.js'
 import {dragKind} from './lifts.js'
+import {GondolaLift} from './gondola-view.js'
 import {Crowd,folkMaterials,folkMesh,passengers,keys,jackets,hash} from './folk.js'
 
 const blue='#1763d6',steel='#415768',dark='#1e2d3e',snow='#eef6ff',orange='#ed5421',zinc='#98a4ae',plate='#f4c417',black='#15181c',timber='#6c4232'
@@ -127,15 +128,10 @@ export function chair(occupied,bar=true){
 }
 
 // Beginner drag lift: a straight T-bar line up the last stretch of the easy run,
-// on the side away from the chairlift, kept clear of the piste edge.
+// on the side away from the chairlift, kept clear of the piste edge. Its
+// track is groomed smooth into the bank (trails.js towTrack).
 export function dragLine(c){
-  if(c.route!==0&&c.route!==4)return null
-  const d0=c.length-205,d1=c.length-28,edge=d=>c.center(d)-c.half(d)
-  let xa=edge(d0)-7,xb=edge(d1)-7,push=0
-  const at=d=>xa+(xb-xa)*(d-d0)/(d1-d0)
-  for(let d=d0;d<=d1;d+=2)push=Math.max(push,at(d)-(edge(d)-6))
-  xa-=push;xb-=push
-  return {d0,d1,at}
+  return c.tow!==undefined?c.tow:towLine(c.route,c.length,c.center,c.half)
 }
 const sheave=.9,cableH=6.4,towSpeed=2.4
 // Hanger spacing and timing, shared with the queue (folk.js): a hanger
@@ -183,7 +179,7 @@ class DragLift{
     }
     this.cableY=d=>{
       const k=clamp(Math.floor((d-d0)/(d1-d0)*n),0,n-1),a=towers[k],e=towers[k+1]
-      return a.y+(e.y-a.y)*(d-a.d)/(e.d-a.d)-.25*Math.sin(PI*(d-a.d)/(e.d-a.d))
+      return a.y+(e.y-a.y)*(d-a.d)/(e.d-a.d)-.42*Math.sin(PI*(d-a.d)/(e.d-a.d))
     }
     for(const s of [-1,1]){
       const pts=[]
@@ -326,6 +322,8 @@ export class Chairlift{
     this.air={}
     const line=dragLine(c)
     this.drag=line&&new DragLift(parent,c,line)
+    // The gondola's top section, on the left of the upper run (gondola-view.js).
+    this.gondola=new GondolaLift(parent,c)
     this.track=cable(c)
     const {nodes,down,up,length,back,total,sample}=this.track
     const b=new Parts(),mat=new T.MeshLambertMaterial({vertexColors:true}),N=nodes.length
@@ -445,6 +443,7 @@ export class Chairlift{
   // Level 0 keeps the bars down in the frames and drops the chairs' shadows, the sign faces and some people.
   setDetail(level){
     this.crowd.setDetail(level)
+    this.gondola.setDetail(level)
     this.frames.geometry=level>0?this.full:this.lite
     this.frames.castShadow=this.bars.visible=this.bars.castShadow=level>0
     this.signs.visible=level>0
@@ -459,6 +458,7 @@ export class Chairlift{
       if(this.drag.root.visible){this.drag.update(time);if(!closed)this.drag.riders(time,d,towed)}
     }
     this.crowd.update(time,d,towed,scene)
+    this.gondola.update(time,d,air)
     this.root.visible=d<427
     if(this.root.visible){
       const {sample,total,length,towers}=this.track
@@ -529,7 +529,7 @@ export class Chairlift{
     look.setW(k,0)
     look.needsUpdate=true
   }
-  dispose(){this.parent?.userData?.drawHooks?.delete(this.hook);this.full.dispose();this.lite.dispose();disposeTree(this.root);disposeTree(this.crowd.root);if(this.drag)disposeTree(this.drag.root)}
+  dispose(){this.parent?.userData?.drawHooks?.delete(this.hook);this.full.dispose();this.lite.dispose();disposeTree(this.root);disposeTree(this.crowd.root);if(this.drag)disposeTree(this.drag.root);this.gondola.dispose()}
 }
 class Seat{
   constructor(lift,i){this.lift=lift;this.i=i;this.shown=false;this.position=new T.Vector3();this.rotation=new T.Euler()}
