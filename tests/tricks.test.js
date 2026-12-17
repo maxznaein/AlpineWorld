@@ -55,6 +55,33 @@ test('a straight air off the big kicker is safe on every park, on skis and a boa
     assert.ok(style.clean&&style.points>0&&r.falls===0)
   }
 })
+// The touchdown past the big kicker's lip: how far out, against the
+// bottom of the landing, and how hard (r.land as physics.js sets it).
+function touchdown(n,i,{tuck=true,board=false}={}){
+  const c=makeCourse(n,i,{},'park'),K=c.kicker,r=spawn(c,board),u=still()
+  let hit=null
+  for(let k=0;k<90000&&!r.ended&&!hit;k++){
+    const before=K.d-r.d
+    u.tuck=tuck&&before>3&&before<120
+    tick(r,c,u,step,true,(e,v)=>{if(e==='land'&&r.d>K.d)hit={dz:r.d-K.d,land:r.land,air:v,bottom:K.bottom}})
+  }
+  return hit
+}
+test('a straight air off the big kicker comes down on the landing, not on the flat beyond it',()=>{
+  let soft=0,all=0
+  for(let n=0;n<mountains.length;n++)for(let i=0;i<5;i++){
+    // Tucked all the way down the in-run, as fast as a rider comes.
+    const fast=touchdown(n,i)
+    assert.ok(fast.dz<fast.bottom-5,mountains[n].name+' '+i+': '+fast.dz.toFixed(1)+' of '+fast.bottom.toFixed(1))
+    assert.ok(fast.air>.9)
+    all++;soft+=Number(fast.land<.72)
+    // Just riding down it: a soft landing every time.
+    const easy=touchdown(n,i,{tuck:false,board:(n+i)%2===1})
+    assert.ok(easy.dz<easy.bottom-5&&easy.land<.72,mountains[n].name+' '+i+' '+easy.land.toFixed(2))
+  }
+  // 2.8 landed nine in 45 of the tucked airs softly, most on the run-out.
+  assert.ok(soft>=.75*all,soft+' of '+all)
+})
 test('a flat 360 lands clean when the spin is let go in time, and is named for what happened',()=>{
   const {style}=kicker(0,1,{steer:1,hold:.7})
   assert.equal(style.name,'360')
@@ -66,7 +93,7 @@ test('a flat 360 lands clean when the spin is let go in time, and is named for w
   assert.equal(one.name,'180')
 })
 test('a cork 720 is possible off the big kicker at a good speed, and its name and points are right',()=>{
-  for(const [n,i,board] of [[0,1,false],[2,1,true],[5,2,false]]){
+  for(const [n,i,board] of [[0,1,false],[2,1,true],[5,1,false]]){
     const {style,r}=kicker(n,i,{lip:'tuck',steer:1,hold:1.55,board})
     assert.equal(style.name,'Cork 720',mountains[n].name)
     assert.equal(style.axis,'cork')

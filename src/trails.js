@@ -238,24 +238,31 @@ export function makeCourse(mountain = 0, route = 0, patch = {}, mode = 'race', d
 // has there. A curved ramp to the lip, kicked up so the top of the flight
 // at the speed this run gives (`speed`: faster on a steeper run) is about
 // eleven metres out; a table; a knuckle rounded over before that flight
-// comes back down to it; a long straight landing at about 40 degrees in
-// all; a rounded bottom and a run-out that fills back in to the run. The
-// ramp and table are narrower than the run; the landing is its whole width
-// and the banks beside it come down with it.
+// comes back down to it; a long landing that steepens to about 45
+// degrees in all; a rounded bottom and a run-out that fills back in to the
+// run. The ramp and table are narrower than the run; the landing is its
+// whole width and the banks beside it come down with it.
 export function kickerAt(d,grade,middle){
   const {max,min,pow}=Math
   const speed=12+45*grade,top=11,s=clamp(top*9.81/(speed*speed),.12,.42),h=2.6,p=2.2,ramp=h*p/s
-  // The landing follows that flight a little below it until it is as
-  // steep as a landing should be, then runs on straight.
-  const steep=-max(.45,.85-grade),clear=.35,deep=16,fit=.9*speed,fall=4.905/(fit*fit)
-  const touch=(s-steep)/(2*fall),low=h+s*touch-fall*touch*touch-clear
-  const knuckle=2*s/(2*fall),bottom=touch+(low+deep)/-steep,run=deep/.13
+  // The landing follows a flight a little below it until it is as steep as
+  // a landing should be, then runs on straight. A tucked rider comes off
+  // the lip at anything from a little under `speed` to a fifth over it, so
+  // the flight it follows is a slower one at the knuckle and ever faster
+  // ones further down: each rider meets the snow about where their own
+  // flight does, at a shallow angle, and not on the flat beyond.
+  const steep=-max(.45,1-grade),clear=.6,deep=20
+  const fit=dz=>speed*(.95+.3*clamp((dz-20)/80)),flight=dz=>h+s*dz-4.905*dz*dz/(fit(dz)*fit(dz))
+  let touch=0
+  while(touch<200&&flight(touch+.25)-flight(touch)>steep*.25)touch+=.25
+  const low=flight(touch)-clear
+  const knuckle=s*fit(0)*fit(0)/4.905,bottom=touch+(low+deep)/-steep,run=deep/.14
   // A smooth min, so the knuckle and the bottom are rounded.
   const soft=(a,b,k)=>{const t=clamp(.5+.5*(b-a)/k);return b+(a-b)*t-k*t*(1-t)}
   const shape=dz=>{
     if(dz<=0)return h*pow(clamp((dz+ramp)/ramp),p)
-    const flight=dz<touch?h+s*dz-fall*dz*dz-clear*smooth(0,6,dz):low+steep*(dz-touch)
-    const land=soft(h-.6*smooth(0,4,dz),flight,3*smooth(0,9,dz))
+    const fly=dz<touch?flight(dz)-clear*smooth(0,6,dz):low+steep*(dz-touch)
+    const land=soft(h-.6*smooth(0,4,dz),fly,3*smooth(0,9,dz))
     return -soft(-land,deep*(1-smooth(bottom-4,bottom+run,dz)),5)
   }
   const edge=w=>min(w-1.5,9.5)

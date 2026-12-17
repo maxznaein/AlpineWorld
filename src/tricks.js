@@ -20,6 +20,8 @@ export const help='Steer in the air to spin. Press tuck or brake as you leave th
 export const early=.32,late=.1
 // One inversion takes about 1.1 s open, a little less folded round a grab.
 export const flipRate=TAU/1.1
+// Going round twice the rider folds up tighter and turns over quicker.
+export const double=1.4
 // Degrees off at the landing: up to `clean` rides away, up to `sketchy`
 // is saved with a stagger, beyond is a fall (55 as it always was).
 export const limits={clean:30,sketchy:55}
@@ -60,7 +62,7 @@ export function air(r,u,dt,tap){
   if(!r.axis)return
   if(tap&&r.flipGoal<2*TAU)r.flipGoal+=TAU
   const left=r.flipGoal-r.flip
-  const want=left>1e-4?min(flipRate*(1+.3*(r.grab||0)),left*9):0
+  const want=left>1e-4?min(flipRate*(1+.3*(r.grab||0))*(r.flipGoal>TAU?double:1),left*9):0
   r.flipVelocity+=(want-r.flipVelocity)*-Math.expm1(-dt*14)
   r.flip=min(r.flipGoal,r.flip+r.flipVelocity*dt)
 }
