@@ -7,7 +7,7 @@ Up to six people join one resort with a six-character code, each takes a differe
 1. Everyone opens the same hosted workspace game, each signed in as themselves. A code picks a group inside that workspace. It does not grant access to it.
 2. Pick skis or a board and a mountain on the piste map. Open **Online** and choose **Create co-op resort**. Copy the code or use **Invite**. Keep the code: the resort is saved for 30 days after the last visit.
 3. Friends open **Online**, type a nickname and the code, and tap **Join**. An invite link fills the code in and still needs the tap. A late arrival picks a free job and taps **Join shift**.
-4. Each rider chooses a job. Guests tap **Ready up** and the lead starts the shift. Riders see each other on the piste with a name, job and distance, and see each other's snowcat, rescue sled and ski-school class. Pause to send a radio line or to end your own job without credit.
+4. Each rider chooses a job. Guests tap **Ready up** and the lead starts the shift. If the lodge card is asking the lead a question, the lead answers it first, and the game will not start the shift until they do. Riders see each other on the piste with a name, job and distance, and see each other's snowcat, rescue sled and ski-school class. Pause to send a radio line or to end your own job without credit.
 5. Three different jobs finished on a piste open it (+60 credits, once). They can be spread over several shifts. Between shifts the crew votes on **Projects**. More than half the active crew builds one.
 6. When everyone is back the lead taps **Next shift**, or **Next piste** once the piste is open. The next day moves to the next of the mountain's five pistes.
 
@@ -39,14 +39,14 @@ Open <http://127.0.0.1:4311> and <http://127.0.0.1:4312>. Each loopback port is 
 npm test                      # includes tests/resorts.test.js, duties.test.js, resort-story.test.js
 npm run test:resorts          # all 45 pistes, both sports, six jobs: 540 scripted shifts
 node tools/build.mjs --test --workspace
-node tests/resort.mjs         # two real browser seats on the real service
+node tests/resort.mjs         # two real browser seats, then a late third, on the real service
 npm run build:site && node tools/verify-site.mjs
 ```
 
 ## Where things are
 
 - `workspace/resorts.js`, `resort-actions.js`, `resort-ledger.js`: the service. One revision covers roster, shift, credits and votes. Rider positions are separate rows, so a fast rider cannot undo a slow change to the lodge. `drizzle/0002_resort.sql` adds its three tables. Never renumber deployed migrations.
-- `workspace/resort-story.js`: the co-op story, a pure reducer over the event history.
+- `workspace/resort-story.js`: the co-op story, *The lease*, a pure reducer over the event history. The lodge shows its card (`room.resort.brief`) to every seat, and only the lead can answer a question on it (`op: 'choice'` with the card's `revision`).
 - `src/resort.js`: jobs, limits, report format and scoring, shared by browser and server. `src/duties.js` runs the four jobs done on skis or a board. The snowcat and sled are `src/groomer.js` and `src/rescue.js`. `src/work.js` starts any of them (`startWork`), restores one after a reconnect (`resumeWork`) and draws a crewmate's (`Mate`).
 - `src/resort-ui.js`, `src/resort.css`: the lodge. `src/resort-log.js`: the anonymous team log. `src/network.js`: transport, invites, clock.
 - The server checks the seat, round, job, report shape, distance and elapsed time, and works out stars and credits itself. Physics is the rider's own browser, as in the race rooms: a friendly game, not an anti-cheat.

@@ -28,7 +28,11 @@ If you already have Python 3 on your device, you can also run `python3 AlpineWor
 
 The other story is *One winter at Vento*. You start as the only applicant for a piste hand's job at a small lift company owned by 38 village households, and a resort group has offered to buy it. Fourteen jobs on the snow, three decisions about money and a monthly set of accounts take you from December to the members' vote on 30 March. How well you do each job and what you spend the money on decide whether the village keeps its lifts. Progress is saved, either sport works and the piste map stays unlocked. The earlier six-chapter **Winter atlas** is still there, behind the link at the bottom of the story screen.
 
-The standalone game runs solo. For a two-rider local race and shared Studio use `npm run rooms` with Node 24. See [HANDOFF.md](HANDOFF.md) for setup, test coverage and private hosting requirements. [CLAUDE.md](CLAUDE.md) assigns parallel work.
+<!-- LIFT-BOARDING -->
+
+In the hosted workspace game, **Online** on the home screen opens a co-op resort or a race room. Up to six people join one resort with a six-character code. Each takes a different job: mountain rescue, piste crew in the snowcat, ski school, patrol sweep, lift supplies or snow survey. Three different jobs finished on a piste open it. Finished jobs pay credits into one shared tin, and the crew votes to spend it on three projects: a lift workshop, snow guns and a patrol station. You see each other on the piste, with each other's snowcat, sled and class. Between shifts the lodge tells a story, *The lease*: the crew holds a shut resort for one winter, an inspector signs the pistes open one at a time, and the lead answers five questions along the way. The resort is saved for 30 days after the last visit, so the same code carries on another evening. Race rooms for up to six riders use the same screen.
+
+The standalone AlpineWorld.html runs solo and has no Online button. Online play needs the hosted workspace site, where every member is signed in. To try it on one computer, use `npm run rooms` with Node 24 and open `http://127.0.0.1:4311` and `http://127.0.0.1:4312`: each port is a different test seat. See [docs/RESORT-ONLINE.md](docs/RESORT-ONLINE.md) for how to play and the six jobs, [docs/CO-OP-STORY.md](docs/CO-OP-STORY.md) for the story and how to change it, and [HANDOFF.md](HANDOFF.md) for setup, test coverage and private hosting requirements. [CLAUDE.md](CLAUDE.md) assigns parallel work.
 
 ## Continue in another AI
 Upload the whole ZIP and ask the assistant to read **HANDOFF.md**. It contains the project goals, current status and file guide. If the chat cannot accept a ZIP, extract it and upload the handoff, editable source and assets to a project with file support. Keep a copy of the most recent ZIP locally before switching assistants.
@@ -41,6 +45,18 @@ npm ci
 npm test
 npm run build
 ```
+
+The online resort has its own checks:
+
+```sh
+npm run test:resorts                  # every piste, both sports, six jobs: 540 scripted shifts
+node tools/build.mjs --test --workspace
+node tests/resort.mjs                 # real browser seats on the real room service
+npm run build:site
+node tools/verify-site.mjs            # the hosted-site bundle, checked locally
+```
+
+`node tests/all-resorts.mjs` is the same sweep as `npm run test:resorts`. `node tests/resort.mjs` needs Playwright and Chromium, like the Python browser checks in HANDOFF.md.
 
 Open the rebuilt `build/AlpineWorld.html`. If preferred, `npm start` runs an optional local Python launcher. Git checkouts contain source only. The release ZIP's top-level HTML is a playable snapshot. Rebuild from the modules for new changes. Run `python3 tools/package.py path/to/AlpineWorld.zip` to generate a fresh archive after building.
 

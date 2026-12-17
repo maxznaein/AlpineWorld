@@ -7,7 +7,7 @@ out.parent.mkdir(exist_ok=True,parents=True)
 members=[(root/'build/AlpineWorld.html','AlpineWorld.html'),(root/'tools/serve.py','__main__.py')]
 for name in ['.gitignore','README.md','HANDOFF.md','CLAUDE.md','package.json','package-lock.json','index.html']:
     members.append((root/name,name))
-for folder in ['src','art','public','tools','tests','workspace','drizzle']:
+for folder in ['src','art','public','tools','tests','workspace','drizzle','docs']:
     for p in sorted((root/folder).rglob('*')):
         if p.is_symlink() or not p.is_file() or any(k in p.parts for k in ['node_modules','__pycache__','.git','dist']):continue
         if folder=='workspace' and p.suffix!='.js': continue
