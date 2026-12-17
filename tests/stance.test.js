@@ -101,7 +101,7 @@ for(const board of [false,true])test((board?'Board':'Skis')+' · the figure stan
     const st=stance(r,{scale}),figure=drawn(a,board)
     // A flip or a cork (tricks.js) turns the whole figure over in the air,
     // on top of the stance; nothing reads stance.js in the air.
-    if(r.flip)continue
+    if(r.flip||a.turning)continue
     st.skis.forEach((e,k)=>{
       const [tip,tail]=figure[k]
       for(const [want,got] of [[e.tip,tip],[e.tail,tail]])worst=Math.max(worst,Math.hypot(want.x-got.x,want.y-got.y,want.d+got.z))

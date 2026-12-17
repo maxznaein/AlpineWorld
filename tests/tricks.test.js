@@ -9,6 +9,8 @@ import {shiftScene} from '../src/resort-ui.js'
 import {shiftPay} from '../src/resort.js'
 import {encodeState} from '../src/race-protocol.js'
 import {shots} from '../src/audio-mix.js'
+import {Rider,defaultSkier} from '../src/rider.js'
+import {Vector3} from 'three'
 
 // Ride a park run to its big kicker, tucked for the last 120 m. Inputs at
 // the lip (`lip`: 'tuck' or 'brake', with `steer`), then `steer` held for
@@ -164,6 +166,33 @@ test('a flip off a little hop cannot come round in time: a fall, named as an att
   assert.equal(style.reason,'flip')
   assert.equal(style.points,0)
   assert.ok(r.falls>=1)
+})
+test('a flip that lands short eases upright over a few frames instead of snapping',()=>{
+  // The bailed back flip off a little hop: about half way over at the snow.
+  const c=makeCourse(3,4,{},'park'),r=spawn(c,false),u=still(),a=new Rider(null,false,defaultSkier,null)
+  const up=new Vector3()
+  let popped=false,landedAt=null,atSnow=0,jump=0,last=0,settled=null
+  for(let k=0;k<90000&&!r.ended;k++){
+    u.jump=!popped&&r.d>60;popped||=u.jump
+    u.brake=!r.contact&&r.air<.05
+    const was=r.contact
+    tick(r,c,u,step,true)
+    a.pose(r.time,r,'ride')
+    // How far the figure is tipped over, as drawn.
+    const shown=Math.acos(Math.min(1,up.set(0,1,0).applyQuaternion(a.spinGroup.quaternion).y))
+    if(popped&&!was&&r.contact&&landedAt===null){landedAt=r.time;atSnow=shown}
+    if(popped&&r.air<.5)jump=Math.max(jump,Math.abs(shown-last))
+    if(landedAt!==null&&shown<.01&&settled===null)settled=r.time-landedAt
+    last=shown
+    if(landedAt!==null&&r.time-landedAt>1)break
+  }
+  assert.ok(jump<.4,'no snap: '+jump.toFixed(2)+' rad in one frame')
+  assert.ok(atSnow>1,'still well over at the snow: '+atSnow.toFixed(2))
+  assert.ok(settled!==null&&settled<.6,'upright again soon: '+settled)
+  // Off the snow and back in the menu nothing is left turned over.
+  a.pose(0,null,'menu')
+  assert.ok(up.set(0,1,0).applyQuaternion(a.spinGroup.quaternion).y>.999)
+  a.dispose()
 })
 const fake=(over={})=>({air:1.5,spin:0,flip:0,axis:0,grab:0,grabTime:0,grabKind:0,fromSwitch:false,peak:3,points:0,spins:0,grabs:0,falls:0,time:10,airAt:8.5,tech:4,...over})
 test('names say what happened: axis, degrees, doubles, grabs and switch',()=>{

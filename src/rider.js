@@ -488,11 +488,23 @@ export class Rider {
   // middle, on an axis fixed to the line of flight (not to the spin), so the
   // body shows the trick while the camera keeps following the travel.
   // Back flips turn over backwards across the skis, front flips forwards,
-  // and a cork rolls over sideways in the direction of the spin.
+  // and a cork rolls over sideways in the direction of the spin. Back on
+  // the snow (physics.js sets r.flip to 0 there) whatever is left of the
+  // turn eases out to the nearest whole one in a few frames, so a short or
+  // bailed flip does not snap upright. Other riders online send no flip
+  // in their pose (race-protocol.js), so they are drawn spinning flat.
   invert(r){
-    const g=this.spinGroup,turn=r&&!r.contact?r.flip||0:0
+    const g=this.spinGroup,s=this.springs.flip??={x:0,v:0}
+    if(r&&!r.contact&&r.flip){s.x=r.flip;s.v=r.flipVelocity||0;this.flipAxis=r.axis;this.flipDir=r.flipDir||1}
+    else if(!r){s.x=0;s.v=0}
+    else if(s.x&&this.dt){
+      const goal=Math.round(s.x/TAU)*TAU
+      this.follow('flip',goal,24)
+      if(abs(s.x-goal)<.003){s.x=0;s.v=0}
+    }
+    const turn=this.turning=s.x
     if(!turn){g.position.set(0,0,0);return}
-    const a=r.axis===1?flipAxis.set(0,0,-(r.flipDir||1)):flipAxis.set(r.axis===3?-1:1,0,0)
+    const a=this.flipAxis===1?flipAxis.set(0,0,-this.flipDir):flipAxis.set(this.flipAxis===3?-1:1,0,0)
     flipTurn.setFromAxisAngle(a,turn)
     g.quaternion.premultiply(flipTurn)
     // Turn about the hips, not the boots.
