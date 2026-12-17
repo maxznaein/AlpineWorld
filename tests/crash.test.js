@@ -243,3 +243,19 @@ test('getting up, a ski coming off and clicking in each have a sound',()=>{
     for(const s of list)for(const x of s.slice(1))if(typeof x==='number')assert.ok(Number.isFinite(x)&&x>=0,n)
   }
 })
+
+test('the Quick recovery setting reaches the fall through the prefs, and the medal pilot still falls the old way',()=>{
+  const c=makeCourse(0,1,{},'free'),r=spawn(c,false),u=still()
+  for(let i=0;i<120*6;i++)tick(r,c,u,step,true,()=>{},{quickup:true})
+  tumble(r,1,()=>{},{kind:'ice',speed:25})
+  for(let i=0;i<120*14&&r.down>0;i++)tick(r,c,u,step,true,()=>{},{quickup:true})
+  assert.equal(r.down,0)
+  // o.classic: up by itself after 1.25 s with the speed it had, as in 2.8.
+  const p=spawn(c,false)
+  for(let i=0;i<120*6;i++)tick(p,c,u,step,true,()=>{},{classic:true})
+  const was=p.speed
+  tumble(p,1,()=>{},{kind:'ice',speed:was})
+  assert.ok(!p.crash&&p.down===1.25)
+  for(let i=0;i<120*1.3;i++)tick(p,c,u,step,true,()=>{},{classic:true})
+  assert.ok(p.down===0&&!p.crash&&p.speed>2)
+})
