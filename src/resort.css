@@ -89,6 +89,8 @@
 .resort-history div{font-size:.86em;border-left:2px solid #82ddff77;padding-left:11px;margin:10px 0;overflow-wrap:anywhere}
 .lodge-card,.lodge-actions,.crew-line{overflow-wrap:anywhere}
 .lodge-card button{margin-top:9px;margin-right:9px}
+.lodge-card p{white-space:pre-line;line-height:1.42}
+.lodge-card h3{color:var(--accent);font-size:.84em;letter-spacing:.09em;text-transform:uppercase}
 .resort-plans{margin-top:8px}
 .plan-row>span{display:grid;place-items:center;background:#fdfcff10;border-radius:14px;width:46px;height:46px;color:#ffd779}
 .plan-row h3{font-size:1em;margin-bottom:4px}

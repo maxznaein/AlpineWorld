@@ -703,6 +703,12 @@ function action(str){
     case 'invite':case 'copy-code':copyInvitation(key==='copy-code');break
     case 'host':case 'join':connectRoom(key==='host');break
     case 'ready':case 'launch':case 'rematch':
+      // A question from the lodge lapses once a shift starts, so the lead answers it first.
+      if(key==='launch'&&session?.room.resort?.brief?.choices.length){
+        toast('The lodge is waiting for your answer')
+        pop.querySelector('.lodge-card')?.scrollIntoView({block:'center'})
+        break
+      }
       session?.send(key==='launch'?'start':key,{ready:!session.me().ready}).catch(e=>toast(e.message));break
     case 'story':story();break
     case 'career':if(!session)office();break
