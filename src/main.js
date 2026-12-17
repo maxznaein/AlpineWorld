@@ -25,6 +25,7 @@ import {medal,targets,validTrace,gap,pilot} from './goals.js'
 import {Project} from './studio.js'
 import {icon,logo} from './icons.js'
 import * as ui from './ui.js'
+import {freeSkiOpen,openFreeSki,slideAt,mountHome,go as slideTo,homeKey,bests,recordsBody,fillMedals} from './home.js'
 import {startWork,debrief,afterDark,workFor,resumeWork} from './work.js'
 
 const $=s=>document.querySelector(s)
@@ -383,9 +384,17 @@ function closeAll(){
   redraw()
 }
 const medalOf=(c,mode=player.mode)=>medal(c.mode===mode?c:makeCourse(c.mountain,c.route,c.tuning,mode,c.day?.day),player.board,record(c,mode))
+// What the three home slides show (ui.home) and the Records panel behind the top bar (home.js).
+const homeInfo=()=>({slide:slideAt(),open:freeSkiOpen(),online:!!window.ALPINE_WORKSPACE,room:read('room','')||read('resort',''),book:career.book.id,saga:books.saga.view(),vento:books.vento.view(),tour:tour.view(),pass:pass.view()})
+function records(){
+  const rows=bests()
+  overlay(ui.modal('Records',recordsBody(rows,{...homeInfo(),skis:technique.view(false),snowboard:technique.view(true),roam:roam.totals()}),'settings'))
+  fillMedals(pop,rows)
+}
 function drawMenu(){
   setScreen('menu')
-  view.innerHTML=ui.home(course,player.board,prefs,best(course),medalOf(course))
+  view.innerHTML=ui.home(course,player.board,prefs,best(course),medalOf(course),homeInfo())
+  mountHome(view)
 }
 // The trace of each personal best is kept so it can be raced again. Only
 // the most recent dozen are stored.
@@ -756,6 +765,9 @@ function action(str){
         break
       }
       session?.send(key==='launch'?'start':key,{ready:!session.me().ready}).catch(e=>toast(e.message));break
+    case 'slide':if(screen==='menu')slideTo(a,document.activeElement?.closest?.('[role=tab]')?'tab':document.activeElement?.closest?.('.slide')?'main':'');break
+    case 'free-open':openFreeSki();if(screen==='menu'){drawMenu();$('#slide-2 [data-main]')?.focus({preventScroll:true})}break
+    case 'records':if(!session)records();break
     case 'story':story();break
     case 'career':if(!session)office();break
     case 'job':if(!session)jobRun();break
@@ -832,6 +844,7 @@ function hotkey(e){
     return
   }
   if(dialogs.length||/^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName)||e.target.isContentEditable)return
+  if(screen==='menu'&&homeKey(e))return
   let command=null
   if(screen==='ride')command={KeyP:'pause',KeyR:'restart',KeyC:'camera',KeyM:'sound'}[e.code]
   if(screen==='menu'&&e.target.tagName!=='BUTTON')command={Enter:'start',Space:'start',KeyM:'sound'}[e.code]

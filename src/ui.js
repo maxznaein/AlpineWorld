@@ -9,6 +9,7 @@ import {people,labels} from './saga.js'
 import {hours,skies as weathers} from './day.js'
 import {liftNames,liftFor,tiers} from './lifts.js'
 import {unlocked} from './roam.js'
+import {slideNames,lockLine} from './home.js'
 export const dist=c=>(c.distance/1000).toFixed(2)+' km'
 export const num=x=>x.toLocaleString('en-US')
 export const button=(a,i,txt='',cls='',attrs='')=>`<button type="button" data-do="${a}" class="${cls}" ${attrs}>${i?icon(i):''}${txt?'<span>'+txt+'</span>':''}</button>`
@@ -28,36 +29,73 @@ const startLabels={park:'Ride park',bumps:'Ride moguls',free:'Free ride',slalom:
 export const medalTag=(i,text='')=>i>=0?`<i class="medal medal-${i}" title="${medalNames[i]} medal" aria-label="${medalNames[i]} medal"></i>${text}`:text
 const next=(action,label,ic='right')=>button(action,ic,label,'glass next')
 export const soundBtn=settings=>circle('sound',settings.sound?'sound':'mute',settings.sound?'Mute audio':'Turn sound on')
-export const header=settings=>`<header>${logo}<nav>
-  ${window.ALPINE_WORKSPACE?button('rooms','studio','Online','glass studio-link','aria-label="Play online"'):''}
-  ${button('career','medal','Story','glass studio-link','aria-label="Story · Fall Line"')}
-  ${button('studio','studio','Studio','glass studio-link','aria-label="Open project studio"')}
-  ${soundBtn(settings)}${circle('options','settings','Settings')}
+// The top bar: the logo, whatever goes in the middle (the slide tabs) and small round buttons only.
+export const header=(settings,middle='')=>`<header>${logo}${middle}<nav aria-label="Rider, records and settings">
+  ${circle('edit','goggles','Rider and gear')}${circle('records','medal','Records')}${circle('options','settings','Settings')}${circle('help','help','How to play')}${soundBtn(settings)}
 </nav></header>`
-export function home(c,b,settings,best,medal=-1){
-  const m=c.m
-  return `<section class="menu page">
-    ${header(settings)}
-    <div class="home-left">
-      <div class="title-block">
-        ${region(m)}
-        <h1 class="${m.name.length>=7?'long':''}">${m.name}</h1>
-        ${skies(m)}
-        <button class="report-btn" data-do="forecast" aria-label="Snow report. Choose the hour and the weather">${icon('timer',17)}<span><b>${c.day?c.day.clock+' · '+c.day.label:'Snow report'}</b><small>${c.day?c.day.notes[0]:'Choose the hour and the weather'}</small></span>${icon('right',16)}</button>
-        ${roamEntry(m)}
-      </div>
-      <div class="play-block">
-        <button class="run-pick" data-do="map" aria-label="Change run on piste map">${dot(c.route)}<strong>${c.name}</strong><i></i><span>${dist(c)}</span>${icon('down',16)}</button>
-        ${sport(b)}
-        <div class="discipline">${modes[c.mode]}</div>
-        ${start(startLabels[c.mode]||'Start run')}
-        <div class="pair">${button('map','map','Piste map','glass')}${button('edit','goggles','Rider','glass')}</div>
-      </div>
-    </div>
-    <div class="menu-foot">
-      ${button('help','help','How to play','text-btn')}${button('pass','pin','Lift pass','text-btn')}
-      ${best?`<span class="record">${medal>=0?medalTag(medal):icon('medal',18)} Best ${best}</span>`:''}
-    </div>
+// A quiet row under a slide: what it is and where it stands.
+const tile=(action,ic,title,text,cls='')=>`<button class="report-btn ${cls}" data-do="${action}" aria-label="${title}. ${text}">${icon(ic,17)}<span><b>${title}</b><small>${text}</small></span>${icon('right',16)}</button>`
+const slide=(i,cls,main,more='')=>`<div class="slide ${cls}" id="slide-${i}" role="tabpanel" aria-labelledby="tab-${i}" tabindex="-1"><div class="s-col">${main}</div>${more?`<div class="s-more">${more}</div>`:''}</div>`
+// Story: Fall Line, where the player is in it and one button.
+function storySlide(v){
+  const s=v.saga,it=s.item,fresh=!s.step&&s.stage==='brief',won=it.type==='end',o=v.vento
+  const older=o.item.type==='vote'?'Finished. Start another winter':o.step||o.stage==='debrief'?o.role+' · '+o.item.title:'The older story: one season running the lifts'
+  return slide(0,'s-story',`
+    <p class="kicker">Story</p>
+    <h1>Fall Line</h1>
+    <p class="lead">${fresh?'Grow up on skis in Vento, from a first run behind Dad to the start gate at the Games. You learn to ski on the way.':won?'Told to the end. Free roam is open on every mountain.':s.role}</p>
+    ${won?'':`<div class="s-next"><small>${fresh?'First lesson':it.type==='job'?'Next run':'Next'}</small><b>${it.title}</b>
+      <div class="s-bar" role="progressbar" aria-label="${s.done} of ${s.jobs} runs done" aria-valuemin="0" aria-valuemax="${s.jobs}" aria-valuenow="${s.done}"><i style="width:${Math.round(s.done/s.jobs*100)}%"></i></div></div>`}
+    ${button(v.book==='saga'?'career':'book:saga','play',won?'Open the story':fresh?'Start the story':'Continue','primary start','data-main')}`,
+    tile('book:vento','jobs','One winter at Vento',older))
+}
+// Co-op: the lodge and the race rooms, or a plain word that this copy has no server.
+function coopSlide(v){
+  const code=/^[A-Za-z0-9]{4,8}$/.test(v.room||'')?v.room:''
+  return slide(1,'s-coop',`
+    <p class="kicker">Co-op</p>
+    <h1>Our resort</h1>
+    <p class="lead">Run the resort together, up to six. Take a job each shift, open the pistes and build the place up.</p>
+    ${v.online?`<p class="s-note">${code?'Your last room is remembered. You can also join another by its code or host a new one.':'Join friends with a six-character code, or host and send them yours.'} Race rooms start here too, on the piste picked in Free ski.</p>
+    ${button('rooms','studio',code?'Back to room '+code:'Join or host','primary start','data-main')}`:
+    `<div class="s-off" role="note">${icon('offline',22)}<p><b>Not in this copy of the game</b>It runs without a server, so there is nobody to connect to. Open AlpineWorld from your team’s online link to play co-op and race rooms. Story and Free ski work here in full.</p></div>`}`,
+    v.online?tile('studio','adjust','Team studio','Tune the pistes for everyone in your workspace'):'')
+}
+// Free ski: the mountain, the piste and everything that hangs off them.
+// Until the first lesson is done a new player sees a signpost instead.
+function freeSlide(v,c,b,best,medal){
+  const m=c.m,t=v.tour
+  if(!v.open)return slide(2,'s-free s-locked',`
+    <p class="kicker">${padlock}Free ski</p>
+    <h1>Nine mountains</h1>
+    <p class="lead">${mountains.length*5} pistes, ${Object.keys(modes).length} ways to ride them, the Winter Atlas and a lift pass that counts every ride.</p>
+    <p class="s-note"><b>${lockLine}.</b></p>
+    ${button('slide:0','left','Go to the story','primary start','data-main')}
+    ${button('free-open','','Open it now','text-btn open-now','aria-label="Open free ski now, without the lesson"')}`)
+  return slide(2,'s-free',`
+    <div class="s-top"><p class="kicker">Free ski</p>${region(m)}</div>
+    <h1 class="${m.name.length>=7?'long':''}">${m.name}</h1>
+    ${skies(m)}
+    <button class="pick" data-do="map" aria-label="Piste map. Change mountain, piste or discipline. Now ${c.name}, ${modes[c.mode]}">${dot(c.route)}<span><strong>${c.name}</strong><small>${modes[c.mode]} · ${dist(c)}${best?' · Best '+best:''}</small></span>${medal>=0?medalTag(medal):''}<em>Piste map${icon('right',15)}</em></button>
+    ${sport(b)}
+    ${button('start','play',startLabels[c.mode]||'Start run','primary start','data-main')}`,
+    `${tile('forecast','timer',c.day?c.day.clock+' · '+c.day.label:'Snow report',c.day?c.day.notes[0]:'Choose the hour and the weather')}
+    ${roamEntry(m)}
+    ${tile('story','map','Winter atlas',t.current?'Chapter '+(t.index+1)+' of '+t.total+' · '+t.current.title:'All '+t.total+' chapters mapped')}
+    ${tile('pass','pin','Lift pass',v.pass.total?v.pass.tier+' · '+num(v.pass.total)+(v.pass.total===1?' lift ridden':' lifts ridden'):'Valid on all '+v.pass.count+' mountains')}
+    ${v.online?'':tile('studio','adjust','Studio','Tune this piste')}`)
+}
+// The home screen: three slides side by side, swiped or stepped between
+// (home.js). `v` is what main.js knows about the stories, the atlas, the
+// pass and whether this copy can go online.
+export function home(c,b,settings,best,medal=-1,v){
+  const at=v.slide
+  const tabs=`<div class="tabs">${circle('slide:prev','left','Previous slide','step')}
+    <div role="tablist" aria-label="Story, co-op or free ski">${slideNames.map((name,i)=>`<button type="button" role="tab" id="tab-${i}" data-do="slide:${i}" aria-selected="${i===at}" aria-controls="slide-${i}" tabindex="${i===at?0:-1}">${name}</button>`).join('')}</div>
+    ${circle('slide:next','right','Next slide','step')}</div>`
+  return `<section class="menu page home" data-slide="${at}">
+    ${header(settings,tabs)}
+    <div class="slides">${storySlide(v)}${coopSlide(v)}${freeSlide(v,c,b,best,medal)}</div>
   </section>`
 }
 export function editor(board,look){
@@ -213,17 +251,20 @@ export function settings(p,skill=null,picture=''){
   <div class="scroll prefs">
     <h3>Graphics</h3>${options({auto:'Auto',eco:'Battery',high:'High',ultra:'Ultra'},'quality',p.auto?'auto':p.quality)}
     <p>${p.auto?`Keeps the game smooth on this device: when frames come slowly it lowers resolution, shadows and snow detail, and tries them again between runs.${picture?' Now: '+picture+'.':''}`:p.quality==='eco'?'Lower resolution, no shadows and simpler snow. For a long day on battery.':p.quality==='high'?'Detailed snow and soft shadows. For a recent tablet or laptop.':'Highest resolution, shadow detail and forest density. For a desktop graphics card.'}</p>
-    <h3>Camera</h3>${options({follow:'Chase',wide:'Wide',eyes:'First person'},'cam',p.camera)}
-    ${toggle('assist','route','Steering assist')}
+    <h4>Camera</h4>${options({follow:'Chase',wide:'Wide',eyes:'First person'},'cam',p.camera)}
+    ${toggle('snow','flake','Snow particles')}
+    ${toggle('calm','eye','Reduce camera motion')}
+    <h3>Play</h3>
     ${toggle('learn','school','Learn technique as you ride')}
     <p>${p.learn?(skill?`You ride with what you have learned: ${skill}. Practice brings the next stage.`:'You start in a snowplough and practice brings parallel turns, then carving.'):'Everything is open: full carving from the first run.'}</p>
     ${toggle('ghost','timer','Race the ghost of your best run')}
+    <h3>Controls</h3>
     ${toggle('controls','drag','Touch controls')}
     ${toggle('lefty','rotate','Left-handed controls')}
     ${toggle('tilt','orbit','Tilt to steer')}
-    ${toggle('snow','flake','Snow particles')}
+    ${toggle('assist','route','Steering assist')}
+    <h3>Sound</h3>
     ${toggle('sound','sound','Mountain sound')}
-    ${toggle('calm','eye','Reduce camera motion')}
     ${button('help','help','How to play','text-btn')}${button('credits','book','Credits','text-btn')}
   </div>`,'settings')
 }
@@ -231,6 +272,7 @@ export function help(){
   const row=(ic,title,txt,key)=>`<div class="help-row">${icon(ic)}<span><b>${title}</b><small>${txt}</small></span><kbd>${key}</kbd></div>`
   return modal('How to play',`
     <div class="scroll guide">
+      <h3>Controls</h3>
       ${row('drag','Carve','Put your left thumb on the stick and slide it: a little for a gentle turn, all the way for a hard one. Holding one side without sliding is a full turn. You can also drag anywhere on the snow.','← → / A D')}
       ${row('tuck','Tuck','Hold for a faster descent. Steering gets wider.','↑ / W')}
       ${row('brake','Brake','Hold to slow down. Release to push off.','↓ / S')}
@@ -251,11 +293,12 @@ export function help(){
       <h3>Learning to ski</h3>
       <p>Nobody starts out carving. On skis you begin in a snowplough, then learn plough turns, parallel turns, carving and race carving. On a board it is a side slip, skidded turns, linked turns and carving. Each stage holds more edge, turns quicker and tucks lower.</p>
       <p>Linked turns, distance and finished runs are practice, and the results screen shows how far the next stage is. Skis and board are learned separately. Fall Line rides with what a child of that age can do, and online everybody has everything. Settings can open it all at once.</p>
-      <h3>Getting on a lift</h3>
+      <h3>Lifts</h3>
       <p>Press the button, or Space, as the carrier reaches the line: grab the hanger, sit as the chair arrives, step in while the cabin doors are open. A miss only costs you one carrier, and the liftie helps after two.</p>
-      <h3>Snow, wind and edges</h3>
+      <h3>Snow and edges</h3>
       <p>Grey-blue patches are ice: edges hold far less there. Soft piles near the sides are slow. Above the trees the wind packs a rippled crust and a headwind costs speed.</p>
       <p>An edge only holds so much. Ask for more at speed and the turn opens out and skids. With steering assist off, forcing a turn on ice puts you on your hip.</p>
+      <h3>Records</h3>
       <p>Every run except Free ride has bronze, silver and gold targets. Each mountain has a fourth, ungroomed itinerary route.</p>
       <p>Steering assist follows the trail when you release the controls. Looks and personal bests stay on this device.</p>
     </div>`,'instructions')
