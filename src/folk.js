@@ -160,9 +160,12 @@ function ease(u,e=.12){
   return u<e?u*u*k/1:u>1-e?1-(1-u)*(1-u)*k:(u-e/2)/(1-e)
 }
 // Every person the course can show. `tier` is the lowest detail level that
-// draws them. Plan once per course; place() is called per frame.
-export function folkPlan(c){
-  const rng=random(c.seed*13+29),list=[],open=openModes.includes(c.mode)
+// draws them. Plan once per course; place() is called per frame. After dark
+// (work.js afterDark: the night grooming job, co-op night shifts) the lifts
+// are closed: nobody on the piste, at its side or in the queue, only the
+// operator in the hut.
+export function folkPlan(c,closed=!!c.m.dark){
+  const rng=random(c.seed*13+29),list=[],open=!closed&&openModes.includes(c.mode)
   const top=24,bottom=c.length-18,span=bottom-top,{nodes}=cable(c),line=dragLine(c)
   if(open){
     // Singles, pairs and threes, each with their own turn size, rhythm and speed.
@@ -191,17 +194,17 @@ export function folkPlan(c){
       const dd=d+1.2*j+.3*rng(),x=c.center(dd)+side*(c.half(dd)+2.9+.7*j+.4*rng())
       if(nodes.some(p=>Math.hypot(x-p.x,dd+p.z)<9))continue
       if(line&&dd>line.d0-6&&dd<line.d1+12&&Math.abs(x-line.at(dd))<6)continue
-      list.push({type:'stand',pose:'walk',tier:open?1+(k%2):k%3?0:1,x,d:dd,yaw:side>0?-PI/2:PI/2,turn:(rng()-.5)*1.1,
+      if(!closed)list.push({type:'stand',pose:'walk',tier:open?1+(k%2):k%3?0:1,x,d:dd,yaw:side>0?-PI/2:PI/2,turn:(rng()-.5)*1.1,
         look:[jackets[Math.floor(rng()*10)],Math.floor(rng()*10),pantsOf[Math.floor(rng()*6)],rng()<.5?15:7],scale:1})
     }
   }
   // Someone walking between the ticket hut and the queue with skis on the shoulder.
   const low=nodes.at(-1)
-  list.push({type:'stroll',pose:'walk',tier:1,a:[low.x+4.4,-low.z-2.7],b:[low.x+11.8,-low.z-2.7],v:1.1,look:[4,6,13,15],scale:1})
+  if(!closed)list.push({type:'stroll',pose:'walk',tier:1,a:[low.x+4.4,-low.z-2.7],b:[low.x+11.8,-low.z-2.7],v:1.1,look:[4,6,13,15],scale:1})
   // The chair's operator at the panel in the hut, watching the gates.
   const hut=operatorHut(c,low)
   list.push({type:'stand',pose:'walk',tier:0,x:hut.x+.15,d:hut.d,y:hut.y,yaw:-PI/2,turn:0,look:[HIVIS,1,12,7],scale:1})
-  if(line){
+  if(line&&!closed){
     // Lifties at both ends of the drag lift, and the queue in its maze.
     const {d0,d1,at}=line
     list.push({type:'stand',pose:'walk',tier:0,x:at(d1)+2.6,d:d1+.6,yaw:-PI/2,turn:.3,look:[HIVIS,1,12,7],scale:1})
@@ -210,6 +213,32 @@ export function folkPlan(c){
   }
   return {list,maze:line&&dragMaze(c,line),line}
 }
+// What rocks and trees keep clear of (scenery.js, forest.js): the bottom
+// station's gates, huts, queue lanes and the walker's path, the drag-lift
+// maze, and the people standing at the piste side. Boxes are [x0,x1,d0,d1].
+// Always the daytime plan, so a run keeps the same rocks and trees at night.
+export function keepClear(c){
+  const low=cable(c).nodes.at(-1),{list,line}=folkPlan(c,false),boxes=[[low.x-3.5,low.x+14,-low.z-7.5,-low.z+4]]
+  if(line){const x=line.at(line.d1);boxes.push([x-6,x+4,line.d1-2,line.d1+8])}
+  return {boxes,spots:list.filter(a=>a.type==='stand'&&a.y==null).map(({x,d})=>({x,d}))}
+}
+// Whether a point comes within `m` metres of anything kept clear.
+export function kept(keep,x,d,m=0){
+  for(const [x0,x1,d0,d1] of keep.boxes)if(x>x0-m&&x<x1+m&&d>d0-m&&d<d1+m)return true
+  for(const p of keep.spots)if(Math.hypot(x-p.x,d-p.d)<m+.5)return true
+  return false
+}
+// Where a story scene is staged (scenes.js block()): the group and anyone
+// blocked at another spot, with room round them for the camera. The crowd
+// keeps out so nobody skis through the cast.
+export function sceneZones(lay){
+  const {home,marks}=lay,zones=[]
+  let r=0
+  for(const k of marks)if(k.away)zones.push({x:k.x,d:k.d,r:7});else r=Math.max(r,Math.hypot(k.x-home.x,k.d-home.d))
+  zones.push({x:home.x,d:home.d,r:r+7})
+  return zones
+}
+const inside=(zones,x,d)=>zones.some(z=>Math.hypot(x-z.x,d-z.d)<z.r)
 // A person's place at time t: {x, d, yaw (0 faces uphill +z... see below), roll, show}.
 // Yaw follows three.js: 0 faces +z (uphill), PI faces downhill.
 export function place(plan,a,t,c,o={}){
@@ -295,22 +324,26 @@ export class Crowd{
     // Small far figures need no shadow on the weakest devices.
     for(const m of this.meshes)m.castShadow=this.level>0
   }
-  // `riders` are extra people placed by the lifts this frame: [{x,y,d,yaw,pitch,roll,s,look,pose}]
-  update(t,d,riders=[]){
+  // `riders` are extra people placed by the lifts this frame: [{x,y,d,yaw,pitch,roll,s,look,pose}].
+  // `scene` is the layout of a story scene being filmed (cutscene.js), or null.
+  update(t,d,riders=[],scene=null){
     const c=this.c,{list}=this.plan,near=this.near,level=this.level,o=this.o
+    if(scene!==this.scene){this.scene=scene;this.zones=scene?sceneZones(scene):null}
+    const zones=this.zones
     near.length=0
     let i=0
     for(const a of list){
       if(a.tier>level)continue
       const q=place(this.plan,a,t,c,this.spot[i++]??={})
       if(!q.show)continue
+      if(zones&&a.type==='cruise'&&inside(zones,q.x,q.d))continue
       // Further behind the viewer counts more than ahead: the camera looks downhill.
       const k=q.d>=d?q.d-d:(d-q.d)*1.6
       if(k>260)continue
       q.k=k;q.pose=a.pose;q.look=a.look
       near.push(q)
     }
-    for(const r of riders)if(Math.abs(r.d-d)<260){r.k=Math.abs(r.d-d)*1.2;near.push(r)}
+    for(const r of riders)if(Math.abs(r.d-d)<260&&!(zones&&inside(zones,r.x,r.d))){r.k=Math.abs(r.d-d)*1.2;near.push(r)}
     near.sort((a,b)=>a.k-b.k)
     // Every candidate's matrix now; the camera picks from them in draw().
     near.forEach((q,j)=>{

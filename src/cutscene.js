@@ -290,7 +290,7 @@ export class Film{
     world.field.update(focus)
     world.scenery.update(focus,true,world.wind,world.quality)
     world.sky.update(world.time+this.t,this.r,false)
-    world.lift.update(world.time+this.t,focus,world.wind)
+    world.lift.update(world.time+this.t,focus,world.wind,this.lay)
     world.present(dt,false,this.r,false)
     return true
   }

@@ -4,6 +4,7 @@ import {random,clamp,mix,smooth} from './trails.js'
 import {lightSets,sunGLSL,sunShade} from './alpine.js'
 import {windGLSL,shelter} from './wind.js'
 import {cable,dragLine} from './chairlift.js'
+import {keepClear,kept} from './folk.js'
 const {abs,min,max,sin,cos,round,floor,atan2,exp,pow,hypot}=Math
 
 // A conifer is a damped cantilever. Its natural sway frequency falls with
@@ -140,7 +141,7 @@ export function species(c,r,q,row,e){
   if(q>1-(.025+.09*e)*(row?1:.25))return SNAG
   return (c.m.snow>23||c.m.weather===3?laden:dusted)[floor(8*r)]
 }
-function scatter(c,d0,line){
+function scatter(c,d0,line,keep){
   const density=c.m.forest*(c.tuning.trees/100)
   const rng=random(Math.floor(c.seed*620+d0*53))
   const result=[],drag=dragLine(c)
@@ -176,6 +177,8 @@ function scatter(c,d0,line){
       const a=nodes[i-1],b=nodes[i],t=clamp((d+a.z)/(a.z-b.z))
       if(abs(x-mix(a.x,b.x,t))<2.32+1.75+min(3.4,.27*h*width))return
     }
+    // Nor in the bottom station, the drag queue or over anyone standing at the piste side, crown and all.
+    if(kept(keep,x,d,min(3,.2*h*width)))return
     const y=c.heightAt(x,d)-max(h*.044,.17)
     // Bare trees stay cards up close: they have no boughs to grow.
     result.push({x,y,d,h,width,rot,sway,lean,facing,near:near&&h>2.6&&!bare(tx),tx,glow,e})
@@ -246,7 +249,7 @@ function treeLine(parent,items,material){
   m.renderOrder=4
 }
 export class Forest{
-  constructor(parent,c,assets){
+  constructor(parent,c,assets,keep=keepClear(c)){
     this.root=group(parent)
     this.sections=[]
     this.count=0
@@ -278,7 +281,7 @@ export class Forest{
     for(let d=-28;d<c.length+229;d+=90){
       const g=group(this.root)
       const extra=group(g)
-      const trees=scatter(c,d,line)
+      const trees=scatter(c,d,line,keep)
       treeLine(g,trees.filter(t=>t.near||t.h>.01&&abs(t.x-c.center(t.d))<41),tree)
       treeLine(extra,trees.filter(t=>!t.near&&abs(t.x-c.center(t.d))>=41),tree)
       this.count+=trees.length

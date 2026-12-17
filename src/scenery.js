@@ -7,6 +7,7 @@ import {Forest} from './forest.js'
 import {rocks} from './alpine.js'
 import {cable,dragLine} from './chairlift.js'
 import {people,fixed} from './people.js'
+import {keepClear} from './folk.js'
 const {abs,min,max,cos,sin,round}=Math
 const posts='#ff451c',netRed='#e3261c',padYellow='#f4c417',navy='#122336',wood='#6c4232',snow='#edf3ff',slate='#495967',iron='#253647',glass='#283c4e',lamp='#ffcf80'
 
@@ -289,6 +290,8 @@ function trailSign(at,parent,c){
 function crowd(at,c){
   const {spots,hut,bench,palette}=crowdSpots(c),rng=random(c.seed*11+5)
   for(const {kind,x,d,ry,s=1,jacket} of spots){
+    // After dark the lifts are shut: the groomer and the cannons stay, the people go home.
+    if(c.m.dark&&kind!=='groomer'&&kind!=='cannon')continue
     const {p,c:slot,i:index}=people[kind],pos=new Float32Array(p.length),col=new Float32Array(p.length)
     for(let i=0;i<p.length;i++)pos[i]=p[i]*s/1000
     const tint=[palette[Math.floor(rng()*5)],pants[Math.floor(rng()*5)],helmets[Math.floor(rng()*4)],...fixed.slice(3)].map(h=>new T.Color(h))
@@ -363,12 +366,22 @@ function trampled(parent,c){
   m.receiveShadow=true
   return m
 }
+// Moves a footprint of radius f at (x,d) outward, to side s, until it is
+// clear of the boxes and people in `keep` (folk.js keepClear).
+export function outward(keep,x,d,f,s){
+  for(let moved=true;moved;){
+    moved=false
+    for(const [x0,x1,d0,d1] of keep.boxes)if(x>x0-f&&x<x1+f&&d>d0-f&&d<d1+f){x=s>0?x1+f:x0-f;moved=true}
+    for(const p of keep.spots){const w=(f+.5)**2-(d-p.d)**2;if(w>0&&abs(x-p.x)<Math.sqrt(w)-1e-9){x=p.x+s*Math.sqrt(w);moved=true}}
+  }
+  return x
+}
 export class Scenery{
   constructor(parent,c,assets){
     this.root=group(parent)
     this.sections=[]
-    const rng=random(c.seed)
-    this.forest=new Forest(this.root,c,assets)
+    const rng=random(c.seed),keep=keepClear(c)
+    this.forest=new Forest(this.root,c,assets,keep)
     const mat=new T.MeshLambertMaterial({vertexColors:true})
     const net={pos:[],uv:[],idx:[],u:0},drag=dragLine(c),beds=rocks[c.m.id]||rocks.vento,batch=[]
     this.rocks=[]
@@ -384,7 +397,12 @@ export class Scenery{
         // A boulder's whole footprint (up to 1.8 radii) keeps off the piste.
         const r=.67+rng()*2.4
         let x=c.center(u)+s*(c.half(u)+1.2+1.8*r+out*16)
-        if(drag&&u>drag.d0-5&&u<drag.d1+5&&Math.abs(x-drag.at(u))<5+1.8*r)x=drag.at(u)-6-1.8*r
+        // Clear of the drag lift, the bottom station and the people at the piste side: further out.
+        for(let x0=NaN;x0!==x;){
+          x0=x
+          if(drag&&u>drag.d0-5&&u<drag.d1+5&&Math.abs(x-drag.at(u))<5+1.8*r)x=drag.at(u)-6-1.8*r
+          x=outward(keep,x,u,1.8*r+.4,s)
+        }
         this.rocks.push({x,d:u,r})
         boulder(b,x,c.heightAt(x,u)-.39-.12*r,-u,r,rng,beds,c.wind)
       }
@@ -522,8 +540,8 @@ export class Lift{
     this.sample=sample
     this.cross=cross
   }
-  update(t,d,air=t){
-    this.chairs.update(t,d,air)
+  update(t,d,air=t,scene=null){
+    this.chairs.update(t,d,air,scene)
     this.root.visible=d<100
     if(d>=100)return
     for(const {m,i} of this.groups){

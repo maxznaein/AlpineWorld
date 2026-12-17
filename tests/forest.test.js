@@ -85,3 +85,33 @@ test('a snow bank runs along the foot of a fence, ridge above the feet',async()=
   for(let i=0;i<p.count;i++)assert.ok(Number.isFinite(p.getY(i)))
   b.parts[0].dispose()
 })
+test('rocks and trees keep clear of the bottom station, the drag queue and the people at the piste side',async()=>{
+  const {Scenery}=await import('../src/scenery.js'),{cable,operatorHut,dragLine,dragMaze}=await import('../src/chairlift.js'),{folkPlan}=await import('../src/folk.js')
+  const seg=(px,pd,ax,ad,bx,bd)=>{const vx=bx-ax,vd=bd-ad,t=Math.max(0,Math.min(1,((px-ax)*vx+(pd-ad)*vd)/(vx*vx+vd*vd)));return Math.hypot(px-ax-t*vx,pd-ad-t*vd)}
+  await withDocument(()=>{
+    for(let m=0;m<mountains.length;m++)for(let r=0;r<5;r++)for(const mode of r===m%5?['free','race']:['free']){
+      const c=makeCourse(m,r,{},mode),s=new Scenery(new T.Group(),c,assets()),low=cable(c).nodes.at(-1),hut=operatorHut(c,low)
+      const trees=s.forest.sections.flatMap(q=>q.trees),line=dragLine(c),maze=line&&dragMaze(c,line),at=`${m}/${r} ${mode}`
+      // The walker carries skis between the ticket hut and the queue; the gates stand at the head of it.
+      const walk=[low.x+4.4,-low.z-2.7,low.x+11.8,-low.z-2.7],gates=[-1.4,0,1.4].map(w=>[low.x+3.5,-low.z+w])
+      for(const k of s.rocks){
+        const f=1.8*k.r
+        assert.ok(Math.hypot(k.x-hut.x,k.d-hut.d)>f+1.3,`${at}: a rock in the operator's hut`)
+        assert.ok(seg(k.x,k.d,...walk)>f+.5,`${at}: a rock on the walker's path`)
+        for(const [x,d] of gates)assert.ok(Math.hypot(k.x-x,k.d-d)>f+.3,`${at}: a rock on the loading gates`)
+        if(maze)for(const [x,d] of maze.path)assert.ok(Math.hypot(k.x-x,k.d-d)>f+.5,`${at}: a rock in the drag queue`)
+      }
+      for(const t of trees){
+        assert.ok(Math.hypot(t.x-hut.x,t.d-hut.d)>1.6,`${at}: a tree in the operator's hut`)
+        assert.ok(seg(t.x,t.d,...walk)>.8,`${at}: a tree on the walker's path`)
+        if(maze)for(const [x,d] of maze.path)assert.ok(Math.hypot(t.x-x,t.d-d)>.8,`${at}: a tree in the drag queue`)
+      }
+      for(const a of folkPlan(c).list){
+        if(a.type!=='stand'||a.y!=null)continue
+        for(const k of s.rocks)assert.ok(Math.hypot(a.x-k.x,a.d-k.d)>1.8*k.r+.3,`${at}: someone standing in a rock at ${a.d|0}`)
+        for(const t of trees)assert.ok(Math.hypot(a.x-t.x,a.d-t.d)>.6+.12*t.h*t.width,`${at}: someone standing in a tree at ${a.d|0}`)
+      }
+      s.dispose()
+    }
+  })
+})

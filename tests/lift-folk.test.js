@@ -128,3 +128,57 @@ test('towers number up from the bottom and each carries a sheave train per rope'
   assert.equal(tr.towers.length,2*(tr.nodes.length-2))
   for(let i=1;i<tr.towers.length;i++)assert.ok(tr.towers[i]>tr.towers[i-1])
 })
+test('crowd skiers keep out of a story scene while it is filmed',async()=>{
+  const T=await import('three'),{Crowd}=await import('../src/folk.js'),{block}=await import('../src/scenes.js')
+  const cast=[{id:'you',you:true},{id:'dad'},{id:'lena'}]
+  let without=0
+  for(let n=0;n<mountains.length;n++)for(const r of [0,2,4]){
+    const c=makeCourse(n,r,{},'free'),crowd=new Crowd(new T.Group(),c)
+    crowd.setDetail(2)
+    for(const spot of ['queue','hut','groomer','net','run']){
+      const lay=block(c,{cast,place:{spot,at:.6},beats:[]}),marks=lay.marks
+      const near=q=>marks.some(k=>Math.hypot(q.x-k.x,q.d-k.d)<3)
+      for(let t=0;t<90;t+=.25){
+        // The same moment with nobody filming: the skiers that would pass through the group.
+        crowd.update(t,lay.home.d,[])
+        let i=0
+        const cruise=new Set()
+        for(const a of crowd.plan.list)if(a.tier<=crowd.level){if(a.type==='cruise')cruise.add(crowd.spot[i]);i++}
+        without+=crowd.near.filter(q=>cruise.has(q)&&near(q)).length
+        crowd.update(t,lay.home.d,[{pose:'ski',x:lay.home.x+1,d:lay.home.d,y:0,yaw:0,s:1,look:[0,0,0,15]}],lay)
+        for(const q of crowd.near)assert.ok(!(cruise.has(q)||q.y===0)||!near(q),`${n}/${r} ${spot}: a skier through the cast at ${t}s`)
+      }
+    }
+    crowd.update(0,0,[])
+    assert.equal(crowd.zones,null,'the keep-out ends with the scene')
+  }
+  assert.ok(without>0,'the check would see a skier through the cast')
+})
+test('after dark the lifts are closed: no public, empty chairs and hangers; Boreal by day stays open',async()=>{
+  const T=await import('three'),{afterDark}=await import('../src/work.js'),{Chairlift}=await import('../src/chairlift.js')
+  for(let n=0;n<mountains.length;n++)for(const r of [0,4]){
+    const day=makeCourse(n,r,{},'free'),c=afterDark(makeCourse(n,r,{},'free'))
+    if(!c.m.dark){assert.equal(c.m.weather,5);continue}
+    assert.ok(folkPlan(day).list.some(a=>a.type==='cruise'))
+    const plan=folkPlan(c)
+    assert.deepEqual(plan.list.map(a=>a.type),['stand'],`${n}/${r} only the operator stays`)
+    assert.equal(plan.list[0].y,operatorHut(c).y)
+    const lift=new Chairlift(new T.Group(),c)
+    for(let t=0;t<600;t+=7.3){
+      lift.update(t,day.length-120)
+      assert.equal(lift.towed.length,0,'nobody on the drag lift')
+      lift.update(t,200)
+      assert.ok(lift.chairs.every(ch=>ch.mask===0),'nobody on the chairs')
+    }
+    lift.dispose()
+  }
+  // Boreal's own polar night is an open resort: its runs keep their skiers.
+  const boreal=makeCourse(5,0,{},'free')
+  assert.equal(boreal.m.weather,5)
+  assert.ok(folkPlan(boreal).list.some(a=>a.type==='cruise')&&folkPlan(boreal).list.some(a=>a.type==='queue'))
+  const lift=new Chairlift(new T.Group(),boreal)
+  let seated=0
+  for(let t=0;t<300;t+=7.3){lift.update(t,200);seated+=lift.chairs.filter(ch=>ch.mask).length}
+  assert.ok(seated>0)
+  lift.dispose()
+})
