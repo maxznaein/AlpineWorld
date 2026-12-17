@@ -330,11 +330,19 @@ function fail(message,error){
   sound.update(null,false)
 }
 function redraw(){dirty=true}
+// Automatic graphics moved a rung: apply it and remember it for next time.
+function keepRung(){
+  prefs.rung=governor.rung
+  syncSettings()
+  save()
+}
 function syncSettings(){
   world.cameraMode=prefs.camera
   world.snowFX=prefs.snow
   world.calm=prefs.calm
   if(world.rung!==governor.rung)world.setRung(governor.rung)
+  // No frosted blur over a moving picture on a touch screen or a stepped-down one (style.css).
+  document.documentElement.classList.toggle('plain',governor.rung>=2||matchMedia('(pointer:coarse)').matches)
   if(runUI)runUI.surface.classList.toggle('no-keys',!prefs.controls)
   redraw()
 }
@@ -592,7 +600,7 @@ function start(inStory=false){
   brief=job?career.view().item:null
   warned=false
   // A better picture is only tried between runs, never in the middle of one.
-  if(prefs.auto&&governor.rest()!==world.rung){world.setRung(governor.rung);prefs.rung=governor.rung;save()}
+  if(prefs.auto&&governor.rest()!==world.rung)keepRung()
   rider=spawn(course,player.board)
   const resort=session?.room?.resort
   if(session){
@@ -623,7 +631,7 @@ function start(inStory=false){
   runAbort=new AbortController()
   runControls=controls($('#surface'),ready,()=>false,runAbort.signal)
   if(session)$('#surface').insertAdjacentHTML('beforeend','<div id="race-place"></div><div id="opponents" aria-hidden="true"></div>')
-  runUI={place:$('#race-place'),tags:$('#opponents'),surface:$('#surface'),bar:$('.track-progress'),clock:$('#clock'),gates:$('#counter'),notify:$('#notify'),launch:$('#launch'),speed:$('#speed'),delta:$('#delta'),snow:$('#underfoot')}
+  runUI={shown:{},place:$('#race-place'),tags:$('#opponents'),surface:$('#surface'),bar:$('.track-progress'),clock:$('#clock'),gates:$('#counter'),notify:$('#notify'),launch:$('#launch'),speed:$('#speed'),delta:$('#delta'),snow:$('#underfoot')}
   alertUntil=0
   resetClock()
   updateHUD()
@@ -661,12 +669,23 @@ function updateHUD(){
     crewMarkers(h.bar,session.room)
     h.place.textContent=roles[session.me().role].short+' · '+(resort.opened>=resort.day?'Piste open':'Team '+Math.min(resort.today.length,goal)+'/'+goal)
   }
+  // The page is only touched when a readout changes: every write is laid
+  // out and painted again, which a tablet feels. The clock ticks 15 times a second.
   const speed=Math.round(r.speed*3.6)
-  h.speed.textContent=speed
-  h.speed.parentElement.style.setProperty('--sweep',Math.min(260,speed*2.22)+'deg')
-  h.bar.style.setProperty('--progress',clamp(r.d/(ends?.d||c.length)))
-  h.clock.textContent=elapsedText((session?Math.max(r.time,-session.remaining()):r.time)+penalty*(r.index-r.passes))
-  h.gates.textContent=work?work.hud(r):c.moguls?r.fields+' / '+c.moguls.bands.length+' fields':timed(c.mode)?r.passes+' / '+(ends?.gates??c.gates.length)+' gates':c.mode==='park'?(r.air>.1?Math.round(Math.abs(r.spin/Math.PI*180))+'°':r.points+' pts'):c.mode==='glade'&&r.hits?r.hits+' tree'+(r.hits===1?'':'s')+' hit':Math.max(0,Math.round((ends?.d||c.length)-r.d))+' m left'
+  if(h.shown.speed!==speed){
+    h.shown.speed=speed
+    h.speed.textContent=speed
+    h.speed.parentElement.style.setProperty('--sweep',Math.min(260,speed*2.22)+'deg')
+  }
+  const along=Math.round(clamp(r.d/(ends?.d||c.length))*500)/500
+  if(h.shown.along!==along){h.shown.along=along;h.bar.style.setProperty('--progress',along)}
+  const tick=r.ended?-1:Math.floor(r.time*15)
+  if(h.shown.tick!==tick||countdown>0){
+    h.shown.tick=tick
+    h.clock.textContent=elapsedText((session?Math.max(r.time,-session.remaining()):r.time)+penalty*(r.index-r.passes))
+  }
+  const count=work?work.hud(r):c.moguls?r.fields+' / '+c.moguls.bands.length+' fields':timed(c.mode)?r.passes+' / '+(ends?.gates??c.gates.length)+' gates':c.mode==='park'?(r.air>.1?Math.round(Math.abs(r.spin/Math.PI*180))+'°':r.points+' pts'):c.mode==='glade'&&r.hits?r.hits+' tree'+(r.hits===1?'':'s')+' hit':Math.max(0,Math.round((ends?.d||c.length)-r.d))+' m left'
+  if(h.shown.count!==count){h.shown.count=count;h.gates.textContent=count}
   // What is under the skis right now, when it is anything but packed snow.
   const under=!r.contact?'':r.ice>.5?'Ice':r.wet>.5?'Slush':r.sink>.07?'Deep snow':r.pile>.4?'Pushed-up snow':r.soft>.55?'Soft snow':r.crust>.5?'Wind crust':r.packed>.55&&c.m.snow>22?'Your track':''
   if(h.snow&&h.snow.textContent!==under){h.snow.textContent=under;h.snow.className=under==='Ice'?'ice':under?'on':''}
@@ -682,7 +701,7 @@ function updateHUD(){
     h.delta.textContent=split
     h.delta.className=split?(margin<0?'ahead':'behind'):''
   }
-  if(r.time>0&&r.time>=alertUntil)h.notify.className=''
+  if(r.time>0&&r.time>=alertUntil&&h.notify.className)h.notify.className=''
   const sign=countdown>0&&session?String(Math.ceil(countdown)):countdown>0?(countdown>1.68?'3':countdown>.84?'2':'1'):r.time<.48?'GO':''
   if(h.launch.dataset.sign!==sign){
     h.launch.dataset.sign=sign
@@ -853,11 +872,7 @@ function frame(t){
   if(session?.room?.starts&&screen==='ride'){world.guests(session, rider);raceLabels()}
   world.frame(freeze?0:delta,rider,freeze)
   // Frames that come slowly while riding cost picture, not smoothness.
-  if(prefs.auto&&!freeze&&(screen==='ride'||screen==='lift')&&governor.feed(gap)!==world.rung){
-    world.setRung(governor.rung)
-    prefs.rung=governor.rung
-    save()
-  }
+  if(prefs.auto&&!freeze&&(screen==='ride'||screen==='lift')&&governor.feed(gap)!==world.rung)keepRung()
   if(screen==='lift'&&world.liftDone)action(liftNext)
 }
 function loop(t){

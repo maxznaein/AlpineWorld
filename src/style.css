@@ -655,3 +655,14 @@ body[data-screen="lift"] .lift-skip{pointer-events:auto}
 .technique small{display:block;opacity:.75}
 .technique.up{border-color:var(--accent)}
 .technique.up b{color:var(--accent)}
+
+/* Frosted glass is blurred again for every frame of a moving picture, and a tablet cannot afford it. None while riding or on a lift, on any device; none anywhere on a touch screen or once automatic graphics has stepped down (html.plain, set in main.js). A little more ink in the background does the same job. */
+.play .timing,.play .speed,.play .steer-pad,.play .held-key,.play .round,.play .glass,.play .switch,.gate,.lift-skip,.boarding,.boarding *{backdrop-filter:none;-webkit-backdrop-filter:none}
+:where(.play) .timing{background:#091f36de}
+:where(.play) .speed{background:rgba(4,21,38,.84)}
+:where(.play) .steer-pad,:where(.play) .held-key{background:#0b223ad9}
+:where(.play) .round,:where(.play) .glass,.lift-skip{background:rgba(12,28,45,.82)}
+html.plain .panel,html.plain .glass,html.plain .round,html.plain .switch,html.plain .held-key,html.plain .steer-pad,html.plain .turn>div,html.plain .mountains,html.plain .map-nav button,html.plain .timing,html.plain .on-map,html.plain .speed,html.plain .shade,html.plain .gate{backdrop-filter:none;-webkit-backdrop-filter:none}
+html.plain :where(.glass,.round,.turn>div,.map-nav button){background:rgba(12,28,45,.84)}
+html.plain .shade{background:#021225c4}
+html.plain .shade:has(.roam-base),html.plain .shade:has(.roam-board){background:#0212257a}
