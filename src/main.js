@@ -277,7 +277,7 @@ function roamLift(kind){
   world.liftKind=kind
   world.view('lift')
   view.innerHTML=ride.ok?ui.gate(course,kind,ride):ui.button('lift-skip','jump','Skip to top','glass lift-skip')
-  startBoarding(world,view,{kind,assist:prefs.assist,seed:course.seed+(ride.total||0),pass,sound})
+  startBoarding(world,view,{kind,assist:prefs.boardhelp,seed:course.seed+(ride.total||0),pass,sound})
   sound.tone(ride.upgraded?1175:880)
 }
 // The trail board at the top station. Another mountain can be browsed
@@ -615,7 +615,7 @@ function liftRide(){
   world.liftKind=kind
   world.view('lift')
   view.innerHTML=ride.ok?ui.gate(course,kind,ride):ui.button('lift-skip','jump','Skip to top','glass lift-skip')
-  startBoarding(world,view,{kind,assist:prefs.assist,seed:course.seed+(ride.total||0),pass,sound})
+  startBoarding(world,view,{kind,assist:prefs.boardhelp,seed:course.seed+(ride.total||0),pass,sound})
   sound.tone(ride.upgraded?1175:880)
 }
 function start(inStory=false){
@@ -903,8 +903,8 @@ function frame(t){
     }
     accumulator+=dt
     while(accumulator>=step&&!rider.ended){
-      if(work)work.tick(rider,course,runControls.input,step,prefs.assist,event)
-      else tick(rider,course,runControls.input,step,prefs.assist,event)
+      if(work)work.tick(rider,course,runControls.input,step,prefs.assist,event,prefs)
+      else tick(rider,course,runControls.input,step,prefs.assist,event,prefs)
       tally?.tick(rider)
       if(brief)cut(rider,course,brief,thump)
       accumulator-=step
@@ -947,6 +947,7 @@ async function boot(){
     syncSettings()
     await project.sync()
     await menu()
+    if(prefs.told)toast('Steering is manual now. Turn on Steering assist in Settings if you want help.',5200)
     // An invite link opens the code box filled in. Joining is still a tap.
     if(window.ALPINE_WORKSPACE&&inviteCode()&&!busy)onlineForm(inviteCode())
     requestAnimationFrame(loop)
@@ -957,7 +958,7 @@ if(__TEST__)window.testGame={simulateStory(){
     const gate=course.gates[rider.index]
     const aim=gate?Math.atan2(gate.x-rider.x,Math.max(3,gate.d-rider.d)):0
     const steer=gate?clamp(aim*1.6-rider.yaw*.38,-1,1):0
-    tick(rider,course,{steer,jump:course.mode==='park'&&i===430},step,!gate,event)
+    tick(rider,course,{steer,jump:course.mode==='park'&&i===430},step,!gate,event,{classic:true})
   }
   if(rider.ended)end()
   return {ended:rider.ended,index:tour.view().index,misses:rider.index-rider.passes,landings}
