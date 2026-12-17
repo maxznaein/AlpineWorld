@@ -109,8 +109,15 @@ test('only an unassisted rider who forces a turn on ice goes down, and gets back
   assert.equal(carve(ice,false,true,4).r.falls,0)
   const {r}=carve(ice,false,false,4)
   assert.ok(r.falls>=1,'forcing full lock on ice at speed should end on the hip')
+  // Since 2.9 a fall is not over by itself (crash.js): hands off, the rider
+  // stays down; holding a control gets them up, to their skis and away again.
   const base=makeCourse(0,0,{},'free'),u=still()
-  for(let i=0;i<120*4;i++)tick(r,base,u,step,true)
+  for(let i=0;i<120*6;i++)tick(r,base,u,step,true)
+  assert.ok(r.down>0&&r.speed===0,'nobody gets up without being asked to')
+  u.tuck=true
+  for(let i=0;i<120*14&&r.down>0;i++)tick(r,base,u,step,true)
+  u.tuck=false
+  for(let i=0;i<120*3;i++)tick(r,base,u,step,true)
   assert.equal(r.down,0)
   assert.ok(r.speed>3,'the rider pushes off again')
 })

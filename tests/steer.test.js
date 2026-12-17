@@ -155,7 +155,9 @@ function byHand(c,r){
 test('steering by hand, every mode can be ridden to the bottom',()=>{
   for(const mode of ['race','slalom','downhill','cross','glade','bumps','park','free'])for(const n of [0,4,8]){
     const c=makeCourse(n,(n+mode.length)%routeCount,{},mode),r=spawn(c,n===4),u=still()
-    for(let i=0;i<60000&&!r.ended;i++){u.steer=byHand(c,r);tick(r,c,u,step,false)}
+    // Down after a fall (crash.js), the rider holds a control to get up and
+    // walk to the skis, and once up pushes off with Tuck if the slope will not.
+    for(let i=0;i<60000&&!r.ended;i++){u.steer=r.crash?1:byHand(c,r);u.tuck=!r.crash&&r.falls>0&&r.speed<3;tick(r,c,u,step,false)}
     assert.ok(r.ended,mountains[n].name+' '+mode+' at '+Math.round(r.d)+' of '+c.length)
     assert.ok(Number.isFinite(r.x+r.d+r.yaw+r.speed))
   }

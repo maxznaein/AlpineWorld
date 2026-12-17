@@ -129,6 +129,11 @@ export function shots(name,v,r){
       return [['burst','bandpass',900,.8,.14,.5,0],['clip','knock',.12,1.3,.06],['clip','knock',.07,1.1,.17]]
     }
     case 'grab':return [['clip','rustle',.05,1,0]]
+    // After a fall (crash.js): a ski knocked off, a jacket in the snow
+    // getting up, and the snap of a binding or a strap closing.
+    case 'skioff':return [['clip','knock',.1,1.5,.05],['clip','knock',.06,1.2,.19]]
+    case 'getup':return [['clip','rustle',.06,.8,0],['burst','lowpass',600,.5,.05,.35,.05]]
+    case 'clickin':return [['clip','knock',.13,1.9,0],['tone',1900,.03,.03,.01]]
   }
   return []
 }
