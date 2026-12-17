@@ -225,7 +225,7 @@ function load(previous){
   if(projects.includes(n.rich))news.rich=n.rich
   return {version,through,at:o.at==='hill'?'hill':'lodge',
     card:kinds.includes(o.card)?o.card:through?'':'pro',ch:whole(o.ch),ask:order.includes(o.ask)&&!picks[o.ask]?o.ask:'',
-    picks,mids:whole(o.mids),epi:whole(o.epi),shifts:whole(o.shifts),tin:whole(o.tin,9),told:o.told===true,
+    picks,mids:whole(o.mids),epi:whole(o.epi),shifts:whole(o.shifts),tin:whole(o.tin,9),aced:whole(o.aced,63),told:o.told===true,
     project:projects.includes(o.project)?o.project:'',won:Number.isInteger(o.won)&&o.won>=0&&o.won<5?o.won:-1,news,
     seen:Array.isArray(o.seen)?[...new Set(o.seen.filter(k=>typeof k==='string'&&/^[a-z0-9]{1,10}$/.test(k)))].slice(0,12):[],
     hi:alias({alias:o.hi}),bye:alias({alias:o.bye})}
@@ -254,7 +254,9 @@ function apply(s,e,c){
     case 'duty_finished':
       if(!role)break
       if(e.success===true){
-        if(e.stars>=3&&s.news.ace?.[1]!=='rescue')s.news.ace=[who,role]
+        // A three-star line is told once for each job, so it never comes round again.
+        const bit=1<<roles.indexOf(role)
+        if(e.stars>=3&&s.news.ace?.[1]!=='rescue'&&!(s.aced&bit)){s.news.ace=[who,role];s.aced|=bit}
         // On the first shift everything is a first, so nothing is.
         if(c.counts[role]===1&&s.shifts>1)s.news.first=role
       }else if(e.success===false)s.news.fail=[who,role]
