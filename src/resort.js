@@ -4,7 +4,7 @@
 // browser and the server can never disagree about what a shift was worth.
 // The service contract (codes, shifts, credits, votes, events) is the one
 // from the 2.5 project. The jobs are this game's own work runs.
-import {clamp} from './trails.js'
+import {clamp,mountains} from './trails.js'
 
 export const roles={
   rescue:{name:'Mountain rescue',short:'Rescue',icon:'rescue',color:'#ff8e60',
@@ -21,14 +21,33 @@ export const roles={
     task:'Sample at least 60 m of fresh snow along the edges of the piste, then return to base.'}
 }
 export const duties=Object.keys(roles)
+// The first three are the 2.5 projects, built with 'improvement_built'.
+// The rest came with rules 2 and are built with 'upgrade_built', which an
+// older lodge skips. `rep` is the reputation (stars) a project needs.
 export const projects={
   workshop:{name:'Lift workshop',icon:'work',cost:80,
-    benefit:'Earn 15 extra credits for each grooming, delivery or sweep shift.'},
+    benefit:'Earn 15 extra credits for each grooming, delivery or sweep shift.',
+    play:'A stopped chair needs one job instead of two.'},
   snow:{name:'Snow guns',icon:'flake',cost:100,
-    benefit:'Add 10 cm of fresh snow to future shifts, up to 75 cm.'},
+    benefit:'Add 10 cm of fresh snow to future shifts, up to 75 cm.',
+    play:'Every shift starts on deeper snow.'},
   patrol:{name:'Patrol station',icon:'rescue',cost:135,
-    benefit:'Earn 25 extra credits for every rescue, lesson or snow survey.'}
+    benefit:'Earn 25 extra credits for every rescue, lesson or snow survey.',
+    play:'A storm closure or a missing guest needs one job instead of two.'},
+  glades:{name:'Glade crew',icon:'mountain',cost:70,rep:6,
+    benefit:'Thin the forest beside the pistes by a third.',
+    play:'More room among the trees off the edges, for survey runs and lost guests.'},
+  lights:{name:'Floodlights',icon:'moon',cost:150,rep:15,
+    benefit:'Open night shifts. The lead can run a shift under the lights.',
+    play:'The piste after dark. Every job done at night pays 10 more.'},
+  park:{name:'Terrain park',icon:'jump',cost:170,rep:24,
+    benefit:'Shape a park line. The lead can open it for a shift.',
+    play:'Kickers half as big again: air and tricks pay up to 30 more a job, but cargo and sleds take the knocks.'},
+  quad:{name:'Fast quad',icon:'route',cost:220,rep:34,
+    benefit:'A detachable chair to the top.',
+    play:'Back at base, ride up and take a second job in the same shift.'}
 }
+export const legacy=['workshop','snow','patrol']
 export const messages=['Meet at base','I need a hand','On my way','Nice work!']
 export const goal=3
 export const resortLifetime=30*24*60*60*1000
@@ -115,4 +134,61 @@ export function reportWork(role,seed,work,built){
     detail=work.powder+' m sampled'
   }
   return {role,stars,success:stars>0,detail,credits:payment(role,stars,built)}
+}
+
+// Rules 2: a resort the crew steers. Weather and trouble come from the
+// round and the resort's first piste only, never a clock or a random
+// number, so the ledger, the lodge and the tests agree on every shift.
+export const rules=2
+export const weathers={
+  clear:{name:'Bluebird',icon:'sun',sky:0,powder:0},
+  cloud:{name:'Overcast',icon:'cloud',sky:1,powder:0},
+  snow:{name:'Snowing',icon:'snow',sky:2,powder:6},
+  storm:{name:'Storm',icon:'wind',sky:2,powder:14}
+}
+const hash=n=>{n=Math.imul(n^n>>>16,0x45d9f3b);n=Math.imul(n^n>>>16,0x45d9f3b);return (n^n>>>16)>>>0}
+// The first shift is always fair. Snowy mountains see more weather.
+export function weatherAt(base,round){
+  if(round<2)return 'clear'
+  const deck=mountains[base.n]?.type==='snow'?['cloud','snow','clear','storm','snow','cloud','clear']:['clear','clear','cloud','snow','clear','storm','cloud']
+  return deck[hash(round*7919+base.n*131+base.r*17+1)%deck.length]
+}
+// Things that go wrong. Each names two jobs: two riders in one shift clear
+// it well, one rider clears it slowly over two shifts. A project halves it.
+export const troubles={
+  lift:{name:'The chair has stopped',icon:'alert',need:['supplies','crew'],fix:'workshop',
+    text:'Bring the spare parts down and run the snowcat to the bottom station.',cost:'Until it turns, every job pays 10 less.'},
+  storm:{name:'Storm on the upper piste',icon:'wind',need:['scout','survey'],fix:'patrol',
+    text:'Sweep the posts and sample the loaded snow so the top can be roped off.',cost:'Each shift it stays open costs 2 reputation.'},
+  lost:{name:'A guest is missing',icon:'rescue',need:['rescue','scout'],fix:'patrol',
+    text:'Somebody went into the trees and has not come back. Find them and sweep the line.',cost:'Each shift they are not found costs 3 reputation.'}
+}
+export const troubleCost={lift:0,storm:2,lost:3}
+export const needed=(kind,built)=>built.includes(troubles[kind].fix)?1:2
+export function troubleAt(base,round,weather){
+  if(weather==='storm')return 'storm'
+  if(round<3)return null
+  const h=hash(round*104729+base.n*7+base.r*3+5)
+  return h%3?null:(h>>>4)%2?'lift':'lost'
+}
+// The reward for clearing trouble: in one shift by two or more riders, or slowly.
+export const cleared=well=>well?{credits:40,stars:3}:{credits:15,stars:1}
+// What the plan adds to a finished job. Server side only: the run itself
+// still scores the job with reportWork, so the browser and server agree.
+export function shiftPay(result,plan,points){
+  if(!result.success)return result
+  const notes=[]
+  let extra=0
+  if(plan.night){extra+=10;notes.push('night +10')}
+  const air=plan.park?Math.min(30,Math.floor(Math.max(0,points||0)/40)):0
+  if(air){extra+=air;notes.push('air +'+air)}
+  if(plan.stopped){extra-=10;notes.push('chair stopped −10')}
+  if(!notes.length)return result
+  return {...result,credits:Math.max(0,result.credits+extra),bonus:extra,detail:result.detail+' · '+notes.join(' · ')}
+}
+// What the resort could build next, and what stops it.
+export function nextProject(p){
+  return Object.entries(projects).filter(([k])=>!p.built.includes(k))
+    .map(([k,v])=>({id:k,...v,short:Math.max(0,v.cost-p.credits),rep:v.rep||0,low:Math.max(0,(v.rep||0)-p.stars)}))
+    .sort((a,b)=>a.low-b.low||a.cost-b.cost)[0]||null
 }

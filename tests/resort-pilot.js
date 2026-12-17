@@ -3,12 +3,14 @@ import {spawn} from '../src/physics.js'
 import {encodeState,startOffset,decodeState,validPose} from '../src/race-protocol.js'
 import {cleanWork,checkpoint,reportWork} from '../src/resort.js'
 import {startWork,workFor} from '../src/work.js'
+import {shiftScene} from '../src/resort-ui.js'
 
 // Work a whole shift with the job's own scripted rider, collecting the
 // packets a browser would send about every quarter second. Nothing here
 // is handed a result: the score comes from what the run measured.
-export function skiShift(n,r,tuning,role,seed,board=false,lane=0,keep=false,care=1){
-  const c=makeCourse(n,r,tuning,'free')
+// `scene` is a shift's weather and light ({day, night}), as the lodge sends them.
+export function skiShift(n,r,tuning,role,seed,board=false,lane=0,keep=false,care=1,scene=null){
+  const c=scene?shiftScene({n,r,tuning,mode:'free',...scene}):makeCourse(n,r,tuning,'free')
   const skier=spawn(c,board)
   skier.x=lane
   skier.y=skier.ground=c.heightAt(lane,0)
@@ -29,6 +31,6 @@ export function skiShift(n,r,tuning,role,seed,board=false,lane=0,keep=false,care
   return {skier,c,run,last,packets,score}
 }
 export function pilotRoom(room,keep=false,care=1){
-  const self=room.players.find(p=>p.slot===room.self),{n,r,tuning}=room.course
-  return skiShift(n,r,tuning,self.role,room.resort.seed,self.gear.board,startOffset(room),keep,care)
+  const self=room.players.find(p=>p.slot===room.self),{n,r,tuning,day,night}=room.course
+  return skiShift(n,r,tuning,self.role,room.resort.seed,self.gear.board,startOffset(room),keep,care,day?{day,night}:null)
 }

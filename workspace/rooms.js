@@ -5,6 +5,9 @@ import {makeCourse,mountains} from '../src/trails.js'
 import {penalty} from '../src/physics.js'
 
 const lifetime=3*60*60*1000
+// A phone that is locked or switched away stops pinging. Its seat waits
+// this long in the lobby before a newcomer may take it.
+const seatMs=180000
 const noRoom='This room has expired or the code is incorrect.'
 const lost='This racer joined on another device or left the room.'
 const lobbyOnly='This race has already started. Join the next round.'
@@ -37,7 +40,7 @@ function currentHost(db,code,now){
 const readRoom=`SELECT m.course,m.round,m.starts,m.created,m.expires,
   p.slot,p.alias,p.gear,p.ready,p.pose,p.result,p.ping,p.seq,p.user_id=m.host_id AS host,p.user_id=? AS self,p.ticket=? AS verified
   FROM race_rooms m JOIN racers p ON p.room=m.code
-  WHERE m.code=? AND m.expires>? AND (p.ping>=? OR p.result IS NOT NULL)
+  WHERE m.code=? AND m.expires>? AND (p.ping>=? OR p.result IS NOT NULL OR p.user_id=?)
   ORDER BY p.joined,p.slot`
 function publicState(entries,code,ticket,now){
   const me=entries.find(p=>p.self)
@@ -48,7 +51,7 @@ function publicState(entries,code,ticket,now){
   }))
   return {clock:now,code,ticket,self:me.slot,host:!!me.host,round:me.round,starts:me.starts,course:JSON.parse(me.course),players,seq:me.seq}
 }
-function read(db,a,code,ticket,now){return sql(db,readRoom,a.id,ticket,code,now,now-activeMs)}
+function read(db,a,code,ticket,now){return sql(db,readRoom,a.id,ticket,code,now,now-activeMs,a.id)}
 function decodeFinish(p,course,now,start,stats){
   demand(p[2]>=course.length&&p[0]>=course.length/43&&p[0]*1000<=now-start+2500,'The finish has not been reached.',409,'finish')
   demand(p[17]===course.gates&&Number.isInteger(p[18])&&Number.isInteger(p[19])&&p[19]<=200000,'Invalid result.')
@@ -77,7 +80,7 @@ export async function manageRoom(db,actor,p,now=Date.now()){
     const who=profile(actor,p)
     ticket=who.ticket
     const res=await db.batch([
-      sql(db,'DELETE FROM racers WHERE room=? AND ping<? AND NOT EXISTS (SELECT 1 FROM race_rooms WHERE code=? AND starts>0)',code,now-activeMs,code),
+      sql(db,'DELETE FROM racers WHERE room=? AND ping<? AND NOT EXISTS (SELECT 1 FROM race_rooms WHERE code=? AND starts>0)',code,now-seatMs,code),
       sql(db,`INSERT INTO racers(room,user_id,slot,ticket,alias,gear,joined,ping)
        SELECT ?,?,?,?,?,?,?,? WHERE EXISTS(
          SELECT 1 FROM race_rooms WHERE code=? AND expires>? AND starts=0 AND
