@@ -60,26 +60,44 @@ test('the camera lands in the same place at 120, 60, 30 and 20 frames a second',
   }
 })
 
-test('after a turn the view is back behind the skis within about half a second, with no swing past',()=>{
-  // From the moment the steering is let go: how long until the camera looks
-  // within 1.5 degrees of where the rider is going, and stays there.
-  const settle=cam=>{
-    const run=play(turnTape,turned,cam).filter(q=>q.r.time>9.5)
-    const free=run.find(q=>Math.abs(q.r.turn)<.05).r.time
-    let last=free,past=0
-    for(const q of run){
-      const gap=q.r.yaw+q.v.yaw
-      if(Math.abs(gap)>1.5*deg)last=q.r.time
-      if(q.r.time>free)past=Math.max(past,gap)
+// A gentler turn that ends on the piste, so the steering aid leaves the line
+// alone once it is let go and the skis hold it: the camera alone is measured.
+const heldTape=record(turned,r=>({steer:r.time>7&&r.time<9.5?.6:0}),16)
+// From the moment the steering is let go: how long until the camera looks
+// within 1.5 degrees of where the rider is going, and stays there; how far it
+// swings beyond the skis; and how far beyond them it ever turns on, away from
+// them (trailing skis that are still turning is following, not swinging past).
+const settle=(cam,tape=heldTape)=>{
+  const run=play(tape,turned,cam).filter(q=>q.r.time>9.5)
+  const free=run.find(q=>Math.abs(q.r.turn)<.05).r.time
+  let last=free,past=0,away=0,prev=null
+  for(const q of run){
+    const gap=q.r.yaw+q.v.yaw
+    if(Math.abs(gap)>1.5*deg)last=q.r.time
+    if(q.r.time>free){
+      past=Math.max(past,gap)
+      if(prev!=null&&prev<q.v.yaw&&gap>0)away=Math.max(away,gap)
     }
-    return {time:last-free,past}
+    prev=q.v.yaw
   }
+  return {time:last-free,past,away}
+}
+test('after a turn the view is back behind the skis within about half a second, with no swing past',()=>{
   const now=settle(camera('follow')),then=settle(before('follow'))
   assert.ok(now.time<.6,`settles in ${now.time.toFixed(2)} s`)
   assert.ok(now.past<1*deg,`swings ${(now.past/deg).toFixed(2)} degrees past`)
-  // The camera it replaces held the view off to the side for seconds.
-  assert.ok(then.time>2,`the old camera took ${then.time.toFixed(2)} s`)
+  // The camera it replaces held the view off to the side for well over a
+  // second (more than two after the hardest turns, before the steering aid).
+  assert.ok(then.time>2*now.time&&then.time>1,`the old camera took ${then.time.toFixed(2)} s`)
   assert.ok(settle(camera('eyes')).time<.5)
+})
+
+test('when the steering aid turns the skis back toward the piste the view trails them and never swings past',()=>{
+  for(const mode of ['follow','eyes']){
+    const run=settle(camera(mode),turnTape)
+    assert.ok(run.away<.25*deg,`${mode} turns ${(run.away/deg).toFixed(2)} degrees on past the skis`)
+    assert.ok(run.time<.9,`${mode} settles in ${run.time.toFixed(2)} s`)
+  }
 })
 
 test('in a turn the camera goes part way round and looks into it',()=>{
