@@ -1,0 +1,194 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import {makeCourse,mountains} from '../src/trails.js'
+import {spawn,step,still,tick} from '../src/physics.js'
+import {name,grade,score,land,limits,help} from '../src/tricks.js'
+import {targets} from '../src/goals.js'
+import {worth,hint} from '../src/trick-view.js'
+
+// Ride a park run to its big kicker, tucked for the last 120 m. Inputs at
+// the lip (`lip`: 'tuck' or 'brake', with `steer`), then `steer` held for
+// `hold` seconds of air, and a tap of jump at `tap` seconds. Returns the
+// first `style` event past the lip.
+function kicker(n,i,{lip=null,steer=0,hold=0,tap=null,board=false,tech,keep=null}={}){
+  const c=makeCourse(n,i,{},'park'),K=c.kicker,r=spawn(c,board),u=still(),events=[]
+  if(tech!==undefined)r.tech=tech
+  let airAt=null
+  for(let k=0;k<90000&&!r.ended;k++){
+    const before=K.d-r.d
+    u.tuck=before>3&&before<120;u.brake=false;u.steer=0
+    if(lip&&before<=2.5&&before>-3){u.tuck=lip==='tuck';u.brake=lip==='brake';u.steer=steer?Math.sign(steer):0}
+    if(airAt!==null&&!r.contact){
+      const t=r.time-airAt
+      u.steer=t<hold?steer:0
+      if(tap!==null&&t>=tap&&t<tap+step)u.jump=true
+      keep?.(r)
+    }
+    const was=r.contact
+    tick(r,c,u,step,true,(e,v)=>{if(e==='style'&&r.d>K.d)events.push(v)})
+    if(was&&!r.contact&&r.d>K.d-1&&r.d<K.d+3)airAt=r.time
+  }
+  return {r,c,style:events[0]}
+}
+test('every park ends on a big kicker the rider is thrown off, with a long landing, and only the park has one',()=>{
+  for(let n=0;n<mountains.length;n++)for(let i=0;i<5;i++){
+    const c=makeCourse(n,i,{},'park'),K=c.kicker
+    assert.ok(K&&K.d<c.length-200&&K.d>500,c.name)
+    assert.ok(c.rolls.every(roll=>roll.d<K.d+K.from-30),'the rolls stop before the in-run')
+    const lip=c.heightAt(c.center(K.d),K.d),inrun=c.heightAt(c.center(K.d-K.ramp-10),K.d-K.ramp-10)
+    assert.ok(K.shape(0)>2.4&&K.shape(K.bottom)<-10,'a lip and a landing well below it')
+    assert.ok(inrun>lip,'the in-run still runs downhill')
+    assert.ok(Number.isFinite(c.heightAt(c.center(K.d+K.to-1),K.d+K.to-1)))
+  }
+  for(const mode of ['race','free','bumps','cross','glade','slalom','downhill'])assert.equal(makeCourse(0,1,{},mode).kicker,null)
+  assert.equal(makeCourse(0,1,{jumps:0},'park').kicker,null)
+  // Medals count the kicker as two jumps.
+  const c=makeCourse(0,1,{},'park')
+  assert.equal(targets(c,false)[0],(c.rolls.length+2)*330)
+})
+test('a straight air off the big kicker is safe on every park, on skis and a board',()=>{
+  for(let n=0;n<mountains.length;n++)for(const i of [0,2,4]){
+    const {style,r}=kicker(n,i,{board:(n+i)%2===1})
+    assert.ok(style,mountains[n].name+' '+i)
+    assert.equal(style.name,'Straight air')
+    assert.equal(style.landing,'clean')
+    assert.ok(style.clean&&style.points>0&&r.falls===0)
+  }
+})
+test('a flat 360 lands clean when the spin is let go in time, and is named for what happened',()=>{
+  const {style}=kicker(0,1,{steer:1,hold:.7})
+  assert.equal(style.name,'360')
+  assert.equal(style.landing,'clean')
+  assert.equal(style.axis,'flat')
+  assert.equal(style.degrees,360)
+  assert.equal(style.angle,360)
+  const {style:one}=kicker(0,1,{steer:-1,hold:.3})
+  assert.equal(one.name,'180')
+})
+test('a cork 720 is possible off the big kicker at a good speed, and its name and points are right',()=>{
+  for(const [n,i,board] of [[0,1,false],[2,1,true],[5,2,false]]){
+    const {style,r}=kicker(n,i,{lip:'tuck',steer:1,hold:1.55,board})
+    assert.equal(style.name,'Cork 720',mountains[n].name)
+    assert.equal(style.axis,'cork')
+    assert.equal(style.flips,1)
+    assert.equal(style.landing,'clean')
+    assert.ok(style.points>=1300&&r.points>=style.points,String(style.points))
+  }
+})
+test('the body turns over through a flip: inverted at the top, upright on landing',()=>{
+  let most=0
+  const {style,r}=kicker(0,1,{lip:'brake',keep:r=>{most=Math.max(most,r.flip)}})
+  assert.equal(style.name,'Backflip')
+  assert.equal(style.landing,'clean')
+  assert.ok(Math.abs(most-2*Math.PI)<.01,'one whole turn over')
+  assert.equal(r.flip,0)
+  // A tap of jump in the air goes round a second time.
+  const double=kicker(0,1,{lip:'brake',tap:.4}).style
+  assert.equal(double.name,'Double Backflip')
+  assert.equal(double.flips,2)
+  // Brake with steer is a rodeo; tuck alone a front flip.
+  assert.equal(kicker(0,1,{lip:'brake',steer:1,hold:.7}).style.name,'Rodeo 360')
+  assert.equal(kicker(0,1,{lip:'tuck'}).style.name,'Frontflip')
+})
+test('tuck held all the way down the in-run is only a tuck, not a flip',()=>{
+  const c=makeCourse(0,1,{},'park'),K=c.kicker,r=spawn(c,false),u=still()
+  let style=null
+  for(let k=0;k<90000&&!r.ended;k++){
+    u.tuck=K.d-r.d<150&&r.d<K.d+60
+    tick(r,c,u,step,true,(e,v)=>{if(e==='style'&&r.d>K.d)style??=v})
+  }
+  assert.equal(style.axis,'flat')
+})
+test('a badly timed landing is sketchy or a fall, and a spin still going at the snow goes down',()=>{
+  // Still spinning hard when the skis touch.
+  const {style}=kicker(0,1,{steer:1,hold:9})
+  assert.notEqual(style.landing,'clean')
+  assert.equal(style.clean,style.landing!=='fall')
+  if(style.landing==='fall')assert.equal(style.points,0)
+  // The grades by how far off the landing is.
+  const t=(spinOff,flipOff=0)=>({spinOff,flipOff})
+  assert.equal(grade(t(20)),'clean')
+  assert.equal(grade(t(40)),'sketchy')
+  assert.equal(grade(t(70)),'fall')
+  assert.equal(grade(t(0,90)),'fall')
+  assert.equal(grade(t(10),{grab:.8}),'fall','a hand still on the grab')
+  // Kinder below stage 4 of technique, and on the first try of an axis.
+  assert.equal(grade(t(40),{tech:2}),'clean')
+  assert.equal(grade(t(70),{tech:2}),'sketchy')
+  assert.equal(grade(t(limits.clean+3),{first:true}),'clean')
+})
+test('a flip off a little hop cannot come round in time: a fall, named as an attempt',()=>{
+  const c=makeCourse(3,4,{},'park'),r=spawn(c,false),u=still()
+  let style=null,popped=false
+  for(let k=0;k<90000&&!r.ended&&!style;k++){
+    u.jump=!popped&&r.d>60;popped||=u.jump
+    u.brake=!r.contact&&r.air<.05
+    tick(r,c,u,step,true,(e,v)=>{if(e==='style')style=v})
+  }
+  assert.ok(style.air<1&&r.d<110,'an ollie on the flat, before the first roll')
+  assert.equal(style.axis,'back')
+  assert.equal(style.flips,0)
+  assert.equal(style.name,'Back attempt')
+  assert.equal(style.landing,'fall')
+  assert.equal(style.reason,'flip')
+  assert.equal(style.points,0)
+  assert.ok(r.falls>=1)
+})
+const fake=(over={})=>({air:1.5,spin:0,flip:0,axis:0,grab:0,grabTime:0,grabKind:0,fromSwitch:false,peak:3,points:0,spins:0,grabs:0,falls:0,time:10,airAt:8.5,tech:4,...over})
+test('names say what happened: axis, degrees, doubles, grabs and switch',()=>{
+  const n=o=>name({axis:0,degrees:0,flips:0,grab:'',switch:false,...o})
+  assert.equal(n({}),'Straight air')
+  assert.equal(n({degrees:540,switch:true,grab:'Japan'}),'Switch 540 Japan')
+  assert.equal(n({axis:1,degrees:720,flips:1,switch:true,grab:'Japan'}),'Switch Cork 720 Japan')
+  assert.equal(n({axis:1,degrees:1080,flips:2}),'Double Cork 1080')
+  assert.equal(n({axis:3,degrees:540,flips:1}),'Misty 540')
+  assert.equal(n({axis:2,flips:0}),'Back attempt')
+  assert.equal(n({grab:'Indy'}),'Indy')
+  // Spins round to 180, flips to whole turns over.
+  const c={mode:'park'}
+  assert.equal(land(fake({spin:2*Math.PI+.2}),c,false).name,'360')
+  assert.equal(land(fake({spin:-3*Math.PI,axis:1,flip:2*Math.PI,fromSwitch:true}),c,true).name,'Switch Cork 540')
+  assert.ok(help.length<220)
+})
+test('points: 2.7 straight airs, spins and grabs are unchanged; repeats are worth less; chains multiply; sketchy halves',()=>{
+  const c={mode:'park'}
+  // As 2.7 scored it: air, 180 a half-turn, the grab.
+  const plain=land(fake({spin:2*Math.PI,grabTime:.5,peak:0}),c,false)
+  assert.equal(plain.points,Math.round(10*1.5)*10+360+80+Math.round(.5*20)*10)
+  // The same trick again, far from the first: the air keeps its value, the rest less.
+  const r=fake({spin:2*Math.PI})
+  const first=land(r,c,false).points
+  Object.assign(r,{time:40,airAt:38.5})
+  const again=land(r,c,false).points
+  assert.ok(again<first&&again>=150,first+' '+again)
+  // Something else, straight after: combo.
+  Object.assign(r,{time:42,airAt:41,spin:Math.PI,grabTime:.5})
+  const chained=land(r,c,false)
+  assert.equal(chained.combo,2)
+  assert.equal(chained.multiplier,1.25)
+  // A fall breaks the chain.
+  r.falls=1;Object.assign(r,{time:44,airAt:43})
+  assert.equal(land(r,c,false).combo,1)
+  // Sketchy is half.
+  const t={axis:0,half:2,flips:0,held:false,switch:false,name:'360'}
+  assert.ok(Math.abs(score(t,fake(),'sketchy',1)*2-score(t,fake(),'clean',1))<=10)
+  assert.equal(score(t,fake(),'fall',1),0)
+})
+test('the style event keeps its old fields and adds the new ones; outside the park nothing is scored',()=>{
+  const v=land(fake({spin:Math.PI*4,axis:1,flip:2*Math.PI,grabTime:.4,grabKind:2}),{mode:'park'},false)
+  for(const k of ['clean','angle','points','grab','late','name','axis','degrees','switch','landing','combo'])assert.ok(k in v,k)
+  assert.equal(v.name,'Cork 720 Japan')
+  assert.equal(v.grab,'Japan')
+  const r=fake({grabTime:.4,grab:.9}),free=land(r,{mode:'free'},false)
+  assert.equal(free.points,0)
+  assert.equal(r.points,0)
+  assert.equal(free.landing,'sketchy','outside the park a late grab is a stagger, never a fall')
+  assert.ok(worth(free)&&!worth({...free,landing:'clean',grab:'',scored:false}))
+  assert.equal(hint(free),'Let go of the grab before you land')
+})
+test('tricks are deterministic: the same inputs give the same run',()=>{
+  const a=kicker(4,1,{lip:'tuck',steer:-1,hold:1.1}),b=kicker(4,1,{lip:'tuck',steer:-1,hold:1.1})
+  assert.deepEqual(a.style,b.style)
+  assert.equal(a.r.points,b.r.points)
+  assert.equal(a.r.x,b.r.x)
+})

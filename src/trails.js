@@ -151,11 +151,18 @@ export function makeCourse(mountain = 0, route = 0, patch = {}, mode = 'race', d
     }
     trees.sort((a,b)=>a.d-b.d)
   }
+  // The park ends on one big-air kicker: a long in-run, a lip, a flat
+  // table to a rounded knuckle and a long steep landing that gives back to
+  // the run-out. Sized from the run's pitch so that at a good speed there
+  // is time for a cork 720, and a straight air always lands on snow.
+  let kicker=null
   if(mode==='park'){
     rolls.length=0
-    for(let d=118; d<length-75; d+=120+rng()*46){
+    const lip=length-265
+    for(let d=118; d<(tuning.jumps>0?lip-200:length-75); d+=120+rng()*46){
       rolls.push({d,x:Math.sin(d*.075)*2.95,size:(2.45+k*.24)*(.92+rng()*.26)*tuning.jumps/100,park:true})
     }
+    if(tuning.jumps>0)kicker=kickerAt(lip,grade,middle)
   }
   function heightAt(x, d, c = center(d), floor = middle(d), w = half(d)) {
     const offset=x-c, v=abs(offset), off=max(0,v-w+.4), fall=sin(.024*d+p)
@@ -185,6 +192,10 @@ export function makeCourse(mountain = 0, route = 0, patch = {}, mode = 'race', d
         const lip=roll.park ? Math.pow(smooth(-14,1.62,dz),2.42)*(1-smooth(-.54,3.7,dz)) : smooth(-11.9,-.25,dz)*(1-smooth(-.25,6.9,dz))
         y+=roll.size*lip*(1-smooth(roll.park?3.4:2.5,roll.park?6.1:8.5,abs(offset-roll.x)))
       }
+    }
+    if(kicker){
+      const dz=d-kicker.d
+      if(dz>kicker.from&&dz<kicker.to)y+=kicker.rise(dz,v,w,d,floor)
     }
     if(off>0){
       const ridge=smooth(0,4,off)*(.74+.28*sin(d*.35+x*.3)+.22*cos(d*.77+x))
@@ -218,5 +229,43 @@ export function makeCourse(mountain = 0, route = 0, patch = {}, mode = 'race', d
     }
   }
   const drop=Math.round(-middle(length)), distance = Math.round(Math.hypot(length,drop))
-  return {mountain, route, m, tuning, mode, seed, name, length, distance, grade, width, drop, center, direction, half, middle, heightAt, exposure, wind, surface, day:cond, dayKey:cond?cond.key:'', moguls, gates:timed(mode)?gates:[], rolls, waves, trees, lane, trap, wild}
+  return {mountain, route, m, tuning, mode, seed, name, length, distance, grade, width, drop, center, direction, half, middle, heightAt, exposure, wind, surface, day:cond, dayKey:cond?cond.key:'', moguls, gates:timed(mode)?gates:[], rolls, waves, trees, lane, trap, wild, kicker}
+}
+// The big-air kicker as a height added to the run, by metres past the lip
+// (dz) and across (v from the middle, w the half width). Under it the run
+// is laid straight from well up the in-run to the end of the run-out, so it
+// meets the speed and the angle it was shaped for whatever rolls the run
+// has there. A curved ramp to the lip, kicked up so the top of the flight
+// at the speed this run gives (`speed`: faster on a steeper run) is about
+// eleven metres out; a table; a knuckle rounded over before that flight
+// comes back down to it; a long straight landing at about 40 degrees in
+// all; a rounded bottom and a run-out that fills back in to the run. The
+// ramp and table are narrower than the run; the landing is its whole width.
+export function kickerAt(d,grade,middle){
+  const {max,min,pow}=Math
+  const speed=12+45*grade,top=11,s=clamp(top*9.81/(speed*speed),.12,.42),h=2.6,p=2.2,ramp=h*p/s
+  // The landing follows that flight a little below it until it is as
+  // steep as a landing should be, then runs on straight.
+  const steep=-max(.45,.85-grade),clear=.35,deep=16,fit=.9*speed,fall=4.905/(fit*fit)
+  const touch=(s-steep)/(2*fall),low=h+s*touch-fall*touch*touch-clear
+  const knuckle=2*s/(2*fall),bottom=touch+(low+deep)/-steep,run=deep/.13
+  // A smooth min, so the knuckle and the bottom are rounded.
+  const soft=(a,b,k)=>{const t=clamp(.5+.5*(b-a)/k);return b+(a-b)*t-k*t*(1-t)}
+  const shape=dz=>{
+    if(dz<=0)return h*pow(clamp((dz+ramp)/ramp),p)
+    const flight=dz<touch?h+s*dz-fall*dz*dz-clear*smooth(0,6,dz):low+steep*(dz-touch)
+    const land=soft(h-.6*smooth(0,4,dz),flight,3*smooth(0,9,dz))
+    return -soft(-land,deep*(1-smooth(bottom-4,bottom+run,dz)),5)
+  }
+  const edge=w=>min(w-1.5,9.5)
+  const from=-ramp-120,to=bottom+run+10,a=d+from,b=d+to,ya=middle(a),yb=middle(b)
+  const rise=(dz,v,w,at,floor)=>{
+    const y=shape(dz),line=ya+(yb-ya)*(at-a)/(b-a)
+    const lay=(line-floor)*smooth(from,from+100,dz)*(1-smooth(to-12,to,dz))
+    return lay+(y>0?y*(1-smooth(edge(w),edge(w)+3.2,v)):y*(1-smooth(w+1,w+9,v)))
+  }
+  // Whether a rider at v from the middle is on the ramp (and so is thrown
+  // off the lip, whatever the run's pitch does around it).
+  const on=(v,w)=>v<edge(w)+1.6
+  return {d,h,speed,ramp,from,to,knuckle,bottom,shape,rise,on}
 }
