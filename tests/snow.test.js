@@ -197,6 +197,7 @@ test('snow particles keep to their budget at every level of detail',async()=>{
       assert.ok(full[k]>=std[k])
     }
     assert.deepEqual([std.spray,std.flakes,std.grains,std.clumps],[860,1800,460,280],'standard is no more than before')
+    assert.deepEqual([lite.spray,lite.flakes,lite.grains,lite.clumps,lite.share,lite.cap],[430,900,230,140,.5,.13],'lite is what it was')
     const c=makeCourse(3,3,{},'free'),scene=new T.Scene(),fx=new SnowFX(scene,c,fakeAssets(T))
     assert.equal(fx.detail,1)
     const cam=new T.PerspectiveCamera(55,1.6,.1,900)
@@ -212,10 +213,8 @@ test('snow particles keep to their budget at every level of detail',async()=>{
         cam.position.set(r.x,r.y+2,-r.d+5)
         if(i%20===0)fx.puff(r.x+3,r.y+6,-r.d-8,9)
         fx.tick(1/60,i/60,cam,r,true,0,800,true,true)
-        most.spray=Math.max(most.spray,fx.spray.mesh.geometry.drawRange.count)
-        most.flakes=Math.max(most.flakes,fx.drift.mesh.geometry.drawRange.count)
-        most.grains=Math.max(most.grains,fx.snakes.mesh.geometry.drawRange.count)
-        most.clumps=Math.max(most.clumps,fx.shed.mesh.geometry.drawRange.count)
+        const live=fx.live
+        for(const k in most)most[k]=Math.max(most[k],live[k])
       }
       return most
     }
@@ -225,7 +224,7 @@ test('snow particles keep to their budget at every level of detail',async()=>{
     const b0=fxBudget(0)
     for(const k of Object.keys(zero))assert.ok(zero[k]<=b0[k],`${k} ${zero[k]} within the lite budget ${b0[k]}`)
     assert.ok(zero.spray>40&&zero.flakes>400,'lite still throws snow: '+JSON.stringify(zero))
-    assert.ok(zero.spray<=one.spray*.62,'and clearly less of it')
+    assert.equal(fx.flow.live,0,'and none of the standard spray is left flying')
     const two=run(2)
     for(const k of Object.keys(two))assert.ok(two[k]<=fxBudget(2)[k])
     // Before the first frame and after a reset it is still safe.
