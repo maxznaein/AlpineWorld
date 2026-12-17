@@ -287,6 +287,21 @@ export function place(plan,a,t,c,o={}){
   }
   return o
 }
+// Everyone the crowd would draw at detail `level` who is between d0 and d1
+// at time t: [{x, d, s, i}]. The same plan and place() as Crowd, kept per
+// course, for the rider to bump into (solids.js).
+const plans=new WeakMap(),spot={},found=[]
+export function folkAt(c,t,d0,d1,level=2){
+  let plan=plans.get(c)
+  if(!plan)plans.set(c,plan=folkPlan(c))
+  found.length=0
+  plan.list.forEach((a,i)=>{
+    if(a.tier>level||a.type==='stand'&&(a.d<d0-1||a.d>d1+1))return
+    const q=place(plan,a,t,c,spot)
+    if(q.show&&q.d>=d0&&q.d<=d1)found.push({x:q.x,d:q.d,s:q.s,i})
+  })
+  return found
+}
 // Distance q back along a polyline of [x,d] points from its first point.
 export function walk(path,q){
   for(let i=1;i<path.length;i++){
