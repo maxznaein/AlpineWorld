@@ -55,7 +55,7 @@ function coopSlide(v){
   return slide(1,'s-coop',`
     <p class="kicker">Co-op</p>
     <h1>Our resort</h1>
-    <p class="lead">Run the resort together, up to six. Take a job each shift, open the pistes and build the place up.</p>
+    <p class="lead">Run the resort together, up to six. Take a job each shift, clear the trouble on the hill and vote on what to build: snow guns, floodlights, a park, a fast chair.</p>
     ${v.online?`<p class="s-note">${code?'Your last room is remembered. You can also join another by its code or host a new one.':'Join friends with a six-character code, or host and send them yours.'} Race rooms start here too, on the piste picked in Free ski.</p>
     ${button('rooms','studio',code?'Back to room '+code:'Join or host','primary start','data-main')}`:
     `<div class="s-off" role="note">${icon('offline',22)}<p><b>Not in this copy of the game</b>It runs without a server, so there is nobody to connect to. Open AlpineWorld from your team’s online link to play co-op and race rooms. Story and Free ski work here in full.</p></div>`}`,

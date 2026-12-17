@@ -3,8 +3,8 @@
 import {demand,first,statement as sql,token} from './common.js'
 import {profile,snapshot} from './rooms.js'
 import {activeMs,maxRiders,validCode,validPose,decodeState} from '../src/race-protocol.js'
-import {resortLifetime,duties,roles,messages,cleanWork,reportWork} from '../src/resort.js'
-import {startLedger,shiftCourse,record,settle,ballot,publicProgress,brief} from './resort-ledger.js'
+import {resortLifetime,duties,roles,messages,cleanWork,reportWork,shiftPay,troubles} from '../src/resort.js'
+import {startLedger,shiftCourse,record,settle,ballot,publicProgress,brief,toll,trouble} from './resort-ledger.js'
 
 const seed=()=>crypto.getRandomValues(new Uint32Array(1))[0]
 function openRole(s){
@@ -18,9 +18,12 @@ function enlist(s,actor,who,now){
   s.people.push(m)
   return m
 }
-export function onDuty(s,pos,now){
-  return s.people.filter(m=>Math.max(m.seen,pos.get(m.slot)?.ping||0)>=now-activeMs)
+export function onDuty(s,pos,now,within=activeMs){
+  return s.people.filter(m=>Math.max(m.seen,pos.get(m.slot)?.ping||0)>=now-within)
 }
+// A locked phone or a switched-away tab stops pinging. It is off duty after
+// activeMs, but its seat and its shift are kept this long for its return.
+const seatMs=180000
 export function appoint(s,live){
   if(live.some(m=>m.slot===s.leader))return false
   const m=live[0]
@@ -29,7 +32,7 @@ export function appoint(s,live){
   return true
 }
 function nextShift(s,events,actor,now){
-  record(s,events,'shift_ended',actor,now,{served:[...s.progress.today]})
+  record(s,events,'shift_ended',actor,now,{served:[...s.progress.today],...toll(s)})
   if(s.progress.opened===s.progress.day){
     s.progress.day++
     s.progress.today=[]
@@ -38,10 +41,11 @@ function nextShift(s,events,actor,now){
   s.course=shiftCourse(s)
   for(const m of s.people){
     m.playing=false;m.ready=m.slot===s.leader;m.begin=0
-    m.vote=null;m.radio=null;m.result=null
+    m.vote=null;m.radio=null;m.result=null;m.lapped=false
     if(!m.role||s.progress.today.includes(m.role))m.role=openRole(s)||m.role
   }
   record(s,events,'lodge_opened',null,now)
+  trouble(s,events,now)
 }
 export function stateFor(s,positions,self,code,now,expires){
   const live=onDuty(s,positions,now),own=positions.get(self.slot)
@@ -54,7 +58,7 @@ export function stateFor(s,positions,self,code,now,expires){
       return {slot:m.slot,alias:m.alias,gear:m.gear,role:m.role,ready:m.ready,
         host:m.slot===s.leader,active:live.includes(m),playing:m.playing,
         pose:motion?.pose||null,work:motion?.work||null,result:m.result,
-        shifts:m.shifts,earned:m.earned,vote:m.vote,
+        shifts:m.shifts,earned:m.earned,vote:m.vote,stars:m.stars||0,fixes:m.fixes||0,lapped:!!m.lapped,
         radio:m.radio&&now-m.radio.at<7500?m.radio:null}
     })}
 }
@@ -92,7 +96,8 @@ function checkFinish(s,me,pose,work,now){
   // The snowcat starts a kilometre above the base, so the floor on time is for that distance.
   demand(pose.d>=c.length&&pose.time>=Math.min(c.length,1000)/43&&pose.time*1000<=now-me.begin+2500,
     'Reach the base before checking in.',409,'finish')
-  return reportWork(me.role,s.seed,work,s.progress.built)
+  const t=s.progress.trouble,stopped=t?.kind==='lift'&&!troubles.lift.need.includes(me.role)
+  return shiftPay(reportWork(me.role,s.seed,work,s.progress.built),{night:c.night,park:c.park,stopped},pose.points)
 }
 export function move(s,me,p,previous,events,now){
   if(!me.playing||!s.starts||me.result||now<me.begin||p.seq<=(previous?.round===s.round?previous.seq:0))return null
@@ -100,8 +105,9 @@ export function move(s,me,p,previous,events,now){
   const pose=decodeState(p.pose)
   const work=cleanWork(p.work,me.role,pose,s.course.length)
   demand(work,'Invalid job report.')
-  if(previous?.round===s.round&&previous.movement){
-    const last=JSON.parse(previous.movement)
+  // A second job on the fast quad starts again from the top.
+  const last=previous?.round===s.round&&previous.movement?JSON.parse(previous.movement):null
+  if(last&&(last.lap||0)===(me.lap||0)){
     demand(pose.d+.01>=last.pose[2]&&pose.time+.01>=last.pose[0],'Reconnect to the latest saved position.',409,'lost')
   }
   if(p.finish){
@@ -109,20 +115,20 @@ export function move(s,me,p,previous,events,now){
     settle(s,events,me,result,now)
     if(result.success)s.paid.push(me.role)
   }
-  return {pose:p.pose,work}
+  return me.lap?{pose:p.pose,work,lap:me.lap}:{pose:p.pose,work}
 }
 export function join(s,positions,actor,p,events,now){
   const who=profile(actor,p)
   let me=s.people.find(m=>m.uid===actor.id)
-  const live=onDuty(s,positions,now)
-  if(!me&&s.starts&&!live.length)nextShift(s,events,null,now)
+  const live=onDuty(s,positions,now),held=onDuty(s,positions,now,seatMs)
+  if(!me&&s.starts&&!held.length)nextShift(s,events,null,now)
   if(me){
     me.ticket=who.ticket;me.seen=now
     if(!s.starts){me.gear=JSON.parse(who.gear);me.alias=who.alias}
     return me
   }
   if(s.people.length>=maxRiders){
-    const away=s.people.find(m=>!live.includes(m))
+    const away=s.people.find(m=>!held.includes(m))
     demand(away,'All six crew places are in use.',409,'locked')
     s.people=s.people.filter(m=>m!==away)
   }
@@ -150,7 +156,7 @@ export function action(s,me,live,p,events,now){
       demand(leading&&!s.starts&&live.every(m=>m.ready&&m.role),'Wait for everyone to choose a job and get ready.',409,'wait')
       s.starts=now+5350
       for(const m of s.people){m.playing=live.includes(m);m.begin=m.playing?s.starts:0;m.vote=null}
-      record(s,events,'shift_started',me,now,{roles:live.map(m=>m.role),seed:s.seed,powder:s.course.tuning.powder})
+      record(s,events,'shift_started',me,now,{roles:live.map(m=>m.role),seed:s.seed,powder:s.course.tuning.powder,weather:s.course.weather,night:!!s.course.night,park:!!s.course.park})
       break
     case 'drop':
       demand(s.starts&&!me.playing&&me.role&&!me.result,'Wait for the next shift.',409,'wait')
@@ -174,6 +180,27 @@ export function action(s,me,live,p,events,now){
       demand(!me.radio||now-me.radio.at>=1500,'Wait a moment before using the radio.',429,'slow')
       me.radio={line:p.line,at:now}
       break
+    // Rules 2. The lead sets the next shift: under the floodlights, on the park line.
+    case 'plan':{
+      const b=s.progress.built
+      demand(leading&&!s.starts,'The lead plans the shift at the lodge.',409,'wait')
+      demand(typeof p.night==='boolean'&&typeof p.park==='boolean','Invalid shift plan.')
+      demand((!p.night||b.includes('lights'))&&(!p.park||b.includes('park')),'Build it first.',409,'built')
+      s.plan={night:p.night,park:p.park}
+      s.course=shiftCourse(s)
+      break
+    }
+    // With the fast quad a rider back at base rides up for a second job.
+    case 'again':{
+      demand(s.progress.built.includes('quad'),'Build the fast quad first.',409,'built')
+      demand(s.starts&&me.playing&&me.result&&!me.lapped,'Finish your job first. One more lap a shift.',409,'wait')
+      demand(typeof p.role==='string'&&Object.hasOwn(roles,p.role)&&!s.paid.includes(p.role),'Choose a job nobody has done this shift.')
+      const other=s.people.find(m=>m!==me&&m.role===p.role)
+      demand(!other||!other.playing&&!live.includes(other),'Another rider has this job. Choose a free one.',409,'taken')
+      if(other)other.role=null
+      me.role=p.role;me.result=null;me.playing=false;me.ready=true;me.lapped=true;me.lap=(me.lap||0)+1
+      break
+    }
     case 'choice':{
       const card=brief(s)
       demand(leading&&!s.starts&&card&&p.revision===card.revision&&card.choices.some(c=>c.id===p.choice),

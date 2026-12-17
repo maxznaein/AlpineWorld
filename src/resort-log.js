@@ -13,10 +13,11 @@ export function teamLog(room,events){
     if(e.id!==history.length+1||e.id>p.eventId)throw Error('Incomplete resort log.')
     const row={id:e.id,type:e.type,day:e.day,round:e.round,n:e.n,r:e.r,
       mountain:mountains[e.n].name,piste:mountains[e.n].runs[e.r][0],by:e.by?nick(e.by.slot):null}
-    for(const key of ['role','roles','project','cost','bonus','stars','success','credits','served','choice','powder']){
+    for(const key of ['role','roles','project','cost','bonus','stars','success','credits','served','choice','powder','weather','night','park','kind','need','well','trouble']){
       if(e[key]!==undefined)row[key]=e[key]
     }
     if(e.voters)row.voters=e.voters.map(nick)
+    if(e.helpers)row.helpers=e.helpers.map(nick)
     history.push(row)
   }
   if(history.length!==p.eventId)throw Error('Incomplete resort log.')

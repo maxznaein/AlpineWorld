@@ -8,7 +8,7 @@ import {spawn} from '../src/physics.js'
 import {pilotRoom} from './resort-pilot.js'
 import {startWork,resumeWork} from '../src/work.js'
 import {checkpoint} from '../src/resort.js'
-import {projects,duties,resortLifetime} from '../src/resort.js'
+import {projects,duties,resortLifetime,weathers} from '../src/resort.js'
 
 function run(t){
   const db=database()
@@ -170,7 +170,7 @@ test('Two shifts, three different duties, one piste opening and an approved faci
   await assert.rejects(f.raw(0,'vote',beforeVote,{project:'snow'}),{tag:'built'})
   const saved=await f.send(1,'pulse')
   assert.deepEqual(saved.resort.built,['snow'])
-  assert.equal(saved.course.tuning.powder,34)
+  assert.equal(saved.course.tuning.powder,34+weathers[saved.resort.weather.now].powder)
   assert.equal(saved.resort.credits,v.credits-projects.snow.cost)
   const log=await f.send(0,'history',{after:0})
   assert.equal(log.events.filter(e=>e.type==='piste_opened').length,1)
@@ -221,11 +221,13 @@ test('All six jobs can settle in parallel, contributing one opening and charging
   await f.send(0,'rematch')
   await f.group(6,'pulse')
   const vote=i=>f.send(i,'vote',{project:'patrol'})
-  await Promise.all([0,1,2].map(vote))
+  // Three of six without the lead is not enough. The lead breaks the tie.
+  await Promise.all([1,2,3].map(vote))
   assert.equal((await f.send(0,'pulse')).resort.credits,first.credits)
-  const result=await Promise.allSettled([3,4,5].map(vote))
-  assert.equal(result.filter(r=>r.status==='fulfilled').length,1)
-  assert.ok(result.filter(r=>r.status==='rejected').every(r=>r.reason.tag==='built'))
+  await f.send(1,'vote',{project:null})
+  assert.equal((await f.send(0,'vote',{project:'patrol'})).resort.built.length,1)
+  const result=await Promise.allSettled([1,4,5].map(vote))
+  assert.ok(result.every(r=>r.status==='rejected'&&r.reason.tag==='built'))
   await f.group(6,'pulse')
   for(const room of f.state){
     assert.deepEqual(room.resort.built,['patrol'])
@@ -272,8 +274,9 @@ test('A team can share an ordered anonymous playtest record spanning multiple pa
   const events=[...first.events,...rest.events]
   const s=f.state[0]
   const report=teamLog(s,events)
-  assert.equal(report.through,57)
-  assert.deepEqual(report.events.map(e=>e.id),Array.from({length:57},(_,i)=>i+1))
+  assert.equal(report.through,s.resort.eventId)
+  assert.ok(report.through>=57)
+  assert.deepEqual(report.events.map(e=>e.id),Array.from({length:report.through},(_,i)=>i+1))
   assert.ok(report.events.every(e=>!e.by||e.by==='Rider 1'))
   const encoded=JSON.stringify(report)
   for(const secret of [s.self,s.code,s.ticket,'Player 0','private-member-','alias','ticket','uid','starts']){

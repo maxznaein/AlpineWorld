@@ -3,6 +3,7 @@ import {decodeState,startOffset} from './race-protocol.js'
 import {roles,checkpoint,liveTask,goal} from './resort.js'
 import {lodge,refreshLodge,radio,onlineNotice,crewMarkers} from './resort-ui.js'
 import {downloadTeamLog} from './resort-log.js'
+import {shiftScene,crewAction,onWake,shareInvite} from './resort-ui.js'
 import {createTour} from './tour.js'
 import {createCareer,hint} from './career.js'
 import {createSaga,cut} from './saga.js'
@@ -95,16 +96,19 @@ async function chapterRun(r){
   if(!busy)start(true)
 }
 let session=null
+onWake(()=>session)
 async function copyInvitation(codeOnly){
   if(!session?.room)return
   const code=session.room.code
   const text=codeOnly?code:invitation(code)
+  if(!codeOnly&&shareInvite(text))return
   try{
     await navigator.clipboard.writeText(text)
     toast(codeOnly?'Room code copied':'Invite link copied')
   }catch{
     const box=$('#share-room')
     if(box){box.hidden=false;box.value=text;box.focus();box.select()}
+    box?.setSelectionRange(0,text.length)
     toast('Select and copy the highlighted invitation.')
   }
 }
@@ -166,7 +170,7 @@ async function receive(s,room,previous){
   if(!previous?.starts||previous.waiting){
     const {n,r,mode,tuning}=room.course
     const me=s.me()
-    const next=makeCourse(n,r,tuning,mode)
+    const next=room.resort?shiftScene(room.course):makeCourse(n,r,tuning,mode)
     busy=true
     try{
       await world.load(next,me.gear.board,me.gear.look)
@@ -769,6 +773,7 @@ function action(str){
     case 'drop':case 'abandon':teamSend(key);break
     case 'say':teamSend('say',{line:+a});break
     case 'team-log':downloadTeamLog(session,pop.querySelector('[data-do="team-log"]'),toast);break
+    case 'crew':teamSend(...crewAction(a,session));break
     case 'story-choice':teamSend('choice',{choice:a,revision:+b});break
     case 'invite':case 'copy-code':copyInvitation(key==='copy-code');break
     case 'host':case 'join':connectRoom(key==='host');break

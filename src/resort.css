@@ -169,3 +169,47 @@
 .track-progress .mate-dot{position:absolute;display:block;top:-10px;transform:translateX(-50%);width:8px;height:8px;background:var(--role);border:1px solid #122437;box-shadow:0 1px 3px #04142777;border-radius:50%;transition:left .26s linear;pointer-events:none}
 .track-progress .mate-dot.mate-back{background:#fff;opacity:.75}
 @media(max-width:475px){.track-progress .mate-dot{top:-8px;width:6px;height:6px}}
+/* The lodge board (rules 2): trouble, weather, the lead's plan, needs and credit. */
+.lodge-board{display:grid;gap:12px;margin-top:var(--ly)}
+.lodge-board h3{font-size:.84em;letter-spacing:.09em;text-transform:uppercase;color:var(--accent)}
+.trouble-card{display:flex;gap:12px;align-items:flex-start;border-radius:12px;padding:12px 14px;background:#3a1d14b8;border:1px solid #ff9a6a6e}
+.trouble-card>svg{color:#ffad7e;flex:none;margin-top:2px}
+.trouble-card>div{flex:1;min-width:0}
+.trouble-card h3{color:#ffd0b4}
+.trouble-jobs{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0 6px}
+.trouble-jobs span{display:flex;align-items:center;gap:5px;padding:4px 9px;border-radius:10px;border:1px solid var(--role);font-size:.84em;font-weight:800;color:#fff}
+.trouble-jobs span svg{color:var(--role)}
+.trouble-jobs span.did{background:#a3edbe24;border-color:var(--green)}
+.trouble-jobs span.did svg{color:var(--green)}
+.lodge-weather{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.lodge-weather span{display:grid;grid-template-columns:auto 1fr;column-gap:9px;align-items:center;border-radius:12px;background:#071623a6;padding:10px 12px}
+.lodge-weather svg{grid-row:span 2;color:#9fdcff}
+.lodge-weather b{font-size:.84em}
+.lodge-plan{display:flex;flex-wrap:wrap;align-items:center;gap:8px}
+.lodge-plan button{font-size:.87em;border:1px solid #cde6ff5c;background:#ffffff0a;border-radius:12px;min-height:42px;padding:7px 12px;color:var(--accent)}
+.lodge-plan button.voted{background:#cfff5617;border-color:var(--accent)}
+.lodge-plan button[disabled]{cursor:default;color:var(--pale);opacity:.8}
+.lodge-plan small{flex-basis:100%}
+.lodge-needs,.lodge-credit{border-radius:12px;background:#071623a6;padding:12px 14px}
+.lodge-needs p{margin-top:5px;padding-left:12px;border-left:2px solid #ffda8677}
+.lodge-credit>div{display:grid;grid-template-columns:minmax(0,1.4fr) repeat(4,auto);gap:10px;align-items:center;padding:7px 0;border-bottom:1px solid #eff7ff1a;font-size:.86em}
+.lodge-credit>div b{border-left:3px solid var(--role);padding-left:8px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.lodge-credit>div span{color:var(--pale);font-weight:700;text-align:right;white-space:nowrap}
+.lodge-credit>small{display:block;margin-top:8px}
+.duty-tile.urgent{border-color:#ff9a6a;box-shadow:0 0 0 1px #ff9a6a66 inset}
+.duty-tile.urgent small{color:#ffc3a2}
+.lodge-lap{display:flex;align-items:center;gap:12px;margin-top:10px;border-radius:12px;background:#071623a6;padding:12px 14px}
+.lodge-lap>svg{color:var(--accent);flex:none}
+.lodge-lap p{flex:1}
+.lodge-lap button{min-height:44px;padding:8px 14px}
+.plan-funds{display:flex;align-items:center;gap:6px;color:#ffda86!important}
+.plan-row p b{display:block;color:#dff3ff;font-weight:700;margin-top:3px}
+.plan-row.is-built>span{color:var(--green)}
+@media(max-width:550px){
+ .lodge-credit>div{grid-template-columns:minmax(0,1fr) auto auto auto;gap:7px}
+ .lodge-credit>div span:nth-of-type(3){display:none}
+ .lodge-weather{gap:6px}
+ .lodge-weather span{padding:8px 10px}
+ .lodge-lap{flex-wrap:wrap}
+ .lodge-lap button{flex:1}
+}
