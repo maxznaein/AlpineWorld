@@ -293,9 +293,11 @@ export function crewMarkers(bar,room){
 }
 
 // The course a shift is ridden on: the ledger's piste with its weather, and
-// after dark under the floodlights. An older service sends neither.
+// after dark under the floodlights. An older service sends neither. On the
+// park line tricks score as in the park (tricks.js), for the air bonus.
 export function shiftScene(c){
   const course=makeCourse(c.n,c.r,c.tuning,c.mode,parseDay(c.day))
+  course.park=!!c.park
   return c.night?afterDark(course):course
 }
 // Lodge buttons added with rules 2 (data-do="crew:<what>"). Returns the

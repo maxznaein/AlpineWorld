@@ -138,7 +138,7 @@ export function tick(r,c,u,dt,assist=true,emit=()=>{}){
   target=mix(target,-side*.75,wall*wall)
   const maxRate=(board?1.43:1.62)*(1-.39*speedK)*quick*dt
   // In the park, steer in the air spins the rider (tricks.js), not the line.
-  const next=damp(r.yaw,target,traveling?3.80:c.mode==='park'?0:1.05,dt)
+  const next=damp(r.yaw,target,traveling?3.80:tricks.freestyle(c)?0:1.05,dt)
   let twist=clamp(next-r.yaw,-maxRate,maxRate)
   // An edge holds only so much. Groomed snow carries well over two g for a
   // strong skier, a little less for one board edge, and ice far less.
@@ -298,8 +298,8 @@ export function tick(r,c,u,dt,assist=true,emit=()=>{}){
     r.vy-=9.81*dt
     r.y+=r.vy*dt
     r.air+=dt
-    // Spins, flips and corks are for the park (tricks.js).
-    if(c.mode==='park')tricks.air(r,u,dt,tap)
+    // Spins, flips and corks are for the park and the park line (tricks.js).
+    if(tricks.freestyle(c))tricks.air(r,u,dt,tap,c)
     else r.peak=max(r.peak||0,r.jump)
     r.maxAir=max(r.maxAir,r.air)
     // Hold the tuck in the air to reach down for the board or a ski. The
@@ -317,7 +317,7 @@ export function tick(r,c,u,dt,assist=true,emit=()=>{}){
         // always was; a sketchy landing costs speed and a stagger.
         const style=tricks.land(r,c,board)
         if(style.landing==='fall'){r.speed*=.62;r.land=1;tumble(r,Math.sign(r.spin-Math.PI*Math.round(r.spin/Math.PI))||1,emit)}
-        else if(style.landing==='sketchy'){r.speed*=c.mode==='park'?.86:.95;r.wobble=max(r.wobble,.85)}
+        else if(style.landing==='sketchy'){r.speed*=tricks.freestyle(c)?.86:.95;r.wobble=max(r.wobble,.85)}
         emit('style',style)
       }
       r.grab=0

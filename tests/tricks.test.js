@@ -5,6 +5,10 @@ import {spawn,step,still,tick} from '../src/physics.js'
 import {name,grade,score,land,limits,help} from '../src/tricks.js'
 import {targets} from '../src/goals.js'
 import {worth,hint} from '../src/trick-view.js'
+import {shiftScene} from '../src/resort-ui.js'
+import {shiftPay} from '../src/resort.js'
+import {encodeState} from '../src/race-protocol.js'
+import {shots} from '../src/audio-mix.js'
 
 // Ride a park run to its big kicker, tucked for the last 120 m. Inputs at
 // the lip (`lip`: 'tuck' or 'brake', with `steer`), then `steer` held for
@@ -209,9 +213,98 @@ test('the style event keeps its old fields and adds the new ones; outside the pa
   const r=fake({grabTime:.4,grab:.9}),free=land(r,{mode:'free'},false)
   assert.equal(free.points,0)
   assert.equal(r.points,0)
-  assert.equal(free.landing,'sketchy','outside the park a late grab is a stagger, never a fall')
-  assert.ok(worth(free)&&!worth({...free,landing:'clean',grab:'',scored:false}))
-  assert.equal(hint(free),'Let go of the grab before you land')
+  assert.equal(free.landing,'clean','outside the park a hand on the skis at the snow costs nothing, as in 2.7')
+  assert.equal(free.late,false)
+  assert.ok(free.grab,'the grab is still named')
+  assert.ok(worth(free)&&!worth({...free,grab:'',scored:false}))
+  assert.equal(hint(free),'')
+  // In the park it is still a fall.
+  assert.equal(land(fake({grabTime:.4,grab:.9}),{mode:'park'},false).landing,'fall')
+})
+test('racers tucked over the rolls never stagger: no sketchy landings or falls outside the park',()=>{
+  let reached=0,landings=0
+  for(const mode of ['downhill','cross','race','free'])for(let n=0;n<mountains.length;n+=2)for(const i of [0,2]){
+    const c=makeCourse(n,i,{},mode),r=spawn(c,false),u=still()
+    u.tuck=true
+    let most=0
+    for(let k=0;k<200000&&!r.ended;k++){
+      tick(r,c,u,step,true,(e,v)=>{
+        if(e!=='style')return
+        landings++
+        assert.equal(v.landing,'clean',mode+' '+c.name)
+        assert.equal(v.points,0)
+      })
+      most=Math.max(most,r.grab)
+    }
+    reached+=Number(most>.6)
+    assert.equal(r.falls,0,mode+' '+c.name)
+  }
+  // The hands did go down for the skis over the rolls, as they always have.
+  assert.ok(reached>3&&landings>20,reached+' '+landings)
+})
+test('checking speed with the brake down the in-run is a straight air, not a backflip into the snow',()=>{
+  for(const cap of [9,15])for(let n=0;n<mountains.length;n++)for(let i=0;i<5;i++){
+    const c=makeCourse(n,i,{},'park'),K=c.kicker,r=spawn(c,false),u=still()
+    let style=null
+    for(let k=0;k<90000&&!r.ended&&!style;k++){
+      const before=K.d-r.d
+      // Brake whenever over the cap on the snow; let go in the air.
+      u.brake=r.contact&&before<150&&before>-2&&r.speed>cap
+      tick(r,c,u,step,true,(e,v)=>{if(e==='style'&&r.d>K.d)style=v})
+    }
+    assert.equal(style.name,'Straight air',mountains[n].name+' '+i+' at '+cap)
+    assert.equal(r.falls,0)
+  }
+})
+test('on the co-op park line, a free ride scores its jumps for the air bonus',()=>{
+  const c=shiftScene({n:0,r:1,tuning:{jumps:150},mode:'free',park:true}),r=spawn(c,false),u=still()
+  assert.equal(c.mode,'free')
+  assert.ok(c.park)
+  assert.equal(shiftScene({n:0,r:1,tuning:{},mode:'free'}).park,false)
+  const styles=[]
+  for(let k=0;k<200000&&!r.ended;k++){
+    // An ollie at each roll.
+    u.jump=r.contact&&c.rolls.some(roll=>roll.d-r.d>0&&roll.d-r.d<1.2)
+    tick(r,c,u,step,true,(e,v)=>{if(e==='style')styles.push(v)})
+  }
+  assert.ok(styles.length>2&&styles.every(v=>v.scored))
+  const pose=encodeState(r)
+  assert.ok(r.points>0&&pose[19]===r.points,String(r.points))
+  const job={role:'school',stars:3,success:true,detail:'40 turns',credits:55}
+  assert.ok(shiftPay(job,{park:true},pose[19]).credits>55)
+  // Off the park line nothing is scored, as before.
+  const plain=makeCourse(0,1,{jumps:150},'free'),q=spawn(plain,false)
+  for(let k=0;k<200000&&!q.ended;k++){u.jump=q.contact&&plain.rolls.some(roll=>roll.d-q.d>0&&roll.d-q.d<1.2);tick(q,plain,u,step,true,()=>{})}
+  assert.equal(q.points,0)
+})
+test('the landing sound follows the grade, and plain air outside the park adds nothing to its thump',()=>{
+  const kinds=v=>shots('style',v).map(s=>s[0]+':'+s[1]).join(' ')
+  const bite=kinds({clean:true,late:false,landing:'clean',scored:true})
+  const scrape=kinds({clean:true,late:false,landing:'sketchy',scored:true})
+  assert.match(bite,/burst:highpass/)
+  assert.match(scrape,/clip:knock/,'a sketchy landing scrapes, though the rider stayed up')
+  assert.doesNotMatch(scrape,/highpass/)
+  assert.equal(kinds({clean:false,late:false,landing:'fall',scored:true}),scrape)
+  // Every roll in a race: the land thump alone, as in 2.7.
+  assert.equal(shots('style',{clean:true,late:false,landing:'clean',scored:false,grab:''}).length,0)
+  // A grab shown outside the park still bites.
+  assert.equal(kinds({clean:true,landing:'clean',scored:false,grab:'Indy'}),bite)
+  // The older shape still works.
+  assert.equal(kinds({clean:true}),bite)
+  assert.equal(kinds({clean:false}),scrape)
+  // A whole skier-cross run tucked over the rollers: never a scrape, and
+  // nothing but the thump unless a grab is called out.
+  let quiet=0
+  for(const tuck of [true,false]){
+    const c=makeCourse(0,2,{},'cross'),r=spawn(c,false),u=still()
+    u.tuck=tuck
+    for(let k=0;k<200000&&!r.ended;k++)tick(r,c,u,step,true,(e,v)=>{
+      if(e!=='style')return
+      const s=kinds(v)
+      if(v.grab)assert.equal(s,bite);else{assert.equal(s,'');quiet++}
+    })
+  }
+  assert.ok(quiet>3,String(quiet))
 })
 test('tricks are deterministic: the same inputs give the same run',()=>{
   const a=kicker(4,1,{lip:'tuck',steer:-1,hold:1.1}),b=kicker(4,1,{lip:'tuck',steer:-1,hold:1.1})

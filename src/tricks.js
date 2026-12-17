@@ -36,27 +36,43 @@ export function presses(r,u){
   if(b&&!r.brakeHeld)r.brakeAt=r.time
   r.tuckHeld=t;r.brakeHeld=b
 }
+// Where tricks are done: the park, and a co-op shift on the park line.
+export const freestyle=c=>c.mode==='park'||!!c.park
 // Leaving the snow: a new trick starts.
 export function takeoff(r){
   r.axis=0;r.flip=0;r.flipVelocity=0;r.flipGoal=0;r.flipDir=1;r.picked=false
-  r.peak=0;r.fromSwitch=!!r.switch;r.airAt=r.time
+  r.peak=0;r.fromSwitch=!!r.switch;r.airAt=r.time;r.flight=null
 }
-// A fresh press at the lip picks the axis. Only once a trick.
-export function pick(r,u){
+// How long the flight from here will last: straight on over the run's own
+// height with gravity, no drag. Worked out once a jump, so it is the same
+// on every client.
+export function flight(r,c,most=2.5){
+  const sx=Math.sin(r.yaw)*r.speed,sd=Math.cos(r.yaw)*r.speed
+  for(let t=1/30;t<most;t+=1/30){
+    if(r.y+r.vy*t-4.905*t*t<=c.heightAt(r.x+sx*t,r.d+sd*t))return r.air+t
+  }
+  return r.air+most
+}
+// A fresh press at the lip picks the axis. Only once a trick. A press
+// made while still on the snow may only be braking or tucking for speed,
+// so it turns the rider over only if a whole turn fits in the flight
+// ahead; one made in the air always does, as asked.
+export function pick(r,u,c){
   if(r.picked||r.air>late)return
   const recent=k=>r[k]!=null&&r.airAt-r[k]<=early&&r[k]<=r.time
   const tuck=!!u.tuck&&recent('tuckAt'),brake=!!u.brake&&recent('brakeAt')
   if(!tuck&&!brake)return
+  if(c&&(brake?r.brakeAt:r.tuckAt)<=r.airAt&&(r.flight??=flight(r,c))<TAU/flipRate)return
   const steer=u.steer||0,turn=abs(steer)>.3
   r.picked=true
   r.axis=brake?2:turn?1:3
   r.flipDir=r.axis===1?(Math.sign(steer)||1):1
   r.flipGoal=TAU
 }
-// In the air, park only: the inversion runs on by itself to a whole turn
+// In the air, park and park line only: the inversion runs on by itself to a whole turn
 // (quicker folded round a grab) and stops there; a tap of jump adds one.
-export function air(r,u,dt,tap){
-  pick(r,u)
+export function air(r,u,dt,tap,c){
+  pick(r,u,c)
   r.peak=max(r.peak,r.jump)
   spin(r,u,dt)
   if(!r.axis)return
@@ -136,16 +152,20 @@ export function score(t,r,landing,combo){
 // record of what was done. Returns the `style` event; physics.js applies
 // the fall or the stagger and sends it.
 export function land(r,c,board){
-  const park=c.mode==='park'
+  const park=freestyle(c)
   const t=describe(r,board)
   t.name=name(t)
   const tried=r.tried??={}
   const first=!!t.axis&&!tried[t.axis]
   if(t.axis)tried[t.axis]=1
-  let landing=grade(t,{tech:r.tech,first,grab:r.grab})
-  const reason=landing==='clean'?'':r.grab>=.6&&grade(t,{tech:r.tech,first})!==landing?'grab':t.flipOff>t.spinOff?'flip':'spin'
-  // Outside the park nobody spins or flips, and a trick has never put a
-  // rider down: a late hand is a stagger at worst.
+  // Only the park puts a rider down for a hand still on the grab. Anywhere
+  // else, a racer tucked over a roll reaches for the skis without meaning
+  // to, and lands as they always have.
+  const grab=c.mode==='park'?r.grab:0
+  let landing=grade(t,{tech:r.tech,first,grab})
+  const reason=landing==='clean'?'':grab>=.6&&grade(t,{tech:r.tech,first})!==landing?'grab':t.flipOff>t.spinOff?'flip':'spin'
+  // Outside the park nobody spins or flips, and nothing there has ever put
+  // a rider down.
   if(!park&&landing==='fall')landing='sketchy'
   const chained=r.combo>0&&r.comboFalls===r.falls&&r.airAt-r.comboAt<=values.window
   const combo=landing==='fall'?0:chained?r.combo+1:1
@@ -164,7 +184,7 @@ export function land(r,c,board){
   return {
     // As before: clean means the rider stayed up (a sketchy landing still
     // counts for the story), angle the flat degrees, grab the held grab.
-    clean:landing!=='fall',angle:t.degrees,points,grab:landing!=='fall'&&t.held?t.grab:'',late:r.grab>=.6,
+    clean:landing!=='fall',angle:t.degrees,points,grab:landing!=='fall'&&t.held?t.grab:'',late:grab>=.6,
     name:t.name,axis:axes[t.axis],degrees:t.degrees,flips:t.flips,switch:t.switch,landing,combo:landing==='fall'?0:combo,
     multiplier:landing==='fall'?1:min(values.comboMax,1+values.combo*(combo-1)),scored:park,air:r.air,reason,board:!!board
   }
