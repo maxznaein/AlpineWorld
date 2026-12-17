@@ -340,9 +340,9 @@ export class LessonRun{
   summary(){return this.passed?this.name+(this.drill.fails?': passed on try '+(this.drill.fails+1):': passed first time'):this.name+': not yet'}
   report(){return {kind:'lesson',fails:this.drill.fails,passed:this.passed}}
   hud(r){return this.drill.progress(r)}
-  tick(r,c,u,dt,assist=true,emit=()=>{}){
+  tick(r,c,u,dt,assist=true,emit=()=>{},o=null){
     if(r.ended)return
-    tick(r,c,u,dt,assist,emit)
+    tick(r,c,u,dt,assist,emit,o)
     if(this.over>0){
       if((this.over-=dt)<=0){r.ended=true;r.result=0}
       return

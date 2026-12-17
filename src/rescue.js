@@ -54,7 +54,7 @@ export class RescueRun{
       (this.jolts?this.jolts+(this.jolts===1?' jolt · ':' jolts · '):'')+Math.max(0,Math.round(c.length-r.d))+' m left'
   }
   summary(){return this.jolts?this.jolts+(this.jolts===1?' jolt':' jolts')+' to the sled on the way down':'Not one jolt to the sled'}
-  tick(r,c,u,dt,assist=true,emit=()=>{}){
+  tick(r,c,u,dt,assist=true,emit=()=>{},o=null){
     if(r.ended)return
     const s=this.site
     if(this.phase==='load'){
@@ -64,7 +64,7 @@ export class RescueRun{
       return
     }
     if(this.phase==='reach'){
-      tick(r,c,u,dt,assist,emit)
+      tick(r,c,u,dt,assist,emit,o)
       // A speed limit on the job is for the sled, not for getting there.
       this.approach=max(this.approach,r.top);r.top=0
       const left=s.d-r.d
@@ -88,7 +88,7 @@ export class RescueRun{
     }
     d.steer=(u.steer||0)*.72;d.brake=!!u.brake
     u.jump=false
-    tick(r,c,d,dt,assist,hear)
+    tick(r,c,d,dt,assist,hear,o)
     if(r.speed<speed)r.speed=speed+(r.speed-speed)*.6
     // The loaded sled has to be led into a turn and swings on out of it.
     if(!hit){

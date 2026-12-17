@@ -15,10 +15,22 @@ function loadLook(board){
 }
 export function loadPrefs(){
   const s=read('settings',{}),def={
-    quality:'high',camera:'follow',sound:true,controls:true,snow:true,assist:true,ghost:true,learn:true,auto:true,lefty:false,tilt:false,skis:false,
-    calm:matchMedia('(prefers-reduced-motion: reduce)').matches
+    quality:'high',camera:'follow',sound:true,controls:true,snow:true,assist:false,ghost:true,learn:true,auto:true,lefty:false,tilt:false,skis:false,
+    calm:matchMedia('(prefers-reduced-motion: reduce)').matches,
+    // Split from the assist in 2.9: no bank or ice falls, lenient lift
+    // boarding, and quick recovery after a fall (crash.js).
+    gentle:true,boardhelp:true,quickup:false,v29:true
   }
   for(const k in def)if(typeof def[k]==='boolean'&&typeof s[k]==='boolean')def[k]=s[k]
+  // Steering is manual from 2.9. Once, for a player from before: the assist
+  // goes off, falls and boarding stay as the assist had them, and main.js
+  // says so (prefs.told). Nothing else saved changes.
+  if(s&&typeof s==='object'&&Object.keys(s).length&&s.v29!==true){
+    const was=s.assist!==false
+    Object.assign(def,{assist:false,gentle:was,boardhelp:was,v29:true})
+    Object.defineProperty(def,'told',{value:true})
+    write('settings',{...s,assist:false,gentle:was,boardhelp:was,v29:true})
+  }
   // Story conversations play as cut scenes unless switched off (cutscene.js).
   def.scenes=s.scenes!==false
   if(['high','ultra','eco'].includes(s.quality))def.quality=s.quality
