@@ -871,8 +871,10 @@ function frame(t){
   }
   if(session?.room?.starts&&screen==='ride'){world.guests(session, rider);raceLabels()}
   world.frame(freeze?0:delta,rider,freeze)
-  // Frames that come slowly while riding cost picture, not smoothness.
-  if(prefs.auto&&!freeze&&(screen==='ride'||screen==='lift')&&governor.feed(gap)!==world.rung)keepRung()
+  // Frames that come slowly cost picture, not smoothness.
+  // The home screen is drawn every other frame on purpose, so its gaps count for less.
+  const riding=screen==='ride'||screen==='lift'
+  if(prefs.auto&&!freeze&&(riding||screen==='menu')&&governor.feed(riding?gap:gap*.6)!==world.rung)keepRung()
   if(screen==='lift'&&world.liftDone)action(liftNext)
 }
 function loop(t){
