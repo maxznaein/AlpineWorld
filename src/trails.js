@@ -2,6 +2,7 @@ import {buildMoguls} from './moguls.js'
 import {settingsFor} from './config.js'
 import {makeWind,windOf} from './wind.js'
 import {conditions} from './day.js'
+import {gondolaPlan,top as liftTop,length as liftLength} from './gondola.js'
 export const clamp = (x, a = 0, b = 1) => Math.min(b, Math.max(a, x))
 export const mix = (a, b, k) => a + (b - a) * k
 export const damp = (a, b, rate, dt) => mix(a, b, -Math.expm1(-dt * rate))
@@ -164,7 +165,10 @@ export function makeCourse(mountain = 0, route = 0, patch = {}, mode = 'race', d
     }
     if(tuning.jumps>0)kicker=kickerAt(lip,grade,middle)
   }
-  function heightAt(x, d, c = center(d), floor = middle(d), w = half(d)) {
+  // The tow track of the beginner drag lift is groomed (towTrack below); it
+  // lies wholly outside the band a rider can reach, so this is the snow
+  // everywhere that can be skied.
+  function terrain(x, d, c = center(d), floor = middle(d), w = half(d)) {
     const offset=x-c, v=abs(offset), off=max(0,v-w+.4), fall=sin(.024*d+p)
     let y=floor
     const t=smooth(2,44,d)
@@ -207,6 +211,20 @@ export function makeCourse(mountain = 0, route = 0, patch = {}, mode = 'race', d
     }
     return y
   }
+  // Outside the band, the drag lift's track and the gondola's station pads
+  // are groomed level into the snow (towTrack, gondola.js gondolaPlan).
+  let tow=null,lift=null
+  const plan=()=>lift??=gondolaPlan(center, half, terrain)
+  function heightAt(x, d, c = center(d), floor = middle(d), w = half(d)) {
+    let y=terrain(x, d, c, floor, w)
+    const v=abs(x-c)
+    if(v<=w+reach)return y
+    if(tow)y=tow.lay(x, d, y, v, w)
+    if(d>liftTop-40&&d<liftTop+liftLength+40)y=plan().lay(x, d, y, v, w)
+    return y
+  }
+  const line=towLine(route, length, center, half)
+  if(line)tow=towTrack(line, terrain)
   const gates=[]
   let i=0
   // Slalom is a quick rhythm of narrow gates either side of the fall line.
@@ -229,7 +247,7 @@ export function makeCourse(mountain = 0, route = 0, patch = {}, mode = 'race', d
     }
   }
   const drop=Math.round(-middle(length)), distance = Math.round(Math.hypot(length,drop))
-  return {mountain, route, m, tuning, mode, seed, name, length, distance, grade, width, drop, center, direction, half, middle, heightAt, exposure, wind, surface, day:cond, dayKey:cond?cond.key:'', moguls, gates:timed(mode)?gates:[], rolls, waves, trees, lane, trap, wild, kicker}
+  return {mountain, route, m, tuning, mode, seed, name, length, distance, grade, width, drop, center, direction, half, middle, heightAt, terrain, tow:line, towY:tow&&tow.y, get lift(){return plan()}, exposure, wind, surface, day:cond, dayKey:cond?cond.key:'', moguls, gates:timed(mode)?gates:[], rolls, waves, trees, lane, trap, wild, kicker}
 }
 // The big-air kicker as a height added to the run, by metres past the lip
 // (dz) and across (v from the middle, w the half width). Under it the run
@@ -276,4 +294,53 @@ export function kickerAt(d,grade,middle){
   // off the lip, whatever the run's pitch does around it).
   const on=(v,w)=>v<edge(w)+1.6
   return {d,h,speed,ramp,from,to,knuckle,bottom,shape,rise,on}
+}
+// The beginner drag lift: a straight line up the last stretch of the easy
+// run and the home run, on the left, its track (sheave side, `at`+.9) at
+// least eight metres outside the piste edge.
+export const towSheave=.9
+export function towLine(route,length,center,half){
+  if(route!==0&&route!==4)return null
+  const d0=length-205,d1=length-28,edge=d=>center(d)-half(d)
+  let xa=edge(d0)-10,xb=edge(d1)-10,push=0
+  const at=d=>xa+(xb-xa)*(d-d0)/(d1-d0)
+  for(let d=d0;d<=d1;d+=2)push=Math.max(push,at(d)-(edge(d)-9))
+  xa-=push;xb-=push
+  return {d0,d1,at}
+}
+// Beyond this, measured from the piste edge, no rider ever stands: the side
+// bound in physics.js is 3.45 m; the groomer keeps another 0.75 m clear.
+export const reach=3.45+.75
+// The tow track is groomed into the bank: one smooth climb from the bottom
+// wheel to the top, a gentle start and finish and a steady middle between
+// 15 and 40 percent, level across. It is laid over the natural snow only
+// outside `reach`, so the piste and the band beside it keep every height.
+export function towTrack(line,terrain){
+  const {d0,d1,at}=line,xr=d=>at(d)+towSheave,from=d0-40,n=Math.round(d1-d0)+81
+  // The bank it is cut into, metre by metre and blurred over some forty metres.
+  const blur=(a,r)=>{for(let pass=0;pass<3;pass++){const b=a.slice();for(let i=0;i<n;i++){let s=0,k=0;for(let j=Math.max(0,i-r);j<=Math.min(n-1,i+r);j++){s+=b[j];k++}a[i]=s/k}}return a}
+  const bank=blur(Array.from({length:n},(_,i)=>terrain(xr(from+i),from+i)),8)
+  // Its climb per metre uphill, held between 11 and 38 percent, eased off
+  // at both wheels and smoothed again so the pitch never changes with a jolt.
+  const ease=d=>Math.max(smooth(d0-6,d0+16,d)*(1-smooth(d1-16,d1+6,d)),.001)
+  const climb=blur(Array.from({length:n},(_,i)=>{const d=from+i,g=i<n-1?bank[i]-bank[i+1]:bank[i-1]-bank[i];return mix(.12,clamp(g,.11,.38),ease(d))}),4)
+  // Laid from the bottom up, then set at the height that best fits the bank.
+  const lane=new Float64Array(n)
+  for(let i=n-2;i>=0;i--)lane[i]=lane[i+1]+climb[i]
+  let off=0
+  for(let i=0;i<n;i++)off+=bank[i]-lane[i]
+  off/=n
+  for(let i=0;i<n;i++)lane[i]+=off
+  const y=d=>{
+    const f=clamp(d-from,0,n-1),i=Math.min(n-2,Math.floor(f))
+    return lane[i]+(lane[i+1]-lane[i])*(f-i)+(d<from?climb[0]*(from-d):d>from+n-1?-climb[n-1]*(d-from-n+1):0)
+  }
+  function lay(x,d,ground,v,w){
+    if(v<=w+reach||d<d0-20||d>d1+22)return ground
+    // Wider at both ends for the huts and, at the bottom, the queue.
+    const pad=Math.max(1-smooth(d0+2,d0+8,d),smooth(d1-8,d1-3,d)),out=-2.6-3.4*pad,u=x-xr(d)
+    const k=(1-smooth(1.5,4.1,u))*smooth(out-5,out,u)*smooth(d0-20,d0-7,d)*(1-smooth(d1+9,d1+22,d))*smooth(w+reach,w+reach+1,v)
+    return k>0?ground+k*(y(d)-ground):ground
+  }
+  return {y,lay}
 }
