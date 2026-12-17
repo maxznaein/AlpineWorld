@@ -163,7 +163,7 @@ function makePole(b,accent,fine){
 // The jacket as rings of [height, half width, half depth, set back]. The
 // first three are the seat of the trousers closing the hem from below,
 // and the last rolls the collar in.
-const torso=[[-.172,.09,.075,.02],[-.164,.15,.115,.016],[-.146,.186,.138,.014],[-.136,.196,.15,.004],[-.1,.198,.152,.002],[-.03,.194,.146,.004],[.06,.185,.134,.006],[.14,.185,.133,.004],[.22,.192,.138,.002],[.3,.2,.144,0],[.37,.205,.142,.004],[.42,.204,.134,.008],[.46,.192,.12,.01],[.49,.158,.102,.008],[.515,.108,.088,.002],[.535,.08,.082,-.006],[.575,.075,.08,-.018],[.6,.072,.077,-.026],[.596,.058,.062,-.026]]
+const torso=[[-.172,.09,.075,.02],[-.164,.15,.115,.016],[-.146,.198,.142,.008],[-.136,.212,.155,.004],[-.02,.208,.15,.004],[.06,.192,.137,.006],[.14,.185,.133,.004],[.22,.192,.138,.002],[.3,.2,.144,0],[.37,.205,.142,.004],[.42,.204,.134,.008],[.46,.192,.12,.01],[.49,.158,.102,.008],[.515,.108,.088,.002],[.535,.08,.082,-.006],[.575,.075,.08,-.018],[.6,.072,.077,-.026],[.596,.058,.062,-.026]]
 // A point on the cloth at a height and a distance from the spine, front or back.
 function on(y,x,back=0,out=.007){
   let i=1
@@ -174,20 +174,21 @@ function on(y,x,back=0,out=.007){
 function makeBody(b,c,fine) {
   const shell=c.jacket,shade=tint(shell,.56),n=fine?24:12
   b.add(dye(loft(torso,n,(v,i,a)=>{
-    if(i>3&&i<12){
+    if(i>4&&i<11){
       const f=.004*sin(5*a+1.4*i)
       v.x+=cos(a)*f
       v.z+=sin(a)*f
       v.y+=.006*sin(a*3+i*.4)
     }
-    // The hem is cut higher in front, where the thighs come up under it.
-    if(i<5)v.y+=.07*max(0,-sin(a))
+    // The hem is cut level over the thighs and drops to a tail behind,
+    // so a leg swinging out meets trouser cloth and never the jacket.
+    if(i>0&&i<4)v.y+=.075*(1-Math.pow(max(0,sin(a)),1.5))
     return v
   }),(col,x,y,z,k)=>{
     const ring=k/n|0
     if(ring<3)col.set(c.pants).multiplyScalar(.9)
     else if(ring===torso.length-1)col.set(shade).multiplyScalar(.5)
-    else col.set(shell).multiplyScalar((ring<5?.82:1)*(abs(x)>.15&&y>.15&&y<.42?.86:1)*(1+.035*sin(y*38+x*11)))
+    else col.set(shell).multiplyScalar((ring<4?.8:1)*(abs(x)>.15&&y>.15&&y<.42?.86:1)*(1+.035*sin(y*38+x*11)))
   }),null)
   // A folded hood rides behind the collar.
   b.oval(shell,0,.5,.098,.125,.058,.052,.4,0,0,fine?10:6)
@@ -319,9 +320,8 @@ const t1=vec(),t2=vec(),t3=vec(),t4=vec(),t5=vec(),basis=new T.Matrix4()
 // Trouser legs and sleeves as rings of [height from the joint, half width,
 // half depth, set back], drawn straight with the knee or elbow at the
 // origin. Folds gather either side of the joint and over the boot.
-const legRings=[[-.412,.058,.062,-.004],[-.404,.079,.086,-.002],[-.385,.081,.088,0],[-.34,.075,.082,.004],[-.29,.072,.08,.008],[-.22,.07,.078,.01],[-.15,.067,.074,.008],[-.09,.066,.071,.002],[-.045,.069,.072,-.004],[0,.071,.074,-.008],[.045,.072,.076,-.004],[.09,.076,.08,0],[.16,.084,.088,.002],[.24,.092,.097,.004],[.32,.098,.103,.004],[.39,.099,.103,.002],[.44,.092,.096,0],[.475,.072,.076,0],[.495,.04,.042,0]]
-const armRings=[[-.268,.036,.036],[-.262,.047,.047],[-.235,.048,.048],[-.2,.046,.047],[-.15,.049,.05],[-.1,.053,.054],[-.055,.057,.058],[-.025,.055,.057],[0,.06,.061],[.025,.056,.058],[.055,.06,.061],[.11,.063,.064],[.18,.068,.069],[.25,.074,.075],[.29,.077,.078],[.325,.071,.072],[.35,.05,.051],[.362,.02,.02]]
-for(const r of legRings.slice(1)){r[1]*=1.1;r[2]*=1.1}
+const legRings=[[-.412,.056,.06,-.004],[-.404,.076,.083,-.002],[-.385,.077,.084,0],[-.34,.071,.078,.004],[-.29,.067,.075,.008],[-.22,.065,.074,.01],[-.15,.065,.071,.008],[-.09,.067,.071,.002],[-.045,.071,.074,-.005],[0,.074,.077,-.01],[.045,.075,.079,-.005],[.09,.079,.083,0],[.16,.087,.091,.002],[.24,.095,.1,.004],[.32,.1,.105,.004],[.38,.094,.099,.002],[.42,.084,.088,0],[.444,.074,.078,0],[.466,.054,.057,0],[.48,.026,.028,0]]
+const armRings=[[-.268,.034,.034],[-.262,.044,.044],[-.235,.045,.045],[-.2,.044,.045],[-.15,.047,.048],[-.1,.051,.052],[-.055,.055,.056,.002],[-.025,.056,.058,.005],[0,.059,.062,.009],[.025,.057,.059,.005],[.055,.058,.059,.002],[.11,.061,.062],[.18,.067,.068],[.25,.075,.076],[.29,.08,.081],[.325,.074,.075],[.35,.052,.053],[.362,.02,.02]]
 const legPaint=(color,s)=>(c,y,ca,sa,i)=>i?c.set(color).multiplyScalar((y<-.36?.62:1)*(abs(y)<.1?(i%2?.9:1.04):1)*(ca*s>.93?.8:1)*(ca*s<-.5&&y>.2?.8:1)*(1+.03*sin(y*31+sa*3))):c.set(black)
 const armPaint=(color,s)=>(c,y,ca,sa,i)=>!i?c.set(black):y<-.23?c.set(dark):c.set(color).multiplyScalar((abs(y)<.07?(i%2?.9:1.05):1)*(ca*s<-.6&&y>.1?.84:1)*(1+.03*sin(y*37+sa*3)))
 // Three bones carry a limb: one each side of the joint and one between
@@ -360,7 +360,7 @@ function turn(bone,at,v,right){
 }
 function flex(bones,a,k,b,right){
   const v1=t1.copy(k).sub(a).normalize(),v2=t2.copy(b).sub(k).normalize()
-  const girth=1+.7*(1/sqrt(.5+.5*sqrt(max(0,.5+.5*v1.dot(v2))))-1)
+  const girth=1+.35*(1/sqrt(.5+.5*sqrt(max(0,.5+.5*v1.dot(v2))))-1)
   turn(bones[0],k,v1,right)
   turn(bones[2],k,v2,right)
   turn(bones[1],k,v1.add(v2).normalize(),right)
@@ -409,7 +409,7 @@ function build(c,board,fine,ids){
   makeHead(b,c,fine)
   for(const k of [0,1]){
     const s=k?1:-1
-    b.on(0,0).add(limb(legRings,fine?14:8,ids.leg[k],.11,legPaint(c.pants,s)),null)
+    b.on(0,0).add(limb(legRings,fine?14:8,ids.leg[k],.14,legPaint(c.pants,s)),null)
      .add(limb(armRings,fine?12:8,ids.arm[k],.085,armPaint(c.jacket,s)),null)
     b.on(ids.hand[k],.3)
     makeGlove(b,c.deck,s,fine)
@@ -663,7 +663,8 @@ export class Rider {
       }
       palm.y=max(.072,palm.y)
       const delta=t5.copy(palm).sub(shoulder)
-      palm.copy(shoulder).add(delta.setLength(clamp(delta.length(),.22,.631)))
+      // Short of full reach unless the hand is on a grab or on the snow, so the elbow always shows.
+      palm.copy(shoulder).add(delta.setLength(clamp(delta.length(),.22,mix(.6,.631,max(grab,fallen)))))
       const elbowPole=t5.copy(torsoRight).multiplyScalar(s*(.40+.19*tuck)).addScaledVector(torsoFront,-1)
       elbowPole.y-=.51+.25*tuck
       const elbow=solveJoint(palm,shoulder,elbowPole,.32,.325,part.elbow)
