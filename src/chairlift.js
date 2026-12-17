@@ -449,14 +449,16 @@ export class Chairlift{
     this.frames.castShadow=this.bars.visible=this.bars.castShadow=level>0
     this.signs.visible=level>0
   }
-  update(time,d,air=time){
-    const towed=this.towed
+  // `scene` is a story scene's layout while one is filmed: the crowd keeps out of it.
+  update(time,d,air=time,scene=null){
+    const towed=this.towed,closed=this.course.m.dark
     towed.length=0
     if(this.drag){
       this.drag.root.visible=d>this.drag.line.d0-260
-      if(this.drag.root.visible){this.drag.update(time);this.drag.riders(time,d,towed)}
+      // After dark the hangers go round empty.
+      if(this.drag.root.visible){this.drag.update(time);if(!closed)this.drag.riders(time,d,towed)}
     }
-    this.crowd.update(time,d,towed)
+    this.crowd.update(time,d,towed,scene)
     this.root.visible=d<427
     if(this.root.visible){
       const {sample,total,length,towers}=this.track
@@ -487,7 +489,7 @@ export class Chairlift{
         ch.bar.makeRotationX(barUp*raised(this.track,s)).setPosition(...hinge).premultiply(o.matrix)
         ch.at.set(point.x,point.y-1.5,point.z)
         ch.mask=0
-        if(loaded(this.track,s)){
+        if(loaded(this.track,s)&&!closed){
           const lap=Math.floor((time*speed+i*total/n-length-arc*.85)/total),h=hash(i,lap)
           ch.mask=[0,1,2,4,3,6,5,7,7,3,6,2,7,5,1,4][Math.floor(h*16)]
           ch.look[0]=jackets[Math.floor(hash(lap,i)*10)];ch.look[1]=Math.floor(hash(i+lap,7)*10);ch.look[2]=12+Math.floor(h*37)%4;ch.look[3]=ch.mask
