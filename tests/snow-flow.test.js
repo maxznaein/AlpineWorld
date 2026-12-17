@@ -490,3 +490,17 @@ test('banks rise outside the rails, settle with time and stay in the patch round
   assert.ok(icy[0]+icy[1]<(inside+outside)*.2)
   s.dispose()
 })
+
+test('a hockey stop on a groomed run throws a low wall of snow, denser and coarser than a carve',()=>{
+  const carve=rider({soft:0,sink:0}),stop=rider({soft:0,sink:0,edge:.6,skid:1.05,slip:.8,brake:1,carve:.4})
+  const c=loading(carve),s=loading(stop)
+  assert.ok(s.mist>c.mist*1.8&&s.grains>c.grains*1.3,'more of everything: '+[c.mist,s.mist,c.grains,s.grains].map(Math.round))
+  const fc=simulate({...carve},1.2),fs=simulate({...stop},1.2)
+  const mean=(f,k,key)=>{const a=active(f,k);return a.reduce((n,p)=>n+p[key],0)/Math.max(1,a.length)}
+  assert.ok(mean(fs,GRAIN,'size')>mean(fc,GRAIN,'size')*1.25,'the flecks off a sideways blade are coarser')
+  assert.ok(mean(fs,MIST,'alpha')>mean(fc,MIST,'alpha')*1.1,'and the dust at its foot is denser')
+  // Still within the standard budget, and still hardly any cloud off ice.
+  const f=simulate({...stop},2,60,true,firm,{surface:flat,budget:fxBudget(1).flow})
+  for(const [i,pool] of f.pools.entries())assert.ok(pool.count<=fxBudget(1).flow[i])
+  assert.ok(loading({...stop,ice:1}).mist<s.mist*.2)
+})

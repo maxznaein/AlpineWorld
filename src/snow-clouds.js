@@ -81,8 +81,8 @@ void main(){
   float key=.46+sunK*(.49*dot(normal,sun)+fold*.36)+.22*q.y+.8*(detail-.47);
   float rimLight=clamp(.59+.38*q.y+dot(sun.xy,q)*.26,0.,1.);
   float shade=life.w;
-  vec3 lit=mix(vec3(.45,.59,.8),vec3(1.17,1.19,1.22),smoothstep(-.3,.8,key));
-  lit*=mix(vec3(.68,.78,.89),vec3(1.),smoothstep(-.49,.38,.78*q.y+.79*age));
+  vec3 lit=mix(vec3(.52,.64,.83),vec3(1.17,1.19,1.22),smoothstep(-.3,.8,key));
+  lit*=mix(vec3(.74,.82,.91),vec3(1.),smoothstep(-.49,.38,.78*q.y+.79*age));
   lit+=vec3(.19,.174,.143)*rimLight*rim*sunK;
   lit+=forward*vec3(.37,.30,.18)*(.13+.87*rimLight)*sunK*(1.-shade);
   lit*=1.+.46*(fleck.g-.5)+.37*(breakup-.5);
@@ -159,7 +159,9 @@ void main(){
  float rim=smoothstep(.32,.95,d);
  float a=1.-smoothstep(.16,1.,d);
  float glint=pow(max(0.,1.-abs(seed-.84)*8.),3.);
- vec3 lit=tint*(.46+.86*seed+sun*.34+.19*p.x-.30*rim+glint*.62);
+ // Ice and snow scatter most of the light: even the shaded side of a fleck
+ // is pale, never a grey speck.
+ vec3 lit=tint*(.64+.6*seed+sun*.34+.15*p.x-.2*rim+glint*.62);
  lit*=mix(vec3(1.),vec3(.50,.638,.806),streak.w);
  gl_FragColor=vec4(lit,clamp(a*sprite.x,0.,.97));
  #include <colorspace_fragment>

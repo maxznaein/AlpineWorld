@@ -95,7 +95,7 @@ export function loading(r,out={}){
   out.dominant=clamp(-1.04*edge*(1-slide)-1.47*slip,-.94,.94)
   // Ice gives chips and next to no dust. Wet snow leaves in clots and does
   // not hang. Deep, dry snow is where the cloud comes from.
-  out.mist=min(185,mobile*(6+96*squall+48*k*loose+64*k*slide*(1-.5*loose))*(r.board?1.16:1))*(1-.88*ice)*(1-.92*wet)
+  out.mist=min(185,mobile*(6+96*squall+48*k*loose+118*k*slide*(1-.5*loose))*(r.board?1.16:1))*(1-.88*ice)*(1-.92*wet)
   out.grains=mobile*(43+586*force+239*slide+186*k*loose)*(1-.3*ice)*(1-.35*wet)
   out.clods=mobile*(5+52*force+38*slide)*(.37+.69*loose)*(1-.75*ice)*(1+1.7*wet)
   return out
@@ -268,7 +268,8 @@ export class SnowFlow{
         v.source=0
         if(mist){
           v.size=(.21+.61*rand())*(.73+.89*loose)*(.72+.64*cutting)*(bow?.66:1)*(.85+.15*fill)
-          v.alpha=(.29+.4*rand())*(.74+.36*loose)*(high?1:1.25)*fill
+          // A sideways blade throws a low, dense wall rather than a thin haze.
+          v.alpha=(.29+.4*rand())*(.74+.36*loose)*(1+.3*a.slide)*(high?1:1.25)*fill
           v.ttl=(.39+rand()*.37+loose*(.5+this.cold*.5)+impact*.15)*(1-.45*wet)
         }else if(clod){
           // Wet snow sticks together into bigger lumps; ice breaks small.
@@ -276,7 +277,7 @@ export class SnowFlow{
           v.ttl=.49+rand()*.62
           v.alpha=.99
         }else{
-          v.size=(entrained?.0027+rand()**1.7*.0108:.0045+rand()**2.29*.026)*(1+.9*wet+.5*ice)
+          v.size=(entrained?.0027+rand()**1.7*.0108:(.0045+rand()**2.29*.026)*(1+.6*a.slide))*(1+.9*wet+.5*ice)
           v.ttl=entrained?.13+.18*rand():.26+.62*rand()
           v.alpha=.71+.29*rand()
         }
