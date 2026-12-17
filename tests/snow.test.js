@@ -140,3 +140,103 @@ test('a grab is held with the tuck in the air, scored in the park and must be re
   }
   assert.ok(tail.styles.some(s=>s.grab==='Tail grab'))
 })
+// Level of detail: the quality governor turns the snow down on weak tablets.
+const blank2d=()=>({createImageData:(w,h)=>({data:new Uint8ClampedArray(w*h*4)}),putImageData(){},createRadialGradient:()=>({addColorStop(){}}),fillRect(){}})
+const fakeAssets=T=>{
+  const tex=()=>{const t=new T.Texture();t.userData.shared=true;t.anisotropy=4;return t}
+  return {noise:tex(),sastrugi:tex()}
+}
+test('the snow field has three levels of detail and lite is the cheapest',async()=>{
+  const T=await import('three'),{SnowField,snowDetail}=await import('../src/alpine.js')
+  const lite=snowDetail(0),std=snowDetail(1),full=snowDetail(2)
+  assert.deepEqual([lite.SNOW_DETAIL,std.SNOW_DETAIL,full.SNOW_DETAIL],[0,1,2])
+  assert.ok(lite.SNOW_CARVES<std.SNOW_CARVES&&std.SNOW_CARVES<=full.SNOW_CARVES&&lite.SNOW_CARVES>0,'old tracks stay visible at every level')
+  const assets=fakeAssets(T),scene=new T.Scene()
+  const field=new SnowField(scene,makeCourse(0,1),assets)
+  assert.equal(field.detail,1)
+  assert.deepEqual({...field.material.defines},std)
+  const v0=field.material.version
+  field.setDetail(1);field.setDetail(undefined)
+  assert.equal(field.material.version,v0,'the same level again recompiles nothing')
+  field.setDetail(0)
+  assert.deepEqual({...field.material.defines},lite)
+  assert.ok(field.material.version>v0)
+  assert.equal(assets.noise.anisotropy,1);assert.equal(assets.sastrugi.anisotropy,1)
+  const v1=field.material.version,t1=assets.noise.version
+  field.setDetail(0);field.setDetail(-3)
+  assert.equal(field.material.version,v1);assert.equal(assets.noise.version,t1)
+  field.setDetail(7)
+  assert.equal(field.detail,2);assert.equal(assets.noise.anisotropy,4)
+  // The shader text carries every level; the defines choose. Lite must not read the two extra maps.
+  const shader={uniforms:{},vertexShader:'#include <begin_vertex>',fragmentShader:'#include <color_fragment>#include <normal_fragment_maps>#include <aomap_fragment>#include <opaque_fragment>'}
+  field.material.onBeforeCompile(shader)
+  const reads=part=>(part.match(/texture2D\(/g)||[]).length
+  const [head,rest]=shader.fragmentShader.split('#if SNOW_DETAIL > 0\n        vec3 macrograin')
+  assert.equal(reads(head),3,'three reads at every level')
+  assert.equal(reads(rest),2,'two more above lite')
+  assert.ok(/for\(int k=0;k<SNOW_CARVES;k\+\+\)/.test(shader.fragmentShader))
+  // A second field on another mountain starts at standard again and puts the shared maps back.
+  field.setDetail(0)
+  const next=new SnowField(scene,makeCourse(3,3,{},'free'),assets)
+  assert.equal(next.detail,1);assert.equal(assets.sastrugi.anisotropy,4)
+  // Nothing is left behind: one material, and every geometry is disposed with the field.
+  let live=0
+  for(const f of [field,next])f.root.traverse(o=>{if(o.geometry){live++;o.geometry.addEventListener('dispose',()=>live--)}})
+  assert.ok(live>10)
+  field.dispose();next.dispose()
+  assert.equal(live,0)
+})
+test('snow particles keep to their budget at every level of detail',async()=>{
+  const T=await import('three'),{SnowFX,fxBudget}=await import('../src/powder.js')
+  const had=globalThis.document
+  globalThis.document={createElement:()=>({getContext:blank2d})}
+  try{
+    const lite=fxBudget(0),std=fxBudget(1),full=fxBudget(2)
+    for(const k of ['spray','flakes','grains','clumps']){
+      assert.ok(lite[k]*2<=std[k],'lite has at most half the '+k)
+      assert.ok(full[k]>=std[k])
+    }
+    assert.deepEqual([std.spray,std.flakes,std.grains,std.clumps],[860,1800,460,280],'standard is no more than before')
+    const c=makeCourse(3,3,{},'free'),scene=new T.Scene(),fx=new SnowFX(scene,c,fakeAssets(T))
+    assert.equal(fx.detail,1)
+    const cam=new T.PerspectiveCamera(55,1.6,.1,900)
+    const r=spawn(c)
+    Object.assign(r,{d:120,speed:18,contact:true,carve:.8,edge:.7,skid:.5,slip:.6,soft:.8,sink:.1,load:1.6,time:9})
+    r.x=c.center(r.d);r.y=r.ground=c.heightAt(r.x,r.d)
+    cam.position.set(r.x,r.y+2,-r.d+5)
+    const run=(level,calls=2)=>{
+      for(let i=0;i<calls;i++)fx.setDetail(level)
+      let most={spray:0,flakes:0,grains:0,clumps:0}
+      for(let i=0;i<240;i++){
+        r.d+=r.speed/60;r.x=c.center(r.d);r.y=r.ground=c.heightAt(r.x,r.d);r.land=i===100?.8:0
+        cam.position.set(r.x,r.y+2,-r.d+5)
+        if(i%20===0)fx.puff(r.x+3,r.y+6,-r.d-8,9)
+        fx.tick(1/60,i/60,cam,r,true,0,800,true,true)
+        most.spray=Math.max(most.spray,fx.spray.mesh.geometry.drawRange.count)
+        most.flakes=Math.max(most.flakes,fx.drift.mesh.geometry.drawRange.count)
+        most.grains=Math.max(most.grains,fx.snakes.mesh.geometry.drawRange.count)
+        most.clumps=Math.max(most.clumps,fx.shed.mesh.geometry.drawRange.count)
+      }
+      return most
+    }
+    const one=run(1)
+    assert.ok(one.spray>100&&one.flakes>800&&one.clumps>4,'the effect is there: '+JSON.stringify(one))
+    const zero=run(0)
+    const b0=fxBudget(0)
+    for(const k of Object.keys(zero))assert.ok(zero[k]<=b0[k],`${k} ${zero[k]} within the lite budget ${b0[k]}`)
+    assert.ok(zero.spray>40&&zero.flakes>400,'lite still throws snow: '+JSON.stringify(zero))
+    assert.ok(zero.spray<=one.spray*.62,'and clearly less of it')
+    const two=run(2)
+    for(const k of Object.keys(two))assert.ok(two[k]<=fxBudget(2)[k])
+    // Before the first frame and after a reset it is still safe.
+    fx.reset();fx.setDetail(0);fx.setDetail(0);fx.reset()
+    assert.equal(fx.spray.mesh.geometry.drawRange.count,0)
+    const fresh=new SnowFX(scene,c,fakeAssets(T))
+    fresh.setDetail(0);fresh.setDetail(2);fresh.setDetail(null)
+    assert.equal(fresh.detail,1)
+    let live=0
+    for(const f of [fx,fresh])f.root.traverse(o=>{if(o.geometry){live++;o.geometry.addEventListener('dispose',()=>live--)}})
+    fx.dispose();fresh.dispose()
+    assert.equal(live,0)
+  }finally{globalThis.document=had}
+})

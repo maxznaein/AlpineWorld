@@ -26,7 +26,7 @@ class Tracks{
         const wall=Math.exp(-((side-.55)**2)*45)*(u<0?1:.55)
         const ridge=Math.exp(-((side-.76)**2)*70)*(.55+.6*lump)
         const spill=(1-smooth(.84,1,side))*smooth(.78,.86,side)*(lump*.7+grit*.3>.58?1:0)
-        const a=min(1,(.4*trough+.34*wall)*(.5+.5*pow)+.74*ridge+.7*spill)*(.9+.1*cos(j*.049))
+        const a=min(1,(.6*trough+.46*wall)*(.72+.28*pow)+.8*ridge+.7*spill)*(.9+.1*cos(j*.049))
         // The floor and shaded wall take blue skylight. The rims catch the sun.
         const lit=min(1,ridge*1.3+spill)
         const r=mix(.6-.1*wall+.04*grit,.97+.03*grit,lit),g=mix(.67-.08*wall+.04*grit,.985,lit),b=mix(.9-.02*wall,1,lit)
@@ -114,7 +114,7 @@ class Tracks{
       const disp=(.191+.019*clamp(r.speed/17)+.094*r.brake-.019*r.tuck)*s*shift+(r.board?.118:.034)*r.edge*locked
       const displaced=.24*abs(r.skid||0)+.043*r.carve+.056*r.land+.05*(r.slip||0)
       const loose=1+.45*(r.soft||0)+.5*r.off+2.2*(r.sink||0)
-      const size=((r.board?.209:.103)*(1-(r.board?.7:.5)*locked)+displaced*(r.board?1.95:.61))*loose+.018*sin(r.length*2.6+s)*(1-locked)
+      const size=((r.board?.209:.118)*(1-(r.board?.7:.42)*locked)+displaced*(r.board?1.95:.68))*loose+.018*sin(r.length*2.6+s)*(1-locked)
       const row=[]
       // Four points across: raised edge, floor, floor, raised edge. Loose
       // and deep snow is pushed up. A locked edge on hardpack lifts nothing.
@@ -145,13 +145,13 @@ class Tracks{
 }
 const particleVertex=`
 attribute vec3 custom;
-uniform float focal;
+uniform float focal,cap;
 varying vec3 sprite;
 void main(){
  vec4 pt=modelViewMatrix*vec4(position,1.);
  float size=custom.x*focal/max(.25,-pt.z);
- gl_PointSize=clamp(size,1.1,274.);
- sprite=vec3(custom.y*smoothstep(.24,1.18,-pt.z),custom.z,custom.x);
+ gl_PointSize=clamp(size,1.1,cap);
+ sprite=vec3(custom.y*smoothstep(.24,1.18+2.2*custom.x,-pt.z),custom.z,custom.x);
  gl_Position=projectionMatrix*pt;
 }`
 const particleFragment=`
@@ -179,7 +179,7 @@ function particles(parent,maxCount,tint,noise,order){
   geometry.setAttribute('position',position)
   geometry.setAttribute('custom',custom)
   const material=new T.ShaderMaterial({
-    uniforms:{tint:{value:new T.Color(tint)},grain:{value:noise},focal:{value:700}},
+    uniforms:{tint:{value:new T.Color(tint)},grain:{value:noise},focal:{value:700},cap:{value:274}},
     vertexShader:particleVertex,fragmentShader:particleFragment,depthWrite:false,transparent:true
   })
   const mesh=new T.Points(geometry,material)
@@ -188,6 +188,12 @@ function particles(parent,maxCount,tint,noise,order){
   parent.add(mesh)
   return {mesh,position,custom,material}
 }
+// The most particles alive at once at each level of detail, and the widest
+// a sprite may be drawn in pixels. Lite (0) halves every count and makes up
+// for it with slightly larger, denser sprites; 1 and 2 are the full effect.
+// The widest sprite is a share of the picture's height, so the spray is the
+// same shape on a phone and on a tablet.
+export const fxBudget=level=>level>0?{spray:860,flakes:1800,grains:460,clumps:280,share:1,cap:level>1?.3:.21}:{spray:430,flakes:900,grains:230,clumps:140,share:.5,cap:.13}
 export class SnowFX{
   constructor(parent,c,assets){
     this.root=group(parent)
@@ -221,6 +227,16 @@ export class SnowFX{
     }))
     this.contact.castShadow=false
     this.contact.renderOrder=5
+    this.setDetail(1)
+  }
+  // 0 lite, 1 standard, 2 full. Particles already in the air finish their flight.
+  setDetail(level){
+    level=level>=2?2:level>=1||level==null?1:0
+    if(level===this.detail)return
+    this.detail=level
+    const b=this.budget=fxBudget(level)
+    for(let i=b.spray;i<this.data.length;i++)this.data[i].life=0
+    for(let i=b.clumps;i<this.clumps.length;i++)this.clumps[i].life=0
   }
   reset(){
     this.tracks.reset()
@@ -228,12 +244,14 @@ export class SnowFX{
     for(const v of this.data)v.life=0
     for(const v of this.clumps)v.life=0
     this.landed=0
-    this.residue=0
+    this.residue=this.wake=this.billow=0
   }
+  capFor(height){return Math.max(48,Math.round(height*this.budget.cap))}
   burst(r,n,depth){
-    const rand=this.rng
+    const rand=this.rng,b=this.budget
+    n=Math.ceil(n*b.share)
     for(let j=0;j<n;j++){
-      const v=this.data[this.i++%this.data.length]
+      const v=this.data[this.i++%b.spray]
       const a=rand()*6.283,out=1.2+rand()*3.4,cloud=rand()<.55
       v.x=r.x+sin(a)*.3;v.z=-r.d+cos(a)*.5;v.y=r.y+.06
       v.vx=sin(a)*out+sin(r.yaw)*r.speed*.5
@@ -243,16 +261,17 @@ export class SnowFX{
       v.hang=0
       v.seed=rand()
       v.cloud=cloud
-      v.size=cloud?(.4+rand()*.7)*(.5+depth*.5):.012+rand()**3*.04
-      v.opacity=cloud?.2+rand()*.25:.6+rand()*.4
+      v.size=cloud?(.2+rand()*.3)*(.6+.3*min(depth,1.8)):.012+rand()**3*.04
+      v.grow=2.3;v.drag=1.6
+      v.opacity=cloud?(.24+rand()*.26)/(.6+.4*b.share):.6+rand()*.4
     }
   }
   // A branch lets go: a soft cloud that drifts downwind and a few heavier
   // lumps that drop straight through it.
   puff(x,y,z,h=8){
-    const rand=this.rng,n=5+Math.floor(rand()*5+h*.4)
+    const rand=this.rng,b=this.budget,n=Math.ceil((5+Math.floor(rand()*5+h*.4))*b.share)
     for(let j=0;j<n;j++){
-      const v=this.clumps[this.clump++%this.clumps.length]
+      const v=this.clumps[this.clump++%b.clumps]
       const lump=j<2
       v.x=x+(rand()-.5)*h*.2;v.y=y+(rand()-.5)*h*.12;v.z=z+(rand()-.5)*h*.2
       v.vx=(rand()-.5)*.7;v.vz=(rand()-.5)*.7;v.vy=-.3-rand()*.9
@@ -265,7 +284,7 @@ export class SnowFX{
   }
   tick(dt,t,cam,r,ride,angle,height,high=true,enabled=true){
     const focal=height*.5/Math.tan(cam.fov*Math.PI/360)
-    const c=this.c,rand=this.rng
+    const c=this.c,rand=this.rng,budget=this.budget,share=budget.share
     // One sample of the course wind at the camera moves every loose particle.
     const air=c.wind.sample(this.windTime??t,cam.position.x,cam.position.z,c.exposure(-cam.position.z),this.air)
     const windX=air.x*air.speed,windZ=air.z*air.speed
@@ -286,37 +305,93 @@ export class SnowFX{
       const p=clamp(.5*r.carve+.3*abs(r.edge)*(r.load||1)+r.land*1.19+r.off*.82+.35*abs(r.skid||0)+.62*slip+down)
       const depth=(.6+load*.8)*(c.mode==='free'?1.37:1)*(1+.9*soft+.5*r.off+1.6*(r.sink||0))*(1-.72*ice)*(1-.3*wet)
       const rate=(108+598*p+315*r.land+500*down)*k*(r.board?1.22:1)*(high?1:.55)*(.59+depth*.51)*(1-.45*ice)
-      if(r.contact&&enabled)this.residue+=rate*dt
+      if(r.contact&&enabled)this.residue+=rate*share*(1+.5*clamp(1.3*max(slip,abs(r.skid||0))+r.brake))*dt
       // The moment of landing throws a ring of snow out from under the feet.
       if(r.land>.3&&this.landed<.12&&enabled)this.burst(r,22+Math.round(40*r.land*(.5+depth*.5)),depth)
       this.landed=r.land
       const ca=cos(r.yaw),sa=sin(r.yaw)
+      // A carving edge throws a narrow rooster tail up and back off the
+      // tail of the ski. A skid ploughs a low, wide wall of snow ahead of
+      // the skis and to the outside of the turn.
+      const wall=clamp(1.3*max(slip,abs(r.skid||0))+r.brake+down)
+      const dry=(1-ice)*(1-wet),deep=min(depth,1.8)
+      // Deep, soft snow lifts a cloud that hangs; packed snow only a brief curl.
+      const mistShare=clamp(.1+.2*soft+.8*(r.sink||0)+.1*wall+.15*r.off)*dry
       while(this.residue>=1){
         this.residue--
-        const v=this.data[this.i++%this.data.length]
+        const v=this.data[this.i++%budget.spray]
         let s=rand()<.5?-1:1
         if(rand()<abs(r.edge)*.86)s=-Math.sign(r.edge)
         // Wet snow comes off the edge in heavy clots, not in a cloud.
-        const splash=rand()<(.396*(1-.8*ice)+.2*soft)*(1-.65*wet)
+        const splash=rand()<(.46*(1-.8*ice)+.2*soft)*(1-.65*wet)
+        const mist=splash&&rand()<mistShare
         const offset=s*((r.board?.125:.224)+abs(r.skid||0)*rand()*.54)+down*(rand()-.5)*1.1
-        const back=.21+.53*rand()+r.speed*dt*rand()
+        const back=.12+.62*rand()+r.speed*dt*rand()
         v.x=r.x+ca*offset-back*sa;v.z=-r.d+sa*offset+back*ca
-        v.y=r.y+.068-back*sin(r.pitch)+r.bank*offset
+        v.y=r.y+.03-back*sin(r.pitch)+r.bank*offset
         // A slow skid only lifts a low puff off the edge; the wall of snow needs speed.
         const force=(.28+p*.88+.36*r.land)*k*(.45+.55*clamp(r.speed/16))
-        const throwX=(.78+rand()*5.14)*s*force
-        const throwZ=(.20+rand()*.48)*r.speed
+        const throwX=(.5+rand()*rand()*5.4)*s*force*mix(.5,1.35,wall)
+        const throwZ=mix(.34+rand()*.3,.6+rand()*.42,wall)*r.speed
         v.vx=throwX*ca+throwZ*sa
         v.vz=throwX*sa-throwZ*ca
-        v.vy=throwZ*sin(r.pitch)+(.78+rand()*3.77)*force*(.72+depth*.32)
+        v.vy=throwZ*sin(r.pitch)+(.7+rand()*3.5)*force*(.72+depth*.32)*mix(1.25,.82,wall)
+        if(mist){v.vx*=.85;v.vz*=.85;v.vy=.35+v.vy*.4}
         // In deep or soft snow the cloud hangs and billows for a second or
         // more. On hardpack and ice it is gone almost at once.
-        v.hang=splash?clamp(load*depth*(.5+.5*p)+.5*soft)*(1-ice)*(1-wet):0
-        v.life=v.total=.33+rand()*.42+load*.14+.3*soft*rand()+v.hang*(.45+rand()*.7)
+        v.hang=mist?clamp(load*depth*(.5+.5*p)+.5*soft)*dry:0
+        v.life=v.total=mist?.7+rand()*.6+v.hang*(.5+rand()*.9):splash?.32+rand()*.38+.15*soft+.1*load:.33+rand()*.42+load*.14
         v.seed=rand()
         v.cloud=splash
-        v.size=splash?(.32+rand()*.64)*(.53+depth*.59)*(.48+p*.88):(.009+rand()**3*.041)*(1+1.6*wet)
-        v.opacity=splash?(.139+rand()*.28)*(.73+depth*.34):.56+rand()*.43
+        // A curl is small, dense and bright and opens as it slows. The mist
+        // behind it is wide and thin.
+        v.size=mist?(.3+rand()*.3)*(.6+.4*deep):splash?(.15+rand()*.2)*(.7+.45*deep)*(.6+.6*p)*(1+.45*wall):(.009+rand()**3*.041)*(1+1.6*wet)
+        v.grow=mist?1.9+.8*v.hang:2.1
+        v.drag=mist?1.2+.9*v.hang:2.6
+        v.opacity=mist?(.16+rand()*.15)*(.75+.25*deep)/(.6+.4*share):splash?(.36+rand()*.3)/(.6+.4*share):.56+rand()*.43
+      }
+      // The cloud itself. A turn at speed in deep or soft snow throws a few
+      // big, soft puffs to the outside that rise to the hip or the shoulder,
+      // hang for a second and go with the wind. Running straight leaves a
+      // lower plume behind, and packed snow gives a smaller spray.
+      const turn=clamp(.8*abs(r.edge)*(r.load||1)+.8*wall+.3*r.carve)
+      const deepK=clamp(.75*soft+4*(r.sink||0)+.5*r.off)*dry
+      const puffs=r.contact&&enabled?k*((10+38*turn)*deepK+22*turn*(1-deepK)*(1-.7*ice)*(1-wet)):0
+      this.billow=(this.billow||0)+puffs*share*dt
+      while(this.billow>=1){
+        this.billow--
+        const v=this.data[this.i++%budget.spray]
+        const s=abs(r.edge)>.08?-Math.sign(r.edge):rand()<.5?-1:1
+        const offset=s*(.2+rand()*.4),back=.15+.75*rand()
+        v.x=r.x+ca*offset-back*sa;v.z=-r.d+sa*offset+back*ca
+        v.y=r.y+.1+rand()*.22
+        // It keeps most of the rider's speed, so it opens beside and behind
+        // them where it can be seen, and is not left in the camera's face.
+        const out=(1.1+rand()*2.7)*s*(.3+.7*turn)*(.5+.5*k),keep=(.7+rand()*.2)*r.speed
+        v.vx=out*ca+keep*sa;v.vz=out*sa-keep*ca
+        v.vy=(1.4+rand()*2.3)*(.45+.55*turn)*mix(.6,1,deepK)
+        v.hang=mix(.3,1,deepK)
+        v.life=v.total=(.75+rand()*.6)*mix(.62,1.25,deepK)
+        v.cloud=true;v.seed=rand()
+        v.size=(.46+rand()*.36)*mix(.44,1,deepK)*(.55+.45*turn);v.grow=2.6;v.drag=1
+        v.opacity=(.24+rand()*.18)*mix(.85,1.1,deepK)/(.6+.4*share)
+      }
+      // Sunk in loose snow, the legs push a bow wave that boils up round the shins.
+      const sunk=r.contact&&enabled?clamp((r.sink||0)*7)*clamp(r.speed/5):0
+      this.wake=(this.wake||0)+sunk*150*share*dt
+      while(this.wake>=1){
+        this.wake--
+        const v=this.data[this.i++%budget.spray]
+        const side=(rand()-.5)*.62,ahead=.05+rand()*.55
+        v.x=r.x+ca*side+ahead*sa;v.z=-r.d+sa*side-ahead*ca
+        v.y=r.y+.04+rand()*.2
+        const keep=(.72+rand()*.2)*r.speed,out=(rand()-.5)*2.6+side*3
+        v.vx=keep*sa+out*ca;v.vz=-keep*ca+out*sa
+        v.vy=.5+rand()*1.5
+        v.hang=0;v.cloud=true;v.seed=rand()
+        v.life=v.total=.22+rand()*.25
+        v.size=(.1+rand()*.12)*(1+1.5*sunk*.25);v.grow=1.5;v.drag=2.4
+        v.opacity=(.3+rand()*.25)*sunk/(.6+.4*share)
       }
       const spray=this.spray
       let count=0
@@ -326,21 +401,24 @@ export class SnowFX{
         const age=1-v.life/v.total
         const hang=v.hang||0
         v.vy-=dt*(v.cloud?5.9*(1-.5*min(1,hang)):9.81)
-        const drag=1-(v.cloud?.89+.9*hang:.28)*dt
+        const drag=1-min(.9,(v.cloud?v.drag:.28)*dt)
         if(v.cloud){v.vx=windX+(v.vx-windX)*drag;v.vz=windZ+(v.vz-windZ)*drag}
         else{v.vx*=drag;v.vz*=drag}
         v.x+=v.vx*dt;v.y+=v.vy*dt;v.z+=v.vz*dt
         if(v.vy<0&&v.y<r.y-1.44-abs(r.d+v.z)*.83){v.life=0;continue}
         spray.position.setXYZ(count,v.x,v.y,v.z)
-        spray.custom.setXYZ(count++,v.size*(v.cloud?.38+age*(2.22+1.4*hang):1),v.opacity*(1-age*age)*smooth(.0,.068,age),v.seed)
+        spray.custom.setXYZ(count++,v.size*(v.cloud?.5+age*v.grow:1),v.opacity*(1-age*age)*smooth(.0,.068,age),v.seed)
       }
       spray.position.needsUpdate=spray.custom.needsUpdate=true
       spray.mesh.geometry.setDrawRange(0,count)
       spray.material.uniforms.focal.value=focal
     }
+    const cap=this.capFor(height)
+    for(const q of [this.spray,this.drift,this.snakes,this.shed])q.material.uniforms.cap.value=cap
     const drift=this.drift
     let count=enabled?(this.snow?(high?1800:890):high?210:100):0
-    count=Math.round(clamp(count*(.82+c.m.snow/83),0,1800))
+    count=Math.round(clamp(count*(.82+c.m.snow/83)*share,0,budget.flakes))
+    const flake=1.6-.6*share
     drift.material.uniforms.focal.value=focal
     const sx=cam.position.x,sy=cam.position.y,sz=cam.position.z
     const modulo=(x,span)=>x-span*Math.floor(x/span)
@@ -355,7 +433,7 @@ export class SnowFX{
       const pz=modulo(z+blowZ*carry-sz,30)-26
       const alpha=clamp((pz+26)/3)*(.26+.57*k)
       drift.position.setXYZ(i,sx+px,sy+py,sz+pz)
-      drift.custom.setXYZ(i,(this.snow?.017:.009)+k*.025,alpha,k)
+      drift.custom.setXYZ(i,((this.snow?.017:.009)+k*.025)*flake,alpha,k)
     }
     drift.mesh.geometry.setDrawRange(0,count)
     drift.position.needsUpdate=drift.custom.needsUpdate=true
@@ -364,7 +442,7 @@ export class SnowFX{
     const blowing=enabled?clamp((air.speed-driftThreshold)/3.4)*clamp(.5+c.m.snow/46):0
     let live=0
     if(blowing>.01){
-      const total=high?460:170
+      const total=Math.round((high?460:170)*share)
       snakes.material.uniforms.focal.value=focal
       const ax=-air.z,az=air.x
       for(let i=0;i<total;i++){
@@ -375,7 +453,7 @@ export class SnowFX{
         const wx=sx+px,wz=sz+pz
         const band=smooth(.3,.92,.5+.5*sin((wx*ax+wz*az)*.42+t*.55+1.7*sin((wx*air.x+wz*air.z)*.11+j*3)))
         const fade=clamp((pz+41)/6)*clamp((11-pz)/5)*clamp((22-abs(px))/5)
-        const alpha=blowing*band*fade*(.07+.19*k)*mix(.25,1,c.exposure(-wz))
+        const alpha=blowing*band*fade*(.07+.19*k)*mix(.25,1,c.exposure(-wz))*flake
         if(alpha<.004)continue
         snakes.position.setXYZ(live,wx,c.heightAt(wx,-wz)+.06+j*j*.5+.05*sin(t*3.1+k*9),wz)
         snakes.custom.setXYZ(live++,.42+.66*j,alpha,k)
