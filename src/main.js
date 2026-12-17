@@ -11,6 +11,7 @@ import {createSaga,cut} from './saga.js'
 import {Film} from './cutscene.js'
 import {World} from './world.js'
 import {Relief} from './relief.js'
+import {announce} from './signage.js'
 import {controls,draggable} from './input.js'
 import {makeCourse,mountains,atlasPeaks,timed,clamp} from './trails.js'
 import {parseDay} from './day.js'
@@ -669,6 +670,7 @@ function start(inStory=false){
   resetClock()
   updateHUD()
   if(rider.tech<full)message(stageName(player.board,rider.tech),'',2.6)
+  announce(runUI.notify,course)
 }
 // A name over every other rider in view: who it is, their job and how far.
 function raceLabels(){

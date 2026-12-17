@@ -2,7 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import {makeCourse} from '../src/trails.js'
 import {spawn,tick,still,step} from '../src/physics.js'
-import {chase} from '../src/camera.js'
+import {chase,slope} from '../src/camera.js'
 import {classic,stand} from './camera-classic.js'
 
 const deg=Math.PI/180
@@ -197,4 +197,41 @@ test('in a tree run the camera does not leap from one side of a trunk to the oth
     prev=v;px=r.x;hits=r.hits
   }
   assert.ok(leaps<=1,`${leaps} sideways leaps of the camera`)
+})
+
+// Where a point lands up the screen (-1 bottom edge, 1 top), and whether it is in front.
+function upward(v,x,y,d){
+  const dx=x-v.x,dz=-d-v.z,dy=y-v.y,cy=Math.cos(v.yaw),sy=Math.sin(v.yaw)
+  const z1=sy*dx+cy*dz,y2=Math.cos(v.pitch)*dy+Math.sin(v.pitch)*z1,z2=-Math.sin(v.pitch)*dy+Math.cos(v.pitch)*z1
+  return z2<0?y2/-z2/Math.tan(v.fov*deg/2):NaN
+}
+test('a steep run looks steep: neither view cancels the whole pitch, and the rider stays in the picture',()=>{
+  // How far each view looks down the slope, against the slope itself, on a blue and on the black beside it.
+  const lean=(route,mode)=>{
+    const c=makeCourse(0,route,{},'free'),tape=record(c,()=>({steer:0}),30)
+    const run=play(tape,c,camera(mode)).filter(q=>q.r.time>4)
+    return run.reduce((a,q)=>a+q.v.pitch+Math.atan((c.middle(q.r.d+3)-c.middle(q.r.d+23))/20),0)/run.length
+  }
+  const steeper=mode=>lean(3,mode)-lean(0,mode),now=slope.eyes+','+slope.chase
+  for(const mode of ['eyes','follow']){
+    const shown=steeper(mode)
+    Object.assign(slope,{eyes:1,chase:1})
+    const then=steeper(mode)
+    Object.assign(slope,{eyes:+now.split(',')[0],chase:+now.split(',')[1]})
+    // The helmet view used to give the same answer on both, to a tenth of a degree.
+    assert.ok(shown>1.2*deg&&shown-then>.6*deg,`${mode}: the black looks ${(shown/deg).toFixed(2)} degrees steeper than the blue, ${(then/deg).toFixed(2)} before`)
+  }
+  // On the steepest pitch, on the flats, over the park kicker and through a jump the
+  // rider stays well inside the chase picture, and the helmet view still sees the snow ahead.
+  for(const [m,route,mode] of [[0,3,'free'],[0,4,'free'],[5,2,'park'],[1,3,'race']]){
+    const c=makeCourse(m,route,{},mode),tape=record(c,r=>({steer:0,jump:r.time%7<.02}),90)
+    for(const {v,r} of play(tape,c,camera('follow')).filter(q=>q.r.time>1)){
+      const y=upward(v,r.x,r.y+.9,r.d)
+      assert.ok(y>-.75&&y<.6,`${c.m.name} ${c.name} ${mode} rider at ${y.toFixed(2)} up the screen at ${r.d.toFixed(0)} m`)
+    }
+    for(const {v,r} of play(tape,c,camera('eyes')).filter(q=>q.r.time>1&&q.r.contact)){
+      const d=r.d+12,y=upward(v,c.center(d),c.heightAt(c.center(d),d),d)
+      assert.ok(y>-.9&&y<.8,`${c.m.name} ${c.name} ${mode} helmet sees the snow 12 m ahead at ${y.toFixed(2)}`)
+    }
+  }
 })
