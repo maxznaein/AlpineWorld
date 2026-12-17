@@ -305,6 +305,12 @@ function snowMaterial(assets,c){
       float cordFreq=stripe*143.+.52*surface.r;
       float grooves=(1.-smoothstep(.010,.042,footprint))*(1.-fresh*.86)*(1.-ice)*(1.-.7*crust);
       float cord=(sin(cordFreq)*.044+sin(2.*cordFreq)*.011)*grooves*cordK;
+      #if SNOW_DETAIL > 0
+        // Further off the corduroy still reads, as fine streaks down the fall line.
+        float bands=(1.-smoothstep(.03,.15,footprint))*smoothstep(.006,.03,footprint)*(1.-fresh*.86)*(1.-ice)*(1.-.7*crust)*cordK;
+        float bandPhase=stripe*35.75+.4*detail.g;
+        cord+=sin(bandPhase)*.021*bands;
+      #endif
       float marks=pow(abs(cos(stripe*.927)),164.);
       #if SNOW_DETAIL > 0
         float seam=pow(abs(cos(stripe*.927+.068)),124.);
@@ -427,6 +433,9 @@ function snowMaterial(assets,c){
       #include <normal_fragment_maps>
       vec2 wrinkle=(hollows.rg-.50)*(.084+.47*fresh)+(bumps.rg-.50)*(.099+.25*fresh);
       wrinkle.x+=cos(cordFreq)*grooves*.062*cordK;
+      #if SNOW_DETAIL > 0
+        wrinkle.x+=cos(bandPhase)*bands*.036;
+      #endif
       wrinkle+=blow*.15*windMask*ribSlope;
       wrinkle+=crags*.42*(surface.rg-.5);
       wrinkle.x+=sign(vTrail.x)*windrow*.32*((border+.55)<0.?1.:-1.);
@@ -458,8 +467,14 @@ function snowMaterial(assets,c){
           float seed=fract(sin(dot(cell,vec2(127.1,311.7)))*43758.5);
           float facet=fract(seed*17.3+dot(toEye,vec3(9.7,13.1,7.3))*(1.5+seed*3.));
           float close=1.-smoothstep(9.,34.,glintDist);
-          float sparkle=step(.94,seed)*smoothstep(.9,1.,1.-abs(facet-.5)*2.)*close*(1.-crags)*(1.-ice)*(.5+highlight)*(.7+.6*fresh)*(1.-.85*wet);
-          outgoingLight+=vec3(sparkle*2.2)*reflectedLight.directDiffuse;
+          // Full detail: more crystals catch the light, and brighter.
+          #if SNOW_DETAIL > 1
+            const vec2 glint=vec2(.9,3.);
+          #else
+            const vec2 glint=vec2(.94,2.2);
+          #endif
+          float sparkle=step(glint.x,seed)*smoothstep(.9,1.,1.-abs(facet-.5)*2.)*close*(1.-crags)*(1.-ice)*(.5+highlight)*(.7+.6*fresh)*(1.-.85*wet);
+          outgoingLight+=vec3(sparkle*glint.y)*reflectedLight.directDiffuse;
         }
       #endif
       #if NUM_DIR_LIGHTS > 0
