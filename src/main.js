@@ -202,6 +202,8 @@ async function connectRoom(host,resort=false){
 // between. It borrows the piste map choice the way a career job does and
 // hands it back through leaveCareer. Rooms never enter it.
 const roam=createRoam({getItem:key=>localStorage.getItem(key),setItem:(key,value)=>localStorage.setItem(key,value)})
+// Whoever has won the Games has nothing left to learn, on either.
+if(roam.open()){technique.atLeast(false,full);technique.atLeast(true,full)}
 const roamStay=['pause','resume','camera','help','credits','options','close','sound','set','cam','quality','lift-skip']
 let roamPeak=0
 function roamLeave(){roam.stop();leaveCareer()}

@@ -23,6 +23,20 @@ The owner uploaded ChatGPT's 2.5 edition to GitHub `main` as three ZIPs and aske
 - **Results.** <!-- FINAL-NUMBERS -->
 - **Not verified.** Nobody has played the resort by hand, and nothing has run over a real network or a real hosted database: every check used the in-memory service on one machine. Job limits are tuned against scripted riders. In ski school the pupils follow behind the instructor, so the chase camera mostly does not show them. The hosted deployment itself is untested here.
 
+### Learning to ski (2026-12-17)
+
+The owner asked for a rider who gets better over time: snowplough first, then parallel, then carving.
+
+- **Stages.** Five for each sport (`src/technique.js`). Skis: snowplough, plough turns, parallel turns, carving, race carving. Board: side slip, skidded turns, linked turns, carving, race carving. The top stage is the physics exactly as it was.
+- **What a stage changes.** `stages` in `src/physics.js` gives each of the four lower stages five numbers: edge hold, how quickly the feet answer, how low a tuck goes, how much plough (or side slip) is held and how much of every turn is skidded. `tick()` reads `r.tech` (0 to 3; absent or 4 changes nothing, so every existing test and pilot rides as before). A plough is held all the way at stage 0 and opens only in the turn at stage 1; it adds drag that grows with speed, so a beginner stays under 40 km/h on a green. `r.wedge` drives the stance in `src/rider.js` (the braking wedge, held).
+- **How it is earned.** Practice points per run: 3 for a linked turn, 1 per 100 m, 20 for finishing, 10 more for no falls, less 5 a fall, at most 400. Stages at 250, 700, 1,600 and 3,000 points: about 2, 6, 12 and 23 ordinary runs. Skis and board are counted separately. Stored under `alpineworld.technique.v1`. Grooming and rescue shifts earn nothing.
+- **Where it applies.** Solo free rides, every race mode and the Winter Atlas ride with the earned stage. Fall Line rides with what a child of that age can do (`byAge`: plough at six, plough turns at seven, parallel from eight, carving from thirteen, everything from fifteen) and those years are then kept as earned. One winter at Vento and all online play ride with everything.
+- **Shown.** The stage name as a run starts, a card on the results screen (practice gained, bar to the next stage, a line of teaching on reaching one), a line in Settings and a section in How to play.
+- **Switch.** Settings, "Learn technique as you ride", on by default. Off opens full carving at once.
+- **Existing players.** A save from before this pass starts at snowplough in free play. A save that has won Fall Line has every stage on both, and one part-way through gets its age's stage at the next story job; the switch is there for anybody who would rather not.
+- **Tests.** `tests/technique.test.js` (9): stage order by distance covered, plough held or opened, no tuck for a beginner, every stage reaches the bottom of a green and a black, practice counting, marks, storage, story ages. In the browser: a first run in each stage, and the first nine Fall Line jobs with the scripted rider at their ages, all passed.
+- **Not verified.** How the stages feel in the hand, and whether 23 runs to the top stage is the right length. Medal times are unchanged, so gold is out of reach until carving. Remote riders are not drawn in a plough because online play is at full technique.
+
 ### Boarding the lifts (2026-12-17)
 
 Every lift ride now starts with getting on, and it has to be timed.

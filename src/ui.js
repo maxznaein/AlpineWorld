@@ -245,6 +245,11 @@ export function help(){
       <p><b>Free ride</b> · Explore the slope without gates or penalties.</p>
       <p><b>Moguls</b> · Turn through the troughs, pop off crests or traverse to the smooth edges for a break.</p>
       <p><b>Snow park</b> · Line up with the ramps. Jump and hold a turn in the air to spin. Land straight for points.</p>
+      <h3>Learning to ski</h3>
+      <p>Nobody starts out carving. On skis you begin in a snowplough, then learn plough turns, parallel turns, carving and race carving. On a board it is a side slip, skidded turns, linked turns and carving. Each stage holds more edge, turns quicker and tucks lower.</p>
+      <p>Linked turns, distance and finished runs are practice, and the results screen shows how far the next stage is. Skis and board are learned separately. Fall Line rides with what a child of that age can do, and online everybody has everything. Settings can open it all at once.</p>
+      <h3>Getting on a lift</h3>
+      <p>Press the button, or Space, as the carrier reaches the line: grab the hanger, sit as the chair arrives, step in while the cabin doors are open. A miss only costs you one carrier, and the liftie helps after two.</p>
       <h3>Snow, wind and edges</h3>
       <p>Grey-blue patches are ice: edges hold far less there. Soft piles near the sides are slow. Above the trees the wind packs a rippled crust and a headwind costs speed.</p>
       <p>An edge only holds so much. Ask for more at speed and the turn opens out and skids. With steering assist off, forcing a turn on ice puts you on your hip.</p>
