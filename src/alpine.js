@@ -3,6 +3,8 @@ import {PI,vec,put,group,canvasTexture,Parts,disposeTree} from './mesh.js'
 import {clamp, mix, smooth, random} from './trails.js'
 import {lights} from './day.js'
 import {dragLine} from './chairlift.js'
+import {PowderShade,powderShadeShader} from './snow-shade.js'
+import {crustShader,scuffed} from './snow-crust.js'
 
 const rad=PI/180
 // The light tables live with the day model, which blends them by the hour.
@@ -23,11 +25,11 @@ export function getTexture(name,sRGB=true,repeat=false){
   return textures[name]
 }
 export async function loadSceneAssets(m){
-  const [range,spruce,noise,sastrugi,boughs]=await Promise.all([getTexture(m.id+'.webp'),getTexture('spruce.webp'),getTexture('frost.webp',false,true),getTexture('sastrugi.webp',false,true),getTexture('boughs.webp')])
-  return {range,spruce,noise,sastrugi,boughs}
+  const [range,spruce,noise,sastrugi,boughs,cutSnow]=await Promise.all([getTexture(m.id+'.webp'),getTexture('spruce.webp'),getTexture('frost.webp',false,true),getTexture('sastrugi.webp',false,true),getTexture('boughs.webp'),getTexture('cut-snow.webp',false,true)])
+  return {range,spruce,noise,sastrugi,boughs,cutSnow}
 }
 export function clearOldRanges(m){
-  for(const id of Object.keys(textures))if(![m.id+'.webp','spruce.webp','frost.webp','sastrugi.webp','boughs.webp'].includes(id)){
+  for(const id of Object.keys(textures))if(![m.id+'.webp','spruce.webp','frost.webp','sastrugi.webp','boughs.webp','cut-snow.webp'].includes(id)){
     textures[id].then(v=>v.dispose()).catch(()=>{})
     delete textures[id]
   }
@@ -59,6 +61,11 @@ export function sunShade(c){
     at:(x,y,z)=>smooth(-soft,soft,y-line-slant*x+5*sin(z*.021+x*.013)+3*sin(z*.057-x*.031+1.7)+1.6*sin(x*.11+z*.083))}
   shades.set(c,s)
   return s
+}
+// Where the sun stands for a course, as the sky draws it and the lights use it.
+export function sunVector(c){
+  const set=c.m.light||lightSets[c.m.weather]
+  return vec(Math.sin(set[8]*rad),Math.tan(set[9]*rad),-Math.cos(set[8]*rad)).normalize()
 }
 const skyVS=`
 varying vec3 vRay;
@@ -157,7 +164,7 @@ export class Atmosphere{
     scene.fog=new T.FogExp2(mist,density)
     this.night=w===5
     const linearColor=c=>({value:new T.Color(c).convertLinearToSRGB()})
-    const sunDir=vec(Math.sin(az*rad),Math.tan(alt*rad),-Math.cos(az*rad)).normalize()
+    const sunDir=sunVector(course)
     this.material=new T.ShaderMaterial({
       vertexShader:skyVS, fragmentShader:skyFS,
       depthWrite:false,depthTest:true,side:T.BackSide,
@@ -219,18 +226,27 @@ export class Atmosphere{
 export const rocks={vento:['#6e5a43','#c9b190'],arolla:['#544c45','#a39582'],kestrel:['#5c5143','#b3a288'],asahi:['#3a3837','#77706a'],lumiere:['#6b4f3a','#c29f7c'],
   boreal:['#343a44','#77818e'],tasman:['#4b4c4d','#989a98'],cairn:['#5d4c48','#a8928a'],condor:['#6a4636','#b98a68']}
 // What the snow shader spends at each level of detail. Lite reads three
-// textures where the others read five, draws fewer old carves and leaves
-// out glitter, litter, grass and buried tracks. Colours, ice, corduroy and
-// the rider's own tracks are the same at every level.
+// textures, draws fewer old carves and leaves out glitter, litter, grass,
+// buried tracks, the day's scuffs and the plume's shade. Standard reads
+// eight: two more of grain, two of the carved-snow map and one of the
+// plume's shade map near the rider. Full reads that map four times more to
+// round the little banks. Colours, ice, corduroy and the rider's own tracks
+// are the same at every level.
 export const snowDetail=level=>({SNOW_DETAIL:level,SNOW_CARVES:[3,5,7][level]})
 const detailLevel=level=>level>=2?2:level>=1||level==null?1:0
-function snowMaterial(assets,c){
+const noShade=new T.Vector4(0,0,0,0)
+function snowMaterial(assets,c,plume){
   const mat=new T.MeshLambertMaterial({color:0xfdfefc,vertexColors:false})
   mat.defines=snowDetail(1)
   const m=c.m
   mat.onBeforeCompile=shader=>{
     shader.uniforms.snowNoise={value:assets.noise}
     shader.uniforms.smallDrifts={value:assets.sastrugi}
+    // Above lite only: the carved-snow map and the plume's shade map. The
+    // holders are the field's own, so a change of level swaps what they hold.
+    shader.uniforms.cutSnow={value:assets.cutSnow}
+    shader.uniforms.scuff={value:scuffed(c)}
+    Object.assign(shader.uniforms,plume)
     shader.uniforms.nightLights={value:m.weather===5?1:0}
     // The day's wear on the piste. With no day chosen these are neutral.
     const day=c.day
@@ -269,6 +285,10 @@ function snowMaterial(assets,c){
       uniform vec4 tow;
       // Wrapped before hashing, so cells a kilometre down the run keep their precision.
       float cellHash(vec2 p){p=mod(p,vec2(1021.,509.));return fract(sin(dot(p,vec2(12.9898,78.233)))*43758.5453);}
+      #if SNOW_DETAIL > 0
+      ${crustShader}
+      ${powderShadeShader}
+      #endif
     `+sunGLSL+shader.fragmentShader
     shader.fragmentShader=shader.fragmentShader.replace('#include <color_fragment>',`
       vec2 at=vec2(vCoord.x,-vCoord.z);
@@ -362,6 +382,23 @@ function snowMaterial(assets,c){
         }
       }
       carveGroove*=carveFade;carveLip*=carveFade;carveTilt*=carveFade;
+      #if SNOW_DETAIL > 0
+        // Near the rider the plume paints a small map: its two shadows, the
+        // snow it piles into banks and the snow it presses flat.
+        vec4 airborne=sprayShade(at);
+        float pressed=airborne.a*.68,piled=airborne.b;
+        // Between the clean carves a worn piste is scuffed all over. Ice,
+        // fresh corduroy, new snow and the powder beside the piste are not,
+        // and the cuts are gone before they can shimmer in the distance.
+        float groundAA=length(fwidth(at));
+        float cutK=scuff*(1.-smoothstep(.035,.186,groundAA))*(1.-powder)*(1.-ice)*(1.-.5*crust)*(1.-towLane)*(1.-.83*pressed)
+          *mix(.5,1.1,smoothstep(.26,.76,detail.r*.33+.67*macrograin.g));
+        vec3 scuffs=vec3(0.);
+        if(cutK>.004)scuffs=cutSurface(at,vTrail.x,macrograin,detail)*cutK;
+        // A ski that crosses corduroy rubs the ribs out.
+        float rubbed=1.-min(.8,5.*abs(scuffs.b));
+        grooming*=rubbed;
+      #endif
       float granules=(surface.r-.5)*.108+(surface.g-.5)*.071+(surface.b-.5)*.18;
       float frost=(detail.g-.5)*(.085+.096*fresh)+(macrograin.r-.5)*(.067+.133*fresh);
       float relief=(hollows.b-.5)*(.102+.225*fresh)+(bumps.b-.5)*(.061+.112*fresh);
@@ -394,8 +431,17 @@ function snowMaterial(assets,c){
       // Water between the grains swallows light, and old dirt comes up.
       value*=1.-wet*(.085+.07*(macrograin.g-.35)+.05*(surface.r-.5));
       value*=1.-.133*smoothstep(.0,.35,powder)*(1.-smoothstep(.45,1.,powder));
+      #if SNOW_DETAIL > 0
+        // A little bank is brightest on top and stands in its own soft shade.
+        float skirt=smoothstep(0.,.3,piled)*(1.-smoothstep(.3,.8,piled));
+        value+=scuffs.b*.3-.03*smoothstep(.11,.34,-scuffs.b)+piled*(.13+.2*(surface.r-.5))-.07*skirt-.13*pressed;
+      #endif
       vec3 snow=mix(mix(vec3(.952,.983,1.),vec3(.955,.955,.93),wet*.7),vec3(.82,.93,1.02),ice)*value;
       snow.rg*=1.-.074*smoothstep(.52,.93,1.-hollows.b);
+      #if SNOW_DETAIL > 0
+        snow.rg*=1.-.1*max(0.,-scuffs.b)-.07*skirt;
+        snow*=mix(vec3(1.),vec3(.86,.94,1.),pressed);
+      #endif
       // Tilted beds: the rock steps down in bands, and snow lies on every ledge.
       // Only worked out where rock shows, which is a small part of the picture.
       vec3 rock=vec3(0.);
@@ -413,7 +459,7 @@ function snowMaterial(assets,c){
       // Dead grass and weed stalks stand through thin snow on steep banks.
       #if SNOW_DETAIL > 0
         vec2 clump=at*2.6;
-        float clumpAA=fwidth(clump.x),eyeDist=length(vViewPosition);
+        float clumpAA=fwidth(clump.x);
         float bank=smoothstep(.02,.08,slope)*(1.-crags)*smoothstep(2.2,6.5,border)*(1.-towLane);
         float patchy=bank*min(1.,bare*1.7)*smoothstep(.42,.58,macrograin.r*.55+detail.b*.45+.12*bare);
         if(patchy>.001&&clumpAA<.26){
@@ -422,29 +468,34 @@ function snowMaterial(assets,c){
           float tuft=step(1.-.42*patchy,fract(th*13.7))*(1.-smoothstep(.04,.14+.26*fract(th*5.1),length(fract(clump)-.5-(vec2(th,fract(th*7.3))-.5)*.6)+.4*(surface.r-.5)))*(1.-smoothstep(.06,.26,clumpAA));
           snow=mix(snow,vec3(.17,.14,.075)*(.45+1.2*surface.g),tuft*.8);
         }
-        // Needles and twigs shed by the firs lie on the snow near the forest.
-        // They lie every way up, thick under the trees and few on the groomed piste.
-        if(eyeDist<12.){
-          float near=1.-smoothstep(3.,12.,eyeDist);
-          vec2 lay=mix(at,at.yx,step(.5,fract(floor(at.x*1.9)*.37+floor(at.y*1.3)*.61)));
-          vec2 twig=floor(lay*vec2(130.,24.)+vec2(0.,lay.x*5.));
-          float fleck=step(1.-.014*litter*(.05+smoothstep(-3.5,1.5,border)+.5*towLane),cellHash(twig));
-          snow=mix(snow,vec3(.15,.115,.07),.62*fleck*near*(1.-smoothstep(22.,34.,border)));
-        }
+        // Twigs shed by the firs lie on the snow near the forest, thick under
+        // the trees, few on the groomed piste and half buried when it snows.
+        float twigs=pineScatter(at,litter*(.04+.96*smoothstep(-3.5,1.5,border)+.4*towLane)*(1.-smoothstep(22.,34.,border))*(1.-.6*fall),groundAA);
+        snow=mix(snow,vec3(.11,.092,.06),.85*twigs*(1.-pressed));
       #endif
       diffuseColor.rgb=mix(snow,rock,rockMask);
       float fresnel=1.-clamp(dot(normalize(vViewPosition),normalize(vNormal)),0.,1.);
     `).replace('#include <normal_fragment_maps>',`
       #include <normal_fragment_maps>
       vec2 wrinkle=(hollows.rg-.50)*(.084+.47*fresh)+(bumps.rg-.50)*(.099+.25*fresh);
-      wrinkle.x+=cos(cordFreq)*grooves*.062*cordK;
       #if SNOW_DETAIL > 0
-        wrinkle.x+=cos(bandPhase)*bands*.085;
+        wrinkle.x+=(cos(cordFreq)*grooves*.062*cordK+cos(bandPhase)*bands*.085)*rubbed;
+      #else
+        wrinkle.x+=cos(cordFreq)*grooves*.062*cordK;
       #endif
       wrinkle+=blow*.15*windMask*ribSlope;
       wrinkle+=crags*.42*(surface.rg-.5);
       wrinkle.x+=sign(vTrail.x)*windrow*.32*((border+.55)<0.?1.:-1.);
       wrinkle.x+=carveTilt*.26*(1.-crags);
+      #if SNOW_DETAIL > 0
+        wrinkle=wrinkle*(1.-.58*pressed)+scuffs.rg*.9;
+        // Thrown snow lies rough. Full detail reads the map four times more
+        // for the slope of the little banks; standard shades them by brightness alone.
+        wrinkle+=piled*(surface.rg-.5)*.5;
+        #if SNOW_DETAIL > 1
+          if(piled+airborne.a>.008)wrinkle+=clamp(driftGradient(at),-1.5,1.5)*.8;
+        #endif
+      #endif
       wrinkle*=(1.-.82*ice)*(1.+.5*wet);
       normal=normalize(normal+mat3(viewMatrix)*vec3(-wrinkle.x,0.,-wrinkle.y));
     `).replace('#include <aomap_fragment>',`
@@ -454,7 +505,12 @@ function snowMaterial(assets,c){
       float sunny=sunEdge.x>-8000.?sunReach(vCoord):1.;
       #if NUM_DIR_LIGHTS > 1
         vec3 skyFill=saturate(dot(normal,directionalLights[1].direction))*directionalLights[1].color*BRDF_Lambert(diffuseColor.rgb);
-        reflectedLight.directDiffuse=skyFill+max(reflectedLight.directDiffuse-skyFill,0.)*sunGain*sunny*mix(vec3(1.),vec3(1.6,1.72,1.48),sunEdge.w);
+        #if SNOW_DETAIL > 0
+          // The plume stands between the sun and the snow behind it.
+          reflectedLight.directDiffuse=skyFill+max(reflectedLight.directDiffuse-skyFill,0.)*sunGain*sunny*mix(vec3(1.),vec3(1.6,1.72,1.48),sunEdge.w)*(vec3(1.)-vec3(.62,.5,.36)*airborne.g);
+        #else
+          reflectedLight.directDiffuse=skyFill+max(reflectedLight.directDiffuse-skyFill,0.)*sunGain*sunny*mix(vec3(1.),vec3(1.6,1.72,1.48),sunEdge.w);
+        #endif
       #endif
       // An eye that has settled on sunlit snow sees less of the skylight in it.
       reflectedLight.indirectDiffuse*=1.-.45*sunEdge.w*sunny;
@@ -478,7 +534,7 @@ function snowMaterial(assets,c){
           #else
             const vec2 glint=vec2(.94,2.2);
           #endif
-          float sparkle=step(glint.x,seed)*smoothstep(.9,1.,1.-abs(facet-.5)*2.)*close*(1.-crags)*(1.-ice)*(.5+highlight)*(.7+.6*fresh)*(1.-.85*wet);
+          float sparkle=step(glint.x,seed)*smoothstep(.9,1.,1.-abs(facet-.5)*2.)*close*(1.-crags)*(1.-ice)*(.5+highlight)*(.7+.6*fresh+.8*piled)*(1.-.85*wet);
           outgoingLight+=vec3(sparkle*glint.y)*reflectedLight.directDiffuse;
         }
       #endif
@@ -509,6 +565,10 @@ function snowMaterial(assets,c){
         float flood=exp(-.007*along*along-.008*across*across);
         outgoingLight+=nightLights*vec3(.453,.534,.609)*flood*(1.-smoothstep(11.,27.,abs(vTrail.x)))*value;
       }
+      #if SNOW_DETAIL > 0
+        // Under the plume itself the snow is shaded from the whole sky.
+        outgoingLight*=vec3(1.)-vec3(.4,.31,.16)*airborne.r;
+      #endif
       #include <opaque_fragment>
     `)
   }
@@ -551,9 +611,14 @@ function snowChunk(parent,course,d0,material){
 export class SnowField{
   constructor(scene,course,assets){
     this.root=group(scene)
-    this.material=snowMaterial(assets,course)
-    this.maps=[assets.noise,assets.sastrugi]
+    // The plume's shade map (snow-shade.js). The spray paints it every frame
+    // through `powderShade`, which is null at lite: nothing to paint, upload or read.
+    this.light=[sunVector(course),course.grade]
+    this.plume={powderRect:{value:noShade},powderShadow:{value:null}}
+    this.material=snowMaterial(assets,course,this.plume)
+    this.maps=[assets.noise,assets.sastrugi,assets.cutSnow]
     this.detail=1
+    this.shade()
     this.filter()
     this.sections=[]
     for(let d=-28;d<course.length+290;d+=90){
@@ -569,15 +634,28 @@ export class SnowField{
     this.detail=level
     Object.assign(this.material.defines,snowDetail(level))
     this.material.needsUpdate=true
+    this.shade()
     this.filter()
+    // Lite never reads the carved-snow map, so its copy on the graphics card can go.
+    if(!level)this.maps[2]?.dispose()
+  }
+  shade(){
+    if(!this.detail===!this.powderShade)return
+    this.powderShade?.dispose()
+    const s=this.powderShade=this.detail?new PowderShade(...this.light):null
+    this.plume.powderRect.value=s?s.uv:noShade
+    this.plume.powderShadow.value=s?s.texture:null
   }
   // Anisotropic filtering keeps the grain sharp far down the piste and is
-  // the dearest part of every texture read, so lite does without. The two
-  // maps are shared between mountains, so each field sets them for itself.
+  // the dearest part of every texture read, so lite does without. The
+  // carved-snow map fades out a few metres off, so below full it gets by on
+  // half. The maps are shared between mountains, so each field sets them for itself.
   filter(){
-    const want=this.detail?4:1
-    for(const map of this.maps)if(map&&map.anisotropy!==want){map.anisotropy=want;map.needsUpdate=true}
+    this.maps.forEach((map,i)=>{
+      const want=this.detail?i===2&&this.detail<2?2:4:1
+      if(map&&map.anisotropy!==want){map.anisotropy=want;map.needsUpdate=true}
+    })
   }
   update(d){for(const q of this.sections)q.g.visible=q.d<d+284&&q.d+90>d-16}
-  dispose(){disposeTree(this.root)}
+  dispose(){this.powderShade?.dispose();this.powderShade=null;disposeTree(this.root)}
 }
