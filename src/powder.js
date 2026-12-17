@@ -145,12 +145,12 @@ class Tracks{
 }
 const particleVertex=`
 attribute vec3 custom;
-uniform float focal;
+uniform float focal,cap;
 varying vec3 sprite;
 void main(){
  vec4 pt=modelViewMatrix*vec4(position,1.);
  float size=custom.x*focal/max(.25,-pt.z);
- gl_PointSize=clamp(size,1.1,274.);
+ gl_PointSize=clamp(size,1.1,cap);
  sprite=vec3(custom.y*smoothstep(.24,1.18,-pt.z),custom.z,custom.x);
  gl_Position=projectionMatrix*pt;
 }`
@@ -179,7 +179,7 @@ function particles(parent,maxCount,tint,noise,order){
   geometry.setAttribute('position',position)
   geometry.setAttribute('custom',custom)
   const material=new T.ShaderMaterial({
-    uniforms:{tint:{value:new T.Color(tint)},grain:{value:noise},focal:{value:700}},
+    uniforms:{tint:{value:new T.Color(tint)},grain:{value:noise},focal:{value:700},cap:{value:274}},
     vertexShader:particleVertex,fragmentShader:particleFragment,depthWrite:false,transparent:true
   })
   const mesh=new T.Points(geometry,material)
@@ -188,6 +188,10 @@ function particles(parent,maxCount,tint,noise,order){
   parent.add(mesh)
   return {mesh,position,custom,material}
 }
+// The most particles alive at once at each level of detail, and the widest
+// a sprite may be drawn in pixels. Lite (0) halves every count and makes up
+// for it with slightly larger, denser sprites; 1 and 2 are the full effect.
+export const fxBudget=level=>level>0?{spray:860,flakes:1800,grains:460,clumps:280,share:1,cap:274}:{spray:430,flakes:900,grains:230,clumps:140,share:.5,cap:170}
 export class SnowFX{
   constructor(parent,c,assets){
     this.root=group(parent)
@@ -221,6 +225,17 @@ export class SnowFX{
     }))
     this.contact.castShadow=false
     this.contact.renderOrder=5
+    this.setDetail(1)
+  }
+  // 0 lite, 1 standard, 2 full. Particles already in the air finish their flight.
+  setDetail(level){
+    level=level>=2?2:level>=1||level==null?1:0
+    if(level===this.detail)return
+    this.detail=level
+    const b=this.budget=fxBudget(level)
+    for(const k of ['spray','drift','snakes','shed'])this[k].material.uniforms.cap.value=b.cap
+    for(let i=b.spray;i<this.data.length;i++)this.data[i].life=0
+    for(let i=b.clumps;i<this.clumps.length;i++)this.clumps[i].life=0
   }
   reset(){
     this.tracks.reset()
@@ -231,9 +246,10 @@ export class SnowFX{
     this.residue=0
   }
   burst(r,n,depth){
-    const rand=this.rng
+    const rand=this.rng,b=this.budget
+    n=Math.ceil(n*b.share)
     for(let j=0;j<n;j++){
-      const v=this.data[this.i++%this.data.length]
+      const v=this.data[this.i++%b.spray]
       const a=rand()*6.283,out=1.2+rand()*3.4,cloud=rand()<.55
       v.x=r.x+sin(a)*.3;v.z=-r.d+cos(a)*.5;v.y=r.y+.06
       v.vx=sin(a)*out+sin(r.yaw)*r.speed*.5
@@ -244,15 +260,15 @@ export class SnowFX{
       v.seed=rand()
       v.cloud=cloud
       v.size=cloud?(.4+rand()*.7)*(.5+depth*.5):.012+rand()**3*.04
-      v.opacity=cloud?.2+rand()*.25:.6+rand()*.4
+      v.opacity=cloud?(.2+rand()*.25)/(.6+.4*b.share):.6+rand()*.4
     }
   }
   // A branch lets go: a soft cloud that drifts downwind and a few heavier
   // lumps that drop straight through it.
   puff(x,y,z,h=8){
-    const rand=this.rng,n=5+Math.floor(rand()*5+h*.4)
+    const rand=this.rng,b=this.budget,n=Math.ceil((5+Math.floor(rand()*5+h*.4))*b.share)
     for(let j=0;j<n;j++){
-      const v=this.clumps[this.clump++%this.clumps.length]
+      const v=this.clumps[this.clump++%b.clumps]
       const lump=j<2
       v.x=x+(rand()-.5)*h*.2;v.y=y+(rand()-.5)*h*.12;v.z=z+(rand()-.5)*h*.2
       v.vx=(rand()-.5)*.7;v.vz=(rand()-.5)*.7;v.vy=-.3-rand()*.9
@@ -265,7 +281,7 @@ export class SnowFX{
   }
   tick(dt,t,cam,r,ride,angle,height,high=true,enabled=true){
     const focal=height*.5/Math.tan(cam.fov*Math.PI/360)
-    const c=this.c,rand=this.rng
+    const c=this.c,rand=this.rng,budget=this.budget,share=budget.share
     // One sample of the course wind at the camera moves every loose particle.
     const air=c.wind.sample(this.windTime??t,cam.position.x,cam.position.z,c.exposure(-cam.position.z),this.air)
     const windX=air.x*air.speed,windZ=air.z*air.speed
@@ -286,14 +302,14 @@ export class SnowFX{
       const p=clamp(.5*r.carve+.3*abs(r.edge)*(r.load||1)+r.land*1.19+r.off*.82+.35*abs(r.skid||0)+.62*slip+down)
       const depth=(.6+load*.8)*(c.mode==='free'?1.37:1)*(1+.9*soft+.5*r.off+1.6*(r.sink||0))*(1-.72*ice)*(1-.3*wet)
       const rate=(108+598*p+315*r.land+500*down)*k*(r.board?1.22:1)*(high?1:.55)*(.59+depth*.51)*(1-.45*ice)
-      if(r.contact&&enabled)this.residue+=rate*dt
+      if(r.contact&&enabled)this.residue+=rate*share*dt
       // The moment of landing throws a ring of snow out from under the feet.
       if(r.land>.3&&this.landed<.12&&enabled)this.burst(r,22+Math.round(40*r.land*(.5+depth*.5)),depth)
       this.landed=r.land
       const ca=cos(r.yaw),sa=sin(r.yaw)
       while(this.residue>=1){
         this.residue--
-        const v=this.data[this.i++%this.data.length]
+        const v=this.data[this.i++%budget.spray]
         let s=rand()<.5?-1:1
         if(rand()<abs(r.edge)*.86)s=-Math.sign(r.edge)
         // Wet snow comes off the edge in heavy clots, not in a cloud.
@@ -316,7 +332,7 @@ export class SnowFX{
         v.seed=rand()
         v.cloud=splash
         v.size=splash?(.32+rand()*.64)*(.53+depth*.59)*(.48+p*.88):(.009+rand()**3*.041)*(1+1.6*wet)
-        v.opacity=splash?(.139+rand()*.28)*(.73+depth*.34):.56+rand()*.43
+        v.opacity=splash?(.139+rand()*.28)*(.73+depth*.34)/(.6+.4*share):.56+rand()*.43
       }
       const spray=this.spray
       let count=0
@@ -340,7 +356,8 @@ export class SnowFX{
     }
     const drift=this.drift
     let count=enabled?(this.snow?(high?1800:890):high?210:100):0
-    count=Math.round(clamp(count*(.82+c.m.snow/83),0,1800))
+    count=Math.round(clamp(count*(.82+c.m.snow/83)*share,0,budget.flakes))
+    const flake=1.6-.6*share
     drift.material.uniforms.focal.value=focal
     const sx=cam.position.x,sy=cam.position.y,sz=cam.position.z
     const modulo=(x,span)=>x-span*Math.floor(x/span)
@@ -355,7 +372,7 @@ export class SnowFX{
       const pz=modulo(z+blowZ*carry-sz,30)-26
       const alpha=clamp((pz+26)/3)*(.26+.57*k)
       drift.position.setXYZ(i,sx+px,sy+py,sz+pz)
-      drift.custom.setXYZ(i,(this.snow?.017:.009)+k*.025,alpha,k)
+      drift.custom.setXYZ(i,((this.snow?.017:.009)+k*.025)*flake,alpha,k)
     }
     drift.mesh.geometry.setDrawRange(0,count)
     drift.position.needsUpdate=drift.custom.needsUpdate=true
@@ -364,7 +381,7 @@ export class SnowFX{
     const blowing=enabled?clamp((air.speed-driftThreshold)/3.4)*clamp(.5+c.m.snow/46):0
     let live=0
     if(blowing>.01){
-      const total=high?460:170
+      const total=Math.round((high?460:170)*share)
       snakes.material.uniforms.focal.value=focal
       const ax=-air.z,az=air.x
       for(let i=0;i<total;i++){
@@ -375,7 +392,7 @@ export class SnowFX{
         const wx=sx+px,wz=sz+pz
         const band=smooth(.3,.92,.5+.5*sin((wx*ax+wz*az)*.42+t*.55+1.7*sin((wx*air.x+wz*air.z)*.11+j*3)))
         const fade=clamp((pz+41)/6)*clamp((11-pz)/5)*clamp((22-abs(px))/5)
-        const alpha=blowing*band*fade*(.07+.19*k)*mix(.25,1,c.exposure(-wz))
+        const alpha=blowing*band*fade*(.07+.19*k)*mix(.25,1,c.exposure(-wz))*flake
         if(alpha<.004)continue
         snakes.position.setXYZ(live,wx,c.heightAt(wx,-wz)+.06+j*j*.5+.05*sin(t*3.1+k*9),wz)
         snakes.custom.setXYZ(live++,.42+.66*j,alpha,k)

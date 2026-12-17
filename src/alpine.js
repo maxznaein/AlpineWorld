@@ -218,8 +218,15 @@ export class Atmosphere{
 // Vento is pale dolomite, Lumière rusty granite, Boreal and Asahi dark.
 export const rocks={vento:['#6e5a43','#c9b190'],arolla:['#544c45','#a39582'],kestrel:['#5c5143','#b3a288'],asahi:['#3a3837','#77706a'],lumiere:['#6b4f3a','#c29f7c'],
   boreal:['#343a44','#77818e'],tasman:['#4b4c4d','#989a98'],cairn:['#5d4c48','#a8928a'],condor:['#6a4636','#b98a68']}
+// What the snow shader spends at each level of detail. Lite reads three
+// textures where the others read five, draws fewer old carves and leaves
+// out glitter, litter, grass and buried tracks. Colours, ice, corduroy and
+// the rider's own tracks are the same at every level.
+export const snowDetail=level=>({SNOW_DETAIL:level,SNOW_CARVES:[3,5,7][level]})
+const detailLevel=level=>level>=2?2:level>=1||level==null?1:0
 function snowMaterial(assets,c){
   const mat=new T.MeshLambertMaterial({color:0xfdfefc,vertexColors:false})
+  mat.defines=snowDetail(1)
   const m=c.m
   mat.onBeforeCompile=shader=>{
     shader.uniforms.snowNoise={value:assets.noise}
@@ -268,9 +275,15 @@ function snowMaterial(assets,c){
       vec2 st=at+vCoord.y*vec2(.23,-.39);
       vec3 detail=texture2D(snowNoise,st*.083).rgb;
       vec3 surface=texture2D(snowNoise,st*.491).rgb;
-      vec3 macrograin=texture2D(snowNoise,st*.017).rgb;
       vec3 hollows=texture2D(smallDrifts,st*vec2(.065,.054)).rgb;
-      vec3 bumps=texture2D(smallDrifts,st*vec2(.257,.284)+.378).rgb;
+      #if SNOW_DETAIL > 0
+        vec3 macrograin=texture2D(snowNoise,st*.017).rgb;
+        vec3 bumps=texture2D(smallDrifts,st*vec2(.257,.284)+.378).rgb;
+      #else
+        // Lite: the slow variation rides on the drift map and the small bumps are left flat.
+        vec3 macrograin=hollows.gbr;
+        vec3 bumps=vec3(.5);
+      #endif
       float slope=1.-abs(normalize(cross(dFdx(vCoord),dFdy(vCoord))).y);
       float border=abs(vTrail.x)-vTrail.y;
       float powder=smoothstep(-2.76,.46,border+2.7*(macrograin.g-.5));
@@ -293,16 +306,23 @@ function snowMaterial(assets,c){
       float grooves=(1.-smoothstep(.010,.042,footprint))*(1.-fresh*.86)*(1.-ice)*(1.-.7*crust);
       float cord=(sin(cordFreq)*.044+sin(2.*cordFreq)*.011)*grooves*cordK;
       float marks=pow(abs(cos(stripe*.927)),164.);
-      float seam=pow(abs(cos(stripe*.927+.068)),124.);
+      #if SNOW_DETAIL > 0
+        float seam=pow(abs(cos(stripe*.927+.068)),124.);
+      #else
+        float seam=0.;
+      #endif
       float grooming=(cord-.117*marks+.058*seam+.023*step(.50,fract(stripe*.14753)))*(1.-fresh);
       // Older lines from previous skiers, irregularly buried by spindrift.
-      float trace1=abs(sin(.319*(vTrail.x+sin(at.y*.107+vTrail.x*.068)*3.91+.08*detail.r)))*3.14;
-      float trace2=abs(sin(.438*(vTrail.x-3.21*cos(at.y*.087)-5.86+.054*detail.g)))*2.28;
-      float depth=abs(trace1-.187);
-      float old1=(smoothstep(.0,.105,depth)-1.)+.35*(1.-smoothstep(.035,.088,abs(depth-.117)));
-      float old2=1.-smoothstep(.026,.162,trace2);
-      float old=old1*(.052+.132*fresh)*smoothstep(.29,.62,macrograin.r)-old2*.116*smoothstep(.40,.62,detail.r);
-      old*=(1.-smoothstep(.038,.207,footprint))*(1.-powder)*smoothstep(3.,21.,at.y);
+      float old=0.;
+      #if SNOW_DETAIL > 0
+        float trace1=abs(sin(.319*(vTrail.x+sin(at.y*.107+vTrail.x*.068)*3.91+.08*detail.r)))*3.14;
+        float trace2=abs(sin(.438*(vTrail.x-3.21*cos(at.y*.087)-5.86+.054*detail.g)))*2.28;
+        float depth=abs(trace1-.187);
+        float old1=(smoothstep(.0,.105,depth)-1.)+.35*(1.-smoothstep(.035,.088,abs(depth-.117)));
+        float old2=1.-smoothstep(.026,.162,trace2);
+        old=old1*(.052+.132*fresh)*smoothstep(.29,.62,macrograin.r)-old2*.116*smoothstep(.40,.62,detail.r);
+        old*=(1.-smoothstep(.038,.207,footprint))*(1.-powder)*smoothstep(3.,21.,at.y);
+      #endif
       // A skied piste: crossing S-shaped carves, each a thin pressed groove
       // with a shadowed wall and a bright lip. Edges leave nothing on ice,
       // and the lines fade out before they can shimmer in the distance.
@@ -310,7 +330,7 @@ function snowMaterial(assets,c){
       float carveAA=fwidth(vTrail.x)+fwidth(at.y)*.35;
       float carveFade=wear*(1.-smoothstep(.06,.16,carveAA))*(1.-powder*.8)*(1.-ice)*(.45+.55*smoothstep(.25,.6,macrograin.b));
       if(carveFade>.001){
-        for(int k=0;k<7;k++){
+        for(int k=0;k<SNOW_CARVES;k++){
           float fk=float(k);
           float period=3.4+fk*.83;
           float wave=(1.8+1.9*fract(fk*.618))*sin(at.y*(.3+.031*fk)+fk*2.1)+.4*sin(at.y*(.11+.02*fk)+fk*1.7);
@@ -351,8 +371,11 @@ function snowMaterial(assets,c){
       float value=.874+grooming*(1.-ice)*(1.-.6*carveFade)+granules*(1.-.6*ice)+frost+relief*(1.+.5*soft)+old*(1.-ice)
         +windMask*crest*(.06+.05*crust)+windrow*.045-carveGroove*.038+carveLip*.026+sugar*(.026+.11*(surface.b-.5));
       // Long shallow ruts where skis have run up under the cable.
-      float rut=sin(towX*11.+1.3*sin(at.y*.21)+detail.r*2.4);
-      value+=towLane*(.03*rut-.05*smoothstep(.55,.95,rut*sin(towX*4.3+.7)))*(1.-smoothstep(.02,.2,fwidth(towX)));
+      float towAA=fwidth(towX);
+      if(towLane>.001){
+        float rut=sin(towX*11.+1.3*sin(at.y*.21)+detail.r*2.4);
+        value+=towLane*(.03*rut-.05*smoothstep(.55,.95,rut*sin(towX*4.3+.7)))*(1.-smoothstep(.02,.2,towAA));
+      }
       // Scraped ice is grey-blue and streaked where edges have skated over it.
       float scrape=.5+.5*sin(vTrail.x*6.1+at.y*.41+detail.g*9.);
       value=mix(value,.69+.07*scrape+.06*(surface.g-.5),ice);
@@ -363,28 +386,42 @@ function snowMaterial(assets,c){
       vec3 snow=mix(mix(vec3(.952,.983,1.),vec3(.955,.955,.93),wet*.7),vec3(.82,.93,1.02),ice)*value;
       snow.rg*=1.-.074*smoothstep(.52,.93,1.-hollows.b);
       // Tilted beds: the rock steps down in bands, and snow lies on every ledge.
-      float bed=vCoord.y*2.6+vCoord.x*.83-vCoord.z*.36+detail.g*3.4+macrograin.b*5.;
-      float stratum=sin(bed);
-      vec3 gneiss=mix(bedDark,bedLight,smoothstep(.3,.74,detail.r+.2*stratum));
-      // Broken rock: fine noise chips the edge so snow packs ledges and cracks.
-      float cleft=smoothstep(.38,.62,surface.g+.35*(bumps.r-.5)+.5*(crags-.5));
-      float ledge=smoothstep(.5,.86,sin(bed*2.+1.1)+.5*(surface.b-.5)+.9*(macrograin.g-.5));
-      float rockMask=crags*mix(.55,1.,cleft)*(1.-.9*ledge);
+      // Only worked out where rock shows, which is a small part of the picture.
+      vec3 rock=vec3(0.);
+      float rockMask=0.;
+      if(crags>.001){
+        float bed=vCoord.y*2.6+vCoord.x*.83-vCoord.z*.36+detail.g*3.4+macrograin.b*5.;
+        float stratum=sin(bed);
+        vec3 gneiss=mix(bedDark,bedLight,smoothstep(.3,.74,detail.r+.2*stratum));
+        // Broken rock: fine noise chips the edge so snow packs ledges and cracks.
+        float cleft=smoothstep(.38,.62,surface.g+.35*(bumps.r-.5)+.5*(crags-.5));
+        float ledge=smoothstep(.5,.86,sin(bed*2.+1.1)+.5*(surface.b-.5)+.9*(macrograin.g-.5));
+        rockMask=crags*mix(.55,1.,cleft)*(1.-.9*ledge);
+        rock=gneiss*(.8+.7*(surface.r-.45)+.14*stratum)*mix(.66,1.08,cleft);
+      }
       // Dead grass and weed stalks stand through thin snow on steep banks.
-      float bank=smoothstep(.02,.08,slope)*(1.-crags)*smoothstep(2.2,6.5,border)*(1.-towLane);
-      float patchy=bank*min(1.,bare*1.7)*smoothstep(.42,.58,macrograin.r*.55+detail.b*.45+.12*bare);
-      vec2 clump=at*2.6,tuftId=floor(clump);
-      float th=cellHash(tuftId);
-      float tuft=step(1.-.42*patchy,fract(th*13.7))*(1.-smoothstep(.04,.14+.26*fract(th*5.1),length(fract(clump)-.5-(vec2(th,fract(th*7.3))-.5)*.6)+.4*(surface.r-.5)))*(1.-smoothstep(.06,.26,fwidth(clump.x)));
-      snow=mix(snow,vec3(.17,.14,.075)*(.45+1.2*surface.g),tuft*.8);
-      // Needles and twigs shed by the firs lie on the snow near the forest.
-      // They lie every way up, thick under the trees and few on the groomed piste.
-      float near=1.-smoothstep(3.,12.,length(vViewPosition));
-      vec2 lay=mix(at,at.yx,step(.5,fract(floor(at.x*1.9)*.37+floor(at.y*1.3)*.61)));
-      vec2 twig=floor(lay*vec2(130.,24.)+vec2(0.,lay.x*5.));
-      float fleck=step(1.-.014*litter*(.05+smoothstep(-3.5,1.5,border)+.5*towLane),cellHash(twig));
-      snow=mix(snow,vec3(.15,.115,.07),.62*fleck*near*(1.-smoothstep(22.,34.,border)));
-      diffuseColor.rgb=mix(snow,gneiss*(.8+.7*(surface.r-.45)+.14*stratum)*mix(.66,1.08,cleft),rockMask);
+      #if SNOW_DETAIL > 0
+        vec2 clump=at*2.6;
+        float clumpAA=fwidth(clump.x),eyeDist=length(vViewPosition);
+        float bank=smoothstep(.02,.08,slope)*(1.-crags)*smoothstep(2.2,6.5,border)*(1.-towLane);
+        float patchy=bank*min(1.,bare*1.7)*smoothstep(.42,.58,macrograin.r*.55+detail.b*.45+.12*bare);
+        if(patchy>.001&&clumpAA<.26){
+          vec2 tuftId=floor(clump);
+          float th=cellHash(tuftId);
+          float tuft=step(1.-.42*patchy,fract(th*13.7))*(1.-smoothstep(.04,.14+.26*fract(th*5.1),length(fract(clump)-.5-(vec2(th,fract(th*7.3))-.5)*.6)+.4*(surface.r-.5)))*(1.-smoothstep(.06,.26,clumpAA));
+          snow=mix(snow,vec3(.17,.14,.075)*(.45+1.2*surface.g),tuft*.8);
+        }
+        // Needles and twigs shed by the firs lie on the snow near the forest.
+        // They lie every way up, thick under the trees and few on the groomed piste.
+        if(eyeDist<12.){
+          float near=1.-smoothstep(3.,12.,eyeDist);
+          vec2 lay=mix(at,at.yx,step(.5,fract(floor(at.x*1.9)*.37+floor(at.y*1.3)*.61)));
+          vec2 twig=floor(lay*vec2(130.,24.)+vec2(0.,lay.x*5.));
+          float fleck=step(1.-.014*litter*(.05+smoothstep(-3.5,1.5,border)+.5*towLane),cellHash(twig));
+          snow=mix(snow,vec3(.15,.115,.07),.62*fleck*near*(1.-smoothstep(22.,34.,border)));
+        }
+      #endif
+      diffuseColor.rgb=mix(snow,rock,rockMask);
       float fresnel=1.-clamp(dot(normalize(vViewPosition),normalize(vNormal)),0.,1.);
     `).replace('#include <normal_fragment_maps>',`
       #include <normal_fragment_maps>
@@ -400,7 +437,7 @@ function snowMaterial(assets,c){
       #include <aomap_fragment>
       // Below the sun line only skylight is left. The line is worked out
       // here for every fragment, so it lies across the piste as an edge.
-      float sunny=sunReach(vCoord);
+      float sunny=sunEdge.x>-8000.?sunReach(vCoord):1.;
       #if NUM_DIR_LIGHTS > 1
         vec3 skyFill=saturate(dot(normal,directionalLights[1].direction))*directionalLights[1].color*BRDF_Lambert(diffuseColor.rgb);
         reflectedLight.directDiffuse=skyFill+max(reflectedLight.directDiffuse-skyFill,0.)*sunGain*sunny*mix(vec3(1.),vec3(1.6,1.72,1.48),sunEdge.w);
@@ -412,14 +449,19 @@ function snowMaterial(assets,c){
       // Single crystals: each small cell flashes only over a narrow range
       // of view angles, so the glitter runs ahead of the rider. Fresh cold
       // snow glitters most. Ice has its own mirror further down.
-      float highlight=pow(smoothstep(.643,.973,surface.b),4.);
-      vec3 toEye=normalize(cameraPosition-vCoord);
-      vec2 cell=floor(at*22.);
-      float seed=fract(sin(dot(cell,vec2(127.1,311.7)))*43758.5);
-      float facet=fract(seed*17.3+dot(toEye,vec3(9.7,13.1,7.3))*(1.5+seed*3.));
-      float close=1.-smoothstep(9.,34.,length(vViewPosition));
-      float sparkle=step(.94,seed)*smoothstep(.9,1.,1.-abs(facet-.5)*2.)*close*(1.-crags)*(1.-ice)*(.5+highlight)*(.7+.6*fresh)*(1.-.85*wet);
-      outgoingLight+=vec3(sparkle*2.2)*reflectedLight.directDiffuse;
+      #if SNOW_DETAIL > 0
+        float glintDist=length(vViewPosition);
+        if(glintDist<34.){
+          float highlight=pow(smoothstep(.643,.973,surface.b),4.);
+          vec3 toEye=normalize(cameraPosition-vCoord);
+          vec2 cell=floor(at*22.);
+          float seed=fract(sin(dot(cell,vec2(127.1,311.7)))*43758.5);
+          float facet=fract(seed*17.3+dot(toEye,vec3(9.7,13.1,7.3))*(1.5+seed*3.));
+          float close=1.-smoothstep(9.,34.,glintDist);
+          float sparkle=step(.94,seed)*smoothstep(.9,1.,1.-abs(facet-.5)*2.)*close*(1.-crags)*(1.-ice)*(.5+highlight)*(.7+.6*fresh)*(1.-.85*wet);
+          outgoingLight+=vec3(sparkle*2.2)*reflectedLight.directDiffuse;
+        }
+      #endif
       #if NUM_DIR_LIGHTS > 0
         // Towards a low sun, lit snow at a grazing angle throws back a sheen.
         float forward=max(0.,dot(normalize(vViewPosition),-directionalLights[0].direction));
@@ -433,15 +475,20 @@ function snowMaterial(assets,c){
       outgoingLight+=vec3(.042,.053,.078)*pow(fresnel,2.)*(1.-crags);
       // Ice is the one snow surface that mirrors the sun and the sky.
       #if NUM_DIR_LIGHTS > 0
-        vec3 halfway=normalize(directionalLights[0].direction+normalize(vViewPosition));
-        float shine=pow(max(dot(normal,halfway),0.),56.)+.16*pow(max(dot(normal,halfway),0.),7.);
-        outgoingLight+=max(ice,wet*.3)*(1.-crags)*shine*.95*reflectedLight.directDiffuse;
+        float glaze=max(ice,wet*.3)*(1.-crags);
+        if(glaze>.001){
+          vec3 halfway=normalize(directionalLights[0].direction+normalize(vViewPosition));
+          float shine=pow(max(dot(normal,halfway),0.),56.)+.16*pow(max(dot(normal,halfway),0.),7.);
+          outgoingLight+=glaze*shine*.95*reflectedLight.directDiffuse;
+        }
       #endif
       outgoingLight+=ice*(1.-crags)*vec3(.05,.085,.14)*pow(fresnel,3.)*2.2;
-      float along=abs(fract((at.y+16.)/45.+.5)-.5)*45.;
-      float across=abs(abs(vTrail.x)-vTrail.y*.41);
-      float flood=exp(-.007*along*along-.008*across*across);
-      outgoingLight+=nightLights*vec3(.453,.534,.609)*flood*(1.-smoothstep(11.,27.,abs(vTrail.x)))*value;
+      if(nightLights>0.){
+        float along=abs(fract((at.y+16.)/45.+.5)-.5)*45.;
+        float across=abs(abs(vTrail.x)-vTrail.y*.41);
+        float flood=exp(-.007*along*along-.008*across*across);
+        outgoingLight+=nightLights*vec3(.453,.534,.609)*flood*(1.-smoothstep(11.,27.,abs(vTrail.x)))*value;
+      }
       #include <opaque_fragment>
     `)
   }
@@ -485,12 +532,31 @@ export class SnowField{
   constructor(scene,course,assets){
     this.root=group(scene)
     this.material=snowMaterial(assets,course)
+    this.maps=[assets.noise,assets.sastrugi]
+    this.detail=1
+    this.filter()
     this.sections=[]
     for(let d=-28;d<course.length+290;d+=90){
       const g=group(this.root)
       snowChunk(g,course,d,this.material)
       this.sections.push({g,d})
     }
+  }
+  // 0 lite, 1 standard, 2 full. A change recompiles the one snow program.
+  setDetail(level){
+    level=detailLevel(level)
+    if(level===this.detail)return
+    this.detail=level
+    Object.assign(this.material.defines,snowDetail(level))
+    this.material.needsUpdate=true
+    this.filter()
+  }
+  // Anisotropic filtering keeps the grain sharp far down the piste and is
+  // the dearest part of every texture read, so lite does without. The two
+  // maps are shared between mountains, so each field sets them for itself.
+  filter(){
+    const want=this.detail?4:1
+    for(const map of this.maps)if(map&&map.anisotropy!==want){map.anisotropy=want;map.needsUpdate=true}
   }
   update(d){for(const q of this.sections)q.g.visible=q.d<d+284&&q.d+90>d-16}
   dispose(){disposeTree(this.root)}
