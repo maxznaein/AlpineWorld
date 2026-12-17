@@ -64,6 +64,64 @@ void spray(V p,V direction,float scale,float load) {
   a=q;
  }
 }
+// Winter larch: needles shed, so only the open whorls of thin limbs and
+// hanging twigs are left, with a line of snow on the upper sides.
+void larch(float spread,float base,float snow){
+ float age=R(.82,1.1);
+ bend=R(-.018f,.016f);
+ for(int i=0;i<495;i++){
+  float y=i*.002f;
+  limb(trunk(y),trunk(y+.002f),(.0095f-.0089f*y)*age,(.0095f-.0089f*y)*age,-.3f);
+ }
+ float angle=0;
+ for(float y=base;y<.975f;y+=R(.022f,.05f)){
+  float len=(.15f*spread*powf(1-y,.86f)+.012f)*R(.7f,1.16f);
+  angle+=R(1.7f,2.7f);
+  int n=roundf(R(3.6f,6.4f)-y*1.8f);
+  for(int b=0;b<n;b++){
+   if(R()<.24f)continue;
+   float a=angle+b*6.283185f/n+R(-.4,.4),l=len*R(.6f,1.18f),rise=R(.05f,.4f),droop=R(.3f,.75f);
+   V prev=trunk(y);
+   for(int k=1;k<=9;k++){
+    float t=k/9.f,w=a+R(-.12f,.12f);
+    V p=prev+V{cosf(w)*l/9,l/9*(rise-droop*t*1.6f),sinf(w)*l/9};
+    limb(prev,p,.0024f*(1-t)+.0005f,.002f*(1-t)+.0004f,-.3f);
+    for(int j=0;j<4;j++){
+     float u=R(.01f,.034f)*(1.15f-.5f*t),c=w+R(-1.4f,1.4f);
+     limb(p,p+V{cosf(c)*u*.5f,-u*R(.3f,1.1f),sinf(c)*u*.5f},.0005f,.0002f,-.3f);
+    }
+    if(snow>.08f&&R()<.5f)oval(p+V{0,.0026f,0},.004f*snow,.002f*snow,.0033f*snow,1);
+    prev=p;
+   }
+  }
+ }
+}
+// A dead spruce: a bleached, broken stem with stubs that shorten upward and
+// a few bare limbs still holding a little snow.
+void snag(float spread,float snow){
+ float age=R(.85,1.15),top=R(.6f,.84f);
+ bend=R(-.03f,.03f);
+ for(float y=0;y<top;y+=.002f)limb(trunk(y),trunk(y+.002f),(.0105f-.0094f*y)*age,(.0105f-.0094f*y)*age,-.5f);
+ V tip=trunk(top);
+ limb(tip,tip+V{R(-.012f,.012f),.022f,R(-.004f,.004f)},.0045f*age,.0009f,-.5f);
+ float angle=0;
+ for(float y=.07f;y<top-.015f;y+=R(.016f,.044f)){
+  angle+=R(1.7f,2.7f);
+  int n=roundf(R(1.6f,4.2f));
+  for(int b=0;b<n;b++){
+   float a=angle+b*6.283185f/n+R(-.5,.5);
+   float l=(.012f+.15f*spread*powf(1-y/top,.7f)*R(.2f,1.f))*(y<.3f&&R()<.7f?R(.2f,.5f):1.f);
+   V p=trunk(y),d=V{cosf(a)*l,-l*R(.05f,.5f),sinf(a)*l};
+   limb(p,p+d,.0024f,.0007f,-.5f);
+   if(l>.05f)for(int j=0;j<3;j++){
+    V m=p+d*R(.4f,.9f);
+    float w=a+R(-.8f,.8f);
+    limb(m,m+V{cosf(w)*.02f,R(-.012f,.004f),sinf(w)*.02f},.0009f,.0003f,-.5f);
+   }
+   if(snow>.08f&&R()<.7f)oval(p+d*.55f+V{0,.0024f,0},.007f*snow*l/.06f+.002f,.0022f*snow,.004f*snow,1);
+  }
+ }
+}
 void bough(float angle,float h,float len,float sag,float snow) {
  V orig=sampleView?V{0,0,0}:trunk(h);
  V prev=orig;
@@ -95,7 +153,10 @@ int main(int argc,char**argv){
  float snow=atof(argv[2]),spread=atof(argv[3]),base=atof(argv[4]);
  for(auto&row:fb)for(auto&px:row)px.depth=-1;
  sampleView=argc>6?atoi(argv[6]):0;
- if(sampleView){
+ int kind=argc>7?atoi(argv[7]):0;
+ if(kind==1)larch(spread,base,snow);
+ else if(kind==2)snag(spread,snow);
+ else if(sampleView){
    bough(.013f,.38f,.192f,.448f,snow);
    bough(-.069f,.38f,.161f,.613f,snow*.81f);
  }else{
@@ -158,6 +219,12 @@ int main(int argc,char**argv){
   V col;
   if(p.mat==1){
    col=V{165,198,236}*(vis*1.067f)+V{194,157,112}*direct+V{9,13,18}*R(.45f,1.22f);
+  }else if(p.mat<-.4f){
+   float groove=R(.84,1.08f)+sinf(y*.09f+sinf(x*.3f))*.12f;
+   col=V{104,101,97}*(vis*groove)+V{96,86,70}*direct;
+  }else if(p.mat<-.28f){
+   // Bare larch twigs: grey with a little warmth, not the spruce's brown bark.
+   col=V{92,86,82}*(vis*R(.86f,1.08f))+V{84,74,60}*direct;
   }else if(p.mat<0){
    float groove=R(.81,1.10f)+sinf(x*.26f+cosf(y*.021f))*.15f;
    col=V{77,63,58}*(vis*groove)+V{74,61,45}*direct;

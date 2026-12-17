@@ -125,6 +125,21 @@ function stem(){
   g.setAttribute('color',new T.Float32BufferAttribute(color,3))
   return g
 }
+// Atlas slots: 3 is a bare winter larch and 7 a dead snag; the rest are
+// spruce from a light dusting (2, 5, 1) to fully laden (0, 4, 6). On a run
+// that has not seen snow for days the firs have shed theirs and stand dark,
+// as in a photo of a sunny piste. Larch is the tree-line tree of the Alps;
+// none grow wild on the Norwegian coast or in the Andes here.
+export const LARCH=3,SNAG=7
+const larches={vento:.15,arolla:.2,kestrel:.09,asahi:.08,lumiere:.17,boreal:0,tasman:.03,cairn:.03,condor:0}
+const laden=[0,4,6,1,4,6,0,2],dusted=[2,5,1,2,5,0,1,0]
+export const bare=tx=>tx===LARCH||tx===SNAG
+export function species(c,r,q,row,e){
+  const share=(larches[c.m.id]??.06)*(row?1:.5)*(1+e)
+  if(q<share)return LARCH
+  if(q>1-(.025+.09*e)*(row?1:.25))return SNAG
+  return (c.m.snow>23||c.m.weather===3?laden:dusted)[floor(8*r)]
+}
 function scatter(c,d0,line){
   const density=c.m.forest*(c.tuning.trees/100)
   const rng=random(Math.floor(c.seed*620+d0*53))
@@ -162,11 +177,12 @@ function scatter(c,d0,line){
       if(abs(x-mix(a.x,b.x,t))<2.32+1.75+min(3.4,.27*h*width))return
     }
     const y=c.heightAt(x,d)-max(h*.044,.17)
-    result.push({x,y,d,h,width,rot,sway,lean,facing,near:near&&h>2.6,tx,glow,e})
+    // Bare trees stay cards up close: they have no boughs to grow.
+    result.push({x,y,d,h,width,rot,sway,lean,facing,near:near&&h>2.6&&!bare(tx),tx,glow,e})
   }
   for(const side of [-1,1]){
     if(d0<0&&density>.25){
-      for(const [d,offset,h,tx] of [[8,1.9,13.5,1],[13,3,11.2,0],[16.8,2.5,6.3,4],[23,6,9.4,3],[29,2,5.1,6],[42,4,10,2],[49,1.8,5.5,7]]){
+      for(const [d,offset,h,tx] of [[8,1.9,13.5,1],[13,3,11.2,0],[16.8,2.5,6.3,4],[23,6,9.4,0],[29,2,5.1,6],[42,4,10,2],[49,1.8,5.5,1]]){
         const distance=d+(side<0?6:0)
         tree(distance,side*(c.half(distance)+offset),h,tx,1.08,true,true)
       }
@@ -182,12 +198,10 @@ function scatter(c,d0,line){
         const lateral=2.03+row*5+rng()*(row?10:6)
         const offset=(c.half(d)+lateral)*side
         const size=(row?4.65:3.58)+rng()*(row?10.91:8.67)
-        const r=rng(),loaded=c.m.snow>23||c.m.weather===3
-        let tx=floor(8*r)
-        if(loaded&&rng()>.49)tx=r>.43?6:4
-        const intensity=.68+rng()*.55
-        tree(d,offset,size,tx,intensity,lateral<10.55)
-        if(row<=1&&rng()>.45)tree(d+1.2,offset+side*(.65+rng()),size*(.23+.24*rng()),4,intensity*.96,false)
+        const tx=species(c,rng(),rng(),row,c.exposure(d)),young=c.m.snow>23||c.m.weather===3?4:5
+        const intensity=(.68+rng()*.55)*(tx===SNAG?.86:1)
+        tree(d,offset,size*(tx===LARCH?1.08:1),tx,intensity,lateral<10.55)
+        if(row<=1&&rng()>.45)tree(d+1.2,offset+side*(.65+rng()),size*(.23+.24*rng()),young,intensity*.96,false)
       }
     }
   }
@@ -197,7 +211,7 @@ function scatter(c,d0,line){
     if(t.d<d0||t.d>=d0+90)continue
     const r=hash(t.x,t.d),loaded=c.m.snow>23||c.m.weather===3
     result.push({x:t.x,y:c.heightAt(t.x,t.d)-max(t.h*.044,.17),d:t.d,h:t.h,width:.82+.2*r,rot:(r-.5)*.9,sway:0,lean:0,
-      facing:r<.5?-1:1,near:true,tx:loaded&&r>.5?(r>.75?6:4):floor(8*r),glow:.8+.3*hash(t.d,t.x),e:0,solid:true})
+      facing:r<.5?-1:1,near:true,tx:loaded&&r>.5?(r>.75?6:4):[0,1,2,0,4,5,6,1][floor(8*r)],glow:.8+.3*hash(t.d,t.x),e:0,solid:true})
   }
   return result
 }
