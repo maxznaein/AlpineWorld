@@ -8,6 +8,7 @@ import {rocks} from './alpine.js'
 import {cable,dragLine} from './chairlift.js'
 import {people,fixed} from './people.js'
 import {keepClear} from './folk.js'
+import {Signage,poleColor,poleTop} from './signage.js'
 const {abs,min,max,cos,sin,round}=Math
 const posts='#ff451c',netRed='#e3261c',padYellow='#f4c417',navy='#122336',wood='#6c4232',snow='#edf3ff',slate='#495967',iron='#253647',glass='#283c4e',lamp='#ffcf80'
 
@@ -123,16 +124,16 @@ function fencing(b,net,c,d0,rng){
   for(let i=0;i<5;i++){
     const d=d0+18*i+4
     if(d<8||d>c.length-15)continue
-    // Orange edge poles read from far off. Looking downhill the right-hand
-    // pole carries the run's colour at the top, the left-hand one does not,
-    // so a rider in flat light knows which edge is which. Each stands in a
+    // Edge poles in the run's colour (signage.js). Looking downhill the
+    // right-hand pole has an orange top, the left-hand one does not, so a
+    // rider in flat light knows which edge is which. Each stands in a
     // little cone of snow kicked up against it.
     for(const s of [-1,1]){
       const x=c.center(d)+s*(c.half(d)-.38),z=-d,y=c.heightAt(x,d),t=-.05*s
-      b.block(posts,x,y+.78,z,.09,1.96,.09,0,0,0,t)
+      b.block(poleColor(c),x,y+.78,z,.09,1.96,.09,0,0,0,t)
        .block(snow,x-.045*s,y+1.2,z,.093,.13,.093,0,0,0,t)
        .add(new T.ConeGeometry(.21,.17,6,1,true),snow,x,y+.02,z)
-      if(s>0)b.block((grades[c.route]||grades[2])[0],x-.083,y+1.63,z,.096,.3,.096,0,0,0,t)
+      if(s>0)b.block(poleTop(c),x-.083,y+1.63,z,.096,.3,.096,0,0,0,t)
     }
   }
   if(lit){
@@ -425,6 +426,7 @@ export class Scenery{
     crowd(at,c)
     trampled(folk,c)
     this.sign=trailSign(at,folk,c)
+    this.signs=new Signage(this.root,c)
     this.sections.forEach((q,i)=>{if(batch[i].parts.length)batch[i].mesh(q.g,mat)})
     this.folk=folk
     if(net.idx.length){

@@ -11,6 +11,7 @@ import {liftNames,liftFor,tiers} from './lifts.js'
 import {help as trickHelp} from './tricks.js'
 import {unlocked} from './roam.js'
 import {slideNames,lockLine} from './home.js'
+import {runCard} from './signage.js'
 export const dist=c=>(c.distance/1000).toFixed(2)+' km'
 export const num=x=>x.toLocaleString('en-US')
 export const button=(a,i,txt='',cls='',attrs='')=>`<button type="button" data-do="${a}" class="${cls}" ${attrs}>${i?icon(i):''}${txt?'<span>'+txt+'</span>':''}</button>`
@@ -154,7 +155,7 @@ export function hud(c,b,prefs){
     </div>
     <div class="track-progress"><i></i><em></em>${icon('pennant',18)}</div>
     <nav>${circle('camera','camera','Switch camera (C)')}${circle('pause','pause','Pause (Esc)')}</nav>
-    <div id="notify" role="status"></div>
+    <div id="notify" role="status"></div>${runCard(c,prefs)}
     <div class="steer-pad" role="group" aria-label="Steer">
       ${hold('left','left','Left')}${hold('right','right','Right')}<i></i><b></b>
     </div>
