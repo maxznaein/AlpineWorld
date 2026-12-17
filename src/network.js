@@ -87,7 +87,9 @@ export class Session{
       }
       for(const p of room.players){
         if(!p.pose||p.slot===room.self)continue
-        const samples=this.samples.get(p.slot)||[]
+        let samples=this.samples.get(p.slot)||[]
+        // A second job on the fast quad starts its clock again at the top.
+        if(samples.lap!==(p.lap||0))samples=Object.assign([],{lap:p.lap||0})
         const next=decodeState(p.pose)
         if(!samples.length||next.time>samples.at(-1).time){
           samples.push(next)
