@@ -8,17 +8,20 @@ import {SnowFX} from './powder.js'
 import {Rider} from './rider.js'
 import {spawn} from './physics.js'
 import {ghostState} from './goals.js'
+import {rungs,rungOf} from './governor.js'
 import {workView,Mate} from './work.js'
 const {cos,sin,max,min,atan,abs}=Math
 export class World {
   constructor(canvas,options={}){
     this.canvas=canvas
     this.renderer=new T.WebGLRenderer({canvas,alpha:false,antialias:true,powerPreference:'high-performance', preserveDrawingBuffer:!!options.capture})
-    this.renderer.shadowMap.enabled=options.quality!=='eco'
-    this.renderer.shadowMap.type=T.PCFSoftShadowMap
+    // A rung is how much picture this device is given (governor.js).
+    this.rung=options.rung??rungOf[options.quality]??1
+    this.renderer.shadowMap.enabled=rungs[this.rung].shadow>0
+    this.renderer.shadowMap.type=rungs[this.rung].soft?T.PCFSoftShadowMap:T.PCFShadowMap
     this.camera=new T.PerspectiveCamera(50,1,.072,420)
     this.scene=new T.Scene()
-    this.quality=options.quality||'high'
+    this.quality=rungs[this.rung].quality
     this.cameraMode=options.camera||'follow'
     this.mode='menu'
     this.anim=0
@@ -33,7 +36,7 @@ export class World {
   }
   resize(){
     const w=this.canvas.clientWidth||innerWidth,h=this.canvas.clientHeight||innerHeight
-    const pixels=this.quality==='ultra'?6280000:this.quality==='eco'?770000:2360000
+    const pixels=rungs[this.rung].pixels
     const ratio=Math.min(this.ratioLimit,window.devicePixelRatio||1,Math.sqrt(pixels/(w*h)))
     this.renderer.setPixelRatio(ratio)
     this.renderer.setSize(w,h,false)
@@ -55,6 +58,7 @@ export class World {
     this.lift=new Lift(this.scene,course)
     this.fx=new SnowFX(this.scene,course,assets)
     this.setRider(board,look)
+    this.detail()
     this.idle=spawn(course,board)
     clearOldRanges(course.m)
     return true
@@ -124,13 +128,28 @@ export class World {
     this.rider=new Rider(this.scene,board,look,this.assets.range)
     this.board=board
   }
-  setQuality(quality){
-    this.quality=quality;this.resize()
-    this.renderer.shadowMap.enabled=quality!=='eco'
-    const shadow=this.sky.sun.shadow
-    if(shadow.map)shadow.map.dispose()
-    shadow.map=null
-    shadow.mapSize.setScalar(quality==='ultra'?3072:quality==='high'?2048:1024)
+  setQuality(quality){this.setRung(rungOf[quality]??1)}
+  setRung(n){
+    if(!rungs[n]||n===this.rung)return
+    this.rung=n
+    this.quality=rungs[n].quality
+    this.resize()
+    this.detail()
+  }
+  // Shadows and snow detail for this rung, on whatever is loaded.
+  detail(){
+    const g=rungs[this.rung],map=this.renderer.shadowMap,type=g.soft?T.PCFSoftShadowMap:T.PCFShadowMap
+    // A change of filter is compiled into every lit material.
+    if(map.type!==type){map.type=type;this.scene.traverse(o=>{for(const m of [].concat(o.material||[]))m.needsUpdate=true})}
+    map.enabled=g.shadow>0
+    const shadow=this.sky?.sun.shadow
+    if(shadow&&g.shadow&&shadow.mapSize.x!==g.shadow){
+      shadow.map?.dispose()
+      shadow.map=null
+      shadow.mapSize.setScalar(g.shadow)
+    }
+    this.field?.setDetail?.(g.detail)
+    this.fx?.setDetail?.(g.detail)
   }
   view(mode){
     if(mode!=='ride')this.setWork(null)

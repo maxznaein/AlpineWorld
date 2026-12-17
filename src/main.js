@@ -15,6 +15,7 @@ import {makePack} from './snowpack.js'
 import {createPass,liftFor} from './lifts.js'
 import {startBoarding} from './boardview.js'
 import {createTechnique,createTally,byAge,full,stageName} from './technique.js'
+import {createGovernor,rungs,rungOf,firstRung} from './governor.js'
 import {createRoam,liftsAt} from './roam.js'
 import {defaultBoard,defaultSkier} from './rider.js'
 import {step,tick,spawn,elapsedText,penalty} from './physics.js'
@@ -34,6 +35,9 @@ const tour=createTour(atlasPeaks,{getItem:key=>localStorage.getItem(key),setItem
 const books={saga:createSaga({getItem:key=>localStorage.getItem(key),setItem:(key,value)=>localStorage.setItem(key,value)}),vento:createCareer({getItem:key=>localStorage.getItem(key),setItem:(key,value)=>localStorage.setItem(key,value)})}
 let career=books.saga
 const thump=(name,value)=>sound.event(name,value)
+// Automatic graphics starts where it settled last time, or from a guess at the device.
+const autoRung=()=>firstRung({touch:matchMedia('(pointer:coarse)').matches,saved:prefs.rung})
+const governor=createGovernor(prefs.auto?{start:autoRung(),best:1}:{start:rungOf[prefs.quality],best:rungOf[prefs.quality]})
 const technique=createTechnique({getItem:key=>localStorage.getItem(key),setItem:(key,value)=>localStorage.setItem(key,value)})
 const pass=createPass({getItem:key=>localStorage.getItem(key),setItem:(key,value)=>localStorage.setItem(key,value)},mountains)
 let chapter=null,outcome=null,landings=0,liftNext='restart'
@@ -330,7 +334,7 @@ function syncSettings(){
   world.cameraMode=prefs.camera
   world.snowFX=prefs.snow
   world.calm=prefs.calm
-  if(world.quality!==prefs.quality)world.setQuality(prefs.quality)
+  if(world.rung!==governor.rung)world.setRung(governor.rung)
   if(runUI)runUI.surface.classList.toggle('no-keys',!prefs.controls)
   redraw()
 }
@@ -460,7 +464,7 @@ function overlay(key,push=true){
   sound.update(null,false)
   view.inert=true
   if(key==='studio')project.open(pop,course,()=>menu(),toast)
-  else pop.innerHTML=key==='career'?ui.career(career.view()):key==='pause'?ui.paused(course):key==='options'?ui.settings(prefs,stageName(false,technique.level(false))+' on skis, '+stageName(true,technique.level(true)).toLowerCase()+' on a board'):key==='help'?ui.help():key==='credits'?ui.credits():key
+  else pop.innerHTML=key==='career'?ui.career(career.view()):key==='pause'?ui.paused(course):key==='options'?ui.settings(prefs,stageName(false,technique.level(false))+' on skis, '+stageName(true,technique.level(true)).toLowerCase()+' on a board',rungs[governor.rung].name):key==='help'?ui.help():key==='credits'?ui.credits():key
   const picture=pop.querySelector('[data-photo]')
   if(picture){
     const id=picture.dataset.photo
@@ -587,6 +591,8 @@ function start(inStory=false){
   if(working)job=career.begin({n:player.n,r:player.r,mode:course.mode})
   brief=job?career.view().item:null
   warned=false
+  // A better picture is only tried between runs, never in the middle of one.
+  if(prefs.auto&&governor.rest()!==world.rung){world.setRung(governor.rung);prefs.rung=governor.rung;save()}
   rider=spawn(course,player.board)
   const resort=session?.room?.resort
   if(session){
@@ -788,7 +794,11 @@ function action(str){
       break
     }
     case 'cam':prefs.camera=a;syncSettings();save();refreshChoices();break
-    case 'quality':prefs.quality=a;syncSettings();save();refreshChoices();break
+    case 'quality':
+      prefs.auto=a==='auto'
+      if(prefs.auto)governor.set(autoRung(),1)
+      else{prefs.quality=a;governor.set(rungOf[a],rungOf[a])}
+      syncSettings();save();refreshChoices();break
   }
 }
 function hotkey(e){
@@ -808,7 +818,7 @@ function hotkey(e){
   if(command){e.preventDefault();action(command)}
 }
 function frame(t){
-  const delta=Math.min(.16,Math.max(0,(t-last)/1000))
+  const gap=t-last,delta=Math.min(.16,Math.max(0,gap/1000))
   if(document.hidden||busy||!world.rider||(freeze&&!dirty)||(screen==='map'&&!dirty)){
     last=t
     return
@@ -842,6 +852,12 @@ function frame(t){
   }
   if(session?.room?.starts&&screen==='ride'){world.guests(session, rider);raceLabels()}
   world.frame(freeze?0:delta,rider,freeze)
+  // Frames that come slowly while riding cost picture, not smoothness.
+  if(prefs.auto&&!freeze&&(screen==='ride'||screen==='lift')&&governor.feed(gap)!==world.rung){
+    world.setRung(governor.rung)
+    prefs.rung=governor.rung
+    save()
+  }
   if(screen==='lift'&&world.liftDone)action(liftNext)
 }
 function loop(t){
@@ -861,7 +877,7 @@ async function boot(){
   window.addEventListener('resize',()=>{world?.resize();redraw()})
   document.fonts.ready.then(redraw)
   try{
-    world=new World(canvas,prefs)
+    world=new World(canvas,{...prefs,rung:governor.rung})
     relief=new Relief(world.renderer)
     syncSettings()
     await project.sync()
@@ -901,5 +917,5 @@ if(__TEST__)window.testGame={simulateStory(){
   duty=kind
   start()
   return !!work
-},get task(){return work},technique,get session(){return session},tour,get career(){return career},books,get world(){return world},get player(){return player},get course(){return course},get screen(){return screen},get r(){return rider},get dialogs(){return dialogs},get ready(){return !busy},get controls(){return runControls},project,action,frame,redraw,get launch(){return countdown}}
+},get task(){return work},technique,governor,get session(){return session},tour,get career(){return career},books,get world(){return world},get player(){return player},get course(){return course},get screen(){return screen},get r(){return rider},get dialogs(){return dialogs},get ready(){return !busy},get controls(){return runControls},project,action,frame,redraw,get launch(){return countdown}}
 boot()

@@ -207,12 +207,12 @@ export function forecast(c,day){
     ${day?button('day-reset','restart','Back to the mountain’s own conditions','text-btn'):''}
   </div>`,'settings')
 }
-export function settings(p,skill=null){
+export function settings(p,skill=null,picture=''){
   const toggle=(k,i,label)=>`<button class="toggle" data-do="set:${k}" role="switch" aria-checked="${!!p[k]}">${icon(i,19)}<span>${label}</span><i></i></button>`
   return modal('Settings',`
   <div class="scroll prefs">
-    <h3>Graphics</h3>${options({eco:'Battery',high:'iPad High',ultra:'PC Ultra'},'quality',p.quality)}
-    <p>${p.quality==='eco'?'Lower resolution and simplified shadows.':p.quality==='high'?'Detailed snow and shadows with adaptive resolution.':'Highest resolution, shadow detail and forest density.'}</p>
+    <h3>Graphics</h3>${options({auto:'Auto',eco:'Battery',high:'High',ultra:'Ultra'},'quality',p.auto?'auto':p.quality)}
+    <p>${p.auto?`Keeps the game smooth on this device: when frames come slowly it lowers resolution, shadows and snow detail, and tries them again between runs.${picture?' Now: '+picture+'.':''}`:p.quality==='eco'?'Lower resolution, no shadows and simpler snow. For a long day on battery.':p.quality==='high'?'Detailed snow and soft shadows. For a recent tablet or laptop.':'Highest resolution, shadow detail and forest density. For a desktop graphics card.'}</p>
     <h3>Camera</h3>${options({follow:'Chase',wide:'Wide',eyes:'First person'},'cam',p.camera)}
     ${toggle('assist','route','Steering assist')}
     ${toggle('learn','school','Learn technique as you ride')}

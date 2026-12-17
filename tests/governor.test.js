@@ -1,0 +1,97 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import {createGovernor,rungs,rungOf,worst,firstRung,slowAt,smoothAt} from '../src/governor.js'
+
+const run=(g,ms,seconds)=>{let r=g.rung;for(let t=0;t<seconds*1000;t+=ms)r=g.feed(ms);return r}
+
+test('Each rung is cheaper than the one before, and the three hand settings are among them',()=>{
+  assert.equal(rungs.length,6)
+  for(let i=1;i<rungs.length;i++){
+    assert.ok(rungs[i].pixels<rungs[i-1].pixels)
+    assert.ok(rungs[i].shadow<=rungs[i-1].shadow)
+    assert.ok(rungs[i].detail<=rungs[i-1].detail)
+  }
+  assert.deepEqual(rungOf,{ultra:0,high:1,eco:4})
+  assert.equal(rungs[rungOf.high].pixels,2360000,'High is what it was')
+  assert.equal(rungs[rungOf.eco].pixels,770000,'Battery is what it was')
+  assert.equal(rungs[rungOf.eco].shadow,0)
+  assert.equal(rungs[worst].name,'Minimum')
+  assert.ok(slowAt>smoothAt)
+})
+
+test('Automatic starts lower on a touch screen and where it settled last time',()=>{
+  assert.equal(firstRung(),1)
+  assert.equal(firstRung({touch:true}),2)
+  assert.equal(firstRung({touch:true,saved:4}),4)
+  assert.equal(firstRung({saved:0}),1,'never Ultra by itself')
+  assert.equal(firstRung({saved:99}),1)
+  assert.equal(firstRung({touch:true,saved:'3'}),2)
+})
+
+test('A smooth device stays where it is',()=>{
+  const g=createGovernor({start:1})
+  assert.equal(run(g,16.7,30),1)
+  assert.equal(run(g,8.3,30),1,'a 120 Hz screen too')
+})
+
+test('A tablet at 20 frames a second is stepped down within a second or so, and keeps going down while it is slow',()=>{
+  const g=createGovernor({start:2})
+  assert.equal(run(g,50,1.2),4,'two rungs at once when it is very slow')
+  assert.equal(run(g,50,3),worst)
+  assert.equal(run(g,50,10),worst,'and stops at the bottom')
+  const mild=createGovernor({start:1})
+  assert.equal(run(mild,28,1.2),2,'one rung when it is only a little slow')
+  assert.equal(run(mild,16.7,20),2,'and it holds there once it is smooth')
+})
+
+test('One long frame is a stall and is ignored; a crawl is not',()=>{
+  const g=createGovernor({start:1})
+  run(g,16.7,2);g.feed(900);g.feed(2500)
+  assert.equal(run(g,16.7,3),1)
+  g.feed(-5);g.feed(NaN);g.feed(0)
+  assert.equal(g.rung,1)
+  const crawl=createGovernor({start:1})
+  for(let i=0;i<3;i++)crawl.feed(600)
+  assert.equal(crawl.rung,3)
+  for(let i=0;i<12;i++)crawl.feed(600)
+  assert.equal(crawl.rung,worst)
+})
+
+test('A hitch in a smooth run does not cost a rung',()=>{
+  const g=createGovernor({start:1})
+  for(let i=0;i<600;i++)g.feed(i%30===0?120:16.7)
+  assert.equal(g.rung,1)
+})
+
+test('A better picture is only tried between runs, after a long smooth spell, and not again once it failed',()=>{
+  const g=createGovernor({start:4,best:1})
+  run(g,16.7,3)
+  assert.equal(g.rest(),4,'three seconds is not long enough')
+  assert.equal(run(g,16.7,12),4,'never steps up in the middle of a run')
+  assert.equal(g.rest(),3)
+  // It cannot hold rung 3: straight back down, and 3 is not tried again.
+  assert.equal(run(g,30,2),4)
+  assert.equal(g.ceiling,4)
+  run(g,16.7,20)
+  assert.equal(g.rest(),4)
+  // A device that can hold it climbs one rung a run up to the best allowed.
+  const good=createGovernor({start:5,best:1})
+  const seen=[]
+  for(let i=0;i<8;i++){run(good,16.7,10);seen.push(good.rest())}
+  assert.deepEqual(seen,[4,3,2,1,1,1,1,1])
+})
+
+test('A setting picked by hand is held exactly, and automatic can be switched back on',()=>{
+  const g=createGovernor({start:rungOf.ultra,best:rungOf.ultra})
+  assert.equal(g.rung,0)
+  g.set(rungOf.eco,rungOf.eco)
+  assert.equal(g.rung,4)
+  run(g,16.7,30)
+  assert.equal(g.rest(),4,'a hand setting never climbs')
+  g.set(2,1)
+  assert.equal(g.rung,2)
+  run(g,16.7,10)
+  assert.equal(g.rest(),1)
+  for(const bad of [{start:-1},{start:99},{start:'x'},{best:7},{}])assert.ok(createGovernor(bad).rung>=0)
+  assert.equal(createGovernor({start:0,best:1}).rung,1,'automatic never starts above its best')
+})

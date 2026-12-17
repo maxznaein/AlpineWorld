@@ -15,11 +15,13 @@ function loadLook(board){
 }
 export function loadPrefs(){
   const s=read('settings',{}),def={
-    quality:'high',camera:'follow',sound:true,controls:true,snow:true,assist:true,ghost:true,learn:true,
+    quality:'high',camera:'follow',sound:true,controls:true,snow:true,assist:true,ghost:true,learn:true,auto:true,
     calm:matchMedia('(prefers-reduced-motion: reduce)').matches
   }
   for(const k in def)if(typeof def[k]==='boolean'&&typeof s[k]==='boolean')def[k]=s[k]
   if(['high','ultra','eco'].includes(s.quality))def.quality=s.quality
+  // Where automatic graphics settled last time on this device.
+  if(Number.isInteger(s.rung)&&s.rung>=1&&s.rung<=5)def.rung=s.rung
   if(['eyes','wide','follow'].includes(s.camera))def.camera=s.camera
   return def
 }
