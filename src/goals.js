@@ -7,6 +7,8 @@ const {atan2,max,hypot,atan,floor}=Math
 // unassisted steering (classic), so medal times did not move in 2.9.
 export const classic=Object.freeze({classic:true})
 export function pilot(c,r){
+  // Down in the snow (crash.js) it presses to get up and walks to its skis.
+  if(r.crash)return 1
   if(c.lane)return clamp(atan2(c.lane(r.d+13)-r.x,13)*2.4-r.yaw*1.5,-1,1)
   const gate=c.gates[r.index]
   return gate?clamp(atan2(gate.x-r.x,max(3,gate.d-r.d))*1.6-r.yaw*.38,-1,1):null

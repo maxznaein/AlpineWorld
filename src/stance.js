@@ -25,6 +25,7 @@
 // read() and feet() are the two halves: read() turns the state into the
 // shared pose inputs, feet() places the feet in the figure's own frame.
 // rider.js calls them directly so the figure and the tracks never disagree.
+import {pose as fallPose} from './crash.js'
 const {sin,cos,abs,max,min,sqrt,atan2,asin,PI}=Math
 const clamp=(v,a=0,b=1)=>v<a?a:v>b?b:v
 const mix=(a,b,t)=>a+(b-a)*t
@@ -38,10 +39,17 @@ export function read(r,k={},board=r?.board){
   const glide=r?clamp(r.speed/17):0
   k.speed=glide*glide*(3-2*glide)
   k.reversed=r?.switch?-1:1
-  // A lost edge puts the rider on the uphill hip with the skis across.
+  // A fall (crash.js) says how far down the rider is and which way. On the
+  // hip the skis come across onto their uphill edges; in other falls they
+  // lie flat. A held state with only r.down (a cut scene) is on the hip.
+  const fall=k.crash=r?.crash?fallPose(r,k.held??={}):null
   const downTime=r?.down||0
-  k.fallen=downTime>0?smooth(0,.17,1.25-downTime)*smooth(0,.45,downTime):0
-  k.fallSide=(r?.downSide||1)*k.reversed
+  k.fallen=fall?fall.on:downTime>0?smooth(0,.17,1.25-downTime)*smooth(0,.45,downTime):0
+  k.fallSide=fall?fall.side:(r?.downSide||1)*k.reversed
+  k.walk=fall?fall.walk:0
+  k.stride=fall?fall.stride:0
+  k.stomp=fall?fall.stomp:0
+  k.stompSide=fall?fall.stompSide:0
   k.edge=mix((r?.edge||0)*k.reversed,k.fallSide,k.fallen)
   k.lean=mix((r?.lean??r?.edge??0)*k.reversed,k.fallSide,k.fallen)
   // Inclination grows faster than the edge signal near the limit.
@@ -120,6 +128,14 @@ export function feet(k,f={base:[foot(),foot()],board:foot()}){
     p.x=s*spread-.1*fold
     p.y=.049*abs(sin(amount))+.031*air*(1+s)+.15*grab+.1*fold
     p.z=s*(.022-.109*lean+.031*air+.056*stroke*plant)+.12*fold
+    if(k.walk){
+      // On foot after a fall: a step at a time, the lifted boot swinging through.
+      const phase=k.stride+(s>0?PI:0),lift=max(0,cos(phase))
+      p.x=mix(p.x,s*.13,k.walk);p.y+=.08*lift*k.walk;p.z+=-.2*sin(phase)*k.walk;p.rx+=.2*lift*k.walk
+      p.rz*=1-k.walk
+    }
+    // Stepping into a ski: the boot comes up and stamps down into the binding.
+    if(k.stomp&&s===k.stompSide){p.y+=.12*k.stomp;p.rx+=.15*k.stomp}
     if(sit){
       // On a chair the skis hang from the knees, tips dropping a little.
       p.x=mix(p.x,s*.15,sit);p.y=mix(p.y,.03,sit);p.z=mix(p.z,-.4,sit)
@@ -145,7 +161,8 @@ export function stance(r,opts={},out=null){
   const board=!!r?.board,scale=opts.scale||1,k=read(r,out.k)
   k.board=board
   const f=feet(k,out.f)
-  out.contact=r?r.contact!==false:true
+  // Down in the snow, only skis sliding across on their edges still cut it.
+  out.contact=r?r.contact!==false&&(!k.crash||k.crash.tracks):true
   out.board=board
   out.travel=r?.yaw||0
   // The same object serves a board run and then a ski run: refill the second ski.

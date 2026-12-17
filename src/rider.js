@@ -22,6 +22,7 @@ const {sin,cos,sqrt,abs,max,min}=Math
 const turned=new T.Quaternion(),angles=new T.Euler(),axisZ=vec(0,0,1),hipLine=vec(),chestRight=vec(),chestFront=vec()
 const flipAxis=vec(),flipTurn=new T.Quaternion(),flipMiddle=vec(0,.95,0),flipSpot=vec()
 const axisY=(yaw,lean=0)=>turned.setFromEuler(angles.set(-lean,yaw,0,'YXZ'))
+const spinBack=new T.Quaternion(),poleLie=new T.Quaternion(),poleDown=vec(0,-1,0),fallBody=new T.Quaternion(),fallLay=new T.Quaternion(),layAngles=new T.Euler(),pivot=vec(),spot=vec(),layAt=vec()
 
 // Every piece of the figure is baked into one geometry and follows one bone,
 // with a gloss that tells cloth from skin from moulded plastic.
@@ -441,9 +442,12 @@ export class Rider {
     const bone=o=>bones.push(o)-1,three=()=>[0,1,2].map(()=>group(this.spinGroup))
     this.parts=[]
     this.hips=vec()
+    // Skis that come off in a fall (crash.js) lie in the snow as copies of
+    // the same mesh, outside the figure; the one on the boot is hidden.
+    this.loose=ski?[-1,1].map(()=>{const g=group(parent);put(g,ski,gear);g.visible=false;return g}):[]
     for(const s of [-1,1]){
       const base=group(isBoard?this.boardBase:this.spinGroup)
-      if(ski)put(base,ski,gear)
+      if(ski)base.userData.ski=put(base,ski,gear)
       const glove=group(this.spinGroup),pole=isBoard?null:group(this.spinGroup),leg=three(),arm=three()
       ids.base.push(bone(base))
       ids.hand.push(bone(glove))
@@ -560,6 +564,10 @@ export class Rider {
     const hips=this.hips.set(bodySway+.019*quiet-(board?.039+.223*crouch:0),pelvisY,back)
     // On a chair: sat back on the seat, thighs level.
     if(sit)hips.lerp(t5.set(0,.63,.06),sit)
+    // A fall (crash.js) has its own place for the hips, the knees, the
+    // chest and the hands, eased in by how far down the rider is.
+    const fall=k.crash,down=fall?fall.on:0
+    if(down)hips.lerp(t5.fromArray(fall.hip),down)
     const stanceYaw=mix(board?-1.37+.082*lean:lean*.238+transfer*.045-.5*skew,0,sit)
     const pelvisRight=hipLine.set(1,0,0).applyQuaternion(axisY(stanceYaw))
     const pelvisPitch=board?.014*transfer-.045*lean:-.048*lean
@@ -592,6 +600,7 @@ export class Rider {
         // across toward the uphill edge in a hockey stop.
         bend.x+=edge*.61+.21*transfer+s*(.07+.079*air)-s*.2*max(plough,brake*(1-hockey))+.35*hockey*uphill
       }
+      if(down)bend.lerp(t5.set(fall.knee[0]+s*fall.knee[3],fall.knee[1],fall.knee[2]),down)
       // The hip joints tilt with the pelvis, so the hem stays over the thigh.
       const offset=part.offset.copy(pelvisRight).multiplyScalar(s*.098)
       offset.y+=s*pelvisPitch+s*.098*sin(.75*sideBend)
@@ -607,7 +616,7 @@ export class Rider {
     // Braking hard out of a deep tuck, sat far back and low, a knee
     // can fold up past the hip or down to the boot: the hips come up, no
     // higher than the legs reach, until neither does.
-    for(let pass=0;pass<4;pass++){
+    for(let pass=0;pass<4&&down<.3;pass++){
       let need=0
       for(const {ankle,offset,bend} of this.parts){
         const knee=solveJoint(ankle,t5.copy(hips).add(offset),bend,.428,.444,t4)
@@ -626,10 +635,12 @@ export class Rider {
     this.body.position.copy(hips)
     this.body.quaternion.setFromAxisAngle(axisZ,sideBend*(1-sit))
       .multiply(axisY(torsoAngle,bodyPitch))
+    if(down)this.body.quaternion.slerp(fallBody.setFromAxisAngle(axisZ,fall.torso[1]).multiply(axisY(fall.torso[2],fall.torso[0])),down)
     const watch=riding?-(r.gaze||0)-.11*transfer+.49*skew:.55+.15*sin(time*.69)
     const aim=board?(reversed<0?-1.18:.95)+watch*.57-.17*lean:mix(watch-.21*lean,1.04,rev)
     // The head stays level to look down the hill, and drops to spot a landing.
     this.head.rotation.set(bodyPitch*(.83+.18*tuck)-(riding?.067:.021)+.023*quiet-.3*anticipate,mode==='edit'?(board?.89:.11):clamp(mix(aim,board?.4:0,sit),-1.23,1.23),-.65*sideBend*(1-sit),'YXZ')
+    if(down)this.head.rotation.x=mix(this.head.rotation.x,fall.head,down)
     const torsoRight=chestRight.set(1,0,0).applyQuaternion(this.body.quaternion)
     const torsoFront=chestFront.set(0,0,-1).applyQuaternion(this.body.quaternion)
     for(const part of this.parts){
@@ -671,7 +682,10 @@ export class Rider {
         palm.addScaledVector(torsoRight,s*.2*wobble)
         palm.y+=wobble*(.24+.15*sin(elapsed*11.3+s*2.6))
       }
-      if(fallen){
+      if(down)palm.lerp(t4.fromArray(fall.hand[s>0?1:0]),down)
+      // On foot the arms swing against the legs.
+      if(k.walk)palm.addScaledVector(torsoFront,.1*sin(k.stride+(s>0?0:PI))*k.walk)
+      if(fallen&&!fall){
         // The uphill hand drags in the snow and the other one balances.
         const uphillHand=s*fallSide>0||board
         palm.x+=fallSide*.22*fallen
@@ -707,7 +721,7 @@ export class Rider {
       palm.copy(shoulder).add(delta.setLength(clamp(delta.length(),.22,mix(.6,.631,max(grab,fallen)))))
       // Elbows bend out and down; in a tuck they come in ahead of the knees.
       const elbowPole=t4.copy(torsoRight).multiplyScalar(s*(.40-.22*tuck)).addScaledVector(torsoFront,-1+.6*tuck)
-      elbowPole.y-=.51+.6*tuck
+      elbowPole.y-=.51+.6*tuck-1.6*down
       const elbow=solveJoint(palm,shoulder,elbowPole,.32,.325,part.elbow)
       flex(arm,palm,elbow,shoulder,torsoRight)
       // The glove follows the forearm, with its grip turned along the pole.
@@ -726,6 +740,64 @@ export class Rider {
       const wrist=t1.copy(elbow).sub(palm).normalize(),across=t2.crossVectors(wrist,grip).normalize()
       glove.quaternion.setFromRotationMatrix(basis.makeBasis(across,wrist,t3.crossVectors(across,wrist)))
     }
+    this.fallen(r,fall,down)
+  }
+  // Lay the figure over for a fall and set it down on the snow, and show
+  // the skis that came off where they lie (crash.js).
+  fallen(r,fall,down){
+    const g=this.spinGroup,off=fall?.off
+    for(let i=0;i<this.parts.length;i++){
+      const ski=this.parts[i].base.userData.ski
+      if(ski)ski.visible=!off?.[i]
+    }
+    const gear=r?.crash?.gear,scale=this.root.scale.x
+    for(let i=0;i<this.loose.length;i++){
+      const m=this.loose[i],o=gear?.find(o=>o.side===(i?1:-1)&&!o.on)
+      m.visible=!!o&&this.root.visible
+      if(!o)continue
+      m.position.set(o.x,o.y+.02*scale,-o.d)
+      m.rotation.set(o.pitch,-o.yaw,o.bank,'YXZ')
+      m.scale.setScalar(scale)
+    }
+    if(!down)return
+    // About x for a skier going over the front, about z for a board on an edge.
+    fallLay.setFromEuler(layAngles.set(fall.ax,0,fall.az,'XYZ'))
+    pivot.fromArray(fall.pivot)
+    // g's own turn (the spin, any flip) then the lay about the pivot.
+    spot.copy(pivot).sub(layAt.copy(pivot).applyQuaternion(fallLay)).applyQuaternion(g.quaternion)
+    g.position.add(spot)
+    g.quaternion.multiply(fallLay)
+    // The lowest point of the figure touches the snow: no limb under it,
+    // and nothing left hanging above it.
+    let low=9
+    const at=(v,clear)=>{
+      layAt.copy(v).applyQuaternion(g.quaternion).add(g.position)
+      low=min(low,layAt.y-clear)
+    }
+    at(this.hips,.12)
+    at(layAt.set(0,.77,-.03).applyQuaternion(this.body.quaternion).add(this.body.position),.13)
+    at(layAt.set(0,.28,.2).applyQuaternion(this.body.quaternion).add(this.body.position),.07)
+    for(const p of this.parts){
+      at(p.knee,.065);at(p.ankle,.06);at(p.shoulder,.09);at(p.elbow,.045);at(p.glove.position,.035)
+      if(!this.board)at(p.base.position,0)
+    }
+    if(this.board)for(const x of [-.14,.14])for(const z of [-.78,.78])at(spot.set(x,0,z).applyQuaternion(this.boardBase.quaternion).add(this.boardBase.position),0)
+    // Stood on skis or sat with them on, it is only ever lifted out of the
+    // snow, so the skis stay where stance.js puts them for the tracks.
+    if(!fall.ax&&!fall.az)low=min(low,0)
+    g.position.y-=low*down
+    // A pole held low lies in the snow the way the arm points, not stuck
+    // through it; held higher (getting up) it hangs as it does riding.
+    for(const p of this.parts){
+      if(!p.pole)continue
+      const lie=clamp(3*down)*(1-smooth(.35,.9,layAt.copy(p.glove.position).applyQuaternion(g.quaternion).add(g.position).y))
+      if(!lie)continue
+      layAt.copy(p.glove.position).sub(p.elbow).applyQuaternion(g.quaternion)
+      layAt.y=0
+      if(layAt.lengthSq()<1e-4)layAt.set(0,0,-1)
+      layAt.normalize().applyQuaternion(spinBack.copy(g.quaternion).invert())
+      p.pole.quaternion.slerp(poleLie.setFromUnitVectors(poleDown,layAt),lie)
+    }
   }
   // The helmet camera sees only the boots and what is under them.
   firstPerson(enabled){
@@ -735,6 +807,7 @@ export class Rider {
     g.setDrawRange(0,enabled?g.userData.boots:Infinity)
   }
   dispose(){
+    for(const g of this.loose)g.removeFromParent()
     this.full.dispose()
     this.lite?.dispose()
     disposeTree(this.root)
