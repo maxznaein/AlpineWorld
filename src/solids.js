@@ -67,9 +67,9 @@ export function contact(o,x,d,b=body){
   return {nx:nu*ca+nw*sa,nd:nu*sa-nw*ca,pen}
 }
 // One call a tick from physics.js tick(), after the trunk check. `tumble`
-// is physics.js's own (passed in so there is no import loop); `gentle`
-// (prefs.gentle, or the assist) turns the falls into hard stops.
-export function hitSolids(r,c,dt,emit,tumble,gentle=false){
+// is physics.js's own (passed in so there is no import loop). Gentle falls
+// (prefs.gentle) are about the bank and ice: a chalet hit hard is a fall.
+export function hitSolids(r,c,dt,emit,tumble){
   const all=c.solids
   let touch=-1
   r.touchT=max(0,(r.touchT||0)-dt)
@@ -88,7 +88,7 @@ export function hitSolids(r,c,dt,emit,tumble,gentle=false){
       const o=all[j]
       if(r.y>o.top||out&&o.kind==='net'||through&&o.kind==='tree')continue
       const k=contact(o,r.x,r.d)
-      if(k&&meet(r,c,o,k,j,emit,tumble,gentle))touch=j
+      if(k&&meet(r,c,o,k,j,emit,tumble))touch=j
     }
   }
   // People on the hill (folk.js folkAt through scenery.js Lift).
@@ -110,7 +110,7 @@ export function hitSolids(r,c,dt,emit,tumble,gentle=false){
   }else r.stuck=max(0,(r.stuck||0)-(moved>3*dt?1:.25)*dt)
   r.sx=r.x;r.sd=r.d
 }
-function meet(r,c,o,{nx,nd,pen},id,emit,tumble,gentle){
+function meet(r,c,o,{nx,nd,pen},id,emit,tumble){
   const fresh=id!==r.touch,kind=o.kind,down=r.down>0,hint=sign(c.center(r.d)-r.x)
   const say=(name,v)=>{if(fresh&&r.touchT<=0){r.touchT=.45;emit(name,v)}}
   // A marker pole bends and springs back: a slap, a little speed, a stagger.
@@ -131,20 +131,18 @@ function meet(r,c,o,{nx,nd,pen},id,emit,tumble,gentle){
   if(kind==='net'){
     // Netting gives and throws back: what went into it is soaked up, the
     // run along it costs a little.
-    if(impact>netFall&&!down&&!gentle)return crash(r,hint,o,impact,nx,nd,tx,td,emit,tumble)
+    if(impact>netFall&&!down)return crash(r,hint,o,impact,nx,nd,tx,td,emit,tumble)
     slide(r,tx,td,.3*impact,nx,nd,hint,.3*impact)
     r.wobble=max(r.wobble,min(1,.25+impact*.05))
     say('net',impact)
     return true
   }
-  if(impact>fall&&!down&&!gentle)return crash(r,hint,o,impact,nx,nd,tx,td,emit,tumble)
+  if(impact>fall&&!down)return crash(r,hint,o,impact,nx,nd,tx,td,emit,tumble)
   // Slow: stopped against it with a bump. Glancing: turned along its face,
   // losing what went into it and, by friction, some of the rest.
   slide(r,tx,td,.5*impact,nx,nd,hint,.15*impact)
   if(!down&&impact>1){
     r.wobble=max(r.wobble,min(1,impact/6))
-    // Gentle falls (prefs.gentle): even a hard hit is a stop, not a fall.
-    if(impact>fall)r.speed*=.4
     r.collision=max(r.collision,.4)
     say(kind==='tree'?'tree':'solid',impact)
   }
