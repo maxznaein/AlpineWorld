@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import {script,people,book,parts,selection,sagaKey,createSaga,cut} from '../src/saga.js'
+import {script,people,book,parts,selection,sagaKey,createSaga,cut,stageAt} from '../src/saga.js'
 import {judge,hint,createCareer} from '../src/career.js'
 import {makeCourse,mountains} from '../src/trails.js'
 import {parseDay} from '../src/day.js'
@@ -13,6 +13,8 @@ const memory=(seed={})=>{
   return {getItem:k=>data.has(k)?data.get(k):null,setItem:(k,v)=>data.set(k,String(v)),data}
 }
 const jobs=script.filter(i=>i.type==='job'),choices=script.filter(i=>i.type==='choice')
+// Races and work, without the lessons (tests/lesson.test.js rides those).
+const races=jobs.filter(i=>!i.lesson)
 const good={finished:true,misses:0,hits:0,falls:0,top:6,trap:40,points:5000,landings:5,medal:0,cover:100,jolts:0,time:60}
 const scrape=it=>({...good,misses:it.need.misses??0,hits:it.need.hits??0,top:((it.need.top??20)-.5)/3.6,trap:0,medal:it.need.gold?0:it.need.medal?2:-1,cover:it.need.cover??100,jolts:it.need.jolts??0})
 // The reference rider: brakes near a speed limit, tucks a downhill, and
@@ -21,6 +23,8 @@ const scrape=it=>({...good,misses:it.need.misses??0,hits:it.need.hits??0,top:((i
 function ride(item,board,form){
   const c=makeCourse(item.n,item.r,{},item.mode,parseDay(item.day)),r=spawn(c,board),limit=item.need.top
   r.form=form
+  // The stage the lessons have brought the rider to by then.
+  r.tech=stageAt(script.indexOf(item))
   for(let i=0;i<90000&&!r.ended;i++){
     tick(r,c,{steer:pilot(c,r)??0,brake:!!limit&&r.speed*3.6>limit-12,tuck:c.mode==='downhill'&&!limit},step,true)
     cut(r,c,item)
@@ -48,7 +52,8 @@ function play(result,picks,store=memory(),each=()=>{}){
 const every=fn=>{for(let a=0;a<2;a++)for(let b=0;b<2;b++)for(let c=0;c<3;c++)for(let d=0;d<2;d++)fn([a,b,c,d])}
 
 test('the script is well formed: seven parts, nine mountains, known speakers, a scene for every outcome',()=>{
-  assert.ok(jobs.length>=24&&jobs.length<=30,jobs.length+' jobs')
+  assert.ok(races.length>=24&&races.length<=30,races.length+' jobs')
+  assert.ok(jobs.length-races.length>=12,'lessons')
   assert.ok(choices.length>=3&&choices.length<=4)
   assert.equal(script.at(-1).type,'end')
   assert.equal(new Set(script.map(i=>i.id)).size,script.length)
@@ -104,7 +109,7 @@ test('every job can be built in its weather and passed on skis and on a board, e
   play(scrape,[0,0,2,0],memory(),(v,saga)=>{if(v.item.type==='job')low[v.item.id]=saga.fitness()})
   play(scrape,[0,1,2,1],memory(),(v,saga)=>{if(v.item.type==='job')low[v.item.id]=Math.min(low[v.item.id]??1,saga.fitness())})
   let proper=0
-  for(const it of jobs)for(const board of [false,true]){
+  for(const it of races)for(const board of [false,true]){
     const fit=low[it.id]??.4,{c,r,result}=ride(it,board,fit)
     assert.ok(r.ended,it.id+' ends')
     const tier=judge(it,result),who=it.id+(board?' on a board':' on skis')+' at '+fit.toFixed(2)
@@ -113,7 +118,7 @@ test('every job can be built in its weather and passed on skis and on a board, e
     if(it.until){assert.ok(r.d<c.length*it.until+3&&!r.cut&&r.result===0,who);assert.ok(r.time<150,who+' takes '+r.time.toFixed(0)+' s')}
     if(it.crash){assert.ok(r.cut&&r.falls===1&&r.result===0&&r.d<c.length*.75,who);assert.equal(tier,'good')}
   }
-  assert.ok(proper>=jobs.length*1.5,'the reference rider does '+proper+' of '+jobs.length*2+' properly')
+  assert.ok(proper>=races.length*1.5,'the reference rider does '+proper+' of '+races.length*2+' properly')
   // At full strength it wins the Games with room to spare and is still slower when short of form.
   const final=jobs.at(-1),fit=ride(final,false,1),weak=ride(final,false,.25)
   assert.equal(fit.result.medal,0)
@@ -254,15 +259,17 @@ test('progress round-trips, junk is rejected, and the two stories keep separate 
   const store=memory(),saga=createSaga(store)
   assert.equal(saga.begin({n:1,r:0,mode:'free'}),null,'another piste is not the job')
   assert.ok(!saga.advance(),'a job cannot be skipped')
+  // The first job is the first lesson: not passed, moved on from, then a worse try.
   const first=saga.view().item,go=()=>saga.begin(first)
-  assert.equal(saga.finish(go(),{...good,top:40/3.6}).status,'retry')
+  assert.ok(first.lesson)
+  assert.equal(saga.finish(go(),{...good,finished:false,misses:3}).status,'retry')
   assert.equal(saga.view().stage,'fail')
-  assert.equal(saga.finish(go(),{...good,top:27/3.6}).tier,'ok')
-  assert.equal(saga.finish(go(),{...good,top:40/3.6}).status,'retry')
+  assert.equal(saga.finish(go(),{...good,misses:3}).tier,'ok')
+  assert.equal(saga.finish(go(),{...good,finished:false}).status,'retry')
   assert.equal(saga.view().tier,'ok','the earlier result stands')
   assert.deepEqual([createSaga(store).view().step,createSaga(store).view().tier],[0,'ok'])
   saga.advance()
-  assert.deepEqual([saga.view().step,saga.view().form],[1,52])
+  assert.deepEqual([saga.view().step,saga.view().form],[1,50])
   // Half way through, with decisions made, a fresh handle sees the same story.
   const mid=memory(),a=createSaga(mid)
   for(let i=0;i<300&&a.view().item.id!=='barn';i++){
@@ -294,7 +301,7 @@ test('progress round-trips, junk is rejected, and the two stories keep separate 
     assert.deepEqual([v.step,v.form,v.points,v.saved],[0,50,0,false],raw)
   }
   // Made-up decisions and results in an otherwise sound save are dropped.
-  const odd=createSaga(memory({[sagaKey]:'{"step":2,"stage":"brief","tier":"","pick":-1,"form":54,"points":0,"picks":{"knee":9,"nope":1,"line":1},"tiers":{"road":"gold","poles":"ok"}}'}))
+  const odd=createSaga(memory({[sagaKey]:'{"at":"cones","step":2,"stage":"brief","tier":"","pick":-1,"form":54,"points":0,"picks":{"knee":9,"nope":1,"line":1},"tiers":{"road":"gold","poles":"ok"}}'}))
   assert.deepEqual([odd.view().step,odd.view().saved],[2,true])
   const broken=createSaga({getItem(){throw Error('blocked')},setItem(){throw Error('blocked')}})
   broken.finish(broken.begin(first),good)

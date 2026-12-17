@@ -4,6 +4,7 @@
 // (0 to 100, what the legs have) and ranking points.
 import {cast,createCareer} from './career.js'
 import {roamKey} from './config.js'
+import {byAge} from './technique.js'
 export const sagaKey='alpineworld.saga.v1'
 // Points on the list that put a name forward for the Games.
 export const selection=200
@@ -25,8 +26,14 @@ export const people=Object.freeze({...cast,
 export const labels={note:'Note in the kit bag',text:'Phone'}
 const job=(id,age,title,when,n,r,mode,day,goal,need,best,gain,brief,after,more={})=>({type:'job',id,age,title,when,n,r,mode,day,goal,need,best,gain,brief,after,...more})
 const choice=(id,age,title,when,brief,options)=>({type:'choice',id,age,title,when,brief,options})
-const scene=(id,age,title,when,brief,gain=null)=>({type:'scene',id,age,title,when,brief,gain})
+const scene=(id,age,title,when,brief,gain=null,more={})=>({type:'scene',id,age,title,when,brief,gain,...more})
 const part=(no,items)=>items.map(i=>({...i,part:no}))
+// A lesson is a job ridden as a drill (lesson.js) on an ordinary run. `coach`
+// teaches it and `say` is what they answer each fault with (`board` where a
+// snowboard is told something else). Done on any of its three tries it is
+// "good"; "ok" is moved on from. Passing it brings the story to stage `teach`.
+const lesson=(id,age,title,when,n,r,day,drill,coach,teach,goal,brief,after,say,board={},gain={})=>({type:'job',id,age,title,when,n,r,mode:'free',day,goal,
+  need:{},best:{misses:2},gain:{ok:gain.ok||{},good:gain.good||{}},brief,after,lesson:drill,coach,who:people[coach][0],teach,say,board})
 // What gets said whichever way a run went, after the lines about the run.
 const lift=[['margit','The chairlift also works, Ivo. You’ve had a pass for it for eight years.'],['dad','I like this lift.']]
 const split=[['lena','I was at Lumière the day your father went. I’d raced the day before. We were all at the finish.'],
@@ -48,6 +55,53 @@ const walked=[['mum','He came. He drove, I slept. This morning he walked up to t
 // "line:0" keeps the line for one branch of a decision.
 export const script=Object.freeze([
   ...part(1,[
+  lesson('box',6,'The box','26 December · 15:20',0,4,'3-0','stop','dad',0,
+    'Glide down Strada del Bosco to the box Dad has stamped out, and stop inside it.',
+    [['mum','Boxing Day. The shop’s shut, so he’s been out there since two. Go and see before he comes in for you.'],
+     ['dad','See the box? Four poles. I stamped it out with my boots.'],
+     ['dad','You go down to it and you stop in it. Not before, not after. In.'],
+     ['dad','Miss it and there’s another one further down. And one after that. I made three.'],
+     ['mum','He made four. One’s in the car park. Don’t ask.']],
+    {fail:[['dad','Three boxes. You went through all three. It’s all right, they’re only boxes.'],
+      ['dad','We walk up. Same boxes. I’ll stamp them again.']],
+     ok:[['dad','We’ll leave the boxes. They’ll be there tomorrow.'],
+      ['mum','He means it. He’ll go out with a torch and stamp them again.']],
+     good:[['dad','Box.'],
+      ['dad','You stopped where you said you’d stop. People can’t do that at forty.'],
+      ['mum','Hot chocolate. He’s paying.']]},
+    {open:'Tips close, heels out. Make it a wedge.',fast:['Wider. Push your heels out.','Hands where I can see them. And heels out.'],
+     over:['Past it. That’s all right, there’s another one.','Past again. Push before the box, not in it.'],short:'You stopped early. Let go a bit and slide in.',
+     wide:'That’s nobody’s box. Mine’s the one with the poles.',pass:['Box.','Stopped. In it.','That’s the one.'],
+     again:['Next box. Same again.','Last box. I didn’t make a fourth. I did, but it’s in the car park.'],fall:'Up. Skis across the hill first, then stand.'},
+    {open:'Heel edge. Let it slide, then press to stop.',fast:['Sit into your heels. More.','Hands where I can see them. Heels.'],fall:'Up. Sit, board across the hill, then stand.'}),
+  lesson('button',6,'The button','27 December · 10:00',0,4,'3-0','lift','dad',0,
+    'Ride the button lift at the bottom of Strada del Bosco. Take the button as it reaches you.',
+    [['dad','We’re not walking up again. Button lift.'],
+     ['dad','It comes round behind you. You don’t grab it early. You don’t sit on it. It’s a button, not a chair.'],
+     ['margit','Ivo. Six years old. I’ll slow it down.'],
+     ['dad','Don’t slow it down.'],
+     ['margit','I’ve slowed it down.']],
+    {ok:[['margit','You got there. Nobody gets the first one. Your father didn’t.'],
+      ['dad','I was four.']],
+     good:[['margit','First one, clean. Your father fell off his first one. I was holding it.'],
+      ['dad','I was four.'],
+      ['margit','You were five.']]},{}),
+  lesson('cones',6,'Four cones','27 December · 11:30',0,4,'3-0','cones','dad',0,
+    'Go round the outside of Dad’s cones on Strada del Bosco, one each way in turn.',
+    [['dad','Cones. From the shop. Margit doesn’t know.'],
+     ['dad','Round the outside of every one. Left of this one, right of the next. Look at the next cone, not the one you’re at.'],
+     ['dad','Turning is just leaning on one foot. The other one comes with you.'],
+     ['mum','He learned on a road. He wants you to know that.']],
+    {fail:[['dad','You did the left ones. The right ones you went straight at.'],
+      ['dad','Everybody has a side. Mine’s left. Yours isn’t decided yet. Again.']],
+     ok:[['dad','Cones again tomorrow. And the day after. They don’t go anywhere.']],
+     good:[['dad','Four. Both ways.'],
+      ['dad','I turn properly one way. You turn both. Don’t tell your mother, she’ll frame it.']]},
+    {open:'Lean on the outside foot. Look at the cone after.',fast:['Too quick. Heels out, then turn.','Hands where I can see them. Slower.'],
+     inside:['Wrong side. Round the outside of it.','Other side. Look past it, not at it.'],hit:'That was my cone. Round it, not through it.',
+     wide:'Too far out. You’re not going round the barn.',pass:'Four. Both ways.',again:['Next four. Same.','Last lot. I ran out of cones.'],
+     fall:'Up. Skis across the hill first.'},
+    {open:'Heel edge, drift across. Then toes, drift back.',fall:'Up. Sit, board across the hill, then stand.'}),
   job('road',6,'The forest road','27 December · 15:10',0,4,'free','3-0',
     'Follow Dad down Strada del Bosco as far as the hay barn. Stay under 30 km/h.',{top:30},{top:24},
     {ok:{form:2},good:{form:4}},
@@ -64,6 +118,22 @@ export const script=Object.freeze([
      good:[['dad','Barn.'],
       ['dad','You didn’t pass me and you didn’t sit down. That’s the lesson. Tomorrow it’s the same lesson.'],
       ['mum','He told the whole shop you turned both ways. He told a man from Rotterdam twice.']]},{until:.2,small:.6}),
+  lesson('snake',7,'No stopping','30 January · 15:10',0,4,'3-0','link','dad',1,
+    'Link six turns down Strada del Bosco without stopping between them.',
+    [['dad','You stop after every turn. Turn, stop, think, turn. Like a tram.'],
+     ['dad','Today no stopping. Six, one into the next. When one’s finishing, the next one’s already started.'],
+     ['dad','Don’t wait for permission. Nobody’s going to give it.'],
+     ['margit','He told me you’re ready for the chair. I said finish his road first.']],
+    {fail:[['dad','You stopped at four every time. Four’s not a number, it’s a habit.'],
+      ['dad','Again.']],
+     ok:[['dad','We’ll come back to it. The road isn’t going anywhere.']],
+     good:[['dad','Six.'],
+      ['dad','You didn’t stop once. I had to ski properly to keep up.'],
+      ['mum','He’s lying on the floor. He says it’s his back. It isn’t his back.']]},
+    {open:'Turn, and turn again. Don’t stop.',stop:['You stopped. Keep it moving.','Stopped again. Nothing’s wrong. Keep going.'],
+     straight:'Turn. You’re going straight at the barn.',fast:'Too fast. Finish the turn, up the hill a bit.',shallow:'Further round. Finish it.',
+     few:'Not six. Again from the flags.',pass:'Six. That’s skiing.',again:['Next flags. Same.','Last flags. Then we eat.'],fall:'Up. Skis across the hill first.'},
+    {open:'Heel, toe, heel. Don’t stop on an edge.',pass:'Six. That’s riding.',fall:'Up. Sit, board across the hill, then stand.'}),
   job('poles',7,'Twelve poles','6 February · 15:20',0,4,'race','3-1',
     'Follow Dad’s turns through the twelve gates on Strada del Bosco. Miss no more than three.',{misses:3},{misses:0},
     {ok:{form:2},good:{form:4}},
@@ -80,6 +150,38 @@ export const script=Object.freeze([
      good:[['dad','Twelve.'],
       ['margit','All twelve? At seven?'],
       ['margit','Keep the poles. I never saw them.'],...lift]},{until:.35,small:.66}),
+  lesson('together',8,'No brakes','28 December · 15:10',0,4,'3-0','match','dad',2,
+    'Six turns on Strada del Bosco with no braking and enough speed to let them run.',
+    [['dad','Befana race on the sixth. Forty-four children and some of them can ski.'],
+     ['dad','So no more braking. Six turns, and the speed comes off in the turn, not in between them.'],
+     ['dad','You know how to stop. That was last winter. Now you don’t need to.'],
+     ['mum','He’s been reading a book about it. From the library. He hid it in the van.']],
+    {fail:[['dad','You brake when you get scared. Everybody does. Scared means you’re going fast enough.'],
+      ['dad','Again.']],
+     ok:[['dad','We’ll do it at the race. You find out quick at a race.']],
+     good:[['dad','Six.'],
+      ['dad','I watched your feet the whole way down. Nothing to say. That doesn’t happen.']]},
+    {open:'Let them come together. Both skis, same way.',brake:['That was the brake. No brake.','Braked again. Trust the turn.'],
+     slow:'Faster. Let them run, they want to.',fast:'Too quick. Finish the turn round.',straight:'Turn.',stop:'No stopping either.',
+     shallow:'Further round.',pass:'Six. Skis together. That’s parallel.',again:['Next flags.','Last flags.'],fall:'Up. Skis across the hill first.'},
+    {open:'Edge to edge. No skidding to a stop.',pass:'Six. No brakes.',fall:'Up. Sit, board across the hill, then stand.'}),
+  lesson('roller',8,'The roll by the trough','2 January · 15:00',0,4,'3-0','jump','dad',2,
+    'Slow to the cones on Strada del Bosco, jump the roll and land quietly.',
+    [['dad','There’s a roll above the trough. The big ones jump it. You’ve been watching them.'],
+     ['dad','You come to it slow. Slower than you want. Hop off the top and land soft, like there’s eggs.'],
+     ['mum','Ivo.'],
+     ['dad','It’s this high.'],
+     ['mum','I know how high it is. I X-ray the people who jump it.']],
+    {fail:[['dad','Every one of those landed like a bag of cement.'],
+      ['dad','Bend. Everything. Again.']],
+     ok:[['dad','Your mother’s at the window. We’ll leave it there.']],
+     good:[['dad','Didn’t hear it.'],
+      ['mum','I heard it. I heard him shouting.'],
+      ['dad','Cheering. That was cheering.']]},
+    {open:'Slow to the cones. Then hop.',fast:['Too fast. Brake before the cones.','Slower. It’s not a race.'],slow:'Bit more speed or you won’t get off it.',
+     ground:['You didn’t leave the ground. Hop.','Hop. Up. Like a frog.'],hard:['That was loud. Bend everything when you land.','Knees. Soft.'],
+     float:'Too much air. Slower in.',pass:'Quiet. Didn’t hear a thing.',again:['There’s another roll. Same.','Last one.'],fall:'Up. Skis across the hill first.'},
+    {fall:'Up. Sit, board across the hill, then stand.'}),
   job('befana',8,'Bib 31','6 January · 10:30',0,0,'race','1-0',
     'Race the Befana cup on Suncrest.',{},{misses:1,medal:true},
     {ok:{form:2},good:{form:4}},
@@ -100,6 +202,21 @@ export const script=Object.freeze([
       ['mum','You didn’t.'],
       ['dad','I’m saying it now.']]},{small:.72})]),
   ...part(2,[
+  lesson('arcs',12,'Railway lines','20 March · 15:00',0,0,'3-0','carve','dad',3,
+    'Two clean arcs each way on Suncrest, on the edge, with almost no skid.',
+    [['dad','Lena Brandt’s taking the thirteens next winter. Your mother’s filled the form in.'],
+     ['dad','She’ll want edges. I’d rather you got them from me than from her. She’ll only say I taught you wrong.'],
+     ['dad','Railway lines. You go up on the edge and you stay on it. Thin lines in the snow, no smudge.'],
+     ['mum','He’s been practising saying “Lena Brandt” in the van. He says it like it’s a dentist.']],
+    {fail:[['dad','I went and looked. It smudges in the same place every turn. That’s you pushing it round.'],
+      ['dad','Again. Before she sees it.']],
+     ok:[['dad','Close. She can have the rest of it.']],
+     good:[['dad','Lines. Go and look at them.'],
+      ['dad','You only see your first ones once. Mine were in nineteen seventy-nine. On a road.']]},
+    {open:'Roll the ankles. Then wait.',skid:['You’re pushing the tails. Roll the ankles and wait.','Skidded. Don’t steer it, tip it.','Still pushing. Less. Let it do the work.'],
+     brake:'No brakes in this one.',slow:'More speed. It won’t bend that slow.',shallow:'Further. Stay on it longer.',straight:'Tip it. Go on.',
+     pass:'Lines. Thin ones.',again:['Next flags.','Last time. Then I want to see the tracks.']},
+    {open:'Toe edge, heel edge, no slide.',skid:['That’s sliding. Get on the edge and stay there.','Tail’s going. Knees in, and wait.']}),
   job('club',13,'Tuesdays','9 December · 14:45',0,1,'slalom','3-4',
     'Ride Lena’s slalom on Falcon Ridge. Miss no more than three gates.',{misses:3},{misses:1},
     {ok:{form:3},good:{form:5}},
@@ -115,6 +232,50 @@ export const script=Object.freeze([
       ['lena','Who taught you to look that far ahead? No. I know who.'],
       ['lena','Tuesdays and Saturdays. Sixty a start, ninety for the licence, and I need the form signed by Friday.'],
       ['mum','Sixty a start. I’ve counted the starts. Tell your father the dates, don’t tell him the number.']]},{small:.88}),
+  lesson('spray',13,'The line','16 December · 14:45',0,0,'3-4','hockey','lena',2,
+    'Come down Suncrest fast to Lena’s line, then stop in the box below it.',
+    [['lena','First Tuesday. Everybody stops. Nobody stops in the same place twice. That’s my problem with all of you.'],
+     ['lena','A line and a box. Fast to the line. Then everything goes sideways at once and you’re stopped before the box runs out.'],
+     ['lena','Brake before the line and it doesn’t count. I’m standing on it. I’ll know.'],
+     ['lena','I did this drill with your father in nineteen ninety. He stopped short every time and said the line was in the wrong place.']],
+    {fail:[['lena','You come to the line like a pensioner, or you go straight through the box. Find a third thing.'],
+      ['lena','Again.']],
+     ok:[['lena','We’ll leave it. It comes. It always comes in March.']],
+     good:[['lena','Hm. Snow on my boots.'],
+      ['lena','That’s how I know it was a stop.']]},
+    {open:'Fast to the line. Then sideways.',early:['You braked before the line. Doesn’t count.','Early again. I said the line.'],
+     slow:'That isn’t fast. Faster to the line.',fast:'Not that fast. That box isn’t long enough.',
+     over:['Through the box. Hips round, edges in, harder.','Through again. It has to bite.'],wide:'You stopped in the next valley. In the box.',
+     short:'Stopped short. You let go of it early.',pass:'That’s a stop.',again:['Next line.','Last line. Then biscuits for nobody.']},
+    {open:'Fast to the line, then heel edge hard.',over:['Through the box. Heels, harder, all at once.','Through again. Sit into it.']}),
+  lesson('corridor',13,'Corridor','13 January · 14:45',0,1,'3-4','short','lena',2,
+    'Eight short turns down Lena’s corridor of poles on Falcon Ridge, in time and inside it.',
+    [['lena','Corridor. Poles both sides, five metres apart. Eight turns inside it.'],
+     ['lena','The same rhythm, every turn. I’ll clap. Don’t listen to me clap, I can’t clap in time.'],
+     ['lena','Your father used to sing in this drill. Don’t.']],
+    {fail:[['lena','You start in time and then you start thinking. It goes wrong when you think.'],
+      ['lena','Again.']],
+     ok:[['lena','Rhythm comes or it doesn’t. We’ll see in February.']],
+     good:[['lena','Eight. In time.'],
+      ['lena','Don’t sing.']]},
+    {open:'Plant, turn. Plant, turn.',late:['Quicker. Plant and go.','Too long in that one. Plant earlier.'],rush:'Finish each one. Don’t snatch the end.',
+     out:['Out of the corridor. Inside the poles.','Out again. Shorter turns, not wider ones.'],fast:'Too fast. More turn, less straight.',
+     straight:'Turn.',shallow:'Further round.',pass:'Eight. In time. Mostly.',again:['Next corridor.','Last one. Then lunch.']},
+    {open:'Heel, toe, quick. Stay inside the poles.'}),
+  lesson('pitch',15,'The top of La Rocca','12 December · 14:45',0,2,'3-4','steep','lena',4,
+    'Eight round turns down the steep top of La Rocca without going over 60 km/h.',
+    [['lena','La Rocca. The top half. Steeper than anything you’ve skied on purpose.'],
+     ['lena','The speed comes off in the shape of the turn. Round turns. If you’re braking in a straight line you’ve already lost it.'],
+     ['lena','Eight, under sixty. Then we go to Scotland and it won’t matter, you won’t see anything.'],
+     ['dad','I’ll be at the bottom. I’m not watching. I’m just at the bottom.']],
+    {fail:[['lena','Four turns and then the hill wins. It always wins at five.'],
+      ['lena','Again.']],
+     ok:[['lena','Scotland’s flatter. We’ll come back to it.']],
+     good:[['lena','Under sixty the whole way.'],
+      ['dad','Fifty-seven at the bottom. I had the gun.'],
+      ['lena','He wasn’t watching.']]},
+    {open:'Round. Finish every turn uphill.',fast:['Too fast. Finish it uphill, then the next.','Over sixty. Rounder.'],straight:'Turn. It’s steep, it won’t wait for you.',
+     shallow:['Further round. A C, not a comma.','Rounder.'],stop:'Don’t stop. Keep turning.',pass:'Eight. Under sixty. On La Rocca.',again:['Next flags.','Last time.']}),
   job('groom',15,'Second driver','28 December · 21:30',0,0,'free','4-4',
     'Groom the marked lane on Suncrest with Hannes. Cover at least 70% of it.',{cover:70},{cover:90},
     {ok:{form:2},good:{form:4}},
@@ -304,7 +465,7 @@ export const script=Object.freeze([
      ['gamper','Fourteenth. I’m supposed to say I’d swap. I wouldn’t.'],
      ['gamper','I brought your bag from the hotel. The files are in it. All of them. Your father rang the hotel to ask.'],
      ['lena','Your ranking’s protected for a year. After that most of the points go. I’ve read the rule three times looking for another one.']],
-    {form:-55,points:-80}),
+    {form:-55,points:-80},{drop:2}),
   choice('knee',20,'The knee','17 January · Room 214',
     [['mum','The surgeon here has a slot on Thursday. She’s good, I’ve looked her up. It’s the quickest way back. Operate while it’s swollen, though, and it can heal stiff.'],
      ['mum','Or we take you home, you bend it for six weeks until it’s quiet, and they do it at my hospital. Slower. A better knee.'],
@@ -344,11 +505,26 @@ export const script=Object.freeze([
      ok:[['dad','You were pushing me at the trough. I could hear you.'],
       ['dad','It’ll hold. You don’t have to test it every turn.'],...tenths],
      good:[['dad','Barn.'],...tenths]},{until:.2}),
+  lesson('same',21,'Same both ways','10 January · 14:45',0,0,'3-1','even','marta',2,
+    'Six turns on Suncrest for Marta, the same shape to the left as to the right.',
+    [['marta','I’m from Bari. I’ve never stood on this stuff and these are my sister’s boots. So make it worth the trip.'],
+     ['marta','Six turns. I want to see it take weight both ways. Left, right, same shape. If one side’s prettier I’ll know.'],
+     ['marta','And no snowplough. It twists the knee inwards. I’ve spent a year stopping it doing that.'],
+     ['dad','I’m at the bottom. I’m not allowed to say anything. She said.']],
+    {fail:[['marta','Left turns are fine. Right turns you’re off it before it’s finished. The knee doesn’t do that. You do.'],
+      ['marta','Again.']],
+     ok:[['marta','We stop. The knee’s had enough for one day, even if you haven’t.']],
+     good:[['marta','Same both ways. I’ll put that in the notes and underline it.'],
+      ['dad','She underlines things. I’ve seen the notes.']]},
+    {open:'Six. Same both ways. I’m counting.',uneven:['Not the same. One side you’re getting off it quick.','Still quicker one way. Stay on it. It holds.'],
+     fast:'Slower. I want to look, not blink.',stop:'Don’t stop. Stopping is for the bottom.',straight:'Turn. That’s what we came for.',
+     shallow:'Further round. Both ways.',pass:'Same. Both sides. I’d sign that.',again:['Again. Next flags.','Last flags. Then ice on it.'],
+     fall:'Stay down a second. Now up, over the good side.'},{},{ok:{form:1},good:{form:2}}),
   job('sides',21,'Both sides','20 January · 14:45',0,0,'race','3-1',
     'Ride Dad’s gates on Suncrest for Marta. Miss no more than two.',{misses:2},{misses:0},
     {ok:{form:5},good:{form:8}},
-    [['marta','I’m from Bari. I’ve never stood on this stuff and these are my sister’s boots. So make it worth the trip.'],
-     ['marta','I want to see it take weight both ways. Left turns, right turns, same shape. If one side’s prettier I’ll know.'],
+    [['marta','Gates now. Same turns as last week, only now there’s something to hit.'],
+     ['marta','Both ways. If one side’s prettier I’ll know. I’ve got my sister’s boots on again, I’m not coming up for nothing.'],
      ['dad','I’ve put fifteen down Suncrest. Proper poles. I bought them.'],
      ['margit','He did. I’ve seen the receipt. I’ve kept the receipt.']],
     {fail:[['marta','You went round half of them on the good leg. I know nothing about gates and I saw it.'],
@@ -359,6 +535,35 @@ export const script=Object.freeze([
       ['marta','How do I get down from here?'],
       ['dad','Button lift goes up. You walk down.'],
       ['margit','I’ll get the skidoo.']]}),
+  lesson('stopagain',21,'The stop','27 January · 15:00',0,0,'3-1','hockey','marta',2,
+    'Fast to the line on Suncrest, then stop in the box. On both legs.',
+    [['marta','The stop. Fast, then sideways, then nothing. That’s the movement that did it. I want to see it before a gate does.'],
+     ['lena','I’ll set the line. She can’t, she doesn’t know what fast is.'],
+     ['marta','I know what fast is. I drive in Bari.']],
+    {fail:[['marta','You trust it slow. Above that you let go early. That’s normal. It’s also why we’re here.'],
+      ['marta','Again.']],
+     ok:[['marta','Enough. We’ll try it again when it’s stronger. Next week.']],
+     good:[['marta','Snow on Lena’s boots.'],
+      ['lena','On my boots. Yes.'],
+      ['marta','Is that good?'],
+      ['lena','That’s good.']]},
+    {open:'Fast to the line. Then stop. Both legs.',early:['You braked early. It won’t go at the line, I promise.','Early again. It held slow. Let it hold fast.'],
+     slow:'That’s not fast. Lena says faster.',fast:'Too fast for the box. Lena says, not me.',over:['Through the box. Commit to it.','Through again. Hips round, all at once.'],
+     wide:'Stopped, but not in the box. Again.',short:'Stopped short. Let it run to the box.',pass:'Stopped. The knee says nothing. Good.',again:['Next line.','Last one.']},
+    {over:['Through the box. Heels, all at once.','Through again. Sit into it.']},{ok:{form:1},good:{form:2}}),
+  lesson('edges',21,'Lines again','3 February · 14:45',0,0,'3-1','carve','lena',3,
+    'Two clean arcs each way on Suncrest, on the edge, with almost no skid.',
+    [['lena','Railway lines. Your father taught you those at twelve. You’ll be worse at them now than you were then.'],
+     ['lena','It isn’t the knee. You’ve been careful for a year, and careful skids.'],
+     ['marta','The knee is fine on the edge. I checked it this morning. Twice.']],
+    {fail:[['lena','Smudges. Every turn on the right. That’s you guarding it.'],
+      ['lena','Again.']],
+     ok:[['lena','Close. We’ll leave it there for today.']],
+     good:[['lena','Lines.'],
+      ['lena','I’d forgotten you could. So had you.']]},
+    {open:'Roll the ankles. Wait.',skid:['You’re pushing the tails. Roll the ankles and wait.','Skid. You’re still guarding it. Tip it and trust it.'],
+     brake:'No brakes in this one.',slow:'More speed. It won’t bend slow.',shallow:'Stay on it longer.',straight:'Tip it.',pass:'Lines. Like twelve.',again:['Next flags.','Last time.']},
+    {open:'Toe edge, heel edge, no slide.',skid:['That’s sliding. Get on the edge and stay there.','Tail’s going. You’re guarding it. Knees in, and wait.']},{ok:{form:1},good:{form:2}}),
   job('sled2',21,'The handles','14 February · 15:40',0,1,'free','3-2',
     'Bring the rescue sled down Falcon Ridge. No more than two hard knocks.',{jolts:2},{jolts:0},
     {ok:{form:4},good:{form:7}},
@@ -370,6 +575,19 @@ export const script=Object.freeze([
       ['davide','There’s another call on Falcon Ridge. There’s always another call on Falcon Ridge. Go.']],
      ok:[['davide','She felt that. She says you shouted first. That’s the right way round.'],...handles],
      good:[['davide','Not one. She asked if it’s always that smooth. I said no.'],...handles]},{work:'rescue'}),
+  lesson('rocca',21,'The top half','20 March · 14:45',0,2,'3-4','steep','lena',4,
+    'Eight round turns down the top of La Rocca without going over 60 km/h.',
+    [['lena','La Rocca, the top. Eight round turns under sixty. Same as at fifteen.'],
+     ['lena','In ten days you race it with no turns in it at all. That’s why.'],
+     ['dad','I’ll be at the bottom with the gun.'],
+     ['marta','He showed me the gun. It’s a hairdryer with a screen.']],
+    {fail:[['lena','Four good turns and then you stop finishing them.'],
+      ['lena','Again.']],
+     ok:[['lena','Enough for today. The race is still on.']],
+     good:[['lena','Eight. Under sixty.'],
+      ['dad','Fifty-four. It’s a good gun.']]},
+    {open:'Round. Finish every turn.',fast:['Over sixty. Rounder.','Too fast. The hill’s winning.'],shallow:'Rounder. A C, not a comma.',
+     straight:'Turn.',stop:'Keep moving.',pass:'Under sixty. Eight.',again:['Next flags.','Last time.']},{},{ok:{form:1},good:{form:2}}),
   job('coppa',21,'Coppa Vento','30 March · 10:00',0,2,'downhill','1-0',
     'Race the Coppa Vento on La Rocca. Miss no more than one gate.',{misses:1},{misses:1,trap:105},
     {ok:{points:10,form:5},good:{points:20,form:8}},
@@ -474,6 +692,19 @@ export const script=Object.freeze([
      ['margit','The whole village wants to go. I’ve hired one bus. It has fifty-two seats and I’ve ninety names. Hannes isn’t one of them. He says he’s grooming.'],
      ['mum','I’ve booked a room in Lumière. Two beds. He hasn’t said he’s coming. He hasn’t said he isn’t. He’s sharpened everything in the shop.']])]),
   ...part(7,[
+  lesson('trap',22,'Split to trap','7 February · 10:00 · Vento',0,2,'1-0','tuck','lena',4,
+    'Hold the tuck on La Rocca from the first pair of flags to the second, with no braking.',
+    [['lena','Last week at home. Nothing new. You don’t learn anything a week before the Games, you find out what you know.'],
+     ['lena','Flags at the top of the schuss, flags at the bottom. Tuck from one to the other. Don’t come up.'],
+     ['lena','At Lumière that’s the split to the trap. That’s where your father was four tenths up.'],
+     ['dad','Hands in front. Where you can see them.']],
+    {fail:[['lena','You come up in the same place every time. Where it gets rough. That’s where it pays to stay down.'],
+      ['lena','Again.']],
+     ok:[['lena','Fine. On Sunday you’ll stay down. You’ll have a reason.']],
+     good:[['lena','Down the whole way.'],
+      ['lena','That’s all of it. There isn’t anything else.']]},
+    {open:'Down. Stay down.',stood:['You came up. Down.','Up again. Hands in front, chin down.'],brake:'No braking. Not here.',
+     slow:'Too slow at the end. Lower.',pass:'Stayed down. That’s the time.',again:['Next flags.','Last time.']}),
   job('training',22,'Training run','11 February · 11:00 · Lumière, France',4,2,'downhill','1-1',
     'Ride the official training run on Aiguille.',{},{trap:110},
     {ok:{form:2},good:{form:4}},
@@ -520,7 +751,67 @@ export const book=Object.freeze({id:'saga',title:'Fall Line',key:sagaKey,script,
     out.selection=selection
     out.named=s.step>script.findIndex(i=>i.id==='named')
   }})
-export const createSaga=storage=>createCareer(storage,sagaKey,book)
+// The order of the script before the lessons were written in. A save from
+// then holds a step by position; it is moved to the same item by id.
+const before=['road','poles','befana','club','groom','cairn','sled','juniors','school','boreal','asahi','face','watch','kitchen','inspect','line','lumiere',
+  'ward','knee','road2','barn','sides','sled2','coppa','tasman','condor','kestrel','test','again','pick','named','training','games','end']
+// The technique stage a story job is ridden at (physics.js `stages`): what
+// the lessons behind it taught, less what the knee took. `floor` is what an
+// older save already had from its age, never taken away.
+export function stageAt(step,floor=0){
+  let level=0
+  for(const it of script.slice(0,Math.max(0,step))){
+    if(it.teach!=null)level=Math.max(level,it.teach)
+    if(it.drop!=null)level=Math.min(level,it.drop)
+  }
+  return Math.max(level,floor)
+}
+export const firstLesson=script.find(i=>i.lesson).id
+const first=script.findIndex(i=>i.id===firstLesson)
+const past=(v,step)=>step>first||step===first&&v.stage==='debrief'||!!v.tiers?.[firstLesson]
+// For the menus: true once the first lesson is passed, so Free ski can open.
+// The story also sends "alpineworld:first-lesson" on window as it happens.
+export function firstLessonPassed(storage){
+  try{
+    const v=JSON.parse(storage.getItem(sagaKey))
+    if(!v||!Number.isInteger(v.step))return false
+    // A save from before the lessons is past them once it has begun.
+    return past(v,typeof v.at==='string'?script.findIndex(i=>i.id===v.at):v.step>0?Infinity:-1)
+  }catch{return false}
+}
+// The save is kept by career.js. On its way through, a step is written with
+// the id it stands at (`at`) so the script can grow, and with `floor`.
+export function createSaga(storage){
+  let floor=0,passed=false
+  const read=key=>{
+    const raw=storage.getItem(key)
+    if(key!==sagaKey||raw==null)return raw
+    try{
+      const v=JSON.parse(raw)
+      if(!v||typeof v!=='object'||!Number.isInteger(v.step))return raw
+      let step=typeof v.at==='string'?script.findIndex(i=>i.id===v.at):-1
+      if(step<0&&typeof v.at!=='string'&&v.step>=0&&v.step<before.length){
+        // An older save: same place by id, and the stage its age gave it.
+        step=script.findIndex(i=>i.id===before[v.step])
+        floor=step>0?byAge(script[step].age):0
+      }else floor=Number.isInteger(v.floor)?Math.max(0,Math.min(4,v.floor)):0
+      if(step<0)return raw
+      passed=past(v,step)
+      return JSON.stringify({...v,step})
+    }catch{return raw}
+  }
+  const write=(key,raw)=>{
+    if(key!==sagaKey)return storage.setItem(key,raw)
+    const v=JSON.parse(raw)
+    if(v.step===0&&v.stage==='brief'&&!Object.keys(v.tiers).length)floor=0
+    storage.setItem(key,JSON.stringify({...v,at:script[v.step].id,floor}))
+    const now=past(v,v.step)
+    if(now&&!passed)try{globalThis.dispatchEvent?.(new Event('alpineworld:first-lesson'))}catch{}
+    passed=now
+  }
+  const own={...book,view(out,s,item){book.view(out,s,item);out.tech=stageAt(s.step,floor)}}
+  return createCareer({getItem:read,setItem:write},sagaKey,own)
+}
 // A run the script ends early: at the hay barn, below the Verrou, or in
 // the net. Past the mark a crash puts the rider down, lets them slide and
 // stops the clock; a marked stop simply ends there. Neither sets a time.
