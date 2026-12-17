@@ -878,6 +878,125 @@ html:not(.scenes) .career .watch{display:none}
 p.say.note:not(.sms){font-family:Georgia,'Times New Roman',serif;background-image:repeating-linear-gradient(transparent 0 23px,#9fb4d63a 23px 24px)}
 p.say.sms{max-width:330px;border:2px solid #2c3b49;border-radius:18px 18px 18px 4px;background:#2b4a66}
 
+/* Screens: every dialog and drawer in the home's language (ui.js modal, paused, stats, settings, help, pass, forecast, atlas, the roam panels, piste map and gear). Solid cards, not frosted glass, which a tablet redraws every frame; touch targets of 44 px; the shade's padding keeps the notch and home bar clear. */
+.shade{background:rgba(2,16,32,.76);backdrop-filter:none;-webkit-backdrop-filter:none}
+.shade.light{background:rgba(2,18,37,.34);backdrop-filter:none;-webkit-backdrop-filter:none}
+.modal,.deck.panel,.map-nav button,.mountains,.on-map,.turn>div,.gate{backdrop-filter:none;-webkit-backdrop-filter:none}
+.modal{overscroll-behavior:contain;-webkit-overflow-scrolling:touch}
+.m-head{align-items:flex-start}
+.m-head h2{padding-top:.08em;min-width:0;overflow-wrap:anywhere}
+.modal .primary,.modal .glass{height:auto;min-height:max(var(--btn),44px);padding-top:.35em;padding-bottom:.35em}
+.modal .start{min-height:max(calc(var(--btn) + 8px),50px);font-size:1.2em}
+.modal .text-btn{min-height:44px}
+.modal .done{flex:none;width:100%}
+.modal .sub{margin-top:-.5em}
+.modal .scroll>.sub:first-child{margin-top:0}
+/* Results: the score card, the details, the way on. */
+.r-cols,.r-main,.r-next{display:grid;gap:var(--space);align-content:start;min-width:0}
+.score{display:grid;gap:.45em;padding:.9em 1.15em 1em;border-radius:var(--radius);background:rgba(255,255,255,.05);border:1px solid var(--hair)}
+.score .total{gap:.3em 1em}
+.results .score h1{font-size:clamp(50px,5.4vw,84px)}
+.score .total small{color:var(--pale);font-size:.95em}
+.score .medal-line{margin:0;display:flex;align-items:center;flex-wrap:wrap;color:#e6eef6;opacity:1}
+.score .penalty,.r-main>.penalty{margin:0;color:var(--pale)}
+.results .metrics{border:0;padding:0;gap:8px;align-items:stretch}
+.results .metric{background:var(--soft);border-radius:12px;padding:.75em .35em .7em;gap:.28em;min-width:0}
+.results .metric b{font-size:1.55em;white-space:nowrap}
+.r-next .technique{margin:0}
+@media (min-aspect-ratio:89/100) and (min-width:700px){
+ .results:not(.roam-base):not(.roam-day){width:min(100%,840px)}
+ .r-cols{grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);column-gap:calc(var(--space) * 1.5)}
+ .r-next{align-self:end}
+}
+/* Settings: four groups on cards, in two columns where there is room. */
+.setup{width:min(100%,520px)}
+.set-groups{display:grid;gap:12px}
+.set-group{padding:2px 16px 6px;border-radius:var(--radius);background:rgba(255,255,255,.045);border:1px solid #e6f1ff1a;break-inside:avoid;-webkit-column-break-inside:avoid}
+.set-group>h3{color:var(--accent);font-size:.82em;text-transform:uppercase;letter-spacing:.14em;margin:1em 0 .3em}
+.set-group>.toggle:last-child{border-bottom:0}
+.prefs .set-group>p{margin:.45em 0 .9em}
+.set-foot{display:flex;flex-wrap:wrap;align-items:center;gap:4px 20px;flex:none}
+.set-foot .done{order:-1}
+@media (min-aspect-ratio:89/100){.set-foot{flex-wrap:nowrap;gap:4px 14px}.set-foot .done{order:0;width:auto;min-width:min(260px,40%);margin-left:auto}}
+@media (min-aspect-ratio:89/100) and (min-width:780px){
+ .setup{width:min(100%,920px)}
+ .set-groups{display:block;columns:2;column-gap:14px}
+ .set-group{display:inline-block;width:100%;margin-bottom:14px}
+}
+/* How to play */
+.instructions{width:min(100%,640px)}
+kbd{white-space:nowrap}
+.modes-list{display:grid;grid-template-columns:max-content minmax(0,1fr);gap:.6em 1.1em;margin:.7em 0 .2em;font-size:.89em;line-height:1.5}
+.modes-list dt{font-weight:800}
+.modes-list dd{margin:0;color:var(--pale)}
+@media (max-width:480px){.modes-list{grid-template-columns:1fr;gap:0}.modes-list dd{margin-bottom:.7em}}
+/* Lift pass and snow report */
+.pass{width:min(100%,500px)}
+.passbook{display:grid;gap:12px;align-content:start;grid-auto-rows:max-content}
+.prefs.passbook p{margin:0}
+.settings .passbook>h3{margin:.7em 0 -2px}
+.pass-card strong{font:800 1.55em/1.15 Manrope,Arial,sans-serif;letter-spacing:.02em}
+.pass-card .flex span{font:800 .78em/1 Manrope,Arial,sans-serif;letter-spacing:.14em}
+.pass-card small{opacity:1;color:#2c3d4e}
+.pass-stats b{font:700 1.5em/1.05 Stats,'Arial Narrow',sans-serif}
+.pass-next{color:var(--pale)}
+.pass-next b,.passbook .warn{color:#fff}
+.resorts{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
+.resorts li{display:flex;align-items:center;gap:6px;min-height:36px;padding:4px 9px;border-radius:10px;background:rgba(255,255,255,.04);color:#a9bccf;font-size:.86em;font-weight:700;white-space:nowrap;overflow:hidden;min-width:0}
+.resorts li.been{background:#dbfc4517;color:#fff}
+.resorts .icon{color:var(--accent);margin-left:auto}
+.pass-lifts{list-style:none;margin:0;padding:0}
+.pass-lifts li{display:flex;align-items:baseline;justify-content:space-between;gap:12px;padding:9px 2px;border-bottom:1px solid #e6f1ff1a;font-size:.93em}
+.pass-lifts li:last-child{border-bottom:0}
+.pass-lifts small{color:var(--pale);font-weight:600;margin-left:.35em}
+.pass-lifts b{font:700 1.15em/1 Stats,'Arial Narrow',sans-serif}
+.forecast-panel{width:min(100%,500px)}
+.forecast .switch.wrap{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));height:auto;gap:4px}
+.forecast .switch.wrap button{height:auto;min-height:44px;white-space:normal;line-height:1.2;padding:4px 6px}
+.forecast .report{color:#e6eef6}
+/* Winter atlas */
+.tour h3{font:italic 800 clamp(28px,2.6vw,40px)/1 Display,'Arial Narrow',sans-serif;text-transform:uppercase;letter-spacing:-.01em}
+.tour h3.act{font:800 1.15em/1.3 Manrope,Arial,sans-serif;text-transform:none;color:var(--accent)}
+.tour .region{color:var(--accent);white-space:normal;flex-wrap:wrap;row-gap:0}
+.tour .quote{color:#e6eef6;line-height:1.5}
+.tour .quote small{display:block;margin-top:.3em;color:var(--pale);font-size:.86em}
+.tour-runs{display:grid;gap:7px}
+.atlas .tour-run{justify-content:flex-start;gap:.85em;min-height:52px;padding:.55em 1em;border-radius:13px;background:var(--soft);border:1px solid transparent;text-align:left;width:100%}
+.tour .tour-run>span{flex:1;display:grid;gap:0;min-width:0}
+.tour-run small{color:var(--pale);font-weight:650;font-size:.78em}
+.tour-run .icon{color:var(--accent)}
+.tour-run.mapped{border-color:#8fe4cd59}
+.atlas .tour-run:disabled{opacity:.45}
+/* Piste map, gear and the lift gate: solid, and big enough for a thumb. */
+.map-nav button{min-height:44px;background:rgba(10,26,44,.88)}
+.mountains{background:#0c1d30f5}
+.base{min-height:44px;flex-shrink:0}
+.arrows .round,.turn .round{min-height:44px;min-width:44px}
+.on-map{background:#0a2038f5}
+.course{min-height:max(52px,3.6em)}
+.maps .modes .switch button{height:auto;min-height:44px}
+.deck .text-btn{min-height:44px}
+.turn>div{background:rgba(10,30,50,.88)}
+.gate{background:rgba(8,24,40,.92);border:1px solid var(--hair)}
+@media (min-aspect-ratio:89/100) and (max-height:565px){
+ .modal .start{font-size:1.08em}
+ .course{min-height:44px}
+ .maps .modes .switch button{min-height:40px}
+ .contour{bottom:calc(var(--bottom) + 56px)}
+ .results .score h1{font-size:44px}
+ .score{padding:.6em .9em .7em}
+ .r-cols{row-gap:var(--gap)}
+ .setup .m-head h2,.instructions .m-head h2{font-size:30px}
+ .roam-base{width:min(100%,680px)}
+ .roam-base .actions-list{display:flex;flex-wrap:wrap}
+ .roam-base .actions-list>*{flex:1 1 150px}
+ .roam-base .actions-list .text-btn{flex-basis:100%;margin:0}
+}
+/* A phone on its side has no height to spare: the round close does the job of Done. */
+@media (min-aspect-ratio:89/100) and (max-height:480px){.modal>.done{display:none}}
+@media (hover:hover){
+ .atlas .tour-run:not(:disabled):hover{background:#2b4259}
+}
 /* Frosted glass is blurred again for every frame of a moving picture, and a tablet cannot afford it. None while riding or on a lift, on any device; none anywhere on a touch screen or once automatic graphics has stepped down (html.plain, set in main.js). A little more ink in the background does the same job. */
 .play .timing,.play .speed,.play .steer-pad,.play .held-key,.play .round,.play .glass,.play .switch,.gate,.lift-skip,.boarding,.boarding *{backdrop-filter:none;-webkit-backdrop-filter:none}
 :where(.play) .timing{background:#091f36de}
