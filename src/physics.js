@@ -1,5 +1,6 @@
 import {clamp,mix,damp,smooth} from './trails.js'
 import * as tricks from './tricks.js'
+import {hitSolids} from './solids.js'
 const {abs,atan,sin,cos,max,min,tan,hypot,floor}=Math
 export const step = 1/120
 export const penalty=2
@@ -270,6 +271,8 @@ export function tick(r,c,u,dt,assist=true,emit=()=>{}){
       }
     }
   }
+  // Chalets, the gantry, cannons, rocks, the forest edge, poles, nets, people (solids.js).
+  hitSolids(r,c,dt,emit,tumble)
   if(c.trap&&!r.trapSpeed){
     if(!r.trapIn&&r.d>=c.trap.start)r.trapIn=r.time
     if(r.d>=c.trap.end&&r.trapIn){

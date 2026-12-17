@@ -85,10 +85,12 @@ export function chase(s,r,c,aspect,dt){
     // than the rider, and looks at them from there.
     const mid=c.center(-z),out=x-mid
     x=mid+sign(out)*within(abs(out),max(c.half(-z)+.15,abs(r.x-c.center(r.d))))
-    if(c.trees?.length){
-      x+=glide(s,m,'dodge',dodge(c.trees,x,-z,.9,s.trunks??=new Map()),12,dt)
+    // Glade trunks, and with scenery loaded every chalet, rock and tree a rider can reach (solids.js).
+    const trunks=c.solids?.view||c.trees
+    if(trunks?.length){
+      x+=glide(s,m,'dodge',dodge(trunks,x,-z,.9,s.trunks??=new Map()),12,dt)
       // and if a trunk still comes too close, step out of it there and then.
-      x+=dodge(c.trees,x,-z,.35,s.trunkSides??=new Map())
+      x+=dodge(trunks,x,-z,.35,s.trunkSides??=new Map())
     }
     const reach=hypot(r.x-x,r.d+z),floor=c.heightAt(x,-z)
     const h=(far?3.32:2.16)+k*.28

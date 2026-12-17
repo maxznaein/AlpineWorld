@@ -13,11 +13,12 @@ const cache=new Map()
 export function par(c,board){
   const key=[c.seed,c.mode,+board,...Object.values(c.tuning),c.dayKey||''].join('.')
   if(!cache.has(key)){
-    const r=spawn(c,board),u={steer:0}
+    // Par is the clean line: the same whether or not this course has its scenery's solids (solids.js) loaded.
+    const r=spawn(c,board),u={steer:0},clean={...c,solids:null,people:null}
     for(let i=0;i<40000&&!r.ended;i++){
       const steer=pilot(c,r)
       u.steer=steer??0
-      tick(r,c,u,step,steer===null)
+      tick(r,clean,u,step,steer===null)
     }
     cache.set(key,r.ended?r.result:0)
   }

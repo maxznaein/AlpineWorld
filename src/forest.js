@@ -5,6 +5,7 @@ import {lightSets,sunGLSL,sunShade} from './alpine.js'
 import {windGLSL,shelter} from './wind.js'
 import {cable,dragLine} from './chairlift.js'
 import {keepClear,kept} from './folk.js'
+import {contact} from './solids.js'
 const {abs,min,max,sin,cos,round,floor,atan2,exp,pow,hypot}=Math
 
 // A conifer is a damped cantilever. Its natural sway frequency falls with
@@ -179,6 +180,8 @@ function scatter(c,d0,line,keep){
     }
     // Nor in the bottom station, the drag queue or over anyone standing at the piste side, crown and all.
     if(kept(keep,x,d,min(3,.2*h*width)))return
+    // Nor through a chalet, a cannon or a rock the scenery stands here (scenery.js clearOf).
+    if(keep.solids?.some(o=>abs(o.d-d)<o.R+3&&contact(o,x,d,min(2.5,.2*h*width))))return
     const y=c.heightAt(x,d)-max(h*.044,.17)
     // Bare trees stay cards up close: they have no boughs to grow.
     result.push({x,y,d,h,width,rot,sway,lean,facing,near:near&&h>2.6&&!bare(tx),tx,glow,e})
@@ -217,6 +220,12 @@ function scatter(c,d0,line,keep){
       facing:r<.5?-1:1,near:true,tx:loaded&&r>.5?(r>.75?6:4):[0,1,2,0,4,5,6,1][floor(8*r)],glow:.8+.3*hash(t.d,t.x),e:0,solid:true})
   }
   return result
+}
+// Every tree of the run as Forest plants it, without drawing (solids.js).
+export function plantings(c,keep=keepClear(c)){
+  const line=cable(c),out=[]
+  for(let d=-28;d<c.length+229;d+=90)out.push(...scatter(c,d,line,keep))
+  return out
 }
 function treeLine(parent,items,material){
   const pos=[],uv=[],color=[],idx=[],bend=[]

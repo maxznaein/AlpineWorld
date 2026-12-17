@@ -3,11 +3,12 @@ import * as T from 'three'
 import {mergeVertices} from 'three/addons/utils/BufferGeometryUtils.js'
 import {vec,group,Parts,put,canvasTexture,disposeTree,PI,TAU} from './mesh.js'
 import {random,clamp,mix,smooth} from './trails.js'
-import {Forest} from './forest.js'
+import {Forest,plantings} from './forest.js'
 import {rocks} from './alpine.js'
 import {cable,dragLine} from './chairlift.js'
 import {people,fixed} from './people.js'
-import {keepClear} from './folk.js'
+import {keepClear,folkAt} from './folk.js'
+import {colliders,shape} from './solids.js'
 const {abs,min,max,cos,sin,round}=Math
 const posts='#ff451c',netRed='#e3261c',padYellow='#f4c417',navy='#122336',wood='#6c4232',snow='#edf3ff',slate='#495967',iron='#253647',glass='#283c4e',lamp='#ffcf80'
 
@@ -49,12 +50,11 @@ function chalet(b,x,y,z,scale=1){
   house.add(new T.ConeGeometry(.6,.4,7,1,true),snow,3.45,.05,-1.4)
   b.add(house.geo().scale(scale,scale,scale),null,x,y,z,0,.29)
 }
-function boulder(b,x,y,z,r,random,beds,wind){
+function boulder(b,x,y,z,r,{shape,axis,tone},beds,wind){
   // One craggy mesh: jittered lump split by joint planes into flat faces,
   // cold strata, dark lichen on the steep shaded faces, snow where a face
-  // looks up and a drift tail in the lee. Same rng calls as before so the
-  // shared placement sequence is unchanged.
-  const shape=random(),axis=random()*PI,tone=random()
+  // looks up and a drift tail in the lee. Shape, axis and tone come from
+  // the plan (sceneryPlan), drawn in the same rng order as ever.
   const h=.53+.48*shape,w=.79+.38*tone,l=1.03+.51*(1-shape)
   const raw=new T.DodecahedronGeometry(r,1)
   raw.deleteAttribute('normal');raw.deleteAttribute('uv')
@@ -118,42 +118,26 @@ export function netRun(b,net,run){
     net.u=v+u
   })
 }
-function fencing(b,net,c,d0,rng){
-  const lit=c.m.weather===5
-  for(let i=0;i<5;i++){
-    const d=d0+18*i+4
-    if(d<8||d>c.length-15)continue
-    // Orange edge poles read from far off. Looking downhill the right-hand
-    // pole carries the run's colour at the top, the left-hand one does not,
-    // so a rider in flat light knows which edge is which. Each stands in a
-    // little cone of snow kicked up against it.
-    for(const s of [-1,1]){
-      const x=c.center(d)+s*(c.half(d)-.38),z=-d,y=c.heightAt(x,d),t=-.05*s
-      b.block(posts,x,y+.78,z,.09,1.96,.09,0,0,0,t)
-       .block(snow,x-.045*s,y+1.2,z,.093,.13,.093,0,0,0,t)
-       .add(new T.ConeGeometry(.21,.17,6,1,true),snow,x,y+.02,z)
-      if(s>0)b.block((grades[c.route]||grades[2])[0],x-.083,y+1.63,z,.096,.3,.096,0,0,0,t)
-    }
+function fencing(b,net,c,{poles,lamps,net:run}){
+  // Orange edge poles read from far off. Looking downhill the right-hand
+  // pole carries the run's colour at the top, the left-hand one does not,
+  // so a rider in flat light knows which edge is which. Each stands in a
+  // little cone of snow kicked up against it.
+  for(const {x,d,s} of poles){
+    const z=-d,y=c.heightAt(x,d),t=-.05*s
+    b.block(posts,x,y+.78,z,.09,1.96,.09,0,0,0,t)
+     .block(snow,x-.045*s,y+1.2,z,.093,.13,.093,0,0,0,t)
+     .add(new T.ConeGeometry(.21,.17,6,1,true),snow,x,y+.02,z)
+    if(s>0)b.block((grades[c.route]||grades[2])[0],x-.083,y+1.63,z,.096,.3,.096,0,0,0,t)
   }
-  if(lit){
-    for(let d=d0+12;d<d0+90;d+=45){
-      if(d<4)continue
-      for(const s of [-1,1]){
-        const x=c.center(d)+s*(c.half(d)+.54),z=-d,y=c.heightAt(x,d)
-        b.block(iron,x,y+3.86,z,.19,8.61,.19)
-         .block(iron,x-s*.81,8.04+y,z,2,.16,.16)
-         .block(slate,x-s*1.68,7.83+y,z,1.35,.63,.41,0,.52*s)
-         .block('#ffffff',x-s*1.68,7.75+y,z+.2,1.27,.54,.18,0,.52*s)
-      }
-    }
+  for(const {x,d,s} of lamps){
+    const z=-d,y=c.heightAt(x,d)
+    b.block(iron,x,y+3.86,z,.19,8.61,.19)
+     .block(iron,x-s*.81,8.04+y,z,2,.16,.16)
+     .block(slate,x-s*1.68,7.83+y,z,1.35,.63,.41,0,.52*s)
+     .block('#ffffff',x-s*1.68,7.75+y,z+.2,1.27,.54,.18,0,.52*s)
   }
-  if(d0>0&&d0<c.length-80&&rng()<.69){
-    const s=rng()>.42?1:-1
-    const run=[]
-    for(let i=0;i<11;i++){
-      const d=d0+3.3*i,x=c.center(d)+s*(c.half(d)+.68)
-      run.push({x,y:c.heightAt(x,d),z:-d})
-    }
+  if(run){
     netRun(b,net,run)
     snowBank(b,run)
   }
@@ -170,8 +154,8 @@ export function bendEdges(c,d0,d1){
   }
   return runs.filter(r=>r.length>1)
 }
-function dropFence(b,net,c,d0){
-  for(const run of bendEdges(c,d0,d0+90)){
+function dropFence(b,net,c,bends){
+  for(const run of bends){
     const pts=run.map(p=>({x:p.x,y:p.y,z:-p.d}))
     netRun(b,net,pts)
     // Where a fall would carry into the net, long yellow mattresses line its
@@ -376,51 +360,170 @@ export function outward(keep,x,d,f,s){
   }
   return x
 }
+// A line of netting starts out at the deep-snow bank, as nets are hung
+// from the trees, so nobody rides in behind one from above. Its lower end
+// stays open: whoever jumps it can ride out at the bottom.
+function wrapped(c,run){
+  const d=run[0].d-12,x=c.center(d)+Math.sign(run[0].x-c.center(run[0].d))*(c.half(d)+3.95)
+  return [{x,d,y:c.heightAt(x,d)},...run]
+}
+// How far a chalet reaches across the run from its centre (3.5 by 3.45 m, turned .29).
+const chaletReach=3.5*cos(.29)+3.45*sin(.29)
+// Where every static prop of the run stands, with no three.js: drawn by
+// Scenery and turned into colliders by solids.js, so the two can never
+// drift apart. One rng in the order the scenery always drew it.
+export function sceneryPlan(c,keep=keepClear(c)){
+  const rng=random(c.seed),drag=dragLine(c),sections=[]
+  for(let d=-28;d<c.length+230;d+=90){
+    const q={d,poles:[],lamps:[],net:null,bends:bendEdges(c,d,d+90).map(run=>wrapped(c,run)),rocks:[],gantry:false,chalets:[]}
+    for(let i=0;i<5;i++){
+      const u=d+18*i+4
+      if(u<8||u>c.length-15)continue
+      for(const s of [-1,1])q.poles.push({x:c.center(u)+s*(c.half(u)-.38),d:u,s})
+    }
+    if(c.m.weather===5)for(let u=d+12;u<d+90;u+=45){
+      if(u<4)continue
+      for(const s of [-1,1])q.lamps.push({x:c.center(u)+s*(c.half(u)+.54),d:u,s})
+    }
+    if(d>0&&d<c.length-80&&rng()<.69){
+      const s=rng()>.42?1:-1
+      const run=[]
+      for(let i=0;i<11;i++){
+        const u=d+3.3*i,x=c.center(u)+s*(c.half(u)+.68)
+        run.push({x,d:u,y:c.heightAt(x,u)})
+      }
+      q.net=wrapped(c,run).map(p=>({x:p.x,y:p.y,z:-p.d}))
+    }
+    for(let i=0;i<12;i++){
+      const u=d+rng()*90,s=(i%2?1:-1),out=rng()
+      if(u<5)continue
+      // A boulder's whole footprint (up to 1.8 radii) keeps off the piste.
+      const r=.67+rng()*2.4
+      let x=c.center(u)+s*(c.half(u)+1.2+1.8*r+out*16)
+      // Clear of the drag lift, the bottom station and the people at the piste side: further out.
+      for(let x0=NaN;x0!==x;){
+        x0=x
+        if(drag&&u>drag.d0-5&&u<drag.d1+5&&Math.abs(x-drag.at(u))<5+1.8*r)x=drag.at(u)-6-1.8*r
+        x=outward(keep,x,u,1.8*r+.4,s)
+      }
+      const shape=rng(),axis=rng()*PI,tone=rng()
+      q.rocks.push({x,d:u,r,shape,axis,tone})
+    }
+    if(d<=c.length&&d+90>c.length){
+      q.gantry=true
+      for(let k=0;k<6;k++){
+        const t=c.length+23+Math.floor(k/2)*16
+        const x=c.center(t)+(k%2?-1:1)*(c.half(t)+1)
+        q.chalets.push({x,d:t,y:c.heightAt(x,t),scale:1})
+      }
+    }
+    if(d<0||d>60&&d<c.length-100&&rng()<.38){
+      // Its nearest balcony corner a metre off the piste: a rider has to
+      // leave the run to meet it (the box in standing()).
+      const u=d<0?36:d+26,scale=d<0?1.03:.95
+      const x=c.center(u)+(d<0?-1:rng()<.5?1:-1)*(c.half(u)+1+chaletReach*scale)
+      q.chalets.push({x,d:u,y:c.heightAt(x,u)-.2,scale})
+    }
+    sections.push(q)
+  }
+  return {sections}
+}
+// Footprint below head height of a baked figure (people.js), in its own
+// frame: centre and half size across (x) and along (z).
+const feet={}
+function footprint(kind){
+  if(feet[kind])return feet[kind]
+  const {p}=people[kind],b=[Infinity,-Infinity,Infinity,-Infinity]
+  for(let i=0;i<p.length;i+=3)if(p[i+1]<1900){
+    b[0]=min(b[0],p[i]);b[1]=max(b[1],p[i]);b[2]=min(b[2],p[i+2]);b[3]=max(b[3],p[i+2])
+  }
+  return feet[kind]={cx:(b[0]+b[1])/2000,cz:(b[2]+b[3])/2000,hx:(b[1]-b[0])/2000,hz:(b[3]-b[2])/2000}
+}
+// A box prop from a footprint turned by ry (three.js rotation.y) at (x, d).
+function placed(kind,x,d,ry,{cx,cz,hx,hz},h,s=1){
+  const ca=cos(ry),sa=sin(ry)
+  return {kind,x:x+s*(cx*ca+cz*sa),d:d+s*(cx*sa-cz*ca),hx:hx*s,hz:hz*s,a:ry,h:h*s}
+}
+// A line of netting as one thin box per span between posts; `inward`
+// widens it toward the piste over the crash mattresses.
+function spans(out,run,inward=0,hz=.07){
+  const s=inward?Math.sign(run[0].x-run[0].c):0
+  for(let i=0;i+1<run.length;i++){
+    const p=run[i],q=run[i+1],dx=q.x-p.x,dd=q.d-p.d
+    out.push({kind:'net',x:(p.x+q.x)/2-s*inward,d:(p.d+q.d)/2,hx:Math.hypot(dx,dd)/2+.04,hz,a:Math.atan2(dd,dx),h:1.86})
+  }
+}
+// Everything solid the scenery stands on the run, as props for solids.js:
+// the same plan Scenery draws from, the crowd spots and the forest.
+export function propsOf(c,plan=sceneryPlan(c),trees=plantings(c,clearOf(c,plan))){
+  const out=standing(c,plan)
+  // The forest edge, trunk and lowest boughs. Glade trunks stay c.trees.
+  for(const t of trees)if(!t.solid)out.push({kind:'tree',x:t.x,d:t.d,r:.34+.024*t.h,h:t.h})
+  return out
+}
+// What the forest keeps out of: the bottom station and people (folk.js
+// keepClear) and every rigid prop of the plan.
+export function clearOf(c,plan,keep=keepClear(c)){
+  return {...keep,solids:standing(c,plan).filter(p=>p.kind!=='person'&&p.kind!=='pole').map(shape)}
+}
+function standing(c,plan){
+  const out=[]
+  for(const q of plan.sections){
+    for(const p of q.poles)out.push({kind:'pole',x:p.x,d:p.d,r:.06,h:1.96})
+    for(const p of q.lamps)out.push({kind:'tower',x:p.x,d:p.d,r:.12,h:8.6})
+    if(q.net)spans(out,q.net.map(p=>({x:p.x,d:-p.z})))
+    for(const run of q.bends)spans(out,run.map(p=>({x:p.x,d:p.d,c:c.center(p.d)})),.17,.2)
+    for(const k of q.rocks){
+      // Lump: jitter and joint cuts leave about .85 of the radius, scaled
+      // across and along; it stands this far out of the snow.
+      const w=.79+.38*k.tone,l=1.03+.51*(1-k.shape),h=-.39-.12*k.r+.8*k.r*(.53+.48*k.shape)
+      if(h>.25)out.push({kind:'rock',x:k.x,d:k.d,hx:.85*k.r*w,hz:.85*k.r*l,round:.85*k.r*min(w,l),a:k.axis,h})
+      // and the broken-off chip beside some (boulder()).
+      if(k.tone>.54)out.push({kind:'rock',x:k.x-.52*k.r,d:k.d-.87*k.r,r:.6*k.r,h:-.39+.38*k.r})
+    }
+    if(q.gantry){
+      const d=c.length,w=c.half(d)+1.2
+      for(const s of [-1,1])out.push({kind:'gantry',x:c.center(d)+s*w,d,hx:.41,hz:.4,h:9})
+    }
+    // Balconies and all: 7 by 6.9 m under the eaves, turned .29.
+    for(const h of q.chalets)out.push({kind:'building',x:h.x,d:h.d,hx:3.5*h.scale,hz:3.45*h.scale,a:.29,h:6.3*h.scale})
+  }
+  const {spots,sign,hut,bench}=crowdSpots(c)
+  for(const {kind,x,d,ry,s=1} of spots){
+    if(kind==='groomer'||kind==='cannon')out.push(placed(kind==='groomer'?'machine':'cannon',x,d,ry,footprint(kind),kind==='groomer'?3.2:2.5))
+    // After dark the people have gone home (crowd()).
+    else if(!c.m.dark)out.push({kind:'person',x,d,r:.32*s,h:1.75*s})
+  }
+  out.push({kind:'sign',x:sign.x,d:sign.d,hx:.9,hz:.1,a:sign.ry,h:2.35})
+  out.push({kind:'building',x:hut.x,d:hut.d,hx:1.3,hz:1.2,a:hut.ry,h:2.9})
+  out.push({kind:'sign',x:bench.x,d:bench.d,hx:1.05,hz:.25,a:bench.ry,h:.75})
+  return out
+}
 export class Scenery{
   constructor(parent,c,assets){
     this.root=group(parent)
     this.sections=[]
-    const rng=random(c.seed),keep=keepClear(c)
-    this.forest=new Forest(this.root,c,assets,keep)
+    const keep=keepClear(c),plan=sceneryPlan(c,keep)
+    this.forest=new Forest(this.root,c,assets,clearOf(c,plan,keep))
     const mat=new T.MeshLambertMaterial({vertexColors:true})
-    const net={pos:[],uv:[],idx:[],u:0},drag=dragLine(c),beds=rocks[c.m.id]||rocks.vento,batch=[]
+    const net={pos:[],uv:[],idx:[],u:0},beds=rocks[c.m.id]||rocks.vento,batch=[]
     this.rocks=[]
-    for(let d=-28;d<c.length+230;d+=90){
-      const g=group(this.root)
+    for(const q of plan.sections){
+      const g=group(this.root),d=q.d
       const b=new Parts(),n0=net.idx.length
       batch.push(b)
-      fencing(b,net,c,d,rng)
-      dropFence(b,net,c,d)
-      for(let i=0;i<12;i++){
-        const u=d+rng()*90,s=(i%2?1:-1),out=rng()
-        if(u<5)continue
-        // A boulder's whole footprint (up to 1.8 radii) keeps off the piste.
-        const r=.67+rng()*2.4
-        let x=c.center(u)+s*(c.half(u)+1.2+1.8*r+out*16)
-        // Clear of the drag lift, the bottom station and the people at the piste side: further out.
-        for(let x0=NaN;x0!==x;){
-          x0=x
-          if(drag&&u>drag.d0-5&&u<drag.d1+5&&Math.abs(x-drag.at(u))<5+1.8*r)x=drag.at(u)-6-1.8*r
-          x=outward(keep,x,u,1.8*r+.4,s)
-        }
-        this.rocks.push({x,d:u,r})
-        boulder(b,x,c.heightAt(x,u)-.39-.12*r,-u,r,rng,beds,c.wind)
+      fencing(b,net,c,q)
+      dropFence(b,net,c,q.bends)
+      for(const k of q.rocks){
+        this.rocks.push({x:k.x,d:k.d,r:k.r})
+        boulder(b,k.x,c.heightAt(k.x,k.d)-.39-.12*k.r,-k.d,k.r,k,beds,c.wind)
       }
-      if(d<=c.length&&d+90>c.length){
-        gantry(b,c)
-        for(let k=0;k<6;k++){
-          const t=c.length+23+Math.floor(k/2)*16
-          const xx=c.center(t)+(k%2?-1:1)*(c.half(t)+1)
-          chalet(b,xx,c.heightAt(xx,t),-t)
-        }
-      }
-      if(d<0||d>60&&d<c.length-100&&rng()<.38){
-        const u=d<0?36:d+26
-        const xx=c.center(u)+(d<0?-1:rng()<.5?1:-1)*(c.half(u)+1)
-        chalet(b,xx,c.heightAt(xx,u)-.2,-u,d<0?1.03:.95)
-      }
+      if(q.gantry)gantry(b,c)
+      for(const h of q.chalets)chalet(b,h.x,h.y,-h.d,h.scale)
       this.sections.push({g,d,n0,n1:net.idx.length})
     }
+    // Everything a rider can run into, from the same plan (solids.js).
+    c.solids=colliders(c,propsOf(c,plan,this.forest.sections.flatMap(q=>q.trees)))
     const folk=group(this.root),at=d=>batch[clamp(Math.floor((d+28)/90),0,batch.length-1)]
     crowd(at,c)
     trampled(folk,c)
@@ -539,8 +642,12 @@ export class Lift{
     }
     this.sample=sample
     this.cross=cross
+    // Who is on the hill near d, at the clock and detail the crowd is drawn with (solids.js).
+    this.course=c
+    c.people=this.people=(d0,d1)=>folkAt(c,this.t||0,d0,d1,this.chairs.crowd.level)
   }
   update(t,d,air=t,scene=null){
+    this.t=t
     this.chairs.update(t,d,air,scene)
     this.root.visible=d<100
     if(d>=100)return
@@ -551,5 +658,5 @@ export class Lift{
       m.rotation.z=.021*sin(t*.95+i)
     }
   }
-  dispose(){this.chairs.dispose();disposeTree(this.root)}
+  dispose(){if(this.course.people===this.people)delete this.course.people;this.chairs.dispose();disposeTree(this.root)}
 }
