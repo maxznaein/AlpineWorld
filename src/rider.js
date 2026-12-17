@@ -20,6 +20,7 @@ const tint=(color,n)=>new T.Color(color).multiplyScalar(n)
 const {sin,cos,sqrt,abs,max,min}=Math
 // Scratch values for posing, so a frame allocates nothing.
 const turned=new T.Quaternion(),angles=new T.Euler(),axisZ=vec(0,0,1),hipLine=vec(),chestRight=vec(),chestFront=vec()
+const flipAxis=vec(),flipTurn=new T.Quaternion(),flipMiddle=vec(0,.95,0),flipSpot=vec()
 const axisY=(yaw,lean=0)=>turned.setFromEuler(angles.set(-lean,yaw,0,'YXZ'))
 
 // Every piece of the figure is baked into one geometry and follows one bone,
@@ -483,6 +484,20 @@ export class Rider {
     const g=this.figure.geometry=fine?this.full:this.lite??=build(this.colors,this.board,false,this.ids)
     g.setDrawRange(0,this.eyes?g.userData.boots:Infinity)
   }
+  // A flip or a cork (tricks.js): the whole figure turns over about its
+  // middle, on an axis fixed to the line of flight (not to the spin), so the
+  // body shows the trick while the camera keeps following the travel.
+  // Back flips turn over backwards across the skis, front flips forwards,
+  // and a cork rolls over sideways in the direction of the spin.
+  invert(r){
+    const g=this.spinGroup,turn=r&&!r.contact?r.flip||0:0
+    if(!turn){g.position.set(0,0,0);return}
+    const a=r.axis===1?flipAxis.set(0,0,-(r.flipDir||1)):flipAxis.set(r.axis===3?-1:1,0,0)
+    flipTurn.setFromAxisAngle(a,turn)
+    g.quaternion.premultiply(flipTurn)
+    // Turn about the hips, not the boots.
+    g.position.copy(flipMiddle).sub(flipSpot.copy(flipMiddle).applyQuaternion(flipTurn))
+  }
   // Critically damped spring on one pose input: steps in the state (a
   // landing, a pop, a switch) arrive smoothly, and steering is never sprung.
   follow(name,target,omega){
@@ -537,12 +552,14 @@ export class Rider {
     const pelvisRight=hipLine.set(1,0,0).applyQuaternion(axisY(stanceYaw))
     const pelvisPitch=board?.014*transfer-.045*lean:-.048*lean
     const sideBend=-(board?.331:.29-.13*speed*mass)*lean-.06*edge+.027*quiet+.07*wobble*sway-.5*fallen*fallSide
-    this.spinGroup.rotation.y=k.spin
+    this.spinGroup.rotation.set(0,k.spin,0)
+    this.invert(r)
     this.boardBase.rotation.set(f.board.rx,f.board.ry,f.board.rz,'YXZ')
     this.boardBase.position.set(f.board.x,f.board.y,f.board.z)
 
     // Mount first, then solve both legs against the same pelvis. The
     // outside leg sets the highest reachable hip position during a carve.
+    let top=9
     for(const part of this.parts){
       const {s,base}=part
       const p=f.base[s>0?1:0]
@@ -573,6 +590,19 @@ export class Rider {
       if(out>.64){const k=1-.64/out;hips.x-=dx*k;hips.z-=dz*k;dx*=1-k;dz*=1-k}
       const reach=sqrt(max(.01,.863*.863-dx*dx-dz*dz))
       hips.y=min(hips.y,ankle.y+reach-offset.y)
+      top=min(top,ankle.y+reach-offset.y)
+    }
+    // Braking hard out of a deep tuck, sat far back and low, a knee
+    // can fold up past the hip or down to the boot: the hips come up, no
+    // higher than the legs reach, until neither does.
+    for(let pass=0;pass<4;pass++){
+      let need=0
+      for(const {ankle,offset,bend} of this.parts){
+        const knee=solveJoint(ankle,t5.copy(hips).add(offset),bend,.428,.444,t4)
+        need=max(need,knee.y-hips.y-offset.y,.12-knee.y+ankle.y)
+      }
+      if(need<=0||hips.y>=top)break
+      hips.y=min(top,hips.y+need*.8+.002)
     }
 
     const shoulderCounter=board?-1.18+.20*lean-.132*transfer:.267*lean+.075*transfer
