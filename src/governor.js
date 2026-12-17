@@ -24,16 +24,50 @@ const whole=(v,lo,hi,backup)=>Number.isInteger(v)&&v>=lo&&v<=hi?v:backup
 // Where automatic starts before it has seen a frame: a touch screen is
 // taken for a phone or tablet. `saved` is where it settled last time.
 export const firstRung=({touch=false,saved=null}={})=>whole(saved,1,worst,touch?2:1)
+// A browser held to 30 frames a second (iOS Low Power Mode, a phone too hot,
+// a page in a frame not yet tapped) shows every frame 33 ms apart however light
+// the picture. That is the screen's pace, not the graphics' cost: no frame
+// gap under `quick` for `capAfter` ms of frames and the pace is taken as a cap.
+export const quick=25,capAfter=6000
 export function createGovernor({start=1,best=1}={}){
   best=whole(best,0,worst,1)
   let rung=whole(start,best,worst,max(best,1))
   // `ceiling` is the best rung still worth trying; one that could not be
   // held is not tried again this session.
   let ceiling=best,window=[],span=0,hold=0,calm=0,tried=-1,since=Infinity,stalls=0
+  // The pace: time since a quick frame, the quickest gap since, the rung then
+  // (`anchor`), and the rung before steps taken on frames that only kept pace (`undo`).
+  let prev=-1,slowFor=0,pace=Infinity,capped=false,anchor=rung,undo=-1
   const settle=()=>{window=[];span=0;hold=400;stalls=0}
+  // Limits for a capped screen: a frame is slow once it misses the cap's own pace.
+  const slowLimit=()=>capped?max(slowAt,pace*1.3):slowAt
+  const smoothLimit=()=>capped?max(smoothAt,pace*1.15):smoothAt
   return {
     get rung(){return rung},
     get ceiling(){return ceiling},
+    get capped(){return capped},
+    // What to remember for the next launch. While the pace is in doubt it is
+    // the rung of the last quick frame, so a capped session leaves no mark.
+    get keep(){return slowFor>400||capped?anchor:rung},
+    // Every animation frame, drawn or not, with its timestamp. Only the pace is read.
+    beat(t){
+      const ms=t-prev
+      prev=t
+      if(!(ms>0)||ms>100)return rung
+      if(ms<quick){
+        slowFor=0;pace=Infinity;anchor=rung;undo=-1
+        if(capped){capped=false;settle()}
+        return rung
+      }
+      slowFor+=ms;pace=min(pace,ms)
+      if(!capped&&slowFor>capAfter){
+        capped=true
+        // Steps taken before the cap was known bought nothing: put them back.
+        if(undo>=0&&undo<rung){rung=undo;settle()}
+        undo=-1
+      }
+      return rung
+    },
     // One drawn frame of riding, in milliseconds since the frame before.
     // Returns the rung to use from now on. Only ever steps down: a better
     // picture is tried between runs (rest), never in the middle of a turn.
@@ -47,13 +81,16 @@ export function createGovernor({start=1,best=1}={}){
       window.push(ms);span+=ms;since+=ms
       if((span<700||window.length<8)&&stalls<3)return rung
       // The slow end of the last second, so one hitch does not count and a steady crawl does.
-      const slow=window.sort((a,b)=>a-b)[floor(window.length*.8)]
+      window.sort((a,b)=>a-b)
+      const slow=window[floor(window.length*.8)],fast=window[floor(window.length*.1)]
       settle();hold=0
-      if(slow>slowAt){
+      if(slow>slowLimit()){
         calm=0
         if(tried===rung&&since<15000)ceiling=min(worst,rung+1)
-        if(rung<worst){rung=min(worst,rung+(slow>45?2:1));settle()}
-      }else if(slow<smoothAt)calm++
+        // Every frame a steady 30 a second: maybe the graphics, maybe a cap. Stepped all the same, and undone if it proves a cap.
+        if(!capped&&slowFor>0&&fast>=28&&slow<=40&&undo<0)undo=rung
+        if(rung<worst){rung=min(worst,rung+(slow>max(45,slowLimit()*1.4)?2:1));settle()}
+      }else if(slow<smoothLimit())calm++
       else calm=0
       return rung
     },
@@ -67,7 +104,7 @@ export function createGovernor({start=1,best=1}={}){
     set(r,top=best){
       best=whole(top,0,worst,best)
       rung=whole(r,0,worst,rung)
-      ceiling=best;calm=0;tried=-1;since=Infinity
+      ceiling=best;calm=0;tried=-1;since=Infinity;anchor=rung;undo=-1
       settle()
       return rung
     }
