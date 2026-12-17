@@ -112,8 +112,22 @@ export function tick(r,c,u,dt,assist=true,emit=()=>{}){
   r.tuck=damp(r.tuck,tuck?low:0,5,dt)
   r.turn=damp(r.turn,down?0:clamp(u.steer||0,-1,1)*(1-.3*r.wobble),(board?6.4:8.8)*(1-.3*bogged)*(1-.28*weak)*quick,dt)
   const steer=r.turn, side=Math.sign(offset)
-  // The steering aid follows the trail tangent. The gates are up to the rider.
-  const aim=assist?atan((c.center(d+23)-x)/30):atan(cross*.55)
+  // The steering aid looks 23 m down the trail (less for a slow rider who
+  // lets go). While the rider steers it also draws them a little towards
+  // the middle, as it always has, and gates are still up to them. Let go
+  // and it keeps the line they chose: the line moves with them until the
+  // skis run with the trail again, and is then held without dragging them
+  // back across the piste, except to ease them in off its outer part.
+  // Without the aid, flat skis look for the fall line.
+  let aim=atan(cross*.55)
+  if(assist){
+    r.hands=u.steer?1:damp(r.hands||0,0,6,dt)
+    const hands=r.hands,reach=mix(clamp(speed*1.1,8,23),23,hands),ahead=c.center(d+reach)-c0
+    if(abs(steer)>.02||hands>.05)r.free=1
+    else if(r.free&&abs(r.yaw-atan(ahead/reach))<.03)r.free=0
+    if(r.free||r.lane===undefined)r.lane=offset
+    aim=atan(ahead/mix(reach,30,hands)+(mix(clamp(r.lane,-w*.6,w*.6),0,hands)-offset)/30)
+  }
   const wall=smooth(w*.67,w+3.15,abs(offset))
   const turnLimit=board?.975:.894
   const pressure=(1-r.tuck*.18)*(1-r.brake*.24)
