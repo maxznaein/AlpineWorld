@@ -1,7 +1,9 @@
 import {icon} from './icons.js'
 import {button,circle} from './ui.js'
-import {mountains} from './trails.js'
-import {duties,roles,projects,messages,liveTask,routePlan,sides,goal} from './resort.js'
+import {mountains,makeCourse} from './trails.js'
+import {parseDay} from './day.js'
+import {afterDark} from './work.js'
+import {duties,roles,projects,legacy,messages,liveTask,routePlan,sides,goal,weathers,troubles,nextProject} from './resort.js'
 
 const escape=s=>String(s??'').replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;').replaceAll("'",'&#39;')
 const me=room=>room.players.find(p=>p.slot===room.self)
@@ -11,6 +13,11 @@ const userLabel=(p,room)=>p.slot===room.self?'You':escape(p.alias)
 const roleName=k=>roles[k]?.short||'Waiting'
 const tabList=[['shift','jobs','Shift'],['works','work','Projects'],['mates','studio','Crew']]
 const dateLine=room=>'Day '+room.resort.day+' · Shift '+room.round
+// Rules 2 came with the second package. An older service sends none of its
+// fields, and the lodge then offers only what that service understands.
+const steer=room=>room.resort.rules>=2
+const shown=room=>Object.entries(projects).filter(([k])=>steer(room)||legacy.includes(k))
+const nameOf=(room,slot)=>{const p=room.players.find(m=>m.slot===slot);return p?userLabel(p,room):'A rider'}
 export function lodge(room){
   const m=mountains[room.course.n]
   return `<div class="shade lodge-shade"><section role="dialog" aria-modal="true" aria-label="Co-op resort" class="panel modal lodge">
@@ -55,7 +62,53 @@ function objective(room){
     <div class="job-bars">${Array.from({length:goal},(_,i)=>'<i class="'+(i<done?'filled':'')+'"></i>').join('')}</div>
     <p>${open?'Your team earned the opening bonus. Finish the shift to move to the next piste.':
       'Finish three different jobs to open the piste. You can take more than one shift.'}</p>
-    </div>${!room.starts?card(room):''}`
+    </div>${steer(room)?board(room):''}${!room.starts?card(room):''}`
+}
+// The lodge board: trouble on the hill, the weather, the lead's plan, what
+// the resort needs next and who did what. Everything comes from the ledger.
+function board(room){
+  // Back at base mid-shift the result comes first; the crew list is below it.
+  if(room.starts&&!room.waiting)return `<div class="lodge-board">${trouble(room)}</div>`
+  return `<div class="lodge-board">${trouble(room)}${forecast(room)}${needs(room)}${credit(room)}</div>`
+}
+function trouble(room){
+  const t=room.resort.trouble
+  if(!t)return ''
+  const k=troubles[t.kind],ready=t.done.map(d=>d.role)
+  const jobs=k.need.map(r=>`<span class="${ready.includes(r)?'did':''}" style="--role:${roles[r].color}">${icon(ready.includes(r)?'check':roles[r].icon,15)}${roles[r].short}${ready.includes(r)?' · '+nameOf(room,t.done.find(d=>d.role===r).slot):''}</span>`).join('')
+  const how=t.need===1?'One of these jobs clears it.':t.done.length?'One more job clears it. Done in the same shift, it pays the most.':
+    'Two riders in one shift clear it well (+40 cr, +3 ★). One rider alone takes two shifts (+15 cr, +1 ★).'
+  return `<div class="trouble-card" role="status">${icon(k.icon,22)}<div><h3>${k.name}</h3>
+    <p>${k.text} ${k.cost}</p><div class="trouble-jobs">${jobs}</div><small>${how}</small></div></div>`
+}
+function forecast(room){
+  const p=room.resort,w=weathers[p.weather.now]||weathers.clear,n=weathers[p.weather.next]||weathers.clear
+  const night=p.built.includes('lights'),park=p.built.includes('park'),plan=p.plan
+  const lead=room.host&&!room.starts
+  const toggle=(key,on,label,ic)=>button('crew:'+key,ic,label+(on?' · on':''),on?'voted':'',lead?'aria-pressed="'+on+'"':'disabled aria-pressed="'+on+'"')
+  return `<div class="lodge-weather">
+    <span>${icon(room.course.night?'moon':w.icon,20)}<b>${room.starts?'This shift':'Next out'}</b><small>${room.course.night?'Under the lights':w.name} · ${room.course.tuning.powder} cm</small></span>
+    <span>${icon(n.icon,20)}<b>Shift after</b><small>${n.name}${n.powder?' · +'+n.powder+' cm':''}</small></span>
+    </div>${night||park?`<div class="lodge-plan" role="group" aria-label="Shift plan">
+    ${night?toggle('night',plan.night,'Night shift','moon'):''}${park?toggle('park',plan.park,'Park line','jump'):''}
+    <small>${room.starts?'The plan is set for this shift.':room.host?'You lead: set the plan before the start.':'The lead sets the plan. Use the radio to ask.'}</small></div>`:''}`
+}
+function needs(room){
+  const p=room.resort,lines=[]
+  if(p.trouble)lines.push(troubles[p.trouble.kind].need.filter(r=>!p.trouble.done.some(d=>d.role===r)).map(r=>roles[r].short).join(' or ')+' for the trouble on the hill')
+  if(p.opened<p.day){
+    const left=duties.filter(r=>!p.today.includes(r)&&!p.paid?.includes(r)).map(r=>roles[r].short)
+    lines.push((goal-Math.min(goal,p.today.length))+' more different '+(goal-p.today.length===1?'job':'jobs')+' to open the piste'+(left.length?': '+left.slice(0,3).join(', ')+(left.length>3?'…':''):''))
+  }
+  const next=nextProject(p)
+  if(next)lines.push(next.name+(next.short||next.low?' · '+[next.short&&next.short+' cr',next.low&&next.low+' ★'].filter(Boolean).join(' and ')+' to go':' · ready to vote'))
+  return lines.length?`<div class="lodge-needs"><h3>The resort needs</h3>${lines.map(l=>'<p>'+escape(l)+'</p>').join('')}</div>`:''
+}
+function credit(room){
+  const crew=[...room.players].sort((a,b)=>(b.earned||0)-(a.earned||0))
+  return `<div class="lodge-credit"><h3>Who did what</h3>${crew.map(p=>`<div style="--role:${roles[p.role]?.color||'#fff'}">
+    <b>${userLabel(p,room)}</b><span>${p.shifts} ${p.shifts===1?'job':'jobs'}</span><span>${p.stars||0} ★</span><span>${p.fixes||0} fixed</span><span>${count(p.earned)} cr</span></div>`).join('')}
+    <small>Reputation ${count(room.resort.stars)} ★ · every star and credit goes to the rider who earned it.</small></div>`
 }
 function chooseRole(room){
   const self=me(room),r=roles[self.role],seed=room.resort.seed
@@ -71,9 +124,10 @@ function chooseRole(room){
       const done=room.resort.today.includes(k)
       const occupant=taken?userLabel(taken,room):done?'Done today':'Available'
       const closed=room.resort.paid?.includes(k)
-      return `<button class="duty-tile" data-do="role:${k}" style="--role:${role.color}" aria-pressed="${you}" ${!you&&(taken||closed)?'disabled':''}>
+      const t=room.resort.trouble,urgent=t&&troubles[t.kind].need.includes(k)&&!t.done.some(d=>d.role===k)
+      return `<button class="duty-tile${urgent?' urgent':''}" data-do="role:${k}" style="--role:${role.color}" aria-pressed="${you}" ${!you&&(taken||closed)?'disabled':''}>
         <span>${icon(role.icon,22)}<b>${role.short}</b>${done?icon('check',15):''}</span>
-        <small>${closed&&!taken?'Off duty':occupant}</small></button>`
+        <small>${closed&&!taken?'Off duty':occupant}${urgent&&!taken?' · needed':''}</small></button>`
     }).join('')}</div>
     <p class="duty-desc">${r?'<b>'+r.name+'</b> · ':''}${desc}${note}</p></div>`
 }
@@ -86,21 +140,24 @@ function results(room){
     <div><b>${good?roles[result.role].name+' complete':'No credit this shift'}</b>
     <p>${escape(result.detail)}</p></div>
     <strong>${good?'+'+result.credits+' cr<small>'+'★'.repeat(result.stars)+'</small>':'0 cr'}</strong>
-    </div>`
+    </div>${steer(room)&&room.resort.built.includes('quad')&&!me(room).lapped?`<div class="lodge-lap">${icon('route',20)}
+    <p>The fast quad is running. Ride up and take another job before the shift ends.</p>${button('crew:again','up','Ride the quad','primary')}</div>`:''}`
 }
 function projectsView(room){
-  const s=room.resort,live=available(room),self=me(room)
+  const s=room.resort,live=available(room),self=me(room),lead=live.find(m=>m.host)
   const needed=Math.floor(live.length/2)+1
-  return `<div class="project-head"><h3>Improve the resort</h3>
-    <p>Vote to spend team credits. A majority of the active crew builds a project. ${room.starts?'Voting reopens between shifts.':'You can change your vote.'}</p></div>
-    <div class="resort-plans">${Object.entries(projects).map(([k,item])=>{
-      const built=s.built.includes(k),enough=s.credits>=item.cost
-      const votes=live.filter(m=>m.vote===k).length,chosen=self.vote===k
-      const label=built?'Built':!enough?(item.cost-s.credits)+' cr short':chosen?'Withdraw':needed===1?'Build':'Vote'
-      return `<div class="plan-row"><span>${icon(item.icon,24)}</span>
-        <div><h3>${item.name} · ${item.cost} cr</h3><p>${item.benefit}</p>
-        ${built?'':`<small>${votes} / ${needed} votes</small>`}</div>
-        ${button('build:'+(chosen?'none':k),built?'check':'',label,built?'built':chosen?'voted':'',built||!enough||room.starts?'disabled':'')}</div>`
+  return `<div class="project-head"><h3>Grow the resort</h3>
+    <p>Anyone can propose a project with team credits. More than half the active crew builds it${steer(room)?', and on a split crew the lead decides':''}. ${room.starts?'Voting reopens between shifts.':'You can change your vote.'}</p>
+    ${steer(room)?`<p class="plan-funds">${icon('box',16)} ${count(s.credits)} cr · ${icon('medal',16)} Reputation ${count(s.stars)} ★</p>`:''}</div>
+    <div class="resort-plans">${shown(room).map(([k,item])=>{
+      const built=s.built.includes(k),enough=s.credits>=item.cost,known=s.stars>=(item.rep||0)
+      const voters=live.filter(m=>m.vote===k),votes=voters.length,chosen=self.vote===k
+      const label=built?'Built':!known?(item.rep-s.stars)+' ★ short':!enough?(item.cost-s.credits)+' cr short':chosen?'Withdraw':needed===1?'Build':votes?'Back it':'Propose'
+      const who=votes?'Proposed by '+voters.map(m=>userLabel(m,room)).join(', ')+(steer(room)&&lead&&!voters.includes(lead)?' · the lead can decide':''):''
+      return `<div class="plan-row${built?' is-built':''}"><span>${icon(item.icon,24)}</span>
+        <div><h3>${item.name} · ${item.cost} cr${item.rep?' · '+item.rep+' ★':''}</h3><p>${item.benefit}${steer(room)&&item.play?' <b>'+item.play+'</b>':''}</p>
+        ${built?'':`<small>${votes} / ${needed} votes${who?' · '+who:''}</small>`}</div>
+        ${button('build:'+(chosen?'none':k),built?'check':'',label,built?'built':chosen?'voted':'',built||!enough||!known||room.starts?'disabled':'')}</div>`
     }).join('')}</div>`
 }
 export function radio(){
@@ -116,7 +173,7 @@ function teamList(room){
     return `<div class="crew-line" style="--role:${role?.color||'#fff'}">
       ${icon(p.gear.board?'board':'skis',19)}
       <span><b>${userLabel(p,room)}${p.host?' · Lead':''}</b>
-        <small>${roleName(p.role)} · ${p.shifts} jobs · ${count(p.earned)} cr</small></span>
+        <small>${roleName(p.role)} · ${p.shifts} jobs · ${p.stars||0} ★${p.fixes?' · '+p.fixes+' fixed':''} · ${count(p.earned)} cr</small></span>
       <strong>${status}</strong></div>`
   }).join('')}</div>`
 }
@@ -131,14 +188,16 @@ function history(room){
       case 'joined_shift':return name+' joined the shift'
       case 'shift_started':return 'Shift '+e.round+' started'
       case 'duty_finished':return name+(e.success?' earned '+e.credits+' cr for '+roleName(e.role).toLowerCase():' came back to base')
-      case 'shift_ended':return 'Shift '+e.round+' ended'
+      case 'shift_ended':return 'Shift '+e.round+' ended'+(e.cost?' · −'+e.cost+' ★ for the '+(e.trouble==='lost'?'missing guest':'open storm slope'):'')
       case 'lodge_opened':return 'The lodge is ready for shift '+e.round
       case 'piste_opened':return mountains[e.n].runs[e.r][0]+' opened · +'+e.bonus+' cr'
-      case 'improvement_built':return projects[e.project].name+' built · −'+e.cost+' cr'
+      case 'improvement_built':case 'upgrade_built':return (projects[e.project]?.name||'A project')+' built · −'+e.cost+' cr'
+      case 'trouble_started':return (troubles[e.kind]?.name||'Trouble on the hill')+' · '+(e.need===1?'one job':'two jobs')+' to clear'
+      case 'trouble_cleared':return (troubles[e.kind]?.name||'Trouble')+' cleared '+(e.well?'together':'at last')+' · +'+e.credits+' cr · +'+e.stars+' ★'
       default:return ''
     }
   }).filter(Boolean)
-  return `<div class="resort-history"><h3>Resort log</h3><p>${count(p.opened)} piste openings · ${count(p.stars)} stars · ${p.built.length} / ${Object.keys(projects).length} projects</p>
+  return `<div class="resort-history"><h3>Resort log</h3><p>${count(p.opened)} piste openings · ${count(p.stars)} stars · ${p.built.length} / ${shown(room).length} projects</p>
     ${activity.map(line=>'<div>'+line+'</div>').join('')}
     <p>Save the room code. Your resort stays available for 30 days after a visit.</p>
     ${button('team-log','download','Download team log','glass')}
@@ -201,7 +260,9 @@ export function onlineNotice(room,old){
   const e=room.resort.recent.at(-1)
   if(e&&e.id>old.resort.eventId){
     if(e.type==='piste_opened')return 'Piste open · +60 team credits'
-    if(e.type==='improvement_built')return projects[e.project].name+' built'
+    if(e.type==='improvement_built'||e.type==='upgrade_built')return (projects[e.project]?.name||'A project')+' built'
+    if(e.type==='trouble_started')return troubles[e.kind]?.name||''
+    if(e.type==='trouble_cleared')return 'Trouble cleared · +'+e.credits+' cr'
     if(e.by?.slot===room.self)return ''
     if(e.type==='duty_finished'&&e.success)return e.by.alias+' finished '+roleName(e.role).toLowerCase()+' · +'+e.credits+' cr'
     if(e.type==='member_joined')return e.by.alias+' joined the crew'
@@ -229,4 +290,52 @@ export function crewMarkers(bar,room){
     marker.classList.toggle('mate-back',!!player.result)
   }
   for(const el of old.values())el.remove()
+}
+
+// The course a shift is ridden on: the ledger's piste with its weather, and
+// after dark under the floodlights. An older service sends neither.
+export function shiftScene(c){
+  const course=makeCourse(c.n,c.r,c.tuning,c.mode,parseDay(c.day))
+  return c.night?afterDark(course):course
+}
+// Lodge buttons added with rules 2 (data-do="crew:<what>"). Returns the
+// service op and its fields for teamSend.
+export function crewAction(what,session){
+  const room=session?.room,p=room?.resort
+  if(!p||!steer(room))return ['pulse',{}]
+  if(what==='night'||what==='park'){
+    const plan={...p.plan,[what]:!p.plan[what]}
+    return ['plan',{night:!!plan.night,park:!!plan.park}]
+  }
+  if(what==='again'){
+    // The next job: one the trouble needs, then one not done today, then any free one.
+    const busy=room.players.filter(m=>m.slot!==room.self&&(m.playing||m.active)).map(m=>m.role)
+    const free=duties.filter(r=>!p.paid.includes(r)&&!busy.includes(r))
+    const need=p.trouble?troubles[p.trouble.kind].need:[]
+    const role=free.find(r=>need.includes(r)&&!p.trouble.done.some(d=>d.role===r))||free.find(r=>!p.today.includes(r))||free[0]
+    // The last lap's final report must not travel with the next one.
+    session.finalWork=null
+    return ['again',{role:role||''}]
+  }
+  return ['pulse',{}]
+}
+// Safari on a phone freezes timers and drops requests while the app is in
+// the background or the screen is locked. On the way back, ask the service
+// for the room at once instead of waiting out a stalled timer.
+export function onWake(current){
+  const wake=()=>{
+    const s=current()
+    if(document.visibilityState==='hidden'||!s?.room||s.closed)return
+    s.offline=false
+    s.send('pulse').catch(()=>{})
+  }
+  document.addEventListener('visibilitychange',wake)
+  addEventListener('pageshow',e=>{if(e.persisted)wake()})
+}
+// On a phone or tablet the system share sheet is the easy way to send an
+// invitation. Called inside the tap, as iOS requires. False where it is missing.
+export function shareInvite(url){
+  if(typeof navigator.share!=='function'||!matchMedia('(pointer:coarse)').matches)return false
+  navigator.share({title:'AlpineWorld',text:'Join my AlpineWorld room',url}).catch(()=>{})
+  return true
 }
