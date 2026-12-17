@@ -4,6 +4,8 @@ import {random,mix,clamp,smooth} from './trails.js'
 import {driftThreshold} from './wind.js'
 import {SnowFlow,limits} from './snow-flow.js'
 import {SnowClouds} from './snow-clouds.js'
+import {SnowCurl} from './snow-curl.js'
+import {SnowBanks} from './snow-banks.js'
 import {lightSets,sunShade} from './alpine.js'
 const {abs,cos,sin,min,max}=Math
 
@@ -265,6 +267,8 @@ export class SnowFX{
     this.clouds=new SnowClouds(this.root,{tint,noise,sunK:clamp(set[11]/3.2,.3,1),
       sunlight:light||vec(set[8]<0?-33:33,set[9]<11.5?12:set[9]>24?26:17,-20)})
     this.clouds.setFull(this.detail>1)
+    this.curl=new SnowCurl(this.root,this.clouds.uniforms)
+    this.banks=new SnowBanks()
     this.was=vec();this.move=vec()
   }
   // Half the gap between the skis, and how far each boot leads and is toed
@@ -284,6 +288,7 @@ export class SnowFX{
   clearAir(){
     this.flow?.reset()
     this.clouds?.clear()
+    if(this.curl)this.curl.mesh.visible=false
     this.field?.powderShade?.clear()
     this.flying=this.seen=false
   }
@@ -294,6 +299,8 @@ export class SnowFX{
     const {flow,clouds}=this,u=clouds.uniforms,shade=this.field?.powderShade
     this.flying=true
     flow.wind.x=windX;flow.wind.z=windZ
+    // The banks beside the cut only exist in the shade map.
+    flow.banks=shade&&high?this.banks:null
     flow.advance(r,dt,high,this.feet(r))
     u.focal.value=focal;u.cap.value=cap
     // A fleck streaks by how fast it crosses the picture, so the camera's
@@ -306,7 +313,11 @@ export class SnowFX{
     }
     this.seen=true
     this.was.copy(cam.position)
-    shade?.begin(r)
+    this.curl.draw(flow,high)
+    if(shade){
+      shade.begin(r)
+      flow.banks?.paint(shade,flow.current,flow.clock)
+    }
     clouds.draw(flow,cam,shade)
     shade?.finish()
   }

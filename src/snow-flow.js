@@ -132,6 +132,8 @@ export class SnowFlow{
     this.share=[1,1,1]
     // Wind near the ground in m/s. Whoever draws the snow sets it each frame.
     this.wind={x:0,z:0}
+    // Whoever keeps the banks beside the cut (snow-banks.js) hangs them here.
+    this.banks=null
     this.carry=[0,0,0]
     this.current={}
     this.last={}
@@ -152,6 +154,7 @@ export class SnowFlow{
   }
   reset(){
     for(const pool of this.pools)pool.count=0
+    this.banks?.clear()
     this.valid=false
     this.landings=0
     this.remainder=0
@@ -211,6 +214,7 @@ export class SnowFlow{
   release(r,dt,high,impact,when){
     const a=loading(r,this.load)
     if(!a.motion&&!impact)return
+    if(high&&this.banks)this.banks.mark(r,a,this.clock+when)
     const rand=this.rand,board=r.board
     const waist=(board?deck:ski).waist
     const cy=cos(r.yaw),sy=sin(r.yaw)
@@ -414,7 +418,10 @@ export class SnowFlow{
               if(this.high)this.breakUp(v,-relative,dt-left)
               v.bounce=1
               v.ttl=min(v.ttl,v.age+.31)
-            }else alive=false
+            }else{
+              if(clod&&this.banks)this.banks.settle(v,this.clock-left)
+              alive=false
+            }
           }
         }
         if(alive){i++;continue}

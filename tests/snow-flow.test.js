@@ -407,3 +407,86 @@ test('the plume is cast into the snow field\'s shade map at standard and full, a
   assert.ok(fx.flow.live>0)
   fx.dispose();shade.dispose()
 }))
+
+test('a lip of snow rides both rails of each ski, or of the board, and lets go in the air',async()=>{
+  const {SnowCurl}=await import('../src/snow-curl.js')
+  for(const board of [false,true]){
+    const root=new T.Group(),curl=new SnowCurl(root,{})
+    const f=new SnowFlow(deepRun,{surface:flat})
+    const r=rider({board,speed:20,edge:.68,carve:.75,soft:.9,sink:.05,x:0,d:60},deepRun)
+    const step=(patch={},high=true,dt=1/60)=>{Object.assign(r,patch);r.d+=r.speed*dt;f.advance(r,dt);curl.draw(f,high)}
+    step()
+    const pos=curl.mesh.geometry.attributes.position,memory=curl.buffer
+    assert.ok(curl.mesh.visible)
+    assert.equal(curl.strips,board?2:4)
+    assert.equal(curl.mesh.geometry.drawRange.count,curl.strips*28*5*6)
+    // The first strip starts on the left rail, on the snow, within reach of the rider.
+    const first={x:pos.getX(0),y:pos.getY(0),z:pos.getZ(0)},edge=edgeOrigin(f.current,-1,-1)
+    assert.ok(Math.abs(first.x-edge.x)<.03&&Math.abs(first.z-edge.z)<.03&&Math.abs(first.y)<.05)
+    // It moves with the edge, and turns round when the rider rides switch.
+    step({x:2})
+    assert.ok(Math.abs(pos.getX(0)-first.x-2)<1e-4)
+    const z=pos.getZ(0)
+    step({switch:true})
+    assert.ok(pos.getZ(0)>z+1.2)
+    assert.ok(curl.buffer===memory&&memory.array.every(Number.isFinite))
+    // The outside of the turn carries the taller lip.
+    step({switch:false,edge:.9})
+    const crest=strip=>{let m=0;for(let i=0;i<29*6;i++)m=Math.max(m,pos.getY(strip*29*6+i));return m}
+    assert.ok(crest(0)>crest(curl.strips-1)*1.2,'edge to the right throws to the left')
+    // Ice hardly curls; deep snow does.
+    const tall=crest(0)
+    step({ice:1,soft:0,sink:0})
+    assert.ok(!curl.mesh.visible||crest(0)<tall*.4)
+    step({ice:0,soft:.9,sink:.05})
+    step({},false);assert.equal(curl.mesh.visible,false)
+    step({contact:false});assert.equal(curl.mesh.visible,false)
+    step({contact:true,speed:0});assert.equal(curl.mesh.visible,false)
+    step({speed:20});assert.ok(curl.mesh.visible)
+    f.surface=()=>-Infinity
+    curl.draw(f);assert.equal(curl.mesh.visible,false)
+    root.traverse(o=>{o.geometry?.dispose();o.material?.dispose()})
+  }
+})
+
+test('banks rise outside the rails, settle with time and stay in the patch round the rider',async()=>{
+  const {SnowBanks}=await import('../src/snow-banks.js')
+  const s=new PowderShade(new T.Vector3(.5,.63,-.5),.25)
+  const f=new SnowFlow(deepRun,{surface:flat})
+  f.banks=new SnowBanks()
+  const r=rider({skid:0,board:false,edge:-.94,soft:.8,x:0,d:40},deepRun)
+  // What is piled left and right of the rider's line.
+  const relief=()=>{
+    s.begin(r)
+    f.banks.paint(s,f.current,f.clock)
+    s.finish()
+    const total=[0,0],w=s.texture.image.width
+    for(let i=0;i<s.data.length/4;i++){
+      const x=((i%w+.5)/w-s.uv.x)/s.uv.z
+      total[Number(x>0)]+=s.data[4*i+2]
+    }
+    return total
+  }
+  for(let i=0;i<14;i++){r.d+=.26;f.advance(r,1/60)}
+  assert.ok(f.banks.written>20)
+  const [inside,outside]=relief()
+  assert.ok(inside>0&&outside>1.4*inside,'edge to the left banks to the right: '+inside+' '+outside)
+  assert.ok(s.data.some((v,i)=>i%4===3&&v>0),'and the snow under the skis is pressed')
+  assert.deepEqual(relief(),[inside,outside])
+  // The rider takes off: the bow wave goes and the banks settle, then are gone.
+  r.contact=false
+  f.current.contact=false
+  f.clock+=1
+  const rear=relief()
+  assert.ok(rear[1]>0&&rear[1]<outside)
+  f.clock+=1
+  assert.deepEqual(relief(),[0,0])
+  // Hard ice leaves none.
+  f.reset()
+  assert.equal(f.banks.written,0)
+  Object.assign(r,{contact:true,ice:1,soft:0})
+  for(let i=0;i<14;i++){r.d+=.26;f.advance(r,1/60)}
+  const icy=relief()
+  assert.ok(icy[0]+icy[1]<(inside+outside)*.2)
+  s.dispose()
+})
