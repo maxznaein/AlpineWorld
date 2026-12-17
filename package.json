@@ -8,7 +8,8 @@
     "start": "python3 tools/serve.py",
     "build": "node tools/build.mjs",
     "rooms": "node tools/build.mjs --workspace && node workspace/local.js",
-    "test:resorts": "node tests/all-resorts.mjs"
+    "test:resorts": "node tests/all-resorts.mjs",
+    "build:site": "node tools/site-build.mjs"
   },
   "type": "module",
   "dependencies": {
