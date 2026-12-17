@@ -14,8 +14,8 @@
 //   phase   fall roll slide rest strap up walk clickin turn
 //   gear    loose skis [{side,x,d,y,yaw,pitch,bank,v,spin,on}] (none on a board)
 //   strap   board: the back binding has to be done up again
-// r.quickup (set by the game from the Quick recovery setting, and for
-// lessons) stands the rider up and brings the gear back without input.
+// o.quickup (the Quick recovery setting) or r.quickup (set for lessons)
+// stands the rider up and brings the gear back without input.
 const {abs,sin,cos,atan,atan2,hypot,max,min,PI,floor,ceil}=Math
 const TAU=2*PI
 const clamp=(v,a=0,b=1)=>v<a?a:v>b?b:v
@@ -129,13 +129,13 @@ function next(r,s,emit){
   }else go(s,'turn')
 }
 
-export function step(r,c,u,dt,emit=()=>{}){
+export function step(r,c,u,dt,emit=()=>{},o=null,manual=false){
   let s=r.crash
   // The story can put the rider down itself (saga.js sets r.down).
   if(!s)s=begin(r,r.downSide||1,{kind:'scripted',speed:r.speed})
   s.t+=dt;s.age+=dt
   r.down=max(r.down,1)
-  const quick=!!r.quickup,board=!!r.board
+  const quick=!!(r.quickup||o?.quickup),board=!!r.board
   const active=abs(u.steer||0)>.05||!!u.brake||!!u.tuck||!!u.jump
   // Loose skis run on a little way on their brakes, turning as they go.
   for(const g of s.gear){
@@ -223,7 +223,11 @@ export function step(r,c,u,dt,emit=()=>{}){
       // so the heading the camera follows never jumps) and push off.
       const ahead=atan((c.center(r.d+20)-r.x)/20)
       s.yaw+=clamp(ahead-s.yaw,-5*dt,5*dt)
-      if(s.t>=values.turn&&abs(ahead-s.yaw)<.03)finish(r,s,ahead)
+      if(s.t>=values.turn&&abs(ahead-s.yaw)<.03){
+        finish(r,s,ahead)
+        // Without the steering assist nothing pushes a stopped rider.
+        if(manual)emit('prompt','Hold Tuck to push off')
+      }
       break
     }
   }
