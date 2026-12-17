@@ -4,7 +4,7 @@ Based on the owner's AlpineWorld-Claude.zip. Continue the modular game. The orig
 
 ## Mountain detail branch · notes for Codex
 
-Branch `claude/mountain-detail`. It now contains both lines of work: the one built on `3fd685f` (wind, physics, disciplines, mountains, career) and the one on GitHub (`d47970e`, now `c096d38`: resort figures, rideable chair, trail boards, fences, T-bar, 18-chapter atlas), joined by a merge commit, then the final pass described next. GitHub's `claude/mountain-detail` is an ancestor, so pushing this branch there is a fast-forward. package.json still says 2.1.0. Version naming and the release are left to the integrator. Nothing below this section was rewritten. Where it says six mountains, 18 runs or four modes, read nine, 45 and eight.
+Branch `claude/mountain-detail`. It now contains both lines of work: the one built on `3fd685f` (wind, physics, disciplines, mountains, career) and the one on GitHub (`d47970e`, now `c096d38`: resort figures, rideable chair, trail boards, fences, T-bar, 18-chapter atlas), joined by a merge commit, then the final pass described next. GitHub's `claude/mountain-detail` is an ancestor, so pushing this branch there is a fast-forward. package.json still says 2.1.0 (ChatGPT's separate edition called itself 2.5.0). Version naming and the release are left to the integrator. Nothing below this section was rewritten. Where it says six mountains, 18 runs or four modes, read nine, 45 and eight.
 
 **Scope changed at the owner's request.** CLAUDE.md gives Claude the forest, scenery and chairlift and asks before touching shared files. The owner then asked Claude directly for detailed snow, rider movement, wind and more maps, routes and activities. So this branch also edits physics, rider, powder, alpine, audio, world, main, ui, trails, config, save, relief and style.css. Codex should treat these as incoming changes to files it owns and merge by hand where it has parallel edits. No file was deleted. `src/tour.js`, `src/network.js`, `src/studio.js`, `workspace/` and `drizzle/` are untouched. `src/race-protocol.js` changed by one number, explained below.
 
@@ -23,7 +23,19 @@ The owner uploaded ChatGPT's 2.5 edition to GitHub `main` as three ZIPs and aske
 - **Results.** <!-- FINAL-NUMBERS -->
 - **Not verified.** Nobody has played the resort by hand, and nothing has run over a real network or a real hosted database: every check used the in-memory service on one machine. Job limits are tuned against scripted riders. In ski school the pupils follow behind the instructor, so the chase camera mostly does not show them. The hosted deployment itself is untested here.
 
-<!-- LIFT-BOARDING -->
+### Boarding the lifts (2026-12-17)
+
+Every lift ride now starts with getting on, and it has to be timed.
+
+- **Files.** `src/boarding.js` is the timing only: a pure, seeded state machine (`createBoarding({kind,assist,seed,gap})`), tested in `tests/boarding.test.js` (14 tests). `src/boardview.js` owns the camera, the props, the button and the strip; `startBoarding()` sets `world.boarding`, `world.frame()` runs it before the ride, and `world.view()` clears it. Both ride starts use it: `liftRide()` and `roamLift()` in `src/main.js`.
+- **How it plays.** One button, or Space, Enter or E. Button lift and T-bar: grab the hanger as it reaches you at the bottom wheel (2.4 m/s, a hanger about every 5 s); a late grab tugs. Chairlift: wait at the red line until the chair in front has passed, move up to the blue line, sit as the chair arrives (2.3 m/s); a clean sit brings the bar down. Gondola: step in while the doors are open.
+- **Never stuck.** A miss costs one carrier. After two the liftie slows the lift and any press loads you; after three you are loaded without pressing, so an idle player is on in about half a minute. Steering assist widens the window by 1.6 (cabins run 25% slower). "Skip to top" skips boarding and ride as before.
+- **Pass.** The lift pass counts clean boardings (`pass.clean()`, `view().clean`, same storage key; older passes load with 0).
+- **Where you board.** The drag lift is boarded on its real line. The chair and gondola are boarded at a small temporary station on the run-out below the finish, removed when the ride begins, because the real chair line's bottom station stands well above steep ground.
+- **Also changed.** `DragLift.update` in `src/chairlift.js` now takes hangers round the bottom wheel instead of jumping across it, which shows on the ordinary drag ride too. `chair()` and `gondola()` are exported for the boarding stage.
+- **Scripts.** After `lift` or `roam-lift:<kind>`, `testGame.world.boarding.force('perfect')` boards at once and `.skip()` goes straight to the ride. Doing nothing also works.
+- **Checked.** <!-- BOARD-CHECK -->
+- **Not verified.** The feel of the timing by a person on a touch screen. The seated pose on the chair is a crouch rather than a true sit.
 
 ### Fall Line pass
 
