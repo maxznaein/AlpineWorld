@@ -67,25 +67,28 @@ export function contact(o,x,d,b=body){
   return {nx:nu*ca+nw*sa,nd:nu*sa-nw*ca,pen}
 }
 // One call a tick from physics.js tick(), after the trunk check. `tumble`
-// is physics.js's own (passed in so there is no import loop).
-export function hitSolids(r,c,dt,emit,tumble){
+// is physics.js's own (passed in so there is no import loop); `gentle`
+// (prefs.gentle, or the assist) turns the falls into hard stops.
+export function hitSolids(r,c,dt,emit,tumble,gentle=false){
   const all=c.solids
   let touch=-1
   r.touchT=max(0,(r.touchT||0)-dt)
+  // Shut in and stopped (a net jumped, between a tree and the bank): after
+  // a while the rider ducks under the netting on the way out toward the
+  // piste, and if even that will not do, pushes through the branches.
+  const through=(r.through=max(0,(r.through||0)-dt))>0,out=through||r.stuck>2
+  if(through)r.x-=sign(r.x-c.center(r.d))*.9*dt
   if(all?.length){
     const lo=r.d-all.reach-body,hi=r.d+all.reach+body
     let i=min(r.solid|0,all.length)
     while(i>0&&all[i-1].d>=lo)i--
     while(i<all.length&&all[i].d<lo)i++
     r.solid=i
-    // Shut in and stopped (a net jumped, a corner): after a while the
-    // rider ducks under the netting and walks out toward the piste.
-    const out=r.stuck>2
     for(let j=i;j<all.length&&all[j].d<=hi;j++){
       const o=all[j]
-      if(r.y>o.top||out&&o.kind==='net')continue
+      if(r.y>o.top||out&&o.kind==='net'||through&&o.kind==='tree')continue
       const k=contact(o,r.x,r.d)
-      if(k&&meet(r,c,o,k,j,emit,tumble))touch=j
+      if(k&&meet(r,c,o,k,j,emit,tumble,gentle))touch=j
     }
   }
   // People on the hill (folk.js folkAt through scenery.js Lift).
@@ -96,10 +99,18 @@ export function hitSolids(r,c,dt,emit,tumble){
     if(k&&meet(r,c,{kind:'person'},k,-2-p.i,emit,tumble))touch=-2-p.i
   }
   r.touch=touch
-  if(touch===-1||r.speed>.8)r.stuck=0
-  else if((r.stuck=(r.stuck||0)+dt)>2&&r.contact)r.yaw=-sign(r.x-c.center(r.d))*.9
+  // Pinned (in touch and not getting anywhere): side-step up and in toward
+  // the piste; pushed off whatever is in the way, that walks round its
+  // uphill side.
+  const moved=hypot(r.x-(r.sx??r.x),r.d-(r.sd??r.d))
+  if(touch!==-1&&moved<.5*dt&&r.contact){
+    r.stuck=(r.stuck||0)+dt
+    if(r.stuck>4){r.stuck=0;r.through=1.5}
+    else if(r.stuck>1.5){r.x-=sign(r.x-c.center(r.d))*.8*dt;r.d-=.4*dt}
+  }else r.stuck=max(0,(r.stuck||0)-(moved>3*dt?1:.25)*dt)
+  r.sx=r.x;r.sd=r.d
 }
-function meet(r,c,o,{nx,nd,pen},id,emit,tumble){
+function meet(r,c,o,{nx,nd,pen},id,emit,tumble,gentle){
   const fresh=id!==r.touch,kind=o.kind,down=r.down>0,hint=sign(c.center(r.d)-r.x)
   const say=(name,v)=>{if(fresh&&r.touchT<=0){r.touchT=.45;emit(name,v)}}
   // A marker pole bends and springs back: a slap, a little speed, a stagger.
@@ -120,18 +131,20 @@ function meet(r,c,o,{nx,nd,pen},id,emit,tumble){
   if(kind==='net'){
     // Netting gives and throws back: what went into it is soaked up, the
     // run along it costs a little.
-    if(impact>netFall&&!down)return crash(r,hint,o,impact,nx,nd,tx,td,emit,tumble)
+    if(impact>netFall&&!down&&!gentle)return crash(r,hint,o,impact,nx,nd,tx,td,emit,tumble)
     slide(r,tx,td,.3*impact,nx,nd,hint,.3*impact)
     r.wobble=max(r.wobble,min(1,.25+impact*.05))
     say('net',impact)
     return true
   }
-  if(impact>fall&&!down)return crash(r,hint,o,impact,nx,nd,tx,td,emit,tumble)
+  if(impact>fall&&!down&&!gentle)return crash(r,hint,o,impact,nx,nd,tx,td,emit,tumble)
   // Slow: stopped against it with a bump. Glancing: turned along its face,
   // losing what went into it and, by friction, some of the rest.
   slide(r,tx,td,.5*impact,nx,nd,hint,.15*impact)
   if(!down&&impact>1){
     r.wobble=max(r.wobble,min(1,impact/6))
+    // Gentle falls (prefs.gentle): even a hard hit is a stop, not a fall.
+    if(impact>fall)r.speed*=.4
     r.collision=max(r.collision,.4)
     say(kind==='tree'?'tree':'solid',impact)
   }
@@ -145,12 +158,15 @@ function slide(r,tx,td,scrub,nx,nd,hint,back=0){
   const along=hypot(tx,td),keep=along>0?max(0,along-scrub)/along:0
   tx=tx*keep+nx*back;td=td*keep+max(0,nd)*back
   const v=hypot(tx,td)
-  if(v<.5){
+  // Creeping, skis not pointing into it: only the push into it is lost,
+  // the heading stays the rider's.
+  if(v<.5&&r.speed<.6&&sin(r.yaw)*nx+cos(r.yaw)*nd>-.3)r.speed=v
+  else if(v<.5){
     let ux=-nd,ud=nx
     if(abs(ud)>.5?ud<0:ux*hint<0){ux=-ux;ud=-ud}
     r.yaw=atan2(ux,ud)
-  }else r.yaw=atan2(tx,td)
-  r.speed=v
+    r.speed=v
+  }else{r.yaw=atan2(tx,td);r.speed=v}
 }
 function crash(r,hint,o,impact,nx,nd,tx,td,emit,tumble){
   const side=sign(nx)||1,head=-(sin(r.yaw)*nx+cos(r.yaw)*nd)

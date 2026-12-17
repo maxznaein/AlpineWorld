@@ -301,7 +301,7 @@ export function tick(r,c,u,dt,assist=true,emit=()=>{},o=null){
     }
   }
   // Chalets, the gantry, cannons, rocks, the forest edge, poles, nets, people (solids.js).
-  hitSolids(r,c,dt,emit,tumble)
+  hitSolids(r,c,dt,emit,tumble,gentle)
   if(c.trap&&!r.trapSpeed){
     if(!r.trapIn&&r.d>=c.trap.start)r.trapIn=r.time
     if(r.d>=c.trap.end&&r.trapIn){
