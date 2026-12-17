@@ -3,7 +3,9 @@ import {clamp} from './trails.js'
 const {atan2,max,hypot,atan,floor}=Math
 // The reference rider every medal is measured against. It aims at the
 // next gate or along the open lane of a tree run, never tucks and never
-// brakes, so a rider who does both well can beat it.
+// brakes, so a rider who does both well can beat it. It rides the 2.8
+// unassisted steering (classic), so medal times did not move in 2.9.
+export const classic=Object.freeze({classic:true})
 export function pilot(c,r){
   if(c.lane)return clamp(atan2(c.lane(r.d+13)-r.x,13)*2.4-r.yaw*1.5,-1,1)
   const gate=c.gates[r.index]
@@ -18,7 +20,7 @@ export function par(c,board){
     for(let i=0;i<40000&&!r.ended;i++){
       const steer=pilot(c,r)
       u.steer=steer??0
-      tick(r,clean,u,step,steer===null)
+      tick(r,clean,u,step,steer===null,undefined,classic)
     }
     cache.set(key,r.ended?r.result:0)
   }

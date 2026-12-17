@@ -1,7 +1,7 @@
 import {clamp,mix,damp,smooth} from './trails.js'
 import * as tricks from './tricks.js'
 import {hitSolids} from './solids.js'
-const {abs,atan,sin,cos,max,min,tan,hypot,floor}=Math
+const {abs,atan,atan2,sin,cos,max,min,tan,hypot,floor}=Math
 export const step = 1/120
 export const penalty=2
 export const elapsedText = (seconds, decimals=2) => {
@@ -44,8 +44,12 @@ function tumble(r,side,emit){
   r.down=1.25;r.downSide=side;r.wobble=1;r.falls++
   emit('fall')
 }
-export function tick(r,c,u,dt,assist=true,emit=()=>{}){
+// `o` carries the player's settings (save.js prefs): o.gentle keeps bank and
+// ice falls away (absent, the assist does as it always did). o.classic is the
+// 2.8 unassisted steering, which the medal pilot still rides so par stays put.
+export function tick(r,c,u,dt,assist=true,emit=()=>{},o=null){
   if(r.ended)return
+  const gentle=o?.gentle??assist,manual=!assist&&!o?.classic
   const board=r.board
   r.time+=dt
   // Evaluate the fall line and ski pressure at two contact points.
@@ -74,7 +78,11 @@ export function tick(r,c,u,dt,assist=true,emit=()=>{}){
   if(weak&&r.contact&&r.speed>34-16*weak)r.wobble=max(r.wobble,min(.8,(r.speed-34+16*weak)/9))
   const stage=r.tech>=0&&r.tech<4?stages[board?'board':'ski'][floor(r.tech)]:null
   const [grip,quick,low,plough,scrub]=stage||[1,1,1,0,0]
-  const brake=!!u.brake&&!down&&(r.contact||r.air<.1), tuck=!!u.tuck&&!brake&&!down&&low>0
+  const brake=!!u.brake&&!down&&(r.contact||r.air<.1)
+  // Without the assist nothing pushes a slow rider: Tuck held then poles
+  // or skates them along (a board pushes with the back foot).
+  const poling=manual&&!!u.tuck&&!brake&&!down&&traveling&&speed<5
+  const tuck=!!u.tuck&&!brake&&!down&&low>0&&!poling
   const snow=traveling&&c.surface?c.surface(x,d,r.snow??={}):null
   // Earlier passes changed this spot. A packed line carries the rider
   // higher and holds better, until a thin snowpack is polished to ice.
@@ -122,7 +130,9 @@ export function tick(r,c,u,dt,assist=true,emit=()=>{}){
   // and it keeps the line they chose: the line moves with them until the
   // skis run with the trail again, and is then held without dragging them
   // back across the piste, except to ease them in off its outer part.
-  // Without the aid, flat skis look for the fall line.
+  // Without the aid nothing steers for the rider: the stick asks for a rate
+  // of turn and let go the skis hold their heading, as far as across the
+  // hill. Only gravity swings a sliding ski slowly round to the fall line.
   let aim=atan(cross*.55)
   if(assist){
     r.hands=u.steer?1:damp(r.hands||0,0,6,dt)
@@ -132,11 +142,17 @@ export function tick(r,c,u,dt,assist=true,emit=()=>{}){
     if(r.free||r.lane===undefined)r.lane=offset
     aim=atan(ahead/mix(reach,30,hands)+(mix(clamp(r.lane,-w*.6,w*.6),0,hands)-offset)/30)
   }
-  const wall=smooth(w*.67,w+3.15,abs(offset))
   const turnLimit=board?.975:.894
   const pressure=(1-r.tuck*.18)*(1-r.brake*.24)
-  let target=clamp(aim*(1-abs(steer)*.85)+steer*turnLimit*pressure,-1.08,1.08)
-  target=mix(target,-side*.75,wall*wall)
+  let target
+  if(manual){
+    const swing=-sin(r.yaw-atan2(cross,max(.04,fall)))*min(1,hypot(fall,cross)*2.5)*smooth(1,8,speed)*(1-abs(steer))*.03
+    target=clamp(r.yaw+steer*turnLimit*pressure*.45+swing,-1.5,1.5)
+  }else{
+    const wall=smooth(w*.67,w+3.15,abs(offset))
+    target=clamp(aim*(1-abs(steer)*.85)+steer*turnLimit*pressure,-1.08,1.08)
+    target=mix(target,-side*.75,wall*wall)
+  }
   const maxRate=(board?1.43:1.62)*(1-.39*speedK)*quick*dt
   // In the park, steer in the air spins the rider (tricks.js), not the line.
   const next=damp(r.yaw,target,traveling?3.80:tricks.freestyle(c)?0:1.05,dt)
@@ -148,6 +164,8 @@ export function tick(r,c,u,dt,assist=true,emit=()=>{}){
   let demand=speed*abs(twist)/dt
   if(traveling&&demand>hold*1.22){twist*=hold*1.22/demand;demand=hold*1.22}
   r.yaw+=twist
+  // Held on round past across the hill, the turn runs up into the slope.
+  const climb=manual?smooth(1.25,1.5,abs(r.yaw))*clamp(steer*Math.sign(r.yaw)):0
   const lateral=speed*twist/dt
   // A ski bent onto its edge follows an arc of its sidecut radius times
   // the cosine of the edge angle. Any tighter and the tail has to be
@@ -161,10 +179,10 @@ export function tick(r,c,u,dt,assist=true,emit=()=>{}){
   if(scrub&&traveling)r.slip=max(r.slip,scrub*clamp(demand/5))
   r.load=damp(r.load,traveling?clamp(hypot(1,lateral/9.81)*(1+.45*r.terrainLoad)+.7*r.land,.2,3.4):0,10,dt)
   // Ice that will not hold at speed first unsettles the rider, then puts
-  // an unassisted rider who keeps forcing the turn onto their hip.
+  // a rider who keeps forcing the turn onto their hip, unless falls are gentle.
   r.washTime=traveling&&slide>.92&&speed>15?r.washTime+dt:max(0,r.washTime-2*dt)
   if(r.washTime>.2)r.wobble=max(r.wobble,.5+.5*ice)
-  if(r.washTime>.8&&!assist&&!down&&ice>.4){r.washTime=0;tumble(r,Math.sign(twist)||1,emit)}
+  if(r.washTime>.8&&!gentle&&!down&&ice>.4){r.washTime=0;tumble(r,Math.sign(twist)||1,emit)}
   // The ski rolls first. The mass of the rider follows the new edge,
   // and carries through it briefly on a change of direction.
   const lastEdge=r.edge
@@ -175,7 +193,7 @@ export function tick(r,c,u,dt,assist=true,emit=()=>{}){
   const lookAhead=c.gates[r.index]
   const headTarget=lookAhead&&lookAhead.d-d<44?atan((lookAhead.x-x)/max(10,lookAhead.d-d)):atan((c.center(d+30)-x)/31)
   r.gaze=damp(r.gaze,clamp(headTarget-r.yaw,-.58,.58),8.5,dt)
-  r.pumping=damp(r.pumping,traveling&&!board&&!brake&&r.time>0?(1-smooth(4.3,9.8,speed))*(1-smooth(1.55,2.52,r.time)):0,11,dt)
+  r.pumping=damp(r.pumping,traveling&&!board&&!brake&&r.time>0?max((1-smooth(4.3,9.8,speed))*(1-smooth(1.55,2.52,r.time)),poling?1-smooth(3.5,5,speed):0):0,11,dt)
   r.off=damp(r.off,smooth(-.6,2.9,off),9,dt)
   r.rough=damp(r.rough,clamp((abs(fall-c.grade)+abs(cross))*.62)*speedK,7,dt)
   r.carve=traveling?clamp(abs(twist/dt)*.66+abs(steer)*.48+r.brake*.88):0
@@ -225,10 +243,18 @@ export function tick(r,c,u,dt,assist=true,emit=()=>{}){
       if(trod&&trod.pile>.5&&speed>9)r.wobble=max(r.wobble,.3*trod.pile*speedK)
     }
     accel=gravity-drag-friction-resistance-r.brake*(6.6+.18*speed)
+    // Climbing out of a turn costs speed, and stopped across the hill the
+    // edges hold the rider where they are.
+    if(manual){
+      accel-=climb*(4+.1*speed)
+      if(speed<.3&&!poling&&gravity<1.2)accel=min(accel,0)
+    }
     // A plough pushes snow the whole time, and harder the faster it goes.
     if(r.wedge)accel-=r.wedge*(.3+.02*speed*speed)*smooth(1.5,5,speed)
-    // A short push gets the rider over the starting lip and out of a stop.
-    if(!brake)accel+=max(0,1-speed/5)*(rising?10.4:5.5)
+    // A short push gets the rider over the starting lip, and with the assist
+    // out of a stop. Without it the rider pushes when they choose.
+    if(!brake&&(rising||!manual))accel+=max(0,1-speed/5)*(rising?10.4:5.5)
+    else if(poling)accel+=(1-speed/5)*(board?4.4:5.5)
     if(brake && speed <.09)accel=-10
   }else accel=-.0012*speed*speed
   r.speed=clamp(speed+accel*dt,0,43)
@@ -241,12 +267,15 @@ export function tick(r,c,u,dt,assist=true,emit=()=>{}){
   const edge=r.x-c.center(r.d), bound=c.half(r.d)+3.45
   if(abs(edge)>bound){
     r.x=c.center(r.d)+Math.sign(edge)*bound
-    if(r.collision<=0){
-      if(r.speed>17&&!assist)tumble(r,Math.sign(edge),emit)
+    // Steering by hand, only a rider still heading into the bank bounces off
+    // it, back along the piste. One sliding along it or creeping is held there.
+    const into=!manual||r.speed*sin(r.yaw-c.direction(r.d))*Math.sign(edge)>1.2
+    if(r.collision<=0&&into){
+      if(r.speed>17&&!gentle)tumble(r,Math.sign(edge),emit)
       else r.wobble=1
       r.speed*=.55
       r.collision=1.2
-      r.yaw=-Math.sign(edge)*.30
+      r.yaw=(manual?c.direction(r.d):0)-Math.sign(edge)*.30
       emit('bank')
     }
   }
