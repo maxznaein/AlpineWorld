@@ -1,4 +1,5 @@
 import {clamp,mix,damp,smooth} from './trails.js'
+import * as tricks from './tricks.js'
 const {abs,atan,sin,cos,max,min,tan,hypot,floor}=Math
 export const step = 1/120
 export const penalty=2
@@ -21,6 +22,8 @@ export function spawn(course, board = false) {
     // Balance: a stagger that the rider saves, or a slide on the hip.
     wobble:0, down:0, downSide:1, falls:0,
     grab:0, grabTime:0, grabKind:0, grabs:0,
+    // Freestyle (tricks.js): the inverted axis, how far round it, the combo.
+    axis:0, flip:0, flipVelocity:0, flipGoal:0, flipDir:1, flips:0, combo:0,
     // Tree run and speed trap.
     tree:0, struck:-1, hits:0, trapIn:0, trapSpeed:0
   }
@@ -134,7 +137,8 @@ export function tick(r,c,u,dt,assist=true,emit=()=>{}){
   let target=clamp(aim*(1-abs(steer)*.85)+steer*turnLimit*pressure,-1.08,1.08)
   target=mix(target,-side*.75,wall*wall)
   const maxRate=(board?1.43:1.62)*(1-.39*speedK)*quick*dt
-  const next=damp(r.yaw,target,traveling?3.80:1.05,dt)
+  // In the park, steer in the air spins the rider (tricks.js), not the line.
+  const next=damp(r.yaw,target,traveling?3.80:c.mode==='park'?0:1.05,dt)
   let twist=clamp(next-r.yaw,-maxRate,maxRate)
   // An edge holds only so much. Groomed snow carries well over two g for a
   // strong skier, a little less for one board edge, and ice far less.
@@ -275,23 +279,28 @@ export function tick(r,c,u,dt,assist=true,emit=()=>{}){
   }
   const ground=c.heightAt(r.x,r.d)
   const slopeSpeed=(ground-r.ground)/dt
-  if(traveling && (released||(r.speed>10+field*8&&r.vy-slopeSpeed>dt*(10.25+field*13)&&r.vy>-.7 && r.time-r.lastTakeoff>1))){
+  tricks.presses(r,u)
+  // The big kicker's lip always throws a rider who is on it, even where
+  // the run around it is steeper than the lip.
+  const k=c.kicker,lip=k&&d<k.d&&r.d>=k.d&&r.speed>6&&k.on(abs(r.x-c.center(r.d)),c.half(r.d))
+  if(traveling && (released||lip||(r.speed>10+field*8&&r.vy-slopeSpeed>dt*(10.25+field*13)&&r.vy>-.7 && r.time-r.lastTakeoff>1))){
     r.spin=0;r.spinVelocity=0;r.lastTakeoff=r.time;r.takeoff=1
     r.grabTime=0
     r.contact=false
     r.vy+=released||r.launch>0?3.72:.26
     r.launch=0
+    tricks.takeoff(r)
     emit('air')
   }
+  const tap=!r.contact&&!!u.jump
   u.jump=false
   if(!r.contact){
     r.vy-=9.81*dt
     r.y+=r.vy*dt
     r.air+=dt
-    if(c.mode==='park'){
-      r.spinVelocity=damp(r.spinVelocity,clamp(u.steer,-1,1)*7.4,11.5,dt)
-      r.spin+=r.spinVelocity*dt
-    }
+    // Spins, flips and corks are for the park (tricks.js).
+    if(c.mode==='park')tricks.air(r,u,dt,tap)
+    else r.peak=max(r.peak||0,r.jump)
     r.maxAir=max(r.maxAir,r.air)
     // Hold the tuck in the air to reach down for the board or a ski. The
     // grab is chosen as the hand goes down and has to be let go to land.
@@ -304,19 +313,15 @@ export function tick(r,c,u,dt,assist=true,emit=()=>{}){
       if(r.air>.16){
         emit('land',r.air)
         if(r.land>.72)r.wobble=max(r.wobble,r.land)
-        if(c.mode==='park'){
-          const spin=Math.abs(r.spin)/Math.PI
-          const turns=Math.round(spin)
-          const held=r.grabTime>.22
-          const clean=Math.abs(spin-turns)<.305&&r.grab<.6
-          const points=clean?Math.round(10*r.air)*10+turns*180+(held?80+Math.round(r.grabTime*20)*10:0):0
-          r.points+=points
-          if(clean){r.spins+=turns;r.grabs+=Number(held)}
-          else {r.speed*=.62;r.land=1;tumble(r,Math.sign(r.spin-Math.PI*Math.round(r.spin/Math.PI))||1,emit)}
-          emit('style',{clean,angle:turns*180,points,grab:clean&&held?grabName(board,r.grabKind):'',late:r.grab>=.6})
-        }
+        // Named, graded and scored in tricks.js. A fall is a tumble as it
+        // always was; a sketchy landing costs speed and a stagger.
+        const style=tricks.land(r,c,board)
+        if(style.landing==='fall'){r.speed*=.62;r.land=1;tumble(r,Math.sign(r.spin-Math.PI*Math.round(r.spin/Math.PI))||1,emit)}
+        else if(style.landing==='sketchy'){r.speed*=c.mode==='park'?.86:.95;r.wobble=max(r.wobble,.85)}
+        emit('style',style)
       }
       r.grab=0
+      r.flip=0;r.flipVelocity=0;r.axis=0
       const halfTurns=Math.round(r.spin/Math.PI)
       if(halfTurns%2)r.switch=!r.switch
       r.spin-=Math.PI*halfTurns

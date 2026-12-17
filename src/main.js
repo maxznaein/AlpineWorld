@@ -30,6 +30,7 @@ import * as ui from './ui.js'
 import {freeSkiOpen,openFreeSki,slideAt,mountHome,go as slideTo,homeKey,bests,recordsBody,fillMedals} from './home.js'
 import {startWork,debrief,afterDark,workFor,resumeWork} from './work.js'
 import {startLesson,moveOn,liftDone} from './lesson.js'
+import {trickCall} from './trick-view.js'
 
 const $=s=>document.querySelector(s)
 const view=$('#view'),pop=$('#pop'),loading=$('#loading'),canvas=$('#game'),notice=$('#toast')
@@ -548,7 +549,7 @@ function event(name,value){
   if(name==='fall')message(rider.ice>.4?'Lost the edge on ice':'Down. Push back up','bad',1.1)
   if(name==='land'&&value>.3)runControls?.buzz(14)
   if(name==='land'&&value>.54)message(value.toFixed(2)+' s airtime','good',1.08)
-  if(name==='style')message(value.clean?([value.angle?value.angle+'° spin':'',value.grab].filter(Boolean).join(' · ')||'Clean air')+'   +'+value.points:value.late?'Let go before you land':'Off balance',value.clean?'good':'bad')
+  if(name==='style')trickCall(runUI?.surface,value)
 }
 function end(){
   if(session){
