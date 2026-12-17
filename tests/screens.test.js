@@ -69,12 +69,12 @@ test('settings keep four groups on cards, every toggle and a Done',()=>{
   labelled(html)
 })
 
-test('how to play: short sections, the ski columns and a spot for the tricks line',()=>{
+test('how to play: short sections, the ski columns and the tricks line',()=>{
   const html=help()
   const heads=['Controls','Disciplines','Learning to ski','Lifts','Snow and edges','Records']
   heads.reduce((last,h)=>{const i=at(html,`<h3>${h}</h3>`);assert.ok(i>last,h);return i},-1)
-  const tricks=at(html,'<!-- tricks -->')
-  assert.ok(tricks>at(html,'<h3>Controls</h3>')&&tricks<at(html,'<h3>Disciplines</h3>'),'the tricks spot is in the controls section')
+  const tricks=at(html,'Steer in the air to spin')
+  assert.ok(tricks>at(html,'<h3>Controls</h3>')&&tricks<at(html,'<h3>Disciplines</h3>'),'the tricks line is in the controls section')
   assert.ok(html.includes('<h4>Two ski columns</h4>')&&html.includes('<h4>Game controller</h4>'))
   for(const m of ['Time trial','Slalom','Downhill','Cross','Tree run','Free ride','Moguls','Snow park'])assert.ok(html.includes(`<dt>${m}</dt>`),m)
   assert.equal(Object.keys(modes).length,8)

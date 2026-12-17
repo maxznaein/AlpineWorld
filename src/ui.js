@@ -8,6 +8,7 @@ import {cast,members,majority} from './career.js'
 import {people,labels} from './saga.js'
 import {hours,skies as weathers} from './day.js'
 import {liftNames,liftFor,tiers} from './lifts.js'
+import {help as trickHelp} from './tricks.js'
 import {unlocked} from './roam.js'
 import {slideNames,lockLine} from './home.js'
 export const dist=c=>(c.distance/1000).toFixed(2)+' km'
@@ -293,7 +294,7 @@ export function help(){
       ${row('brake','Brake','Hold to slow down. Release to push off.','↓ / S')}
       ${row('jump','Jump','Tap at the lip of a roller to catch air.','Space')}
       ${row('tuck','Grab','In the air, hold Tuck to grab. Add left or right for a different grab, or hold Brake for a tail grab. Let go before you land.','↑ in air')}
-      <!-- tricks -->
+      ${row('jump','Tricks',trickHelp,'↑ ↓ at the lip')}
       ${row('camera','Camera','Cycle between chase, wide and first person.','C')}
       ${row('pause','Pause','Resume, restart or return to the mountain.','Esc')}
       <h4>Two ski columns</h4>
