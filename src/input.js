@@ -278,11 +278,13 @@ export function controls(surface,active,tap,signal,prefs={},env={}){
   window.addEventListener('resize',rebase,{signal})
   window.addEventListener('orientationchange',rebase,{signal})
   window.addEventListener('gamepadconnected',()=>{seen=true},{signal})
-  window.addEventListener('gamepaddisconnected',()=>{rested.clear();if(game!==none){game=none;refresh()}},{signal})
+  window.addEventListener('gamepaddisconnected',e=>{rested.delete(e?.gamepad?.index);if(game!==none){game=none;refresh()}},{signal})
   const onTilt=e=>{
     if(!Number.isFinite(e.beta)||!Number.isFinite(e.gamma))return
     const t=now(),deg=tiltLean(e.beta,e.gamma,globalThis.screen?.orientation?.angle??globalThis.orientation??0)
-    // Level is however the device is held for the first half second of a run, within reason.
+    // Level is however the device is held for the first half second of play, within reason:
+    // nothing is learned while paused, so a lean held as the pause opens is not taken as level.
+    if(!active()){lean.n=lean.sum=0;return}
     if(!lean.n)lean.t0=t
     if(t-lean.t0<=500){lean.sum+=deg;lean.n++;lean.zero=clamp(lean.sum/lean.n,-15,15)}
     lean.v=curve(clamp((deg-lean.zero)/24,-1,1),.14,1.2);lean.at=t

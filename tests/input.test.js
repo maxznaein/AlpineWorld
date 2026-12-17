@@ -1081,3 +1081,30 @@ test('The how-to is not shown to somebody who has seen it',()=>{
   assert.ok(g.surface.classList.contains('skis')&&!g.surface.classList.contains('ski-how'))
   g.restore()
 })
+test('A lean held as the pause opens is not learned as level',()=>{
+  const g=rig({tilt:true})
+  g.wait(16)
+  g.win.deviceorientation({beta:0,gamma:0})
+  g.wait(600)
+  // Leaning into a turn, the player pauses: the controls let go and the game stops.
+  g.win.deviceorientation({beta:0,gamma:14})
+  g.c.clear();g.state.active=false
+  for(let i=0;i<40;i++){g.clock.t+=16;g.win.deviceorientation({beta:0,gamma:14})}
+  // Back in the run, holding the tablet level again.
+  g.state.active=true
+  for(let i=0;i<40;i++){g.clock.t+=16;g.win.deviceorientation({beta:0,gamma:0})}
+  g.wait(16)
+  assert.equal(g.u.steer,0,'level is learned as play resumes')
+  g.restore()
+})
+test('A second controller leaving does not drop the first one\'s held stick',()=>{
+  let pads=[gamepad(),gamepad()]
+  const g=rig({},()=>pads)
+  g.wait(16)
+  pads=[gamepad([1]),gamepad()];g.wait(16)
+  assert.equal(g.u.steer,1)
+  g.win.gamepaddisconnected({gamepad:{index:1}})
+  pads=[gamepad([1]),null];g.wait(16)
+  assert.equal(g.u.steer,1,'still turning with the first controller')
+  g.restore()
+})

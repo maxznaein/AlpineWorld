@@ -34,7 +34,7 @@ const smooth=(a,b,v)=>{const t=clamp((v-a)/(b-a));return t*t*(3-2*t)}
 export const ski={length:1.85,width:.103,mount:.076}
 export const deck={length:1.63,width:.246}
 
-export function read(r,k={}){
+export function read(r,k={},board=r?.board){
   const glide=r?clamp(r.speed/17):0
   k.speed=glide*glide*(3-2*glide)
   k.reversed=r?.switch?-1:1
@@ -63,7 +63,7 @@ export function read(r,k={}){
   k.elapsed=r?.time||0
   k.sit=r?.sit||0
   // Pushing with the poles: out of the start, and on the flat at walking pace.
-  const crawl=r&&r.contact!==false&&!r.board&&!r.ended?smooth(.15,.6,r.speed)*(1-smooth(1.2,4.6,r.speed))*smooth(.6,1.4,r.time)*(1-k.brake)*(1-k.plough)*(1-k.sit):0
+  const crawl=r&&r.contact!==false&&!board&&!r.ended?smooth(.15,.6,r.speed)*(1-smooth(1.2,4.6,r.speed))*smooth(.6,1.4,r.time)*(1-k.brake)*(1-k.plough)*(1-k.sit):0
   k.stroke=max(r?.pumping||0,crawl)*(1-.74*abs(k.edge))
   k.plant=sin(k.elapsed*(r?.pumping>.05?7.82:5.2)-.57)
   k.skew=(r?.skid||0)*k.reversed
@@ -148,7 +148,9 @@ export function stance(r,opts={},out=null){
   out.contact=r?r.contact!==false:true
   out.board=board
   out.travel=r?.yaw||0
+  // The same object serves a board run and then a ski run: refill the second ski.
   out.skis.length=board?1:2
+  if(!board)for(let i=0;i<2;i++)out.skis[i]??=entry(i?1:-1)
   const yaw=r?.yaw||0,pitch=r?.pitch||0,bank=r?.bank||0
   const ox=r?.x||0,oy=(r?.y||0)+.012-.8*(r?.sink||0),od=r?.d||0
   // A point in the frame of a base (or the board) to course metres.

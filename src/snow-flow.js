@@ -49,11 +49,13 @@ export function edgeOrigin(r,side,along,out={},beyond=0){
   const axis=r.yaw+skid,ca=cos(axis),sa=sin(axis),foot=side>0?1:0
   const brake=r.brake||0,lean=r.lean||0
   const gap=board?0:stance?stance.spread:.186+.022*smooth(0,17,r.speed||0)+.135*brake-.021*(r.tuck||0)+.021*abs(lean)
-  const lead=board?0:(stance?stance.lead[foot]:side*(.109*lean-.022))+(r.switch?-gear.mount:gear.mount)
-  const tail=(along*gear.reach-lead)*cos(r.pitch||0)
+  // A child's figure is drawn smaller (world.riderScale), and so are its skis.
+  const size=r.scale||1
+  const lead=board?0:(stance?stance.lead[foot]:size*side*(.109*lean-.022))+size*(r.switch?-gear.mount:gear.mount)
+  const tail=(along*gear.reach*size-lead)*cos(r.pitch||0)
   // A ski that is toed in for a wedge swings its tail out.
   const splay=board?0:stance?sin(stance.toe[foot])*tail:side*.18*brake*(1-clamp(abs(skid)*1.5))*tail
-  const offset=side*(gap+gear.waist+beyond)+splay
+  const offset=side*((stance?gap:gap*size)+gear.waist*size+beyond)+splay
   out.x=r.x+ca*offset-sa*tail
   out.z=-r.d+sa*offset+ca*tail
   return out
@@ -109,6 +111,7 @@ function savePosition(dest,r){
   dest.board=!!r.board
   dest.switch=!!r.switch
   dest.stance=r.stance
+  dest.scale=r.scale||1
   return dest
 }
 
@@ -177,6 +180,7 @@ export class SnowFlow{
     this.high=high
     const now=savePosition(this.current,r),last=this.last
     now.stance=stance
+    now.scale=this.scale||1
     now.loose=looseness(r,this.c)
     now.fallen=r.down>0?1:0
     if(this.valid&&(now.d<last.d-.35||hypot(now.d-last.d,now.x-last.x)>max(3,dt*48+1.1)))this.reset()
@@ -198,6 +202,7 @@ export class SnowFlow{
       mid.board=now.board
       mid.switch=now.switch
       mid.stance=stance
+      mid.scale=now.scale
       for(let j=1;j<=n;j++){
         const when=(j-this.remainder)/sourceHz
         const k=clamp(when/dt)

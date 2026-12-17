@@ -496,7 +496,7 @@ export class Rider {
   pose(time,state=null,mode='menu'){
     const riding=mode==='ride', r=riding?state:null,board=this.board
     // The feet come from stance.js, the same numbers the tracks are laid from.
-    const k=read(r,this.k)
+    const k=read(r,this.k,board)
     k.board=board
     const now=riding?r.time??time:time,step=now-this.clock
     this.dt=step>0&&step<.3&&this.posed===mode?step:0

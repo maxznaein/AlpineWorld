@@ -164,3 +164,19 @@ test('changing view in the middle of a run does not throw the camera about',()=>
     assert.ok(gap<9,`the camera is ${gap.toFixed(1)} m from the rider at ${(r.time).toFixed(1)} s`)
   }
 })
+
+test('in a tree run the camera does not leap from one side of a trunk to the other',()=>{
+  const c=makeCourse(7,1,{},'glade')
+  const r=spawn(c,false),s={cameraMode:'follow',anim:0,followAngle:0,followPitch:0,extraY:0}
+  let prev=null,px=0,hits=0,leaps=0
+  for(let f=0;f<24000&&!r.ended;f++){
+    tick(r,c,Object.assign(still(),{steer:Math.sin(r.time*1.7)>.15?1:Math.sin(r.time*1.7)<-.15?-1:0}),step,true)
+    if(f%2)continue
+    s.anim+=1/60
+    const v={...chase(s,r,c,1.6,1/60)}
+    // Only frames where the rider did not move or hit a tree themselves.
+    if(prev&&r.hits===hits&&Math.abs(r.x-px)<.3&&Math.abs(v.x-prev.x)>1.2)leaps++
+    prev=v;px=r.x;hits=r.hits
+  }
+  assert.ok(leaps<=1,`${leaps} sideways leaps of the camera`)
+})

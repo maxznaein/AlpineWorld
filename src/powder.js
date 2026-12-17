@@ -350,6 +350,7 @@ export class SnowFX{
     flow.wind.x=windX;flow.wind.z=windZ
     // The banks beside the cut only exist in the shade map.
     flow.banks=shade&&high?this.banks:null
+    flow.scale=this.hero?.()?.root?.scale.x||1
     flow.advance(r,dt,high,this.feet(r))
     u.focal.value=focal;u.cap.value=cap
     // A fleck streaks by how fast it crosses the picture, so the camera's

@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import * as T from 'three'
-import {stance,ski,deck} from '../src/stance.js'
+import {stance,ski,deck,read} from '../src/stance.js'
 import {Rider,defaultSkier,defaultBoard} from '../src/rider.js'
 import {makeCourse} from '../src/trails.js'
 import {spawn,tick,still,step} from '../src/physics.js'
@@ -163,4 +163,20 @@ for(const board of [false,true])test((board?'Board':'Skis')+' · tracks start un
     for(const k of ['carve','skid','air','landed'])assert.ok(found[k]>0,k)
     if(!board)assert.ok(found.plough>0)
   }finally{globalThis.document=had}
+})
+
+test('one stance object serves a board run and then a ski run',()=>{
+  const c=makeCourse(0,4,{},'free')
+  const skis=spawn(c,false),board=spawn(c,true)
+  let out=stance(skis,{},null)
+  out=stance(board,{},out)
+  assert.equal(out.skis.length,1)
+  out=stance(skis,{},out)
+  assert.equal(out.skis.length,2)
+  assert.deepEqual(out.skis.map(e=>e.side),[-1,1])
+})
+test('a ghost or remote boarder without a board flag does not pole along',()=>{
+  const slow={speed:1,time:5,contact:true}
+  assert.ok(read(slow,{}).stroke>.5,'a skier at walking pace pushes with the poles')
+  assert.equal(read(slow,{},true).stroke,0,'the figure says it is on a board')
 })

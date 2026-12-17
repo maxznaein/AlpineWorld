@@ -21,14 +21,21 @@ function glide(s,m,key,goal,rate,dt){
 // squeezed so the limit is approached and never crossed, with no corner.
 const within=(u,limit)=>u<limit-1?u:limit-exp(limit-1-u)
 // Sideways shove that keeps the camera out of the trunks of a tree run.
-function dodge(trees,x,d,room=.9){
+// Each trunk keeps the side the camera first met it on (`sides`), so the
+// push cannot flip and throw the camera across as it passes behind it.
+function dodge(trees,x,d,room=.9,sides=null){
   let lo=0,hi=trees.length
   while(lo<hi){const mid=lo+hi>>1;if(trees[mid].d<d-2.5)lo=mid+1;else hi=mid}
   let push=0
   for(let j=lo;j<trees.length&&trees[j].d<d+2.5;j++){
-    const t=trees[j],ex=x-t.x,gap=hypot(ex,d-t.d),clear=t.r+room
-    if(gap<clear)push+=(ex<0?-1:1)*(clear-gap)
+    const t=trees[j],ex=x-t.x,dd=d-t.d,gap=hypot(ex,dd),clear=t.r+room
+    if(gap>=clear+.6){sides?.delete(t);continue}
+    // Outside the trunk the side follows the camera; inside, it holds.
+    let side=sides?.get(t)
+    if(side==null||gap>=clear){side=ex<0?-1:1;sides?.set(t,side)}
+    if(gap<clear)push+=side*Math.sqrt(max(0,clear*clear-dd*dd))-ex
   }
+  if(sides&&sides.size>64)sides.clear()
   return push
 }
 export function chase(s,r,c,aspect,dt){
@@ -79,9 +86,9 @@ export function chase(s,r,c,aspect,dt){
     const mid=c.center(-z),out=x-mid
     x=mid+sign(out)*within(abs(out),max(c.half(-z)+.15,abs(r.x-c.center(r.d))))
     if(c.trees?.length){
-      x+=glide(s,m,'dodge',dodge(c.trees,x,-z),12,dt)
+      x+=glide(s,m,'dodge',dodge(c.trees,x,-z,.9,s.trunks??=new Map()),12,dt)
       // and if a trunk still comes too close, step out of it there and then.
-      x+=dodge(c.trees,x,-z,.35)
+      x+=dodge(c.trees,x,-z,.35,s.trunkSides??=new Map())
     }
     const reach=hypot(r.x-x,r.d+z),floor=c.heightAt(x,-z)
     const h=(far?3.32:2.16)+k*.28
