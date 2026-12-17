@@ -27,6 +27,7 @@ import {icon,logo} from './icons.js'
 import * as ui from './ui.js'
 import {freeSkiOpen,openFreeSki,slideAt,mountHome,go as slideTo,homeKey,bests,recordsBody,fillMedals} from './home.js'
 import {startWork,debrief,afterDark,workFor,resumeWork} from './work.js'
+import {startLesson,moveOn,liftDone} from './lesson.js'
 
 const $=s=>document.querySelector(s)
 const view=$('#view'),pop=$('#pop'),loading=$('#loading'),canvas=$('#game'),notice=$('#toast')
@@ -65,7 +66,7 @@ async function jobRun(){
   away??=[player.n,player.r,player.mode,player.day]
   player.n=item.n;player.r=item.r;player.mode=item.mode;player.day=item.day||'';night=item.work==='groom'
   await menu()
-  if(!busy){working=true;start()}
+  if(!busy){working=true;item.lesson==='lift'?(liftRide(),liftNext='lesson-lift'):start()}
 }
 function story(){
   overlay(ui.atlas(tour.view(),outcome))
@@ -624,14 +625,14 @@ function start(inStory=false){
   // then learned for good. The staff of One winter at Vento can ski already.
   // Online everybody rides with everything, so races and shared jobs are even.
   const age=job&&Number.isFinite(brief?.age)?brief.age:null
-  if(age!=null)technique.atLeast(player.board,byAge(age))
-  rider.tech=session||!prefs.learn?full:job?(age!=null?byAge(age):full):technique.level(player.board)
+  if(age!=null)technique.atLeast(player.board,career.view().tech??byAge(age))
+  rider.tech=session||!prefs.learn?full:job?(age!=null?career.view().tech??byAge(age):full):technique.level(player.board)
   tally=prefs.learn&&!session?createTally():null
   // Where a job stops short of the finish, the bar and the counters measure to there.
   ends=brief?.until?{d:course.length*brief.until,gates:course.gates.filter(g=>g.d<course.length*brief.until).length}:null
   world.riderScale=brief?.small||1
   view.classList.remove('blackout')
-  work=startWork(resort?workFor(session.me().role):brief?.work||duty,course,rider,resort?.seed)
+  work=startLesson(brief,course,rider,player.board)||startWork(resort?workFor(session.me().role):brief?.work||duty,course,rider,resort?.seed)
   world.setWork(work)
   const saved=prefs.ghost&&!session&&course.mode!=='park'&&course.mode!=='free'?read('ghost.'+recordKey(course,player.mode,player)):null
   pace=validTrace(saved)?{trace:saved,i:0,owed:penalty*Math.max(0,Math.round(((record(course)||0)-(saved.length-1)/10)/penalty))}:null
@@ -771,6 +772,8 @@ function action(str){
     case 'story':story();break
     case 'career':if(!session)office();break
     case 'job':if(!session)jobRun();break
+    case 'move-on':if(moveOn(career))office();break
+    case 'lesson-lift':liftDone(career,world.boarding?.m);office();break
     case 'decide':if(career.choose(+a))office();break
     case 'carry':if(career.advance())office();break
     case 'new-winter':career.reset();office();break

@@ -8,6 +8,7 @@ import {lights} from './day.js'
 import {DutyRun,dutyKinds} from './duties.js'
 import {DutyView} from './duty-view.js'
 import {roles} from './resort.js'
+import {LessonView} from './lesson-view.js'
 
 // A grooming shift is driven after the lifts close. The course keeps its
 // snow and takes the night's light, with stars and no aurora.
@@ -41,7 +42,7 @@ export function resumeWork(run,w){
   }
 }
 // The models, lights and tracks that go with a run. World owns the result.
-export const workView=(scene,course,run,remote=false)=>run.kind==='groom'?new Snowcat(scene,course,run,remote):run.kind==='rescue'?new RescueView(scene,course,run):new DutyView(scene,course,run)
+export const workView=(scene,course,run,remote=false)=>run.kind==='lesson'?new LessonView(scene,course,run):run.kind==='groom'?new Snowcat(scene,course,run,remote):run.kind==='rescue'?new RescueView(scene,course,run):new DutyView(scene,course,run)
 // A crewmate's job as it looks from here: their snowcat and its corduroy,
 // their sled, their class. It follows the poses and reports the lodge relays.
 export class Mate{
@@ -63,6 +64,7 @@ export class Mate{
 }
 // Rewrites the finish panel of an ordinary run for a work run.
 export function debrief(panel,run,rider){
+  if(run.debrief)return run.debrief(panel)
   const title=panel.querySelector('h2'),total=panel.querySelector('.total')
   if(title)title.textContent=run.failed?'Not finished':run.kind==='groom'?'Lane groomed':run.kind==='rescue'?'Casualty delivered':roles[run.kind].name+(run.score().success?' done':' · not this time')
   if(!total)return
