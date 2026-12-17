@@ -1,6 +1,7 @@
 import * as T from 'three'
 import {vec,PI,TAU,Parts,group,put,loft,disposeTree} from './mesh.js'
 import {clamp,mix,smooth} from './trails.js'
+import {read,feet} from './stance.js'
 
 export const colors={
   jacket:[['Ember','#ff5016'],['Glacier','#209cde'],['Patrol','#ee2440'],['Spruce','#037567'],['Citron','#c3ed19'],['Aubergine','#763ebc'],['Chalk','#eeeae7'],['Carbon','#243040']],
@@ -467,6 +468,8 @@ export class Rider {
     }
     this.lens=put(this.head,lensShape(true),lensMaterial(env,color.goggles))
     this.lens.castShadow=false
+    // Pose inputs, feet and springs, kept so a frame allocates nothing.
+    this.k={};this.springs={};this.clock=0;this.posed=null
     this.pose(0)
   }
   // 0 is the light figure throughout, for a weak tablet; 1 and 2 keep the full one close up.
@@ -480,86 +483,71 @@ export class Rider {
     const g=this.figure.geometry=fine?this.full:this.lite??=build(this.colors,this.board,false,this.ids)
     g.setDrawRange(0,this.eyes?g.userData.boots:Infinity)
   }
+  // Critically damped spring on one pose input: steps in the state (a
+  // landing, a pop, a switch) arrive smoothly, and steering is never sprung.
+  follow(name,target,omega){
+    const s=this.springs[name]??={x:target,v:0},dt=this.dt
+    if(!dt){s.x=target;s.v=0;return target}
+    const x=s.x-target,e=Math.exp(-omega*dt),t=(s.v+omega*x)*dt
+    s.v=(s.v-omega*t)*e
+    s.x=target+(x+t)*e
+    return s.x
+  }
   pose(time,state=null,mode='menu'){
     const riding=mode==='ride', r=riding?state:null,board=this.board
-    const glide=r?clamp(r.speed/17):0, speed=glide*glide*(3-2*glide)
-    const reversed=r?.switch?-1:1
-    // A lost edge puts the rider on the uphill hip with the skis or board
-    // across the slope: the same lean as a carve taken past the point of
-    // balance, held until the slide slows and they push back up.
-    const downTime=r?.down||0
-    const fallen=downTime>0?smooth(0,.17,1.25-downTime)*smooth(0,.45,downTime):0
-    const fallSide=(r?.downSide||1)*reversed
-    const edge=mix((r?.edge||0)*reversed,fallSide,fallen)
-    const lean=mix((r?.lean??r?.edge??0)*reversed,fallSide,fallen)
-    // Inclination grows faster than the edge signal near the limit, where
-    // a rider holding two g is laid over well past forty-five degrees.
-    const deep=1+.36*edge*edge
+    // The feet come from stance.js, the same numbers the tracks are laid from.
+    const k=read(r,this.k)
+    k.board=board
+    const now=riding?r.time??time:time,step=now-this.clock
+    this.dt=step>0&&step<.3&&this.posed===mode?step:0
+    this.clock=now;this.posed=mode
+    const sit=k.sit=this.follow('sit',k.sit,9)
+    const f=this.f=feet(k,this.f)
+    const {speed,reversed,fallen,fallSide,edge,lean,deep,wobble,grab,grabKind,transfer,mass,pressure,air,brake,plough,elapsed,stroke,plant,skew}=k
     const toe=board?max(0,lean):0, heel=board?max(0,-lean):0
-    const wobble=r?.wobble||0
-    const grab=r?.grab||0, grabKind=r?.grabKind||0
-    const transfer=(r?.edgeRate||0)*reversed
-    const mass=abs(lean), pressure=r?.press??mass
-    const air=smooth(.002,.84,r?.jump||0)
-    const tuck=(r?.tuck||0)*(1-.83*air),brake=(r?.brake||0)*(1-air)
-    const load=r?.terrainLoad||0,land=r?.land||0,pop=r?.takeoff||0
-    const prepare=r?.launch>0?1-clamp(r.launch/.088):0
-    const elapsed=r?.time??time
+    const tuck=this.follow('tuck',k.tuck,12),land=this.follow('land',k.land,19),prepare=this.follow('pop',k.prepare,22)
+    const load=k.load,pop=k.pop
+    const rev=this.follow('switch',reversed<0&&!board?1:0,9)
+    const airborneTurn=this.follow('spin',k.spinning,14)
     const shake=sin(elapsed*13.7),sway=sin(elapsed*9.3+1.1)
-    const stroke=(r?.pumping||0)*(1-.74*abs(edge))
-    const plant=sin(elapsed*7.82-.57)
     const breathe=sin(time*2.17+.38)
     const rough=r?sin(r.d*1.32)*.006+sin(r.d*.78-.25)*.008:0
     const quiet=riding?0:sin(time*.83+.45)
-    const airborneTurn=clamp((r?.spinVelocity||0)/7.4,-1,1)
     const bounce=.0055*breathe+.013*quiet+speed*rough+.041*pop
     const stance=(board?.09:.100)*speed+(board?.049:.122)*mass+(board?.041:.053)*pressure
-    // Draw the knees up ahead of contact instead of snapping into a squat.
-    const anticipate=r&&!r.contact&&r.vy<0?smooth(.04,.34,r.air)*(1-smooth(.1,1.18,r.jump)):0
+    // A skidded stop, as against a wedge: the legs turn across under the hips.
+    const hockey=brake*clamp(abs(skew)*1.4),uphill=Math.sign(skew)*(1-.8*min(1,abs(lean)))
+    // Draw the knees up ahead of contact, then spot the landing.
+    const anticipate=this.follow('ahead',r&&!r.contact&&r.vy<0?smooth(.04,.34,r.air)*(1-smooth(.1,1.18,r.jump)):0,14)
     // Heel side is a seat on a low chair. Toe side drives both knees at
     // the snow with the hips forward over the edge and the back long.
-    const compress=stance+.052*anticipate+.113*(r?.bump||0)+.105*tuck+.175*land+.087*prepare+.081*brake+.139*air+.051*load+.026*stroke*plant
-      +.07*heel+.04*toe+.15*grab+.05*wobble*(1+shake)
+    const compress=stance+.052*anticipate+.113*(r?.bump||0)+(board?.105:.18-.08*air)*tuck+.19*land+.087*prepare+.07*brake+.07*hockey+.139*air+.051*load+.026*stroke*plant
+      +.09*heel+.045*toe+.15*grab+.05*wobble*(1+shake)
     const crouch=clamp(compress,-.014,(board?.309:.389)+.14*grab+.05*heel)
     const upright=board?max(.643+.091*abs(edge)+.03*toe-.21*grab,.93-crouch+bounce):.982-crouch+bounce
     const pelvisY=mix(upright,board?.42:.37,fallen)
-    const bodySway=lean*((board?.434:.484)+.11*toe)*mix(1,deep,.55)+.042*edge-.018*transfer+.05*wobble*sway+.17*fallen*fallSide
-    const back=board?.007+.052*brake-.036*speed+.034*air:.038+.026*speed+.44*crouch-.049*stroke*plant-.07*wobble
+    // Angulation: the hips go into the turn further than the shoulders, and
+    // more so at speed. A hockey stop drops them toward the uphill edge.
+    const bodySway=lean*((board?.434:.47+.05*speed)+.11*toe)*mix(1,deep,.55)+.042*edge-.018*transfer+.05*wobble*sway+.17*fallen*fallSide+.13*hockey*uphill-(board?.05*heel:0)
+    const back=board?.007+.052*brake-.036*speed+.034*air+.04*heel:.038+.026*speed+.44*crouch+.05*tuck-.049*stroke*plant+.06*wobble
     const hips=this.hips.set(bodySway+.019*quiet-(board?.039+.223*crouch:0),pelvisY,back)
-    const stanceYaw=board?-1.37+.082*lean:lean*.238+transfer*.045
+    // On a chair: sat back on the seat, thighs level.
+    if(sit)hips.lerp(t5.set(0,.63,.06),sit)
+    const stanceYaw=mix(board?-1.37+.082*lean:lean*.238+transfer*.045-.5*skew,0,sit)
     const pelvisRight=hipLine.set(1,0,0).applyQuaternion(axisY(stanceYaw))
     const pelvisPitch=board?.014*transfer-.045*lean:-.048*lean
-    this.spinGroup.rotation.y=(reversed<0?PI:0)+(r?.spin||0)-(r?.skid||0)
-    const skew=(r?.skid||0)*reversed
-    const boardRoll=-(.578*edge*deep-.361*skew*(1-fallen))*(1-air)
-    // Pull the board up to the hand. A tail grab pokes the nose down.
-    this.boardBase.rotation.set(air*(.091*sin(elapsed*4.3)-.085)-(grabKind===3?.34:grabKind===0?-.1:.08)*grab,0,boardRoll+(grabKind===2?.3:grabKind<2?-.24:0)*grab,'YXZ')
-    this.boardBase.position.y=.122*abs(sin(boardRoll))+.012*air+.17*grab
+    const sideBend=-(board?.331:.29-.13*speed*mass)*lean-.06*edge+.027*quiet+.07*wobble*sway-.5*fallen*fallSide
+    this.spinGroup.rotation.y=k.spin
+    this.boardBase.rotation.set(f.board.rx,f.board.ry,f.board.rz,'YXZ')
+    this.boardBase.position.set(f.board.x,f.board.y,f.board.z)
 
     // Mount first, then solve both legs against the same pelvis. The
     // outside leg sets the highest reachable hip position during a carve.
     for(const part of this.parts){
       const {s,base}=part
-      const inside=s*edge
-      if(board){
-        base.position.set(0,0,.281*s)
-        base.rotation.y=-PI/2-.252*s
-      }else{
-        // A learner's plough is the same shape as the braking wedge, held all the way down.
-        const plough=(r?.wedge||0)*(1-air)
-        const wedge=max(brake*(1-clamp(abs(skew)*1.5)),1.6*plough)
-        const amount=-(.55*edge*deep+.082*lean+s*wedge*.22-.34*skew*(1-fallen))*(1-air)
-        const spread=.186+.022*speed+.135*max(brake,plough)-.021*tuck+.043*air+.021*mass+.05*wobble
-        // Each grab has its own shape: a safety tucks both skis up level,
-        // a mute crosses the tips, a japan folds one knee in behind, and
-        // a tail grab drops the tips so the tail comes up to the hand.
-        const cross=grabKind===1?.4*grab:0
-        const fold=grabKind===2&&s>0?grab:0
-        const tips=grabKind===3?-.42*grab:0
-        // Inside boot leads. A snowplough brings the tips together.
-        base.rotation.set(air*(s*.079+.073)+tips+.3*fold,s*wedge*.18-edge*.021+s*stroke*plant*.047+s*air*.084-s*cross+.5*fold,amount-.35*fold,'YXZ')
-        base.position.set(s*spread-.1*fold,.049*abs(sin(amount))+.031*air*(1+s)+.15*grab+.1*fold,s*(.022-.109*lean+.031*air+.056*stroke*plant)+.12*fold)
-      }
+      const p=f.base[s>0?1:0]
+      base.position.set(p.x,p.y,p.z)
+      base.rotation.set(p.rx,p.ry,p.rz,'YXZ')
       const ankle=part.ankle.set(0,.171,-.008).applyQuaternion(base.quaternion).add(base.position)
       const footRight=part.footRight.set(1,0,0).applyQuaternion(base.quaternion)
       const bend=part.bend.set(0,0,-1).applyQuaternion(base.quaternion)
@@ -571,30 +559,35 @@ export class Rider {
         bend.x+=.42*toe-.12*heel
         bend.multiplyScalar(.63).add(t5.set(0,.92,0).applyQuaternion(this.boardBase.quaternion))
       }else{
-        bend.x+=edge*.61+.21*transfer+s*(.07+.17*brake+.079*air)
+        // Knees follow the edges: into the turn, together in a plough, and
+        // across toward the uphill edge in a hockey stop.
+        bend.x+=edge*.61+.21*transfer+s*(.07+.079*air)-s*.2*max(plough,brake*(1-hockey))+.35*hockey*uphill
       }
+      // The hip joints tilt with the pelvis, so the hem stays over the thigh.
       const offset=part.offset.copy(pelvisRight).multiplyScalar(s*.098)
-      offset.y+=s*pelvisPitch
+      offset.y+=s*pelvisPitch+s*.098*sin(.75*sideBend)
       if(!board)offset.z+=.027+.021*speed
-      const dx=hips.x+offset.x-ankle.x, dz=hips.z+offset.z-ankle.z
+      let dx=hips.x+offset.x-ankle.x, dz=hips.z+offset.z-ankle.z
+      // No further out than a long outside leg reaches at a real edge angle.
+      const out=sqrt(dx*dx+dz*dz)
+      if(out>.64){const k=1-.64/out;hips.x-=dx*k;hips.z-=dz*k;dx*=1-k;dz*=1-k}
       const reach=sqrt(max(.01,.863*.863-dx*dx-dz*dz))
       hips.y=min(hips.y,ankle.y+reach-offset.y)
     }
 
-    const shoulderCounter=board?-.961+.20*lean-.132*transfer:.267*lean+.075*transfer
-    const backwards=reversed<0&&!board
-    const torsoAngle=shoulderCounter+skew*(board?.57:.4)+(riding?.095*airborneTurn:board?.056+.057*quiet:-.077+.038*quiet)+(backwards?.56:0)
-    const bodyPitch=(board?.181:.161)+speed*(board?.18:.264)+tuck*(board?.18:.452)+.107*land+.097*brake+.115*prepare+.044*mass+.116*air+.088*stroke*plant
-      -.15*toe+.1*heel+(board?.3:.36)*grab+wobble*(.11*shake-.17)-(board?.1:.3)*fallen
-    const sideBend=-(board?.331:.26)*lean-.081*edge+.027*quiet+.07*wobble*sway-.5*fallen*fallSide
+    const shoulderCounter=board?-1.18+.20*lean-.132*transfer:.267*lean+.075*transfer
+    const torsoAngle=mix(shoulderCounter+skew*(board?.57:.82)+(riding?.32*airborneTurn:board?.056+.057*quiet:-.077+.038*quiet)+.56*rev,0,sit)
+    const bodyPitch=mix((board?.181:.161)+speed*(board?.18:.264)+tuck*(board?.18:.74)+.107*land+.097*brake+.07*hockey+.115*prepare+.044*mass+.116*air+.088*stroke*plant
+      -.15*toe+.06*heel+(board?.3:.36)*grab+wobble*(.11*shake-.17)-(board?.1:.3)*fallen,.04,sit)
     // Rotate around the fall line as well as the athlete's local waist.
     // This preserves a counter-rotated chest above the downhill ski.
     this.body.position.copy(hips)
-    this.body.quaternion.setFromAxisAngle(axisZ,sideBend)
+    this.body.quaternion.setFromAxisAngle(axisZ,sideBend*(1-sit))
       .multiply(axisY(torsoAngle,bodyPitch))
     const watch=riding?-(r.gaze||0)-.11*transfer+.49*skew:.55+.15*sin(time*.69)
-    const aim=board?(reversed<0?-1.18:.95)+watch*.57-.17*lean:backwards?1.04:watch-.21*lean
-    this.head.rotation.set(bodyPitch*.83-(riding?.067:.021)+.023*quiet,mode==='edit'?(board?.89:.11):clamp(aim,-1.23,1.23),-.65*sideBend,'YXZ')
+    const aim=board?(reversed<0?-1.18:.95)+watch*.57-.17*lean:mix(watch-.21*lean,1.04,rev)
+    // The head stays level to look down the hill, and drops to spot a landing.
+    this.head.rotation.set(bodyPitch*(.83+.18*tuck)-(riding?.067:.021)+.023*quiet-.3*anticipate,mode==='edit'?(board?.89:.11):clamp(mix(aim,board?.4:0,sit),-1.23,1.23),-.65*sideBend*(1-sit),'YXZ')
     const torsoRight=chestRight.set(1,0,0).applyQuaternion(this.body.quaternion)
     const torsoFront=chestFront.set(0,0,-1).applyQuaternion(this.body.quaternion)
     for(const part of this.parts){
@@ -606,18 +599,21 @@ export class Rider {
       const leading=board?-s*reversed:s*edge
       const follow=sin(elapsed*3.09+s*.7)*.019+sin(time*1.73+s*2.1)*.012
       const plantSide=clamp(.82*abs(transfer)-s*transfer)
+      // Hands forward and apart, wider as the edge comes on.
       const armWidth=board?
          .321+.114*mass+.122*air+.061*brake-.062*tuck+.058*leading*edge:
-         .134+.099*mass+.24*air+.073*brake-.185*tuck+.005*quiet
+         .16+.099*mass+.24*air+.073*brake+.06*hockey+.005*quiet
       const forward=board?
          .096-.08*leading+.104*edge+.09*airborneTurn*s+.084*tuck:
-         .266+.153*tuck+.086*plantSide-.036*brake+s*(.103*edge+.075*transfer)-.29*stroke*plant
+         .3+.086*plantSide-.036*brake+s*(.103*edge+.075*transfer)-.29*stroke*plant
       const palm=glove.position.copy(shoulder).addScaledVector(torsoRight,s*(armWidth+follow)-edge*.024)
         .addScaledVector(torsoFront,forward+follow)
       const drop=board?
         -.374+.111*speed+.205*air+.052*brake-.19*lean*s+.096*airborneTurn*s+.057*leading:
-        -.46+.112*speed+.209*air+.266*tuck-.074*edge*s+.026*land+.101*stroke*(1-abs(plant))-.091*plantSide
+        -.46+.112*speed+.209*air-.074*edge*s+.026*land+.101*stroke*(1-abs(plant))-.091*plantSide
       palm.y+=drop+.018*breathe+.023*quiet*s
+      // A ski tuck: fists together in front of the chin, elbows ahead of the knees.
+      if(!board&&tuck)palm.lerp(t4.set(.11*s,.03,-.36).add(shoulder),tuck)
       // During a low carve the trailing hand approaches the snow without
       // dragging the shoulder below the hips. Pull both hands in for a spin.
       if(board){
@@ -626,7 +622,7 @@ export class Rider {
         palm.x+=lean*.24*trail+.034*transfer
       }
       if(airborneTurn){
-        palm.lerp(t5.set(.19*s,.32,-.34).add(hips),abs(airborneTurn)*.86)
+        palm.lerp(t4.set(.19*s,.32,-.34).add(hips),abs(airborneTurn)*.86)
       }
       // Saving a stumble: both arms fly out and circle against the fall.
       if(wobble){
@@ -635,9 +631,9 @@ export class Rider {
       }
       if(fallen){
         // The uphill hand drags in the snow and the other one balances.
-        const uphill=s*fallSide>0||board
+        const uphillHand=s*fallSide>0||board
         palm.x+=fallSide*.22*fallen
-        palm.y=mix(palm.y,uphill?.09:hips.y+.5,fallen)
+        palm.y=mix(palm.y,uphillHand?.09:hips.y+.5,fallen)
       }
       if(grab){
         let hold=null
@@ -645,14 +641,14 @@ export class Rider {
           // Indy: back hand, toe edge. Mute: front hand, toe edge. Melon:
           // front hand, heel edge. Tail: back hand on the tail.
           const hand=grabKind===0||grabKind===3?1:-1
-          if(s===hand)hold=t5.set(grabKind===2?-.17:grabKind===3?0:.17,.035,grabKind===3?.78:grabKind===0?.07:-.08)
+          if(s===hand)hold=t4.set(grabKind===2?-.17:grabKind===3?0:.17,.035,grabKind===3?.78:grabKind===0?.07:-.08)
             .applyQuaternion(this.boardBase.quaternion).add(this.boardBase.position)
         }else{
           const right=this.parts[1].base,left=this.parts[0].base
-          if(grabKind===0&&s>0)hold=t5.set(.085,.075,.04).applyQuaternion(right.quaternion).add(right.position)
-          if(grabKind===1&&s>0)hold=t5.set(.02,.075,-.36).applyQuaternion(left.quaternion).add(left.position)
-          if(grabKind===2&&s<0)hold=t5.set(-.07,.085,.14).applyQuaternion(right.quaternion).add(right.position)
-          if(grabKind===3&&s>0)hold=t5.set(0,.05,.56).applyQuaternion(right.quaternion).add(right.position)
+          if(grabKind===0&&s>0)hold=t4.set(.085,.075,.04).applyQuaternion(right.quaternion).add(right.position)
+          if(grabKind===1&&s>0)hold=t4.set(.02,.075,-.36).applyQuaternion(left.quaternion).add(left.position)
+          if(grabKind===2&&s<0)hold=t4.set(-.07,.085,.14).applyQuaternion(right.quaternion).add(right.position)
+          if(grabKind===3&&s>0)hold=t4.set(0,.05,.56).applyQuaternion(right.quaternion).add(right.position)
         }
         if(hold)palm.lerp(hold,grab)
         else{
@@ -661,24 +657,28 @@ export class Rider {
           palm.y+=.2*grab
         }
       }
+      // Sat on a chair, the hands rest on the thighs.
+      if(sit)palm.lerp(t4.set(.2*s,.1,-.3).add(hips),sit)
       palm.y=max(.072,palm.y)
-      const delta=t5.copy(palm).sub(shoulder)
+      const delta=t4.copy(palm).sub(shoulder)
       // Short of full reach unless the hand is on a grab or on the snow, so the elbow always shows.
       palm.copy(shoulder).add(delta.setLength(clamp(delta.length(),.22,mix(.6,.631,max(grab,fallen)))))
-      const elbowPole=t5.copy(torsoRight).multiplyScalar(s*(.40+.19*tuck)).addScaledVector(torsoFront,-1)
-      elbowPole.y-=.51+.25*tuck
+      // Elbows bend out and down; in a tuck they come in ahead of the knees.
+      const elbowPole=t4.copy(torsoRight).multiplyScalar(s*(.40-.22*tuck)).addScaledVector(torsoFront,-1+.6*tuck)
+      elbowPole.y-=.51+.6*tuck
       const elbow=solveJoint(palm,shoulder,elbowPole,.32,.325,part.elbow)
       flex(arm,palm,elbow,shoulder,torsoRight)
       // The glove follows the forearm, with its grip turned along the pole.
-      const grip=t5.copy(torsoFront)
+      const grip=t4.copy(torsoFront)
       if(pole){
         pole.position.copy(palm)
         const poleY=clamp((palm.y+.018)/1.20,.16,.997)
         const trail=Math.acos(poleY)
-        const clear=speed*.153+.213*tuck+.28*air+.076*brake
+        const clear=speed*.153+.28*air+.076*brake
         const contact=max(plantSide,.79*stroke*clamp(plant+.32))
-        const poleAng=min(1.62,trail+clear*(1-contact)+.29*stroke*max(0,-plant))
-        pole.rotation.set(-poleAng,s*(.268+.21*plantSide+.13*brake)+.119*edge+(backwards?PI:0),0,'YXZ')
+        // Tucked, the poles lie back along the ribs under the arms.
+        const poleAng=mix(min(1.62,trail+clear*(1-contact)+.29*stroke*max(0,-plant)),1.47,tuck*(1-air))
+        pole.rotation.set(-mix(poleAng,.5,sit),s*mix(.268+.21*plantSide+.13*brake,.15,tuck)+.119*edge+PI*rev,0,'YXZ')
         grip.set(0,1,0).applyQuaternion(pole.quaternion)
       }
       const wrist=t1.copy(elbow).sub(palm).normalize(),across=t2.crossVectors(wrist,grip).normalize()

@@ -2,11 +2,13 @@ import * as T from 'three'
 import {group,put,disposeTree,canvasTexture,vec} from './mesh.js'
 import {random,mix,clamp,smooth} from './trails.js'
 import {driftThreshold} from './wind.js'
+import {stance} from './stance.js'
 const {abs,cos,sin,min,max}=Math
 
-// A track is a pair of shallow, broken grooves. The local pressure widens
-// the displaced snow and the texture repeats along the actual travel path.
-class Tracks{
+// A track is a pair of shallow, broken grooves (one wide one for a board),
+// laid from where stance.js puts the skis. The local pressure widens the
+// displaced snow and the texture repeats along the actual travel path.
+export class Tracks{
   constructor(parent,c){
     this.course=c
     // Height of the pushed-up edge: a hint on hardpack, a real lip in deep snow.
@@ -67,6 +69,7 @@ class Tracks{
     this.old.castShadow=false
     this.old.renderOrder=3
     this.oi=0;this.written=0;this.queue=[];this.mark=-9
+    this.corner=[[0,0],[0,0],[0,0],[0,0]]
     og.setDrawRange(0,0)
     this.reset()
   }
@@ -96,46 +99,92 @@ class Tracks{
   reset(){
     this.keep(Infinity)
     this.queue.length=0;this.mark=-9
-    this.last=null;this.i=0;this.pos.array.fill(0);this.pos.needsUpdate=true
+    this.last=null;this.head=0;this.i=0;this.pos.array.fill(0);this.pos.needsUpdate=true
   }
-  update(r) {
-    // Edges leave almost nothing on ice, so the line breaks across a patch.
-    if(!r.contact||r.d<.28||r.ice>.62){this.last=null;return}
-    const last=this.last
-    if(last&&r.d-last.d<.156)return
-    const angle=r.yaw,baseX=r.x-.32*sin(angle),baseD=r.d-.32*cos(angle)
-    const rows=[]
-    for(const s of r.board?[0]:[-1,1]){
-      const shift=cos(r.skid||0)
-      // A clean carve rides on the edge alone and leaves a pencil line set
-      // to the inside of the turn. A skid, a flat base or soft snow smears
-      // it out to the full width of the ski or board and beyond.
-      const locked=clamp(abs(r.edge)*1.35)*(1-clamp((r.slip||0)*1.6))*(1-r.brake)
-      const disp=(.191+.019*clamp(r.speed/17)+.094*r.brake-.019*r.tuck)*s*shift+(r.board?.118:.034)*r.edge*locked
-      const displaced=.24*abs(r.skid||0)+.043*r.carve+.056*r.land+.05*(r.slip||0)
-      const loose=1+.45*(r.soft||0)+.5*r.off+2.2*(r.sink||0)
-      const size=((r.board?.209:.118)*(1-(r.board?.7:.42)*locked)+displaced*(r.board?1.95:.68))*loose+.018*sin(r.length*2.6+s)*(1-locked)
-      const row=[]
-      // Four points across: raised edge, floor, floor, raised edge. Loose
-      // and deep snow is pushed up. A locked edge on hardpack lifts nothing.
-      const lift=this.berm*(.55+.45*min(1,size/.2))*(1-.85*locked)*min(2.2,loose+.6*(r.soft||0))
-      for(const [t,u,up] of [[-1,0,lift],[-.42,.29,0],[.42,.71,0],[1,1,lift]]){
-        const x=baseX+(disp+t*size)*cos(angle),d=baseD-(disp+t*size)*sin(angle)
-        const y=this.course.heightAt(x,d)+.014+up
-        row.push([x,y,-d,u,r.length*.82+s*.31])
+  // Leave the snow: the stretch drawn up to the skis stays where it is.
+  lift(){
+    this.i=(this.i+this.head)%this.pos.count
+    this.head=0;this.last=null
+  }
+  // One row across each ski's mark (or the board's), at its trailing edge:
+  // [x,y,z,u,v] for a lip, the floor, the floor and the other lip. The row
+  // follows the back of the ski, so a carve starts at the tail, a skid
+  // runs along the ski's back edge and a plough leaves a V from the tips.
+  rows(r,st,out){
+    const c=this.course,yaw=st.travel,tx=sin(yaw),td=cos(yaw),nx=cos(yaw),nd=-sin(yaw),q=this.corner
+    const soft=r.soft||0,loose=1+.45*soft+.5*(r.off||0)+2.2*(r.sink||0)
+    const displaced=.24*abs(r.skid||0)+.043*(r.carve||0)+.056*(r.land||0)+.05*(r.slip||0)
+    for(let i=0;i<st.skis.length;i++){
+      const e=st.skis[i],row=out[i]
+      // The cut: the whole base when it skids flat, a slot at the loaded
+      // edge when the edge bites, wider again where loose snow gives way.
+      const bx=cos(e.heading),bd=-sin(e.heading)
+      const w=e.width*(1-.72*e.bite)*min(1.7,loose),shift=e.edge*(e.width-w)/2
+      for(let j=0;j<4;j++){
+        const end=j<2?e.tail:e.tip,side=shift+(j===0||j===3?-w/2:w/2)
+        const x=end.x+bx*side-r.x,d=end.d+bd*side-r.d
+        q[j][0]=x*nx+d*nd;q[j][1]=x*tx+d*td
       }
-      if(last&&last.rows.length===(r.board?1:2)&&r.d-last.d<6){
-        const a=last.rows[rows.length]
-        for(let q=0;q<3;q++)for(const [x,y,z,u,v] of [a[q],a[q+1],row[q],row[q],a[q+1],row[q+1]]){
-          this.pos.setXYZ(this.i,x,y,z)
-          this.uv.setXY(this.i,u,v)
-          this.i=(this.i+1)%this.pos.count
+      let lo=Infinity,hi=-Infinity
+      for(const p of q){lo=min(lo,p[0]);hi=max(hi,p[0])}
+      // The back of the footprint at a lateral offset: where the ski has just been.
+      const behind=u=>{
+        let s=Infinity
+        for(let j=0;j<4;j++){
+          const a=q[j],b=q[(j+1)%4],du=b[0]-a[0]
+          if(abs(du)<1e-6){if(abs(u-a[0])<1e-4)s=min(s,a[1],b[1]);continue}
+          const t=(u-a[0])/du
+          if(t>=-1e-6&&t<=1+1e-6)s=min(s,a[1]+t*(b[1]-a[1]))
         }
+        return s<Infinity?s:q[0][1]
       }
-      rows.push(row)
+      // Bend the row along the ski only once the sweep beyond the base
+      // shows: a skid, a plough, a stop. A ski a hair off the line of
+      // travel still starts its groove at the tail, not along its side.
+      const back=min(q[0][1],q[1][1],q[2][1],q[3][1]),bend=smooth(.06,.24,e.length*abs(sin(e.skid)))
+      const s0=back+(behind(lo)-back)*bend,s1=back+(behind(hi)-back)*bend
+      // Raised lips just outside the cut: biggest beyond the loaded edge,
+      // a hint on hardpack under a clean edge, a real berm in deep snow.
+      const margin=((st.board?.05:.03)+(st.board?.7:.34)*displaced)*loose+.012*sin(r.length*2.6+e.side)*(1-e.bite)
+      const lift=this.berm*(.55+.45*min(1,(hi-lo+2*margin)/.3))*(1-.7*e.bite)*min(2.2,loose+.6*soft)
+      const loaded=e.edge*(bx*nx+bd*nd)
+      const v=r.length*.82+e.side*.31
+      for(let j=0;j<4;j++){
+        const u=j===0?lo-margin:j===1?lo:j===2?hi:hi+margin,s=j<2?s0:s1
+        const up=j===1||j===2?0:lift*(loaded===0?1:(j===0)===(loaded<0)?1.25:.45)
+        const x=r.x+nx*u+tx*s,d=r.d+nd*u+td*s,p=row[j]
+        p[0]=x;p[1]=this.course.heightAt(x,d)+.014+up;p[2]=-d;p[3]=j===0?0:j===1?.29:j===2?.71:1;p[4]=v+s*.82
+      }
     }
-    this.last={d:r.d,rows}
+    return out
+  }
+  update(r,scale=this.scale||1){
+    // Where the skis are comes from stance.js, the same as the figure's.
+    const st=this.st=stance(r,{scale},this.st)
+    // Edges leave almost nothing on ice, so the line breaks across a patch.
+    if(!st.contact||r.d<.28||r.ice>.62){this.lift();return}
+    const n=st.skis.length,now=this.rows(r,st,this.now??=[0,1].map(()=>[0,1,2,3].map(()=>[0,0,0,0,0])))
+    let last=this.last
+    if(last&&(last.rows.length!==n||Math.hypot(r.x-last.x,r.d-last.d)>6)){this.lift();last=null}
+    const copy=()=>({x:r.x,d:r.d,length:r.length,rows:now.slice(0,n).map(row=>row.map(p=>p.slice()))})
+    if(!last){this.last=copy();return}
+    // The newest stretch runs from the last row laid down to the skis as
+    // they are this frame, so the mark always starts right under them.
+    let k=this.i
+    for(let s=0;s<n;s++){
+      const a=last.rows[s],row=now[s]
+      for(let q=0;q<3;q++)for(const [x,y,z,u,v] of [a[q],a[q+1],row[q],row[q],a[q+1],row[q+1]]){
+        this.pos.setXYZ(k,x,y,z)
+        this.uv.setXY(k,u,v)
+        k=(k+1)%this.pos.count
+      }
+    }
+    this.head=n*18
     this.pos.needsUpdate=this.uv.needsUpdate=true
+    if(r.length-last.length<.156)return
+    // Far enough: keep this stretch and start the next from here.
+    this.i=k;this.head=0
+    const rows=(this.last=copy()).rows
     if(r.length-this.mark>=1){
       this.mark=r.length
       this.queue.push({d:r.d,length:r.length,rows:rows.map(row=>[row[0],row[3]])})
