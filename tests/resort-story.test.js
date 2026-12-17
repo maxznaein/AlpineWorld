@@ -293,7 +293,7 @@ test('The lodge reacts to what the crew actually did on the hill',()=>{
   g.next()
   let c=g.card()
   assert.equal(c.title,'Day 1 · First tracks')
-  assert.match(c.text,/Lund timed Ana’s sled from the road/)
+  assert.match(c.text,/Lund watched Ana’s sled come down from the road/)
   assert.match(c.text,/Ben’s box of lift parts arrived as a box of smaller lift parts/)
   assert.match(c.text,/One job on the form for North Star/)
   // A job done for the first time later on gets its own line, once.

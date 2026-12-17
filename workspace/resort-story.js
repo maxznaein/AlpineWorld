@@ -20,17 +20,17 @@ const projects=['workshop','snow','patrol'],costs={workshop:80,snow:100,patrol:1
 // Vento is the winter the village took its lifts on, a generation before
 // "One winter at Vento": the girl is Margit, the driver is old Pichler.
 const places=[
-  ['Agnese','Pichler','Vanzo','Margit','the province','The mayor','thirty-eight'],
-  ['Odile','Firmin','Rey','Maëlle','the canton','The commune','twenty-seven'],
-  ['Barb','Lyle','Dhillon','Jess','the province','The town','forty-four'],
-  ['Fumiko','Tetsu','Ogawa','Nao','the prefecture','The town office','thirty-three'],
-  ['Josiane','Aimé','Perrin','Lou','the préfecture','The mairie','twenty-nine'],
-  ['Ragnhild','Arne','Lund','Ingrid','the county','The council','nineteen'],
-  ['Ngaire','Murray','Parata','Tess','the regional office','The district council','sixteen'],
-  ['Ishbel','Sandy','Rennie','Eilidh','the council','The estate','twenty-three'],
-  ['Rosa','Lalo','Fuentes','Anto','the region','The municipality','thirty-one']
+  ['Agnese','Pichler','Vanzo','Margit','the province','the mayor','thirty-eight'],
+  ['Odile','Firmin','Rey','Maëlle','the canton','the commune','twenty-seven'],
+  ['Barb','Lyle','Dhillon','Jess','the province','the town','forty-four'],
+  ['Fumiko','Tetsu','Ogawa','Nao','the prefecture','the town office','thirty-three'],
+  ['Josiane','Aimé','Perrin','Lou','the préfecture','the mairie','twenty-nine'],
+  ['Ragnhild','Arne','Lund','Ingrid','the county','the council','nineteen'],
+  ['Ngaire','Murray','Parata','Tess','the regional office','the district council','sixteen'],
+  ['Ishbel','Sandy','Rennie','Eilidh','the council','the estate','twenty-three'],
+  ['Rosa','Lalo','Fuentes','Anto','the region','the municipality','thirty-one']
 ]
-const nowhere=['Anna','Jon','Weiss','Mia','the region','The council','thirty']
+const nowhere=['Anna','Jon','Weiss','Mia','the region','the council','thirty']
 export function cast(mountain){
   const [lodge,driver,inspector,girl]=places[mountain]||nowhere
   return {lodge,driver,inspector,girl}
@@ -50,7 +50,7 @@ const chapters=[null,
     {wage:'Back pay, a bit every week, starting now.',share:'Put his name on the lease. Equal share.',quiet:'He hasn’t asked. Leave it.'}],
   ['Number Two','Four. {I} signed {P} and stood looking at the cat. Its engine cover was off and {C}’s legs stuck out underneath.\n{C}: “Hydraulic pump. No blade, no tiller.”\nThe cat is Number Two. Number One is behind the garage under a tarpaulin.\n{C}: “One has the same pump. I’m not saying take it.”\n{I}, to nobody: “I can’t tell you the depot sells its spares tonight. Lot nine.”',
     {one:'Take the pump out of Number One.',valley:'Borrow one from the big lifts down the valley.',lot:'Send {L} to the depot auction. Lot nine.'}],
-  ['Five','{I} skied {P} top to bottom without stopping, which she has never done.\n{I}: “Five. That’s the hill.” She signed, and kept hold of the pen. “I shut this place on a Tuesday. It took four minutes. I’ve wanted the other form ever since.”\n{L}: “The lease stops when the snow does. {W} wants to know by Friday who has it next winter.”',
+  ['Five','{I} skied {P} top to bottom without stopping, which she has never done.\n{I}: “Five. That’s the hill.” She signed, and kept hold of the pen. “I shut this place on a Tuesday. It took four minutes. I’ve wanted the other form ever since.”\n{L}: “The lease stops when the snow does. {Ww} wants to know by Friday who has it next winter.”',
     {again:'Sign again. Same names, next winter.',coop:'A co-operative. One share a household.',keys:'One winter was the deal. Hand back the keys.'}]
 ]
 // What an earlier answer has turned into by the next signature.
@@ -111,10 +111,10 @@ const codas={
     school:'{K} was first in the queue on the first whole morning, with the exact money. Season pass number 1. She asked why the number wasn’t stamped straight.',
     pots:'{K} has stopped washing pots. Nobody hired her and nobody remembers her starting, but she has the key to the pole store and a pencil behind her ear.'},
   tickets:{sell:'The old ticket roll ran out on the first whole Saturday, with a queue at the window. {L} sold the rest of the day on the backs of soup menus, signed.',
-    free:'Locals still ski free. It costs {L} forty tickets a day. So far she’s been paid two cheeses, a load of firewood and a goat she didn’t ask for.',
+    free:'Locals still ski free. It costs {L} forty tickets a day. So far she’s been paid two sacks of potatoes, a load of firewood and a goat she didn’t ask for.',
     rope:'The day the rope came down there were ninety cars. {L} ran out of soup at eleven and bread at twelve, and served the afternoon on apologies.'},
   place:[
-    '{L} rings the bar bell for lunch at half past eleven, whoever is on the hill and whatever they’re doing. {K} has started setting her watch by it.',
+    '{L} rings the bar bell for lunch at half past eleven, whoever is on the hill and whatever they’re doing. {K} has not been late for it once.',
     'Minus nineteen at the top station this morning. {C} says the cat started on the first turn. He has told everybody, one at a time.',
     'A school bus came up from town on Friday. {L} counted forty children on to the hill and forty-one off it. Nobody has claimed him. He seems happy.',
     'Sixty centimetres fell on Tuesday night. {C} groomed until five, looked back up the hill, and started again from the top.',
@@ -164,7 +164,7 @@ const waiting={tickets:'{L}: “Lovely. I still need something to say at that wi
   pay:'{L}: “And nobody has said a word to {C} yet.”',pump:'The cat is still in pieces in the yard.',next:'{L}: “And {W} still wants a name by Friday.”'}
 // One line each for what the last shift did, by job.
 const lines={
-  ace:{rescue:'{I} timed {a}’s sled from the road and wrote the number down twice.',
+  ace:{rescue:'{I} watched {a}’s sled come down from the road. She wrote “smooth” on the form and underlined it.',
     crew:'{C} walked {a}’s corduroy with a torch, looking for a stripe. He went back and looked again.',
     school:'{a}’s pupil wants to know if there’s a lesson tomorrow. And the day after.',
     scout:'Every pole on {a}’s sweep was where the map says. {I} checked the map.',
@@ -204,6 +204,7 @@ const whole=(v,max=1e6)=>Number.isFinite(v)?Math.max(0,Math.min(max,Math.floor(v
 const alias=by=>typeof by?.alias==='string'?by.alias.replace(/[\u0000-\u001f\u007f<>{}]/g,' ').replace(/\s+/g,' ').trim().slice(0,21):''
 const said=(s,id)=>decisions[id].includes(s.picks[id])?s.picks[id]:''
 const choice=(s,id)=>said(s,id)||unsaid[id]
+const upper=t=>t[0].toUpperCase()+t.slice(1)
 const fill=(text,v)=>text.replace(/\{(\w+)\}/g,(all,k)=>k in v?v[k]:all)
 // The scene always goes in. Lines around it go in while there is room.
 function fit(scene,before=[],behind=[]){
@@ -225,7 +226,7 @@ function load(previous){
   return {version,through,at:o.at==='hill'?'hill':'lodge',
     card:kinds.includes(o.card)?o.card:through?'':'pro',ch:whole(o.ch),ask:order.includes(o.ask)&&!picks[o.ask]?o.ask:'',
     picks,mids:whole(o.mids),epi:whole(o.epi),shifts:whole(o.shifts),tin:whole(o.tin,9),told:o.told===true,
-    project:projects.includes(o.project)?o.project:'',news,
+    project:projects.includes(o.project)?o.project:'',won:Number.isInteger(o.won)&&o.won>=0&&o.won<5?o.won:-1,news,
     seen:Array.isArray(o.seen)?[...new Set(o.seen.filter(k=>typeof k==='string'&&/^[a-z0-9]{1,10}$/.test(k)))].slice(0,12):[],
     hi:alias({alias:o.hi}),bye:alias({alias:o.bye})}
 }
@@ -258,6 +259,7 @@ function apply(s,e,c){
         if(c.counts[role]===1&&s.shifts>1)s.news.first=role
       }else if(e.success===false)s.news.fail=[who,role]
       break
+    case 'piste_opened':if(Number.isInteger(e.r)&&e.r>=0&&e.r<5)s.won=e.r;break
     case 'lodge_opened':{
       s.at='lodge'
       s.ask=''
@@ -313,8 +315,8 @@ export function advanceStory(previous,event,context){
 function words(s,c){
   const p=places[c.mountain]||nowhere,runs=mountains[c.mountain]?.runs,run=i=>runs?.[i]?.[0]||'the piste'
   const done=Math.min(3,c.today.length)
-  return {L:p[0],C:p[1],I:p[2],K:p[3],O:p[4],W:p[5],H:p[6],Hh:p[6][0].toUpperCase()+p[6].slice(1),M:mountains[c.mountain]?.name||'the mountain',
-    N:run(c.piste),P:run((c.piste+4)%5),cr:c.credits,opened:c.opened,stars:c.stars,n:counted[done],jobs:jobs[done]}
+  return {L:p[0],C:p[1],I:p[2],K:p[3],O:p[4],W:p[5],H:p[6],Ww:upper(p[5]),Hh:upper(p[6]),M:mountains[c.mountain]?.name||'the mountain',
+    N:run(c.piste),P:run(s.won<0?(c.piste+4)%5:s.won),cr:c.credits,opened:c.opened,stars:c.stars,n:counted[done],jobs:jobs[done]}
 }
 // What the last shift did, at most two lines, and what the lodge has noticed.
 function report(s,v){
@@ -361,7 +363,7 @@ function show(s,c){
     case 'built':{
       const b=built[s.project]
       if(!b)return standing()
-      return out(b[0],fit(fill(b[1],v),[],[fill(b[2](s,c),v),s.ask&&fill(waiting[s.ask],v)]),asked())
+      return out(b[0],fit(fill(b[1],v),[],[fill(b[2](s,c),v),s.ask&&fill(waiting[s.ask],v),...door(s,v)]),asked())
     }
     case 'mid':{
       const [title,text]=s.ch>=5?after[(c.day+s.mids)%after.length]:s.mids>1?[s.ch?'{N}':form[0],s.ch?grades[c.piste]:form[1]]:s.ch?between[s.ch]:first
