@@ -1,4 +1,4 @@
-# AlpineWorld 2.1 · Winter Atlas
+# AlpineWorld 2.6 · Winter Atlas
 
 A downhill skiing and snowboarding game for modern browsers with WebGL 2. This copy is self-contained. No sign-in, app install or download is needed during offline play.
 

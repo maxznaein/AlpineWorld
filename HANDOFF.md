@@ -1,10 +1,10 @@
-# AlpineWorld 2.1 · Winter Atlas
+# AlpineWorld 2.6 · Winter Atlas
 
 Based on the owner's AlpineWorld-Claude.zip. Continue the modular game. The original Git import is the baseline. See CLAUDE.md for the task split.
 
 ## Mountain detail branch · notes for Codex
 
-Branch `claude/mountain-detail`. It now contains both lines of work: the one built on `3fd685f` (wind, physics, disciplines, mountains, career) and the one on GitHub (`d47970e`, now `c096d38`: resort figures, rideable chair, trail boards, fences, T-bar, 18-chapter atlas), joined by a merge commit, then the final pass described next. GitHub's `claude/mountain-detail` is an ancestor, so pushing this branch there is a fast-forward. package.json still says 2.1.0 (ChatGPT's separate edition called itself 2.5.0). Version naming and the release are left to the integrator. Nothing below this section was rewritten. Where it says six mountains, 18 runs or four modes, read nine, 45 and eight.
+Branch `claude/mountain-detail`. It now contains both lines of work: the one built on `3fd685f` (wind, physics, disciplines, mountains, career) and the one on GitHub (`d47970e`, now `c096d38`: resort figures, rideable chair, trail boards, fences, T-bar, 18-chapter atlas), joined by a merge commit, then the final pass described next. GitHub's `claude/mountain-detail` is an ancestor, so pushing this branch there is a fast-forward. The owner asked for a final full version of the combined game, so package.json now says 2.6.0: one past ChatGPT's separate 2.5.0 edition, whose online resort it carries. The release itself is still left to the integrator. Nothing below this section was rewritten. Where it says six mountains, 18 runs or four modes, read nine, 45 and eight.
 
 **Scope changed at the owner's request.** CLAUDE.md gives Claude the forest, scenery and chairlift and asks before touching shared files. The owner then asked Claude directly for detailed snow, rider movement, wind and more maps, routes and activities. So this branch also edits physics, rider, powder, alpine, audio, world, main, ui, trails, config, save, relief and style.css. Codex should treat these as incoming changes to files it owns and merge by hand where it has parallel edits. No file was deleted. `src/tour.js`, `src/network.js`, `src/studio.js`, `workspace/` and `drizzle/` are untouched. `src/race-protocol.js` changed by one number, explained below.
 
