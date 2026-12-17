@@ -1,3 +1,4 @@
+import './compat.js'
 import {Session,roomForm,lobby,standings,invitation,inviteCode} from './network.js'
 import {decodeState,startOffset} from './race-protocol.js'
 import {roles,checkpoint,liveTask,goal} from './resort.js'
@@ -29,6 +30,7 @@ import * as ui from './ui.js'
 import {freeSkiOpen,openFreeSki,slideAt,mountHome,go as slideTo,homeKey,bests,recordsBody,fillMedals} from './home.js'
 import {startWork,debrief,afterDark,workFor,resumeWork} from './work.js'
 import {startLesson,moveOn,liftDone} from './lesson.js'
+import {touchy,keepGraphics,graphics,guardPage,askTilt} from './ios.js'
 
 const $=s=>document.querySelector(s)
 const view=$('#view'),pop=$('#pop'),loading=$('#loading'),canvas=$('#game'),notice=$('#toast')
@@ -41,7 +43,7 @@ let career=books.saga
 const film=new Film()
 const thump=(name,value)=>sound.event(name,value)
 // Automatic graphics starts where it settled last time, or from a guess at the device.
-const autoRung=()=>firstRung({touch:matchMedia('(pointer:coarse)').matches,saved:prefs.rung})
+const autoRung=()=>firstRung({touch:touchy(),saved:prefs.rung})
 const governor=createGovernor(prefs.auto?{start:autoRung(),best:1}:{start:rungOf[prefs.quality],best:rungOf[prefs.quality]})
 const technique=createTechnique({getItem:key=>localStorage.getItem(key),setItem:(key,value)=>localStorage.setItem(key,value)})
 const pass=createPass({getItem:key=>localStorage.getItem(key),setItem:(key,value)=>localStorage.setItem(key,value)},mountains)
@@ -345,9 +347,11 @@ function fail(message,error){
   sound.update(null,false)
 }
 function redraw(){dirty=true}
+// Tilt could not be used (ios.js): the switch goes off and says why.
+function tiltOff(why){if(!prefs.tilt)return;prefs.tilt=false;save();syncSettings();refreshChoices();toast(why,4200)}
 // Automatic graphics moved a rung: apply it and remember it for next time.
 function keepRung(){
-  prefs.rung=governor.rung
+  prefs.rung=governor.keep
   syncSettings()
   save()
 }
@@ -357,7 +361,7 @@ function syncSettings(){
   world.calm=prefs.calm
   if(world.rung!==governor.rung)world.setRung(governor.rung)
   // No frosted blur over a moving picture on a touch screen or a stepped-down one (style.css).
-  document.documentElement.classList.toggle('plain',governor.rung>=2||matchMedia('(pointer:coarse)').matches)
+  document.documentElement.classList.toggle('plain',governor.rung>=2||touchy())
   if(runUI)runUI.surface.classList.toggle('no-keys',!prefs.controls)
   redraw()
 }
@@ -838,6 +842,7 @@ function action(str){
     case 'sound':case 'set':{
       const k=key==='sound'?'sound':a
       prefs[k]=!prefs[k]
+      if(k==='tilt'&&prefs.tilt)askTilt().then(r=>r===true||tiltOff(r))
       if(k==='sound'){sound.set(prefs[k]);if(prefs[k])sound.tone(575)}
       save();syncSettings();refreshChoices()
       if(k==='controls'&&!prefs[k])toast('Drag to steer. Use a keyboard for jumps and braking.')
@@ -869,6 +874,8 @@ function hotkey(e){
   if(command){e.preventDefault();action(command)}
 }
 function frame(t){
+  governor.beat(t)
+  if(graphics.lost)return
   sound.scene(world,screen)
   const gap=t-last,delta=Math.min(.16,Math.max(0,gap/1000))
   if(document.hidden||busy||!world.rider||(freeze&&!dirty)||(screen==='map'&&!dirty)){
@@ -908,6 +915,7 @@ function frame(t){
   // The home screen is drawn every other frame on purpose, so its gaps count for less.
   const riding=screen==='ride'||screen==='lift'
   if(prefs.auto&&!freeze&&(riding||screen==='menu')&&governor.feed(riding?gap:gap*.6)!==world.rung)keepRung()
+  if(prefs.auto&&governor.keep!==prefs.rung)keepRung()
   if(screen==='lift'&&world.liftDone)action(liftNext)
 }
 function loop(t){
@@ -923,7 +931,8 @@ async function boot(){
   document.addEventListener('keydown',hotkey)
   window.addEventListener('blur',pause)
   document.addEventListener('visibilitychange',()=>{if(document.hidden)pause();resetClock()})
-  canvas.addEventListener('webglcontextlost',e=>{e.preventDefault();fail('The graphics device paused. Reload to continue.')})
+  keepGraphics(canvas,{lost:()=>{pause();toast('Restoring graphics…',9000)},back:()=>{world?.resize();resetClock();redraw();toast('Graphics restored',1200)},fail:()=>fail('The graphics device paused. Reload to continue.')})
+  guardPage(document,{tilt:()=>prefs.tilt,off:tiltOff})
   window.addEventListener('resize',()=>{world?.resize();redraw()})
   document.fonts.ready.then(redraw)
   try{

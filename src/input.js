@@ -1,5 +1,6 @@
 import {clamp,smooth} from './trails.js'
 import {still} from './physics.js'
+import {checkTilt} from './ios.js'
 // A dead zone at the centre, fine control near it and the full turn at the edge.
 export function curve(x,zone=.09,power=1.55){
   const a=Math.abs(x)
@@ -227,11 +228,6 @@ export function controls(surface,active,tap,signal,prefs={},env={}){
     if(e.pointerType!=='mouse'){
       fingers=true
       mark(surface,'gamepad',false)
-      // Where tilt needs asking for, a touch is the only moment it can be asked.
-      if(prefs.tilt&&!asked){
-        asked=true
-        try{globalThis.DeviceOrientationEvent?.requestPermission?.()?.catch?.(()=>{})}catch{}
-      }
     }
     if(!active()||e.button>0||e.target.closest('[data-do]'))return
     const col=twin?e.target.closest('.ski-col'):null,isPad=!col&&!!e.target.closest('.steer-pad')
@@ -311,6 +307,8 @@ export function controls(surface,active,tap,signal,prefs={},env={}){
       }
     }
     if(prefs.tilt&&!tilting){tilting=true;page.addEventListener('deviceorientation',onTilt,{signal})}
+    // Where tilt needs asking for (iOS), a finished tap asks (ios.js); elsewhere, check readings come at all.
+    if(prefs.tilt&&!asked)asked=checkTilt()
     let pads=null
     const was=game
     if(seen||t-probe>1000){
