@@ -144,7 +144,7 @@ export function maps(relief,r,mode,bestOf,medalOf=()=>-1){
     <div class="mountains" role="group" aria-label="Mountains">${mountains.map((m,i)=>`<button data-do="pick:${i}" aria-pressed="${n===i}" class="base ${n===i?'chosen':''}"><i class="flag flag-${m.id}"></i>${m.name}</button>`).join('')}</div>
   </section>`
 }
-export const hold=(key,i,name,extra='')=>`<button data-hold="${key}" class="held-key ${extra}" aria-label="${name}">${icon(i,28)}<span>${name}</span></button>`
+export const hold=(key,i,name,extra='',label=name)=>`<button data-hold="${key}" class="held-key ${extra}" aria-label="${label}">${icon(i,28)}<span>${name}</span></button>`
 export function hud(c,b,prefs){
   return `<section id="surface" class="play page ${prefs.controls?'':'no-keys'}" aria-label="Downhill">
     <div class="timing">
@@ -161,8 +161,8 @@ export function hud(c,b,prefs){
     </div>
     <div class="speed"><b id="speed">0</b><span>km/h</span></div>
     <div id="underfoot" aria-label="Snow under your skis"></div>
-    <div class="actions" role="group" aria-label="Brake, tuck and jump">${hold('brake','brake','Brake')}${hold('tuck','tuck','Tuck')}${hold('jump','jump','Jump','jump')}</div>
-    <div class="ski-pad" role="group" aria-label="A ball for each ski">${['l','r'].map(s=>`<div class="ski-col" data-ski="${s}"><small>Tuck</small><i></i><em></em><b></b><small>Brake</small></div>${hold('jump','jump','Jump','ski-jump '+s)}`).join('')}<p class="ski-tip">Slide both balls to turn. Up to tuck, down to brake, tips together to plough.</p></div>
+    <div class="actions" role="group" aria-label="Brake, tuck or push, and jump">${hold('brake','brake','Brake')}${hold('tuck','tuck','Tuck · Push','','Tuck, or push off when slow')}${hold('jump','jump','Jump','jump')}</div>
+    <div class="ski-pad" role="group" aria-label="A ball for each ski">${['l','r'].map(s=>`<div class="ski-col" data-ski="${s}"><small>Tuck · Push</small><i></i><em></em><b></b><small>Brake</small></div>${hold('jump','jump','Jump','ski-jump '+s)}`).join('')}<p class="ski-tip">Slide both balls to turn. Up to tuck, or push off when slow; down to brake; tips together to plough.</p></div>
     <div class="launch" id="launch"></div>
   </section>`
 }

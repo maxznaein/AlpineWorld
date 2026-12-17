@@ -83,6 +83,8 @@ test('the title card names the run, holds still when calm, and is read out once 
     assert.ok(hud(c,false,{calm:true}).includes('run-card calm'))
     assert.ok(html.includes('<div id="notify" role="status">'),'#notify stays the live region')
     assert.ok(html.includes(`<div class="hud-route">`)&&html.includes(c.name))
+    // Tuck also pushes a slow or stopped rider along, and the control says so.
+    assert.ok(html.includes('<span>Tuck · Push</span>')&&html.includes('aria-label="Tuck, or push off when slow"'))
   }
   const c=makeCourse(0,3),added=[]
   const el={isConnected:true,insertAdjacentHTML:(at,h)=>added.push([at,h])}
