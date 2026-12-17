@@ -10,7 +10,7 @@ import {medal,medalNames} from './goals.js'
 import {elapsedText} from './physics.js'
 import {techniqueKey} from './technique.js'
 import {logKey} from './roam.js'
-import {sagaKey} from './saga.js'
+import {sagaKey,firstLessonPassed} from './saga.js'
 import {vento} from './career.js'
 import {icon} from './icons.js'
 
@@ -60,7 +60,7 @@ export function played(storage=store){
 // Free ski is open once the first lesson is done, for anyone who asked for
 // it, and for every save that was played before the lock existed. Nothing
 // is ever taken away: the lock is a signpost for a first-time player.
-export const freeSkiOpen=(storage=store)=>get(storage,lessonKey)==='1'||get(storage,openKey)==='1'||!!played(storage)
+export const freeSkiOpen=(storage=store)=>get(storage,lessonKey)==='1'||firstLessonPassed(storage)||get(storage,openKey)==='1'||!!played(storage)
 export function openFreeSki(storage=store){
   try{storage.setItem(openKey,'1');return true}catch{return false}
 }

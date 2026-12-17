@@ -4,7 +4,7 @@ import {freeSkiOpen,openFreeSki,played,lessonKey,openKey,slideKey,slideNames,sav
 import {home,header,settings,help} from '../src/ui.js'
 import {makeCourse,mountains,atlasPeaks} from '../src/trails.js'
 import {recordKey} from '../src/save.js'
-import {createSaga,sagaKey} from '../src/saga.js'
+import {createSaga,sagaKey,script,firstLesson} from '../src/saga.js'
 import {createCareer} from '../src/career.js'
 import {createTour} from '../src/tour.js'
 import {createPass} from '../src/lifts.js'
@@ -173,4 +173,11 @@ test('records panel and settings keep every option under short headings',()=>{
   for(const k of ['quality:auto','cam:eyes','help','credits'])assert.ok(set.includes(`data-do="${k}"`),k)
   const guide=help()
   for(const h of ['Controls','Learning to ski','Lifts','Records'])assert.ok(guide.includes(`<h3>${h}</h3>`),h)
+})
+
+test('passing the first story lesson opens free ski',()=>{
+  const step=script.findIndex(i=>i.id===firstLesson)
+  const at=(stage,tiers={})=>memory({[sagaKey]:JSON.stringify({step,stage,tiers,at:firstLesson})})
+  assert.equal(freeSkiOpen(at('brief')),false)
+  assert.equal(freeSkiOpen(at('debrief',{[firstLesson]:'good'})),true)
 })
