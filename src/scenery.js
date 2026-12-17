@@ -8,7 +8,7 @@ import {rocks} from './alpine.js'
 import {cable,dragLine} from './chairlift.js'
 import {people,fixed} from './people.js'
 import {keepClear,folkAt} from './folk.js'
-import {colliders,shape} from './solids.js'
+import {colliders,shape,contact} from './solids.js'
 const {abs,min,max,cos,sin,round}=Math
 const posts='#ff451c',netRed='#e3261c',padYellow='#f4c417',navy='#122336',wood='#6c4232',snow='#edf3ff',slate='#495967',iron='#253647',glass='#283c4e',lamp='#ffcf80'
 
@@ -369,6 +369,12 @@ function wrapped(c,run){
 }
 // How far a chalet reaches across the run from its centre (3.5 by 3.45 m, turned .29).
 const chaletReach=3.5*cos(.29)+3.45*sin(.29)
+const chaletBox=(x,d,scale)=>shape({kind:'building',x,d,hx:3.5*scale,hz:3.45*scale,a:.29,h:6.3*scale})
+// Whether a box comes within .6 m of the piste edge on side s.
+function onPiste(c,o,s){
+  for(let u=o.d-o.R;u<=o.d+o.R;u+=.25)if(contact(o,c.center(u)+s*(c.half(u)+.6),u,0))return true
+  return false
+}
 // Where every static prop of the run stands, with no three.js: drawn by
 // Scenery and turned into colliders by solids.js, so the two can never
 // drift apart. One rng in the order the scenery always drew it.
@@ -418,10 +424,12 @@ export function sceneryPlan(c,keep=keepClear(c)){
       }
     }
     if(d<0||d>60&&d<c.length-100&&rng()<.38){
-      // Its nearest balcony corner a metre off the piste: a rider has to
+      // Its nearest balcony corner about a metre off the piste: a rider has to
       // leave the run to meet it (the box in standing()).
-      const u=d<0?36:d+26,scale=d<0?1.03:.95
-      const x=c.center(u)+(d<0?-1:rng()<.5?1:-1)*(c.half(u)+1+chaletReach*scale)
+      const u=d<0?36:d+26,scale=d<0?1.03:.95,s=d<0?-1:rng()<.5?1:-1
+      let x=c.center(u)+s*(c.half(u)+1+chaletReach*scale)
+      // Where the run bends under it, further out until no corner reaches the piste.
+      for(let k=0;k<40&&onPiste(c,chaletBox(x,u,scale),s);k++)x+=s*.25
       q.chalets.push({x,d:u,y:c.heightAt(x,u)-.2,scale})
     }
     sections.push(q)
@@ -486,7 +494,7 @@ function standing(c,plan){
       for(const s of [-1,1])out.push({kind:'gantry',x:c.center(d)+s*w,d,hx:.41,hz:.4,h:9})
     }
     // Balconies and all: 7 by 6.9 m under the eaves, turned .29.
-    for(const h of q.chalets)out.push({kind:'building',x:h.x,d:h.d,hx:3.5*h.scale,hz:3.45*h.scale,a:.29,h:6.3*h.scale})
+    for(const h of q.chalets)out.push(chaletBox(h.x,h.d,h.scale))
   }
   const {spots,sign,hut,bench}=crowdSpots(c)
   for(const {kind,x,d,ry,s=1} of spots){

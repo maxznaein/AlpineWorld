@@ -111,7 +111,7 @@ function meet(r,c,o,{nx,nd,pen},id,emit,tumble){
   const vx=sin(r.yaw)*r.speed,vd=cos(r.yaw)*r.speed,vn=vx*nx+vd*nd
   // Someone standing or skiing: both stumble, nobody is hurt.
   if(kind==='person'){
-    if(vn<0)slide(r,vx-vn*nx,vd-vn*nd,1,nx,nd,hint,-vn*.2)
+    if(vn<0)slide(r,vx-vn*nx,vd-vn*nd,0,nx,nd,hint,-vn*.2)
     if(fresh&&!down){r.speed*=.7;r.wobble=max(r.wobble,.75);say('person')}
     return true
   }
@@ -121,15 +121,15 @@ function meet(r,c,o,{nx,nd,pen},id,emit,tumble){
     // Netting gives and throws back: what went into it is soaked up, the
     // run along it costs a little.
     if(impact>netFall&&!down)return crash(r,hint,o,impact,nx,nd,tx,td,emit,tumble)
-    slide(r,tx,td,1-min(.35,impact*.025),nx,nd,hint,.3*impact)
+    slide(r,tx,td,.3*impact,nx,nd,hint,.3*impact)
     r.wobble=max(r.wobble,min(1,.25+impact*.05))
     say('net',impact)
     return true
   }
   if(impact>fall&&!down)return crash(r,hint,o,impact,nx,nd,tx,td,emit,tumble)
   // Slow: stopped against it with a bump. Glancing: turned along its face,
-  // losing what went into it and some of the rest.
-  slide(r,tx,td,1-min(.6,impact/10),nx,nd,hint,.15*impact)
+  // losing what went into it and, by friction, some of the rest.
+  slide(r,tx,td,.5*impact,nx,nd,hint,.15*impact)
   if(!down&&impact>1){
     r.wobble=max(r.wobble,min(1,impact/6))
     r.collision=max(r.collision,.4)
@@ -137,11 +137,12 @@ function meet(r,c,o,{nx,nd,pen},id,emit,tumble){
   }
   return true
 }
-// Moving along the face at the speed left, thrown back off it by `back`
-// (never uphill). Stopped dead, the rider is turned along the face,
+// Moving along the face, slowed by `scrub` m/s of friction against it,
+// thrown back off it by `back` (never uphill). Stopped dead, the rider is turned along the face,
 // downhill, or toward the piste (`hint`) on a face that looks uphill, so
 // the push off goes round it rather than back into it or into the bank.
-function slide(r,tx,td,keep,nx,nd,hint,back=0){
+function slide(r,tx,td,scrub,nx,nd,hint,back=0){
+  const along=hypot(tx,td),keep=along>0?max(0,along-scrub)/along:0
   tx=tx*keep+nx*back;td=td*keep+max(0,nd)*back
   const v=hypot(tx,td)
   if(v<.5){
@@ -154,7 +155,7 @@ function slide(r,tx,td,keep,nx,nd,hint,back=0){
 function crash(r,hint,o,impact,nx,nd,tx,td,emit,tumble){
   const side=sign(nx)||1,head=-(sin(r.yaw)*nx+cos(r.yaw)*nd)
   const dir=head>.8?(r.switch?'back':'front'):'side'
-  slide(r,tx,td,.35,nx,nd,hint)
+  slide(r,tx*.35,td*.35,0,nx,nd,hint)
   r.collision=max(r.collision,1.2)
   // Glade results and story rules count trees touched.
   if(o.kind==='tree')r.hits=(r.hits||0)+1

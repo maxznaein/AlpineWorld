@@ -181,7 +181,7 @@ function scatter(c,d0,line,keep){
     // Nor in the bottom station, the drag queue or over anyone standing at the piste side, crown and all.
     if(kept(keep,x,d,min(3,.2*h*width)))return
     // Nor through a chalet, a cannon or a rock the scenery stands here (scenery.js clearOf).
-    if(keep.solids?.some(o=>abs(o.d-d)<o.R+3&&contact(o,x,d,min(2.5,.2*h*width))))return
+    if(keep.solids?.some(o=>abs(o.d-d)<o.R+3&&contact(o,x,d,clamp(.2*h*width,.4,2.5))))return
     const y=c.heightAt(x,d)-max(h*.044,.17)
     // Bare trees stay cards up close: they have no boughs to grow.
     result.push({x,y,d,h,width,rot,sway,lean,facing,near:near&&h>2.6&&!bare(tx),tx,glow,e})
