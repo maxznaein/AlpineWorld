@@ -57,7 +57,7 @@ export class World {
     this.field=new SnowField(this.scene,course,assets)
     this.scenery=new Scenery(this.scene,course,assets)
     this.lift=new Lift(this.scene,course)
-    this.fx=new SnowFX(this.scene,course,assets)
+    this.fx=new SnowFX(this.scene,course,assets,this.field,{light:this.sky.delta,hero:()=>this.rider})
     this.setRider(board,look)
     this.detail()
     this.idle=spawn(course,board)

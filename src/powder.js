@@ -3,6 +3,11 @@ import {group,put,disposeTree,canvasTexture,vec} from './mesh.js'
 import {random,mix,clamp,smooth} from './trails.js'
 import {driftThreshold} from './wind.js'
 import {stance} from './stance.js'
+import {SnowFlow,limits} from './snow-flow.js'
+import {SnowClouds} from './snow-clouds.js'
+import {SnowCurl} from './snow-curl.js'
+import {SnowBanks} from './snow-banks.js'
+import {lightSets,sunShade} from './alpine.js'
 const {abs,cos,sin,min,max}=Math
 
 // A track is a pair of shallow, broken grooves (one wide one for a board),
@@ -238,17 +243,27 @@ function particles(parent,maxCount,tint,noise,order){
   return {mesh,position,custom,material}
 }
 // The most particles alive at once at each level of detail, and the widest
-// a sprite may be drawn in pixels. Lite (0) halves every count and makes up
-// for it with slightly larger, denser sprites; 1 and 2 are the full effect.
+// a sprite may be drawn in pixels. Lite (0) is the old spray of round
+// sprites at half its counts, with slightly larger, denser sprites to make
+// up. Standard (1) and full (2) fly the source model in snow-flow.js:
+// `flow` is the most mist, grains and clods alive, and `spray` their sum.
 // The widest sprite is a share of the picture's height, so the spray is the
 // same shape on a phone and on a tablet.
-export const fxBudget=level=>level>0?{spray:860,flakes:1800,grains:460,clumps:280,share:1,cap:level>1?.3:.21}:{spray:430,flakes:900,grains:230,clumps:140,share:.5,cap:.13}
+const flowBudget=[null,[144,632,84],limits]
+export const fxBudget=level=>level>0?{spray:flowBudget[level][0]+flowBudget[level][1]+flowBudget[level][2],flow:flowBudget[level],flakes:1800,grains:460,clumps:280,share:1,cap:level>1?.3:.21}:{spray:430,flakes:900,grains:230,clumps:140,share:.5,cap:.13}
 export class SnowFX{
-  constructor(parent,c,assets){
+  // `field` is the snow field (for the shade the plume casts on it), `light`
+  // the offset of the sun from what it lights, and `hero()` the rider model
+  // being drawn, so the snow leaves the skis where they really are.
+  constructor(parent,c,assets,field,{light,hero}={}){
     this.root=group(parent)
     this.c=c
     this.rng=random(c.seed)
     const tint=['#f7fdff','#eef5ff','#ffe9cf','#fdfdff','#ffe4ea','#acc8fb'][c.m.weather]
+    this.field=field
+    this.made={tint,noise:assets.noise,light}
+    this.hero=hero
+    this.stance={spread:0,lead:[0,0],toe:[0,0]}
     this.tracks=new Tracks(this.root,c)
     this.spray=particles(this.root,860,tint,assets.noise,12)
     this.drift=particles(this.root,1800,tint,assets.noise,13)
@@ -278,17 +293,86 @@ export class SnowFX{
     this.contact.renderOrder=5
     this.setDetail(1)
   }
-  // 0 lite, 1 standard, 2 full. Particles already in the air finish their flight.
+  // 0 lite, 1 standard, 2 full. The two spray engines never fly together:
+  // a change between lite and the others clears the one being left.
   setDetail(level){
     level=level>=2?2:level>=1||level==null?1:0
     if(level===this.detail)return
     this.detail=level
     const b=this.budget=fxBudget(level)
-    for(let i=b.spray;i<this.data.length;i++)this.data[i].life=0
+    for(let i=level?0:b.spray;i<this.data.length;i++)this.data[i].life=0
     for(let i=b.clumps;i<this.clumps.length;i++)this.clumps[i].life=0
+    if(level){
+      this.spray.mesh.geometry.setDrawRange(0,0)
+      this.flow?.setBudget(b.flow)
+      this.clouds?.setFull(level>1)
+    }else this.clearAir()
+  }
+  // The source model and its three batches are made the first time they
+  // are drawn, so a device that stays on lite never builds or compiles them.
+  build(){
+    const c=this.c,{tint,noise,light}=this.made,set=c.m.light||lightSets[c.m.weather],sun=sunShade(c)
+    this.flow=new SnowFlow(c,{shade:(x,y,d)=>1-sun.at(x,y,-d),budget:this.budget.flow})
+    this.clouds=new SnowClouds(this.root,{tint,noise,sunK:clamp(set[11]/3.2,.3,1),
+      sunlight:light||vec(set[8]<0?-33:33,set[9]<11.5?12:set[9]>24?26:17,-20)})
+    this.clouds.setFull(this.detail>1)
+    this.curl=new SnowCurl(this.root,this.clouds.uniforms)
+    this.banks=new SnowBanks()
+    this.was=vec();this.move=vec()
+  }
+  // Half the gap between the skis, and how far each boot leads and is toed
+  // in, as the model stands this frame. Left ski first, as the rider travels.
+  feet(r){
+    const hero=this.hero?.(),parts=hero?.parts,out=this.stance
+    if(!parts||hero.board||parts.length!==2||!parts[0].base||!parts[1].base)return null
+    const flip=r.switch?-1:1,k=hero.root?.scale.x||1
+    for(const {s,base} of parts){
+      const i=s*flip>0?1:0
+      out.lead[i]=-base.position.z*flip*k
+      out.toe[i]=base.rotation.y
+    }
+    out.spread=abs(parts[1].base.position.x-parts[0].base.position.x)*.5*k
+    return out
+  }
+  clearAir(){
+    this.flow?.reset()
+    this.clouds?.clear()
+    if(this.curl)this.curl.mesh.visible=false
+    this.field?.powderShade?.clear()
+    this.flying=this.seen=false
+  }
+  // Standard and full detail. The plume also darkens the snow under it,
+  // through the small shade map the snow field owns.
+  fly(dt,cam,r,high,focal,cap,windX,windZ){
+    if(!this.flow)this.build()
+    const {flow,clouds}=this,u=clouds.uniforms,shade=this.field?.powderShade
+    this.flying=true
+    flow.wind.x=windX;flow.wind.z=windZ
+    // The banks beside the cut only exist in the shade map.
+    flow.banks=shade&&high?this.banks:null
+    flow.advance(r,dt,high,this.feet(r))
+    u.focal.value=focal;u.cap.value=cap
+    // A fleck streaks by how fast it crosses the picture, so the camera's
+    // own speed is taken off it.
+    const seen=u.observer.value
+    if(dt>0&&this.seen){
+      const v=this.move.subVectors(cam.position,this.was)
+      if(v.lengthSq()<max(3,dt*58)**2)seen.lerp(v.multiplyScalar(1/dt).clampLength(0,48),1-Math.exp(-dt*14))
+      else seen.set(0,0,0)
+    }
+    this.seen=true
+    this.was.copy(cam.position)
+    this.curl.draw(flow,high)
+    if(shade){
+      shade.begin(r)
+      flow.banks?.paint(shade,flow.current,flow.clock)
+    }
+    clouds.draw(flow,cam,shade)
+    shade?.finish()
   }
   reset(){
     this.tracks.reset()
+    this.clearAir()
     this.spray.mesh.geometry.setDrawRange(0,0)
     for(const v of this.data)v.life=0
     for(const v of this.clumps)v.life=0
@@ -296,6 +380,11 @@ export class SnowFX{
     this.residue=this.wake=this.billow=0
   }
   capFor(height){return Math.max(48,Math.round(height*this.budget.cap))}
+  // Particles in the air of each kind, whichever engine is flying.
+  get live(){
+    const n=q=>q.mesh.geometry.drawRange.count
+    return {spray:this.detail?this.flow?.live||0:n(this.spray),flakes:n(this.drift),grains:n(this.snakes),clumps:n(this.shed)}
+  }
   burst(r,n,depth){
     const rand=this.rng,b=this.budget
     n=Math.ceil(n*b.share)
@@ -342,10 +431,14 @@ export class SnowFX{
     this.contact.rotation.set(ride?r.pitch-Math.PI/2:-Math.PI/2-.043,0,angle,ride?'YXZ':'XYZ')
     this.contact.quaternion.copy(new T.Quaternion().setFromEuler(new T.Euler(ride?r.pitch:-.043,ride?-r.yaw:angle,ride?r.bank:0,ride?'YXZ':'XYZ'))).multiply(new T.Quaternion().setFromAxisAngle(vec(1,0,0),-Math.PI/2))
     this.contact.material.opacity=.61*(1-smooth(0,1.8,r.jump))
-    this.spray.mesh.visible=ride
+    const flow=this.detail>0
+    this.spray.mesh.visible=ride&&!flow
     this.tracks.mesh.visible=ride
-    if(ride){
-      this.tracks.update(r)
+    if(ride)this.tracks.update(r)
+    if(flow){
+      if(ride&&enabled)this.fly(dt,cam,r,high,focal,this.capFor(height),windX,windZ)
+      else if(this.flying)this.clearAir()
+    }else if(ride){
       const k=clamp(r.speed/22)
       const load=clamp(c.m.snow/54)
       // How much snow the edges move: little in a clean carve, a wall of it
