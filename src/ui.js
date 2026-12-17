@@ -218,6 +218,7 @@ export function settings(p,skill=null,picture=''){
     ${toggle('learn','school','Learn technique as you ride')}
     <p>${p.learn?(skill?`You ride with what you have learned: ${skill}. Practice brings the next stage.`:'You start in a snowplough and practice brings parallel turns, then carving.'):'Everything is open: full carving from the first run.'}</p>
     ${toggle('ghost','timer','Race the ghost of your best run')}
+    ${toggle('scenes','play','Cut scenes')}
     ${toggle('controls','drag','Touch controls')}
     ${toggle('lefty','rotate','Left-handed controls')}
     ${toggle('tilt','orbit','Tilt to steer')}
@@ -327,7 +328,7 @@ function stretch(best,need={}){
 export function career(v,ask=false){
   const it=v.item,saga=v.book==='saga',votes=Math.max(0,Math.min(members,v.votes))
   const talk=lines=>saga?scene(lines,people,labels):scene(lines)
-  const place=it.type==='job'?`${mountains[it.n].name} · ${mountains[it.n].runs[it.r][0]} · ${it.work==='groom'?'Night grooming':it.work==='rescue'?'Mountain rescue':modes[it.mode]}`:''
+  const place=it.type==='job'?`${mountains[it.n].name} · ${mountains[it.n].runs[it.r][0]} · ${it.work==='groom'?'Night grooming':it.work==='rescue'?'Mountain rescue':it.lesson?'Lesson':modes[it.mode]}`:''
   const carry=button('carry','right','Carry on','primary')
   let body=''
   if(it.type==='job'){
@@ -336,7 +337,7 @@ export function career(v,ask=false){
       ${carry}
       ${v.tier==='ok'&&it.best?`<p class="goal">${it.goal}${stretch(it.best,it.need)}</p>${button('job','restart','Run it again','glass')}`:''}`
     else body=`${talk(v.lines)}${goal}${saga&&v.form<80?`<p><small>Form ${v.form}. Below 80 the legs give less grip, a shallower tuck and less control at speed.</small></p>`:''}
-      ${button('job','play',v.stage==='fail'?'Go again':'Go to the start','primary')}`
+      ${button('job','play',v.stage==='fail'?'Go again':'Go to the start','primary')}${it.lesson&&v.stage==='fail'?button('move-on','','Move on','glass'):''}`
   }else if(it.type==='choice'){
     body=v.stage==='debrief'?`<p class="goal">${it.options[v.pick].label}</p>${talk(v.lines)}${deltas(v.gain)}${carry}`:
       `${talk(v.lines)}${it.fund?`<p class="goal">${euro(it.fund)} to decide on.</p>`:''}
@@ -372,6 +373,7 @@ export function career(v,ask=false){
     <div class="region">${it.when} · ${v.role}</div>
     <h3>${it.title}</h3>${place?`<p class="place">${place}</p>`:''}
     ${body}
+    ${saga&&v.lines?.length?`<div class="foot watch">${button('scene','play','Watch the scene','text-btn')}</div>`:''}
     <div class="pair foot">${button('story','map','Winter atlas','text-btn')}${v.step&&!over?button(ask?'restart-career:yes':'restart-career','restart',ask?'Really start over?':'Start over','text-btn'):''}</div>
     <div class="foot">${button(saga?'book:vento':'book:saga','book','Other story: '+(saga?'One winter at Vento':'Fall Line'),'text-btn')}</div>
     </div>`,'book','quit')

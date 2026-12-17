@@ -6,6 +6,7 @@ import {downloadTeamLog} from './resort-log.js'
 import {createTour} from './tour.js'
 import {createCareer,hint} from './career.js'
 import {createSaga,cut} from './saga.js'
+import {Film} from './cutscene.js'
 import {World} from './world.js'
 import {Relief} from './relief.js'
 import {controls,draggable} from './input.js'
@@ -34,6 +35,8 @@ const tour=createTour(atlasPeaks,{getItem:key=>localStorage.getItem(key),setItem
 // Two stories on one engine. The Story button opens Fall Line; One winter at Vento is a link away.
 const books={saga:createSaga({getItem:key=>localStorage.getItem(key),setItem:(key,value)=>localStorage.setItem(key,value)}),vento:createCareer({getItem:key=>localStorage.getItem(key),setItem:(key,value)=>localStorage.setItem(key,value)})}
 let career=books.saga
+// Story conversations are filmed on the loaded mountain when they can be (cutscene.js).
+const film=new Film()
 const thump=(name,value)=>sound.event(name,value)
 // Automatic graphics starts where it settled last time, or from a guess at the device.
 const autoRung=()=>firstRung({touch:matchMedia('(pointer:coarse)').matches,saved:prefs.rung})
@@ -51,6 +54,7 @@ function office(ask=false){
   if(dialogs.at(-1)==='career')dialogs.pop()
   overlay('career')
   if(ask)pop.innerHTML=ui.career(career.view(),true)
+  else if(!session)film.offer(career.view(),filming())
 }
 function leaveCareer(){
   working=false;night=false
@@ -65,6 +69,15 @@ async function jobRun(){
   player.n=item.n;player.r=item.r;player.mode=item.mode;player.day=item.day||'';night=item.work==='groom'
   await menu()
   if(!busy){working=true;start()}
+}
+// What a scene needs from the game, and a way to load its job's run first:
+// the job loads that run next anyway, so the scene costs no extra load.
+const filming=(again=false)=>({world,prefs,session,again,go:sceneSet,done:redraw})
+async function sceneSet(at){
+  away??=[player.n,player.r,player.mode,player.day]
+  player.n=at.n;player.r=at.r;player.mode=at.mode;player.day=at.day||'';night=career.view().item.work==='groom'
+  await menu()
+  if(!busy)office()
 }
 function story(){
   overlay(ui.atlas(tour.view(),outcome))
@@ -758,6 +771,7 @@ function action(str){
       session?.send(key==='launch'?'start':key,{ready:!session.me().ready}).catch(e=>toast(e.message));break
     case 'story':story();break
     case 'career':if(!session)office();break
+    case 'scene':if(!session)film.offer(career.view(),filming(true));break
     case 'job':if(!session)jobRun();break
     case 'decide':if(career.choose(+a))office();break
     case 'carry':if(career.advance())office();break
@@ -936,4 +950,6 @@ if(__TEST__)window.testGame={simulateStory(){
   start()
   return !!work
 },get task(){return work},technique,governor,get session(){return session},tour,get career(){return career},books,get world(){return world},get player(){return player},get course(){return course},get screen(){return screen},get r(){return rider},get dialogs(){return dialogs},get ready(){return !busy},get controls(){return runControls},project,action,frame,redraw,get launch(){return countdown}}
+// Scripted checks click through the story; testGame.film.held=false brings the scenes back.
+if(__TEST__){window.testGame.film=film;film.held=true}
 boot()
