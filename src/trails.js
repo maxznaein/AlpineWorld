@@ -240,7 +240,8 @@ export function makeCourse(mountain = 0, route = 0, patch = {}, mode = 'race', d
 // eleven metres out; a table; a knuckle rounded over before that flight
 // comes back down to it; a long straight landing at about 40 degrees in
 // all; a rounded bottom and a run-out that fills back in to the run. The
-// ramp and table are narrower than the run; the landing is its whole width.
+// ramp and table are narrower than the run; the landing is its whole width
+// and the banks beside it come down with it.
 export function kickerAt(d,grade,middle){
   const {max,min,pow}=Math
   const speed=12+45*grade,top=11,s=clamp(top*9.81/(speed*speed),.12,.42),h=2.6,p=2.2,ramp=h*p/s
@@ -262,7 +263,7 @@ export function kickerAt(d,grade,middle){
   const rise=(dz,v,w,at,floor)=>{
     const y=shape(dz),line=ya+(yb-ya)*(at-a)/(b-a)
     const lay=(line-floor)*smooth(from,from+100,dz)*(1-smooth(to-12,to,dz))
-    return lay+(y>0?y*(1-smooth(edge(w),edge(w)+3.2,v)):y*(1-smooth(w+1,w+9,v)))
+    return lay+(y>0?y*(1-smooth(edge(w),edge(w)+3.2,v)):y*(1-smooth(w+2,w+26,v)))
   }
   // Whether a rider at v from the middle is on the ramp (and so is thrown
   // off the lip, whatever the run's pitch does around it).
