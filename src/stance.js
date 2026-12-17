@@ -1,0 +1,195 @@
+// Where the skis or the board are, from the physics state alone. One source
+// for the figure (rider.js), the grooves it leaves (Tracks in powder.js) and
+// the spray off its edges. Pure: no three.js, no clock, nothing kept.
+//
+//   stance(r, {scale}=opts, out?) -> out
+//     r      the rider state from physics.js (tick), or null for standing still.
+//     scale  the size of the figure (world.riderScale: a child is smaller).
+//     out    an object from an earlier call, reused so a frame allocates nothing.
+//   out.contact  false in the air: leave no track and throw no spray.
+//   out.board    true for a snowboard: skis holds one entry, the board.
+//   out.travel   direction of travel, radians, as r.yaw (0 = straight down, + toward +x).
+//   out.skis[i]  one per ski (left then right) or the board:
+//     side          -1 left ski, 1 right ski, 0 the board
+//     x d y         course metres under the binding (x across, d downhill, y height)
+//     tip tail      {x,d,y}: the two ends of the running surface
+//     heading       where the tip points, radians, as r.yaw
+//     skid          heading less travel, -PI..PI: 0 carving, about PI/2 side on
+//     roll          tilt off the snow, radians: + means the right-hand edge is down
+//     edge          the edge in the snow: 1 right, -1 left, 0 running flat
+//     toe           the board only: true on the toe edge, false on the heel edge
+//     bite          0..1 how hard that edge is set (angle, load, no slip)
+//     load          share of the rider's weight on this ski (both sum to 1)
+//     width length  of the running surface, metres, already scaled
+//
+// read() and feet() are the two halves: read() turns the state into the
+// shared pose inputs, feet() places the feet in the figure's own frame.
+// rider.js calls them directly so the figure and the tracks never disagree.
+const {sin,cos,abs,max,min,sqrt,atan2,asin,PI}=Math
+const clamp=(v,a=0,b=1)=>v<a?a:v>b?b:v
+const mix=(a,b,t)=>a+(b-a)*t
+const smooth=(a,b,v)=>{const t=clamp((v-a)/(b-a));return t*t*(3-2*t)}
+// Running surfaces: the ski from its tip to its tail (the boot sits .076 m
+// back of centre), and the board, both at the waist.
+export const ski={length:1.85,width:.103,mount:.076}
+export const deck={length:1.63,width:.246}
+
+export function read(r,k={}){
+  const glide=r?clamp(r.speed/17):0
+  k.speed=glide*glide*(3-2*glide)
+  k.reversed=r?.switch?-1:1
+  // A lost edge puts the rider on the uphill hip with the skis across.
+  const downTime=r?.down||0
+  k.fallen=downTime>0?smooth(0,.17,1.25-downTime)*smooth(0,.45,downTime):0
+  k.fallSide=(r?.downSide||1)*k.reversed
+  k.edge=mix((r?.edge||0)*k.reversed,k.fallSide,k.fallen)
+  k.lean=mix((r?.lean??r?.edge??0)*k.reversed,k.fallSide,k.fallen)
+  // Inclination grows faster than the edge signal near the limit.
+  k.deep=1+.36*k.edge*k.edge
+  k.wobble=r?.wobble||0
+  k.grab=r?.grab||0
+  k.grabKind=r?.grabKind||0
+  k.transfer=(r?.edgeRate||0)*k.reversed
+  k.mass=abs(k.lean)
+  k.pressure=r?.press??k.mass
+  k.air=smooth(.002,.84,r?.jump||0)
+  k.tuck=(r?.tuck||0)*(1-.83*k.air)
+  k.brake=(r?.brake||0)*(1-k.air)
+  k.plough=(r?.wedge||0)*(1-k.air)
+  k.load=r?.terrainLoad||0
+  k.land=r?.land||0
+  k.pop=r?.takeoff||0
+  k.prepare=r?.launch>0?1-clamp(r.launch/.088):0
+  k.elapsed=r?.time||0
+  k.sit=r?.sit||0
+  // Pushing with the poles: out of the start, and on the flat at walking pace.
+  const crawl=r&&r.contact!==false&&!r.board&&!r.ended?(1-smooth(1.2,4.6,r.speed))*smooth(.6,1.4,r.time)*(1-k.brake)*(1-k.plough)*(1-k.sit):0
+  k.stroke=max(r?.pumping||0,crawl)*(1-.74*abs(k.edge))
+  k.plant=sin(k.elapsed*(r?.pumping>.05?7.82:5.2)-.57)
+  k.skew=(r?.skid||0)*k.reversed
+  k.spinning=clamp((r?.spinVelocity||0)/7.4,-1,1)
+  k.spin=(k.reversed<0?PI:0)+(r?.spin||0)-(r?.skid||0)
+  return k
+}
+
+const foot=()=>({x:0,y:0,z:0,rx:0,ry:0,rz:0})
+// The feet in the frame of the figure's spin group (x right, y up off the
+// snow, -z forward): each base is the sole of a boot, the binding of a ski.
+export function feet(k,f={base:[foot(),foot()],board:foot()}){
+  const {air,edge,deep,lean,skew,fallen,brake,plough,speed,tuck,mass,wobble,grab,grabKind,stroke,plant,sit}=k
+  const b=f.board
+  if(k.board){
+    // The board rolls onto its toe or heel edge, and skids by its skew.
+    // A slide on purpose (a stop, a learner's side slip) sets the uphill
+    // edge; a skid in a turn only flattens the edge that was holding.
+    const set=max(brake,plough)
+    const roll=-(.578*edge*deep+skew*(.4*set*(1-.6*min(1,abs(edge)))-.361*(1-set))*(1-fallen))*(1-air)*(1-sit)
+    // On a chair the board hangs across in front, toe edge dropping.
+    b.rx=air*(.091*sin(k.elapsed*4.3)-.085)-(grabKind===3?.34:grabKind===0?-.1:.08)*grab
+    b.ry=PI/2*sit
+    b.rz=roll+(grabKind===2?.3:grabKind<2?-.24:0)*grab-.35*sit
+    b.x=0
+    b.y=.122*abs(sin(roll))+.012*air+.17*grab+.07*sit
+    b.z=-.38*sit
+    for(const s of [-1,1]){
+      const p=f.base[s>0?1:0]
+      p.x=0;p.y=0;p.z=.281*s
+      p.rx=p.rz=0;p.ry=-PI/2-.252*s
+    }
+    return f
+  }
+  for(const s of [-1,1]){
+    const p=f.base[s>0?1:0]
+    // The braking wedge, or a learner's plough held all the way down.
+    const wedge=max(brake*(1-clamp(abs(skew)*1.5)),1.6*plough)
+    // A plough rides the inside edges. A stop sets the uphill edges; a
+    // skid in a turn only flattens them.
+    const amount=-(.55*edge*deep+.082*lean-s*wedge*.22+skew*(.45*brake-.34*(1-brake))*(1-fallen))*(1-air)
+    // Stance opens with speed and in a wedge, closes in a tuck.
+    const spread=.186+.022*speed+.135*max(brake,plough)-.035*tuck+.043*air+.021*mass+.05*wobble
+    // Each grab has its own shape: a safety tucks both skis up level,
+    // a mute crosses the tips, a japan folds one knee in behind, and
+    // a tail grab drops the tips so the tail comes up to the hand.
+    const cross=grabKind===1?.4*grab:0
+    const fold=grabKind===2&&s>0?grab:0
+    const tips=grabKind===3?-.42*grab:0
+    // Inside boot leads; poling slides the feet a little.
+    p.rx=air*(s*.079+.073)+tips+.3*fold
+    p.ry=s*wedge*.18-edge*.021+s*stroke*plant*.047+s*air*.084-s*cross+.5*fold
+    p.rz=amount-.35*fold
+    p.x=s*spread-.1*fold
+    p.y=.049*abs(sin(amount))+.031*air*(1+s)+.15*grab+.1*fold
+    p.z=s*(.022-.109*lean+.031*air+.056*stroke*plant)+.12*fold
+    if(sit){
+      // On a chair the skis hang from the knees, tips dropping a little.
+      p.x=mix(p.x,s*.15,sit);p.y=mix(p.y,.03,sit);p.z=mix(p.z,-.4,sit)
+      p.rx=mix(p.rx,-.28,sit);p.ry=mix(p.ry,s*.05,sit);p.rz=mix(p.rz,0,sit)
+    }
+  }
+  return f
+}
+
+// Turn a vector by three.js 'YXZ' Euler angles (Ry * Rx * Rz).
+function euler(v,x,y,z){
+  let a=v[0]*cos(z)-v[1]*sin(z),b=v[0]*sin(z)+v[1]*cos(z),c=v[2]
+  const b2=b*cos(x)-c*sin(x),c2=b*sin(x)+c*cos(x)
+  v[0]=a*cos(y)+c2*sin(y);v[1]=b2;v[2]=-a*sin(y)+c2*cos(y)
+  return v
+}
+const end=()=>({x:0,d:0,y:0})
+const entry=side=>({side,x:0,d:0,y:0,tip:end(),tail:end(),heading:0,skid:0,roll:0,edge:0,toe:false,bite:0,load:.5,width:0,length:0})
+const wrap=a=>a-2*PI*Math.round(a/(2*PI))
+const v=[0,0,0],u=[0,0,0],w=[0,0,0]
+export function stance(r,opts={},out=null){
+  out??={contact:true,board:false,travel:0,skis:[entry(-1),entry(1)],k:{},f:{base:[foot(),foot()],board:foot()}}
+  const board=!!r?.board,scale=opts.scale||1,k=read(r,out.k)
+  k.board=board
+  const f=feet(k,out.f)
+  out.contact=r?r.contact!==false:true
+  out.board=board
+  out.travel=r?.yaw||0
+  out.skis.length=board?1:2
+  const yaw=r?.yaw||0,pitch=r?.pitch||0,bank=r?.bank||0
+  const ox=r?.x||0,oy=(r?.y||0)+.012-.8*(r?.sink||0),od=r?.d||0
+  // A point in the frame of a base (or the board) to course metres.
+  const place=(p,inBoard,o)=>{
+    euler(v,p.rx,p.ry,p.rz);v[0]+=p.x;v[1]+=p.y;v[2]+=p.z
+    if(inBoard){euler(v,f.board.rx,f.board.ry,f.board.rz);v[0]+=f.board.x;v[1]+=f.board.y;v[2]+=f.board.z}
+    euler(v,0,k.spin,0)
+    euler(v,pitch,-yaw,bank)
+    o.x=ox+scale*v[0];o.y=oy+scale*v[1];o.d=od-scale*v[2]
+    return o
+  }
+  // A direction in the same frames, left in the figure's own frame (no slope).
+  const turn=(dir,p,inBoard)=>{
+    euler(dir,p.rx,p.ry,p.rz)
+    if(inBoard)euler(dir,f.board.rx,f.board.ry,f.board.rz)
+    return euler(dir,0,k.spin,0)
+  }
+  // How hard the edges are set: angle, then lost to slip and a braking skid.
+  const slip=clamp((r?.slip||0)*1.4)
+  for(let i=0;i<out.skis.length;i++){
+    const e=out.skis[i],p=board?f.board:f.base[i],L=(board?deck.length:ski.length)*scale,back=board?0:ski.mount
+    e.side=board?0:i?1:-1
+    e.length=L;e.width=(board?deck.width:ski.width)*scale
+    const at=board?{x:0,y:0,z:0,rx:0,ry:0,rz:0}:p
+    v[0]=0;v[1]=0;v[2]=0;place(at,board,e)
+    v[0]=0;v[1]=0;v[2]=-(L/scale)/2-back;place(at,board,e.tip)
+    v[0]=0;v[1]=0;v[2]=(L/scale)/2-back;place(at,board,e.tail)
+    e.heading=atan2(e.tip.x-e.tail.x,e.tip.d-e.tail.d)
+    e.skid=wrap(e.heading-out.travel)
+    // Tilt: how far the sole's normal leans toward the ski's own right.
+    u[0]=0;u[1]=1;u[2]=0;turn(u,at,board)
+    w[0]=1;w[1]=0;w[2]=0;turn(w,at,board)
+    const h=sqrt(w[0]*w[0]+w[2]*w[2])||1
+    e.roll=asin(clamp((u[0]*w[0]+u[2]*w[2])/h,-1,1))
+    e.edge=abs(e.roll)<.05?0:Math.sign(e.roll)
+    // The rider's toes point along the board's own +x.
+    e.toe=board&&e.roll>0
+    e.bite=out.contact?clamp(abs(e.roll)*1.7)*(1-slip)*(1-.7*k.brake):0
+    // The outside ski carries most of a turn; a wedge or a tuck shares it.
+    const outside=board?0:clamp(-e.side*k.edge*1.6,-1,1)
+    e.load=board?1:.5+.36*outside*(1-k.plough)*(1-.5*k.tuck)
+  }
+  return out
+}
