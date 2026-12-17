@@ -100,7 +100,7 @@ export function home(c,b,settings,best,medal=-1,v){
 }
 export function editor(board,look){
   const keyNames={jacket:'Jacket',pants:'Trousers',helmet:'Helmet',goggles:'Goggles',deck:board?'Board':'Skis',pack:'Backpack'}
-  const palettes=Object.keys(keyNames).map(k=>`<div class="palette">
+  const palettes=Object.keys(keyNames).map(k=>`<div class="palette" role="group" aria-label="${keyNames[k]}">
     <p>${keyNames[k]}<small>${colors[k][look[k]][0]}</small></p>
     <div class="swatches">${colors[k].map(([name,hex],i)=>
     `<button type="button" class="swatch ${k==='pack'&&i===5?'bare':''}" aria-label="${keyNames[k]} · ${name}" title="${name}" data-do="color:${k}:${i}" style="--paint:${hex}" aria-pressed="${look[k]===i}">${look[k]===i?icon('check',16):''}</button>`).join('')}</div>
@@ -130,16 +130,16 @@ export function maps(relief,r,mode,bestOf,medalOf=()=>-1){
         <div class="flex"><h2>${m.name}</h2><div class="flex arrows">${circle('mountain:-1','left','Previous mountain')}${circle('mountain:1','right','Next mountain')}</div></div>
         ${skies(m)}
       </div>
-      <div class="course-list scroll">
+      <div class="course-list scroll" role="group" aria-label="Pistes on ${m.name}">
         ${all.map(c=>`<button data-do="route:${c.route}" aria-pressed="${c.route===r}" class="course">
           ${dot(c.route)}<span><b>${c.name}</b><small>${grades[c.route]} · ${dist(c)} · ↓ ${c.drop} m</small></span>
           ${bestOf(c,mode)?'<small class="pb">'+medalTag(medalOf(c,mode))+bestOf(c,mode)+'</small>':''}${c.route===r?icon('check',18):''}
         </button>`).join('')}
       </div>
-      <div class="modes">${options(modes,'mode',mode)}</div>
+      <div class="modes" role="group" aria-label="Discipline">${options(modes,'mode',mode)}</div>
       ${button('choose','check','Select run','primary')}
     </div>
-    <div class="mountains">${mountains.map((m,i)=>`<button data-do="pick:${i}" aria-pressed="${n===i}" class="base ${n===i?'chosen':''}"><i class="flag flag-${m.id}"></i>${m.name}</button>`).join('')}</div>
+    <div class="mountains" role="group" aria-label="Mountains">${mountains.map((m,i)=>`<button data-do="pick:${i}" aria-pressed="${n===i}" class="base ${n===i?'chosen':''}"><i class="flag flag-${m.id}"></i>${m.name}</button>`).join('')}</div>
   </section>`
 }
 export const hold=(key,i,name,extra='')=>`<button data-hold="${key}" class="held-key ${extra}" aria-label="${name}">${icon(i,28)}<span>${name}</span></button>`
@@ -164,15 +164,19 @@ export function hud(c,b,prefs){
     <div class="launch" id="launch"></div>
   </section>`
 }
-export function modal(title,content,cls='',close='close'){
-  return `<div class="shade"><section role="dialog" aria-modal="true" aria-label="${title}" class="panel modal ${cls}">
-    <div class="flex"><h2>${title}</h2>${close?circle(close,'close','Close'):''}</div>${content}</section></div>`
+// Every dialog: the title, a round close and the content on a solid card.
+// `shade` 'light' keeps the mountain in view behind it (free roam).
+export function modal(title,content,cls='',close='close',shade=''){
+  return `<div class="shade ${shade}"><section role="dialog" aria-modal="true" aria-label="${title}" class="panel modal ${cls}">
+    <div class="flex m-head"><h2>${title}</h2>${close?circle(close,'close','Close'):''}</div>${content}</section></div>`
 }
+// The one button at the foot of a dialog that only shows or sets things.
+export const done=(label='Done')=>button('close','check',label,'primary done')
 export function paused(c){
   return modal('Paused',`
     <p class="sub">${c.m.name} · ${c.name} · ${modes[c.mode]}</p>
     <div class="actions-list">
-      ${button('resume','play','Resume','primary')}${button('restart','restart','Restart run','glass')}
+      ${button('resume','play','Resume','primary start')}${button('restart','restart','Restart run','glass')}
       <div class="pair">${button('options','settings','Settings','glass')}${button('help','help','Controls','glass')}</div>
       ${button('quit','home','Back to mountain','text-btn')}
     </div>`,'paused','resume')
@@ -191,22 +195,25 @@ export function stats(c,r,best,record,goal=null,learned=null){
   // The medal this run earned, and what the next one up would take.
   const earned=goal?goal.medal:-1,next=goal?.targets?.[earned<0?2:earned-1]
   const medalLine=goal?.targets?`<p class="medal-line">${earned>=0?medalTag(earned,medalNames[earned]+' medal'):'No medal yet'}${earned!==0&&next?` · ${medalNames[earned<0?2:earned-1]} at ${show(next)}`:''}</p>`:''
+  // The score card first: time or points, then the medal and the best.
+  // Then the details, then the way on. Side by side on a wide screen.
   return modal('Run complete',`
     <p class="sub">${c.m.name} · ${c.name} · ${modes[c.mode]}</p>
-    <div class="total"><h1>${park?num(r.points||0):elapsedText(r.result)}</h1>${park?'<b>points</b>':''}
+    <div class="r-cols"><div class="r-main">
+    <div class="score"><div class="total"><h1 role="none">${park?num(r.points||0):elapsedText(r.result)}</h1>${park?'<b>points</b>':''}
     ${record?`<span class="badge">${icon('medal',18)} Personal best</span>`:best?'<small>Best '+best+'</small>':''}</div>
-    ${medalLine}
+    ${medalLine}</div>
     ${race?`<p class="penalty">${misses?elapsedText(r.time)+' + '+misses*penalty+'s for '+misses+' missed gate'+(misses===1?'':'s'):'All gates clear'}</p>`:''}
     ${c.mode==='glade'?`<p class="penalty">${r.hits?r.hits+' tree'+(r.hits===1?'':'s')+' hit':'Not a branch touched'}</p>`:''}
     <div class="metrics">
       ${race?metric('gates',r.passes+'/'+r.index,'Gates'):park?metric('timer',elapsedText(r.time,0),'Time'):metric('peak',c.drop+' m','Drop')}
       ${c.trap&&r.trapSpeed?metric('tuck',Math.round(r.trapSpeed*3.6)+' km/h','Speed trap'):metric('tuck',Math.round(r.top*3.6)+' km/h','Top speed')}
       ${park&&r.grabs?metric('jump',r.grabs+' grab'+(r.grabs===1?'':'s'),'Held'):metric('jump',r.maxAir.toFixed(2)+' s','Best air')}
-    </div>
-    ${learning(learned)}
-    <div class="actions-list">${button('restart','restart','Ride again','primary')}${button('lift','jump',liftNames[liftFor(c)]+' up','glass')}
+    </div></div>
+    <div class="r-next">${learning(learned)}
+    <div class="actions-list">${button('restart','restart','Ride again','primary start')}${button('lift','jump',liftNames[liftFor(c)]+' up','glass')}
       <div class="pair">${button('end-map','map','Piste map','glass')}${button('quit','home','Mountain','glass')}</div>
-    </div>`,'results','quit')
+    </div></div></div>`,'results','quit')
 }
 // The reader at the lift gate: a light, a beep and what the pass now says.
 export function gate(c,kind,ride){
@@ -215,6 +222,7 @@ export function gate(c,kind,ride){
 }
 export function pass(v){
   const stat=(n,label)=>`<div><b>${n}</b><span>${label}</span></div>`
+  const row=(name,n)=>`<li><span>${name}</span><b>${n}</b></li>`
   return modal('Lift pass',`
   <div class="scroll prefs passbook">
     <div class="pass-card tier-${v.level}">
@@ -223,77 +231,87 @@ export function pass(v){
       <small>Valid on all ${v.count} mountains · every lift</small>
       <span class="pass-code" aria-hidden="true"></span>
     </div>
-    ${!v.saved?'<p>Storage unavailable. The pass may only last this session.</p>':''}
+    ${!v.saved?'<p class="warn">Storage unavailable. The pass may only last this session.</p>':''}
     <div class="ledger pass-stats">${stat(num(v.total),'lifts ridden')}${stat(num(v.climbed)+' m','climbed by lift')}${stat(v.resorts.length+' / '+v.count,'resorts')}</div>
-    <p class="resorts">${mountains.map(m=>`<span class="${v.resorts.includes(m.id)?'been':''}"><i class="flag flag-${m.id}"></i>${m.name}</span>`).join('')}</p>
-    <p>${Object.entries(liftNames).map(([k,name])=>`${name} ${v.by[k]}`).join(' · ')}</p>
-    <p>Clean boardings ${num(v.clean)} · got on first time, in time</p>
-    <p><small>${v.next?`${v.next.left} more ride${v.next.left===1?'':'s'} to a ${v.next.name.toLowerCase()}.`:'There is no pass above this one.'} Take a lift from the results screen after any run and time your boarding at the bottom. Nothing is locked: the pass only keeps count.</small></p>
-  </div>`,'settings')
+    <p class="pass-next">${v.next?`<b>${v.next.left} more ride${v.next.left===1?'':'s'}</b> to a ${v.next.name.toLowerCase()}.`:'<b>Top pass.</b> There is no pass above this one.'}</p>
+    <h3>Resorts</h3>
+    <ul class="resorts">${mountains.map(m=>`<li class="${v.resorts.includes(m.id)?'been':''}"><i class="flag flag-${m.id}"></i>${m.name}${v.resorts.includes(m.id)?icon('check',14):''}</li>`).join('')}</ul>
+    <h3>Lifts</h3>
+    <ul class="pass-lifts">${Object.entries(liftNames).map(([k,name])=>row(name,num(v.by[k]))).join('')}${row('Clean boardings <small>on first time, in time</small>',num(v.clean))}</ul>
+    <p><small>Take a lift from the results screen after any run and time your boarding at the bottom. Nothing is locked: the pass only keeps count.</small></p>
+  </div>${done()}`,'settings pass')
 }
 // The hour and the sky decide what the snow is like. Each combination
 // keeps its own records, so a slushy afternoon never spoils a morning time.
 export function forecast(c,day){
   const d=c.day
-  const pick=(list,key,now)=>`<div class="switch wrap">${list.map((v,i)=>button(key+':'+i,'',v.label,i===now?'selected':'',`aria-pressed="${i===now}"`)).join('')}</div>`
+  const pick=(list,key,now,label)=>`<div class="switch wrap" role="group" aria-label="${label}">${list.map((v,i)=>button(key+':'+i,'',v.label,i===now?'selected':'',`aria-pressed="${i===now}"`)).join('')}</div>`
   return modal('Snow report',`
   <div class="scroll prefs forecast">
     <p class="sub">${c.m.name} · ${d?d.clock+' · '+d.air+'°C':'the mountain’s own conditions'}</p>
-    <h3>Time of day</h3>${pick(hours,'hour',day?day.hour:-1)}
-    <h3>Weather</h3>${pick(weathers,'sky',day?day.sky:-1)}
+    <h3>Time of day</h3>${pick(hours,'hour',day?day.hour:-1,'Time of day')}
+    <h3>Weather</h3>${pick(weathers,'sky',day?day.sky:-1,'Weather')}
     ${d?`<ul class="report">${d.notes.map(n=>`<li>${n}</li>`).join('')}</ul>`:'<p>Pick an hour or a sky. The snow, the light and the wind follow: corduroy at first chair, scraped ice by the afternoon, slush in a thaw and a hard refreeze when the sun goes.</p>'}
     <p><small>Your own tracks stay on the piste until you change mountain or conditions. Records, medals and ghosts are kept separately for each report.</small></p>
     ${day?button('day-reset','restart','Back to the mountain’s own conditions','text-btn'):''}
-  </div>`,'settings')
+  </div>${done()}`,'settings forecast-panel')
 }
+// Four groups on cards, two columns where the screen is wide.
 export function settings(p,skill=null,picture=''){
   const toggle=(k,i,label)=>`<button class="toggle" data-do="set:${k}" role="switch" aria-checked="${!!p[k]}">${icon(i,19)}<span>${label}</span><i></i></button>`
+  const group=(title,body)=>`<div class="set-group"><h3>${title}</h3>${body}</div>`
   return modal('Settings',`
-  <div class="scroll prefs">
-    <h3>Graphics</h3>${options({auto:'Auto',eco:'Battery',high:'High',ultra:'Ultra'},'quality',p.auto?'auto':p.quality)}
+  <div class="scroll prefs"><div class="set-groups">
+    ${group('Graphics',`${options({auto:'Auto',eco:'Battery',high:'High',ultra:'Ultra'},'quality',p.auto?'auto':p.quality)}
     <p>${p.auto?`Keeps the game smooth on this device: when frames come slowly it lowers resolution, shadows and snow detail, and tries them again between runs.${picture?' Now: '+picture+'.':''}`:p.quality==='eco'?'Lower resolution, no shadows and simpler snow. For a long day on battery.':p.quality==='high'?'Detailed snow and soft shadows. For a recent tablet or laptop.':'Highest resolution, shadow detail and forest density. For a desktop graphics card.'}</p>
     <h4>Camera</h4>${options({follow:'Chase',wide:'Wide',eyes:'First person'},'cam',p.camera)}
     ${toggle('snow','flake','Snow particles')}
-    ${toggle('calm','eye','Reduce camera motion')}
-    <h3>Play</h3>
-    ${toggle('learn','school','Learn technique as you ride')}
+    ${toggle('calm','eye','Reduce camera motion')}`)}
+    ${group('Play',`${toggle('learn','school','Learn technique as you ride')}
     <p>${p.learn?(skill?`You ride with what you have learned: ${skill}. Practice brings the next stage.`:'You start in a snowplough and practice brings parallel turns, then carving.'):'Everything is open: full carving from the first run.'}</p>
     ${toggle('ghost','timer','Race the ghost of your best run')}
-    ${toggle('scenes','play','Cut scenes')}
-    <h3>Controls</h3>
-    ${toggle('controls','drag','Touch controls')}
+    ${toggle('scenes','play','Cut scenes')}`)}
+    ${group('Controls',`${toggle('controls','drag','Touch controls')}
     ${toggle('skis','skis','Two ski columns: a ball for each ski')}
     ${toggle('lefty','rotate','Left-handed controls')}
     ${toggle('tilt','orbit','Tilt to steer')}
-    ${toggle('assist','route','Steering assist')}
-    <h3>Sound</h3>
-    ${toggle('sound','sound','Mountain sound')}
-    ${button('help','help','How to play','text-btn')}${button('credits','book','Credits','text-btn')}
-  </div>`,'settings')
+    ${toggle('assist','route','Steering assist')}`)}
+    ${group('Sound',`${toggle('sound','sound','Mountain sound')}`)}
+  </div></div>
+  <div class="set-foot">${button('help','help','How to play','text-btn')}${button('credits','book','Credits','text-btn')}${done()}</div>`,'settings setup')
 }
+// Short sections under headings. The rows are the controls; the tricks
+// agent adds its line at the marked spot.
 export function help(){
   const row=(ic,title,txt,key)=>`<div class="help-row">${icon(ic)}<span><b>${title}</b><small>${txt}</small></span><kbd>${key}</kbd></div>`
+  const mode=(name,txt)=>`<dt>${name}</dt><dd>${txt}</dd>`
   return modal('How to play',`
     <div class="scroll guide">
       <h3>Controls</h3>
-      ${row('drag','Carve','Put your left thumb on the stick and slide it: a little for a gentle turn, all the way for a hard one. Holding one side without sliding is a full turn. You can also drag anywhere on the snow.','← → / A D')}
+      ${row('drag','Carve','Slide your left thumb on the stick: a little for a gentle turn, all the way for a hard one. Holding one side is a full turn. You can also drag anywhere on the snow.','← → / A D')}
       ${row('tuck','Tuck','Hold for a faster descent. Steering gets wider.','↑ / W')}
       ${row('brake','Brake','Hold to slow down. Release to push off.','↓ / S')}
       ${row('jump','Jump','Tap at the lip of a roller to catch air.','Space')}
       ${row('tuck','Grab','In the air, hold Tuck to grab. Add left or right for a different grab, or hold Brake for a tail grab. Let go before you land.','↑ in air')}
+      <!-- tricks -->
       ${row('camera','Camera','Cycle between chase, wide and first person.','C')}
       ${row('pause','Pause','Resume, restart or return to the mountain.','Esc')}
-      <p><b>Game controller</b> · Left stick or d-pad steers, A jumps, B or the left trigger brakes, X or the right trigger tucks, Start pauses. The on-screen controls hide while you use it. Settings has left-handed controls and tilt to steer.</p>
-      <p><b>Two ski columns</b> · A second touch layout in Settings: a column at each edge of the screen with a ball for each ski. Slide both balls the same way to turn, and one alone turns as far. Push both up to tuck, pull both down to brake, and bring the tips together for a snowplough. Each ball starts from wherever your thumb lands. Jump is beside each column. In the air the balls spin and grab as the stick and keys do. On a snowboard the two balls work the same way.</p>
-      <h3>Pick a line on the piste map</h3>
-      <p><b>Time trial</b> · Pass between each pair of flags. A miss adds ${penalty} seconds.</p>
-      <p><b>Slalom</b> · A quick rhythm of narrow gates. Set each turn early and stay off the brakes.</p>
-      <p><b>Downhill</b> · Steeper, wider and faster, with a timed speed trap on the quickest pitch.</p>
-      <p><b>Cross</b> · Banked turns and rollers. Ride high on the walls and stay low over the bumps.</p>
-      <p><b>Tree run</b> · Firs stand on the piste. A winding lane is always open. Hit a trunk and you are down.</p>
-      <p><b>Free ride</b> · Explore the slope without gates or penalties.</p>
-      <p><b>Moguls</b> · Turn through the troughs, pop off crests or traverse to the smooth edges for a break.</p>
-      <p><b>Snow park</b> · Line up with the ramps. Jump and hold a turn in the air to spin. Land straight for points.</p>
+      <h4>Two ski columns</h4>
+      <p>Turn it on in Settings: a column at each edge of the screen with a ball for each ski. Slide both balls the same way to turn; one alone turns as far. Push both up to tuck, pull both down to brake, bring the tips together to plough. Each ball starts where your thumb lands, and Jump is beside each column. In the air the balls spin and grab. A snowboard works the same way.</p>
+      <h4>Game controller</h4>
+      <p>Left stick or d-pad steers, A jumps, B or the left trigger brakes, X or the right trigger tucks, Start pauses. The on-screen controls hide while you use it. Settings has left-handed controls and tilt to steer.</p>
+      <h3>Disciplines</h3>
+      <p>Pick a line and a discipline on the piste map.</p>
+      <dl class="modes-list">
+        ${mode('Time trial','Pass between each pair of flags. A miss adds '+penalty+' seconds.')}
+        ${mode('Slalom','A quick rhythm of narrow gates. Set each turn early and stay off the brakes.')}
+        ${mode('Downhill','Steeper, wider and faster, with a timed speed trap on the quickest pitch.')}
+        ${mode('Cross','Banked turns and rollers. Ride high on the walls and stay low over the bumps.')}
+        ${mode('Tree run','Firs stand on the piste. A winding lane is always open. Hit a trunk and you are down.')}
+        ${mode('Free ride','Explore the slope without gates or penalties.')}
+        ${mode('Moguls','Turn through the troughs, pop off crests or traverse to the smooth edges for a break.')}
+        ${mode('Snow park','Line up with the ramps. Jump and hold a turn in the air to spin. Land straight for points.')}
+      </dl>
       <h3>Learning to ski</h3>
       <p>Nobody starts out carving. On skis you begin in a snowplough, then learn plough turns, parallel turns, carving and race carving. On a board it is a side slip, skidded turns, linked turns and carving. Each stage holds more edge, turns quicker and tucks lower.</p>
       <p>Linked turns, distance and finished runs are practice, and the results screen shows how far the next stage is. Skis and board are learned separately. Fall Line rides with what a child of that age can do, and online everybody has everything. Settings can open it all at once.</p>
@@ -305,7 +323,7 @@ export function help(){
       <h3>Records</h3>
       <p>Every run except Free ride has bronze, silver and gold targets. Each mountain has a fourth, ungroomed itinerary route.</p>
       <p>Steering assist follows the trail when you release the controls. Looks and personal bests stay on this device.</p>
-    </div>`,'instructions')
+    </div>${done('Got it')}`,'instructions')
 }
 export function credits(){
   return modal('Credits',`<div class="scroll credits">
@@ -314,23 +332,25 @@ export function credits(){
     <p>Panoramas produced using Copernicus DEM GLO-30, originally provided through the AWS Open Data Registry.</p>
     <p>Produced using Copernicus WorldDEM-30 © DLR e.V. 2010–2014 and © Airbus Defence and Space GmbH 2014–2018 provided under COPERNICUS by the European Union and ESA. All rights reserved.</p>
     <h3>Open source</h3><p>Three.js, Lucide, fflate, Manrope and Barlow. Full acknowledgements and licenses are included in the project archive.</p>
-  </div>`)
+  </div>${done()}`,'credits-panel')
 }
 
 export function atlas({current:c,index,total,completed,runs,saved},outcome){
   const m=c?mountains[c.peak]:null
   const log=completed.map(ch=>`<p><strong>${ch.name} · ${ch.title}</strong> · ${ch.ending}</p>`).join('')
   const locked=r=>runs.includes(String(r))||(c.route!=null&&r!==c.route)
-  return modal('Winter atlas',`<div class="scroll atlas">
+  const run=(name,r)=>{const done=runs.includes(String(r))
+    return `<button type="button" data-do="chapter:${r}" class="tour-run${done?' mapped':''}" ${locked(r)?'disabled':''}>${dot(r)}<span><b>${name}</b>${done?'<small>Mapped</small>':''}</span>${icon(done?'check':'play',16)}</button>`}
+  return modal('Winter atlas',`<div class="scroll atlas tour">
     <div class="chapters" aria-label="${index} of ${total} chapters completed">${Array.from({length:total},(_,i)=>`<i class="${i<index?'done':i===index?'here':''}"></i>`).join('')}</div>
     ${!saved?'<p>Storage unavailable. Progress may only last this session.</p>':''}
     ${outcome?.hint?`<p class="goal">${outcome.hint}</p>`:''}
     ${outcome?.ending?`<p>${outcome.ending}</p>`:''}
-    ${outcome?.act?`<h3>New act · ${outcome.act}</h3>`:''}
+    ${outcome?.act?`<h3 class="act">New act · ${outcome.act}</h3>`:''}
     ${c?`<div class="region">${c.act} · ${m.name} · ${m.country} · ${index+1} / ${total}</div>
-      <h3>${c.title}</h3><p>“${c.line}”<br><small>${c.who}</small></p>
+      <h3>${c.title}</h3><p class="quote">“${c.line}”<small>${c.who}</small></p>
       <p class="goal">${c.goal} ${c.routes>1&&runs.length?`${runs.length} of ${c.routes} routes mapped.`:''}</p>
-      ${m.runs.map(([name],r)=>button('chapter:'+r,'play',dot(r)+name+(runs.includes(String(r))?' · mapped':''),'glass',locked(r)?'disabled':'')).join('')}`:
+      <div class="tour-runs" role="group" aria-label="Runs for this chapter">${m.runs.map(([name],r)=>run(name,r)).join('')}</div>`:
       `<h3>All ${total} chapters mapped</h3><p>Your winter atlas is complete. Revisit any run from the piste map.</p>`}
     ${index?`<details ${!c?'open':''}><summary>Field notes · ${index} / ${total}</summary>${log}</details>`:''}
     </div>`,'book','quit')
@@ -439,15 +459,15 @@ export function roamBase(c,r,v,kinds){
   return modal(c.name,`
     <p class="sub">${c.m.name} · lap ${v.laps} done · ${v.left===1?'one more before the lifts close':'next up '+v.clock+', '+v.label.toLowerCase()}</p>
     <div class="metrics">${roamTile('peak',num(c.drop)+' m','This run')}${roamTile('tuck',Math.round(r.top*3.6)+' km/h','Top speed')}${roamTile('mountain',num(v.vertical)+' m','Today')}</div>
-    <div class="actions-list">${kinds.map((k,i)=>button('roam-lift:'+k,'jump',liftNames[k]+' up',i?'glass':'primary')).join('')}
+    <div class="actions-list">${kinds.map((k,i)=>button('roam-lift:'+k,'jump',liftNames[k]+' up',i?'glass':'primary start')).join('')}
       ${button('roam-end','home','Call it a day','text-btn')}
-    </div>`,'results roam-base','roam-end')
+    </div>`,'results roam-base','roam-end','light')
 }
 // The board at the top station: every run on the mountain and what the
 // snow is doing this hour. `list` is the five courses as they are now.
 export function roamBoard(v,list){
   const m=list[0].m,d=list[0].day,n=list[0].mountain
-  return `<div class="shade"><section role="dialog" aria-modal="true" aria-label="Trail board, ${m.name}" class="panel modal roam-board">
+  return `<div class="shade light"><section role="dialog" aria-modal="true" aria-label="Trail board, ${m.name}" class="panel modal roam-board">
     <div class="summit">
       <div class="flex">${region(m)}<small class="count">0${n+1} / 0${mountains.length}</small></div>
       <div class="flex"><h2>${m.name}</h2><div class="flex arrows">${circle('roam-peak:-1','left','Previous mountain')}${circle('roam-peak:1','right','Next mountain')}</div></div>
@@ -469,5 +489,5 @@ export function roamDay(s){
     <div class="metrics">${roamTile('route',s.runs,s.runs===1?'Run':'Runs')}${roamTile('mountain',num(s.vertical)+' m','Vertical')}${roamTile('tuck',Math.round(s.top*3.6)+' km/h','Top speed')}${roamTile('brake',s.falls,s.falls===1?'Fall':'Falls')}</div>
     <p class="roam-lifts">${icon('jump',16)}<span>${rode?'Lifts ridden · '+rode:'No lifts ridden'}</span></p>
     <p><small>${t.days?`All your roaming: ${num(t.days)} day${t.days===1?'':'s'} · ${num(t.runs)} run${t.runs===1?'':'s'} · ${num(t.vertical)} m of vertical.`:'A day counts once a run is finished.'}${t.saved?'':' Storage unavailable: the total may only last this session.'}</small></p>
-    <div class="actions-list">${button('roam-again','restart','Roam again','primary')}${button('quit','home','Home','glass')}</div>`,'results roam-day','quit')
+    <div class="actions-list">${button('roam-again','restart','Roam again','primary start')}${button('quit','home','Home','glass')}</div>`,'results roam-day','quit')
 }
