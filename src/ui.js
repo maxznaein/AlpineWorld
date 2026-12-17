@@ -116,12 +116,12 @@ export function hud(c,b,prefs){
     <div class="track-progress"><i></i><em></em>${icon('pennant',18)}</div>
     <nav>${circle('camera','camera','Switch camera (C)')}${circle('pause','pause','Pause (Esc)')}</nav>
     <div id="notify" role="status"></div>
-    <div class="steer-pad">
-      ${hold('left','left','Left')}${hold('right','right','Right')}<i></i>
+    <div class="steer-pad" role="group" aria-label="Steer">
+      ${hold('left','left','Left')}${hold('right','right','Right')}<i></i><b></b>
     </div>
     <div class="speed"><b id="speed">0</b><span>km/h</span></div>
     <div id="underfoot" aria-label="Snow under your skis"></div>
-    <div class="actions">${hold('brake','brake','Brake')}${hold('tuck','tuck','Tuck')}${hold('jump','jump','Jump','jump')}</div>
+    <div class="actions" role="group" aria-label="Brake, tuck and jump">${hold('brake','brake','Brake')}${hold('tuck','tuck','Tuck')}${hold('jump','jump','Jump','jump')}</div>
     <div class="launch" id="launch"></div>
   </section>`
 }
@@ -219,6 +219,8 @@ export function settings(p,skill=null,picture=''){
     <p>${p.learn?(skill?`You ride with what you have learned: ${skill}. Practice brings the next stage.`:'You start in a snowplough and practice brings parallel turns, then carving.'):'Everything is open: full carving from the first run.'}</p>
     ${toggle('ghost','timer','Race the ghost of your best run')}
     ${toggle('controls','drag','Touch controls')}
+    ${toggle('lefty','rotate','Left-handed controls')}
+    ${toggle('tilt','orbit','Tilt to steer')}
     ${toggle('snow','flake','Snow particles')}
     ${toggle('sound','sound','Mountain sound')}
     ${toggle('calm','eye','Reduce camera motion')}

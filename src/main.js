@@ -519,6 +519,7 @@ function event(name,value){
   if(name==='tree')message('Tree!','bad',1.1)
   if(name==='trap')message('Speed trap   '+Math.round(value*3.6)+' km/h','good',1.6)
   if(name==='fall')message(rider.ice>.4?'Lost the edge on ice':'Down. Push back up','bad',1.1)
+  if(name==='land'&&value>.3)runControls?.buzz(14)
   if(name==='land'&&value>.54)message(value.toFixed(2)+' s airtime','good',1.08)
   if(name==='style')message(value.clean?([value.angle?value.angle+'° spin':'',value.grab].filter(Boolean).join(' · ')||'Clean air')+'   +'+value.points:value.late?'Let go before you land':'Off balance',value.clean?'good':'bad')
 }
@@ -629,7 +630,7 @@ function start(inStory=false){
   countdown=2.52
   view.innerHTML=ui.hud(course,player.board,prefs)
   runAbort=new AbortController()
-  runControls=controls($('#surface'),ready,()=>false,runAbort.signal)
+  runControls=controls($('#surface'),ready,code=>code==='GamepadStart'&&(action(dialogs.at(-1)==='pause'?'resume':'pause'),true),runAbort.signal,prefs)
   if(session)$('#surface').insertAdjacentHTML('beforeend','<div id="race-place"></div><div id="opponents" aria-hidden="true"></div>')
   runUI={shown:{},place:$('#race-place'),tags:$('#opponents'),surface:$('#surface'),bar:$('.track-progress'),clock:$('#clock'),gates:$('#counter'),notify:$('#notify'),launch:$('#launch'),speed:$('#speed'),delta:$('#delta'),snow:$('#underfoot')}
   alertUntil=0
