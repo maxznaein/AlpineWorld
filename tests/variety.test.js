@@ -172,7 +172,10 @@ test('tree run · no two trunks trap a rider and a hands-free run always gets do
     for(let a=0;a<all.length;a++)for(let b=a+1;b<all.length&&all[b].d-all[a].d<4;b++){
       assert.ok(Math.hypot(all[a].x-all[b].x,all[a].d-all[b].d)-all[a].r-all[b].r>1.6,c.m.name+' '+i+' trunks '+a+' and '+b)
     }
+    // Hands free, nobody presses to get up after a trunk: Quick recovery
+    // (crash.js) is what stands a rider up without input.
     const r=spawn(c,i%2===1),u=still()
+    r.quickup=true
     let events=0
     for(let k=0;k<60000&&!r.ended;k++)tick(r,c,u,step,true,()=>events++)
     assert.ok(r.ended&&r.hits<60&&events<600,c.m.name+' '+i+' hits '+r.hits+' events '+events)

@@ -5,6 +5,8 @@ const {atan2,max,hypot,atan,floor}=Math
 // next gate or along the open lane of a tree run, never tucks and never
 // brakes, so a rider who does both well can beat it.
 export function pilot(c,r){
+  // Down in the snow (crash.js) it presses to get up and walks to its skis.
+  if(r.down>0)return 1
   if(c.lane)return clamp(atan2(c.lane(r.d+13)-r.x,13)*2.4-r.yaw*1.5,-1,1)
   const gate=c.gates[r.index]
   return gate?clamp(atan2(gate.x-r.x,max(3,gate.d-r.d))*1.6-r.yaw*.38,-1,1):null

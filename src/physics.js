@@ -1,5 +1,6 @@
 import {clamp,mix,damp,smooth} from './trails.js'
 import * as tricks from './tricks.js'
+import * as crash from './crash.js'
 const {abs,atan,sin,cos,max,min,tan,hypot,floor}=Math
 export const step = 1/120
 export const penalty=2
@@ -39,9 +40,14 @@ export const stages={
   ski:[[.46,.72,0,1,0],[.58,.8,.3,.55,.15],[.74,.9,.7,0,.4],[.92,1,1,0,.1]],
   board:[[.46,.7,0,1,0],[.58,.8,.3,.5,.2],[.74,.9,.7,0,.4],[.92,1,1,0,.1]]
 }
-function tumble(r,side,emit){
-  r.down=1.25;r.downSide=side;r.wobble=1;r.falls++
-  emit('fall')
+// A fall (crash.js): how = {kind, speed, dir} picks the way it goes. The
+// rider stays down (r.down) until they have got up and have their gear.
+export function tumble(r,side,emit,how={}){
+  if(r.crash)return
+  r.down=1;r.downSide=side;r.wobble=1;r.falls++
+  const s=crash.begin(r,side,how)
+  emit('fall',s.kind)
+  if(s.gear.length)emit('skioff')
 }
 export function tick(r,c,u,dt,assist=true,emit=()=>{}){
   if(r.ended)return
@@ -62,6 +68,7 @@ export function tick(r,c,u,dt,assist=true,emit=()=>{}){
   const fall=(c.heightAt(x,d-.45)-c.heightAt(x,d+.45))/.9
   const cross=(c.heightAt(x-.45,d)-c.heightAt(x+.45,d))/.9
   const rising = r.time<.48
+  if(r.down>0||r.crash)crash.step(r,c,u,dt,emit)
   const down=r.down>0
   r.down=max(0,r.down-dt)
   // A rider short of form (r.form below 1, set only by the story) has less
@@ -110,7 +117,7 @@ export function tick(r,c,u,dt,assist=true,emit=()=>{}){
   // turn. On a board the same thing is a side slip on the heel edge.
   if(stage||r.wedge)r.wedge=damp(r.wedge||0,traveling&&!down?plough*(r.tech<1?1:.3+.7*clamp(abs(r.turn)*1.6)):0,5,dt)
   const slipping=board&&r.wedge?.55*r.wedge*(r.switch?-1:1):0
-  const drift=down?1.22*r.downSide:Math.sign(r.edge)*r.wash*(board?.3:.25)+slipping
+  const drift=down?crash.skid(r):Math.sign(r.edge)*r.wash*(board?.3:.25)+slipping
   r.skid=damp(r.skid,brake&&traveling?check*r.skidSide:traveling?drift:0,brake?5:7.1,dt)
   r.tuck=damp(r.tuck,tuck?low:0,5,dt)
   r.turn=damp(r.turn,down?0:clamp(u.steer||0,-1,1)*(1-.3*r.wobble),(board?6.4:8.8)*(1-.3*bogged)*(1-.28*weak)*quick,dt)
@@ -231,6 +238,7 @@ export function tick(r,c,u,dt,assist=true,emit=()=>{}){
     if(brake && speed <.09)accel=-10
   }else accel=-.0012*speed*speed
   r.speed=clamp(speed+accel*dt,0,43)
+  if(r.crash)crash.slide(r,speed,along,dt)
   r.top=max(r.top,r.speed)
   const ds=r.speed*dt*(traveling?cos(r.pitch):1)
   r.x+=sin(r.yaw)*ds
@@ -263,7 +271,7 @@ export function tick(r,c,u,dt,assist=true,emit=()=>{}){
         if(j!==r.struck&&!(r.down>0)){
           r.struck=j;r.hits++
           r.speed*=.3
-          tumble(r,side,emit)
+          tumble(r,side,emit,{kind:'tree',speed:r.speed/.3,dir:'front'})
           emit('tree')
         }
         break
@@ -316,7 +324,7 @@ export function tick(r,c,u,dt,assist=true,emit=()=>{}){
         // Named, graded and scored in tricks.js. A fall is a tumble as it
         // always was; a sketchy landing costs speed and a stagger.
         const style=tricks.land(r,c,board)
-        if(style.landing==='fall'){r.speed*=.62;r.land=1;tumble(r,Math.sign(r.spin-Math.PI*Math.round(r.spin/Math.PI))||1,emit)}
+        if(style.landing==='fall'){r.speed*=.62;r.land=1;tumble(r,Math.sign(r.spin-Math.PI*Math.round(r.spin/Math.PI))||1,emit,{kind:'land',speed:r.speed/.62})}
         else if(style.landing==='sketchy'){r.speed*=tricks.freestyle(c)?.86:.95;r.wobble=max(r.wobble,.85)}
         emit('style',style)
       }

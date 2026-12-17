@@ -550,7 +550,8 @@ function event(name,value){
   if(name==='work')message(value.text,value.level,value.seconds)
   if(name==='tree')message('Tree!','bad',1.1)
   if(name==='trap')message('Speed trap   '+Math.round(value*3.6)+' km/h','good',1.6)
-  if(name==='fall')message(rider.ice>.4?'Lost the edge on ice':'Down. Push back up','bad',1.1)
+  if(name==='fall')message(rider.ice>.4?'Lost the edge on ice':'Down','bad',1.1)
+  if(name==='prompt')message(value,'',2.4)
   if(name==='land'&&value>.3)runControls?.buzz(14)
   if(name==='land'&&value>.54)message(value.toFixed(2)+' s airtime','good',1.08)
   if(name==='style')trickCall(runUI?.surface,value)
@@ -656,6 +657,7 @@ function start(inStory=false){
   view.classList.remove('blackout')
   work=startLesson(brief,course,rider,player.board)||startWork(resort?workFor(session.me().role):brief?.work||duty,course,rider,resort?.seed)
   world.setWork(work)
+  rider.quickup=!!prefs.quickup||work?.kind==='lesson'
   const saved=prefs.ghost&&!session&&course.mode!=='park'&&course.mode!=='free'?read('ghost.'+recordKey(course,player.mode,player)):null
   pace=validTrace(saved)?{trace:saved,i:0,owed:penalty*Math.max(0,Math.round(((record(course)||0)-(saved.length-1)/10)/penalty))}:null
   world.setGhost(pace?.trace,player.board,look())
