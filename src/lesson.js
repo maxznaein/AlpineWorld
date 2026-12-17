@@ -374,6 +374,8 @@ export class LessonRun{
   // A scripted rider that does the drill properly, for tests and for setting the marks.
   // care 0 just rides down the middle.
   pilot(r,care=1){
+    // Down in the snow (crash.js) it holds a control to get up and walk to its skis.
+    if(r.crash)return {steer:1,brake:false,tuck:false,jump:false}
     const c=this.c,def=this.def,d=this.drill,s=d.station||d.stations.at(-1)
     const to=(x,look=18)=>clamp(atan((x-r.x)/look)*2.4-(r.yaw-c.direction(r.d))*1.3,-1,1)
     const u={steer:to(c.center(r.d+18)),brake:false,tuck:false,jump:false}

@@ -80,7 +80,8 @@ try{
     return room.resort
   }
   let v=await shift('scout','school','1')
-  assert.deepEqual(v.today,['scout','school'])
+  // Roles are listed in the order the two reports reach the service.
+  assert.deepEqual([...v.today].sort(),['school','scout'])
   assert.equal(v.opened,0)
   await next()
   v=await shift('rescue','crew','2')

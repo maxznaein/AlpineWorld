@@ -6,8 +6,10 @@ export const pulseMs=265
 export const protocol=4
 export const roomCode=s=>String(s||'').trim().toUpperCase()
 export const validCode=s=>typeof s==='string'&&/^[A-HJ-NP-Z2-9]{6}$/.test(s)
+// The service takes headings within ±1.2 rad (validPose). A rider turned further
+// across the hill, or walking to a ski, is sent at that limit.
 export const encodeState=r=>[
-  r.time,r.x,r.d,r.y,r.yaw,r.speed,r.edge,r.lean,r.pitch,r.bank,r.spin,+r.switch,r.brake,r.tuck,r.land,
+  r.time,r.x,r.d,r.y,Math.max(-1.2,Math.min(1.2,r.yaw||0)),r.speed,r.edge,r.lean,r.pitch,r.bank,r.spin,+r.switch,r.brake,r.tuck,r.land,
   r.jump,r.skid,r.index,r.passes,r.points,r.press,r.gaze,r.bump,r.air,r.carve
 ].map(v=>Math.round((v||0)*1000)/1000)
 export const poseFields=['time','x','d','y','yaw','speed','edge','lean','pitch','bank','spin','switch','brake','tuck','land','jump','skid','index','passes','points','press','gaze','bump','air','carve']

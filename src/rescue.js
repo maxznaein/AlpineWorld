@@ -127,6 +127,8 @@ export class RescueRun{
   // care 1 brakes early, holds about 30 km/h and steers round the rolls.
   // care 0 rides it like any other run.
   pilot(r,care=1){
+    // Down in the snow (crash.js) it holds a control to get up and walk to its skis.
+    if(r.crash)return {steer:1,brake:false,tuck:false,jump:false}
     const c=this.c,s=this.site
     if(this.phase==='reach'){
       const left=s.d-r.d,far=left>70

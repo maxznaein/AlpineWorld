@@ -4,6 +4,7 @@ import {makeCourse,mountains} from '../src/trails.js'
 import {routeCount} from '../src/config.js'
 import {spawn,tick,step,still} from '../src/physics.js'
 import {classic} from '../src/goals.js'
+import {encodeState,validPose} from '../src/race-protocol.js'
 const {abs,atan2,sin,max}=Math
 
 // A straight, even slope: the fall line is the d axis and the middle is x=0,
@@ -205,4 +206,10 @@ test('a player from before is moved to manual steering once, and nothing else ch
   store({assist:false,sound:true})
   const strict=loadPrefs()
   assert.deepEqual([strict.assist,strict.gentle,strict.boardhelp,!!strict.told],[false,false,false,true])
+})
+
+test('a rider turned across the hill is still a packet the room service accepts',()=>{
+  const r={time:1,x:0,d:10,y:0,yaw:1.49,speed:2,index:0,passes:0}
+  assert.ok(validPose(encodeState(r),1000))
+  assert.ok(validPose(encodeState({...r,yaw:-1.49}),1000))
 })

@@ -83,6 +83,8 @@ export class DutyRun{
   // A scripted rider for tests and for setting the limits. care 1 does the
   // job properly, care 0 just rides.
   pilot(r,care=1){
+    // Down in the snow (crash.js) it holds a control to get up and walk to its skis.
+    if(r.crash)return {steer:1,brake:false,tuck:false,jump:false}
     const c=this.c,look=18,d=r.d+look,k=this.kind
     let aim=c.center(d),brake=false
     if(care&&k==='school')aim+=c.half(d)*.5*sin(r.time*2.1)
