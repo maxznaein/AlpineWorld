@@ -1,6 +1,6 @@
 import * as T from 'three'
 import {vec,group,Parts,put,disposeTree,PI} from './mesh.js'
-import {clamp} from './trails.js'
+import {clamp,smooth} from './trails.js'
 import {dragKind} from './lifts.js'
 
 const steel='#415768',dark='#1e2d3e',snow='#eef6ff',orange='#ed5421',zinc='#98a4ae',plate='#f4c417',black='#15181c',timber='#6c4232'
@@ -56,7 +56,8 @@ export function cable(c){
   return {nodes,path,length,total,sample}
 }
 
-function chair(occupied){
+// `bar` leaves the restraint bar off, for a chair that is drawn with its bar raised (boardview.js).
+export function chair(occupied,bar=true){
   const b=new Parts()
   b.block(steel,0,0,0,.18,.17,.55)
    .bar(steel,.053,[0,0,0],[0,-1.18,-.26])
@@ -65,9 +66,9 @@ function chair(occupied){
    .block('#187293',0,-1.84,-.28,2.59,.64,.13,.055,-.08)
   for(const s of [-1,1]){
     b.bar(steel,.044,[1.25*s,-1.18,-.26],[1.25*s,-2.18,0])
-    b.bar(steel,.032,[1.25*s,-1.64,-.16],[1.25*s,-1.73,.58])
+    if(bar)b.bar(steel,.032,[1.25*s,-1.64,-.16],[1.25*s,-1.73,.58])
   }
-  b.bar(steel,.04,[-1.25,-1.73,.58],[1.25,-1.73,.58])
+  if(bar)b.bar(steel,.04,[-1.25,-1.73,.58],[1.25,-1.73,.58])
   if(occupied)for(const x of [-.72,.06,.77]){
     b.block(x<0?orange:x<.4?'#f6b82a':'#1e4d6e',x,-1.79,0,.46,.66,.36,.12)
      .oval(dark,x,-1.31,.04,.164,.183,.166,0,0,0,8)
@@ -154,15 +155,19 @@ class DragLift{
   // Distance up the line of bar i, as update() draws it.
   along(time,i){return (time*2.4+i*2*this.length/this.count)%(2*this.length)}
   update(time){
-    const {d0,d1,at}=this.line,L=this.length,o=new T.Object3D(),[rope,box,bar]=this.parts
+    const {d0,d1,at}=this.line,L=this.length,o=new T.Object3D(),[rope,box,bar]=this.parts,turn=PI*sheave
     for(let i=0;i<this.count;i++){
-      const s=(time*2.4+i*2*L/this.count)%(2*L),up=s<L
-      const d=up?d1-s:d0+(s-L),x=at(d)+(up?sheave:-sheave),y=this.cableY(d)
-      // Uphill bars hang at hip height off the spring box; returning ones hang free at their full 2.3 m.
-      const drop=up?Math.max(2.2,y-(this.ground(d)+.95)):2.25
+      const s=(time*2.4+i*2*L/this.count)%(2*L),up=s<L,back=s-L
+      // The last of the way down is the half turn round the bottom wheel, so a hanger comes round to the loading side.
+      const a=!up&&back>L-turn?(back-L+turn)/sheave:-1
+      const d=up?d1-s:a<0?d0+back*L/(L-turn):d1+sheave*Math.sin(a),x=a<0?at(d)+(up?sheave:-sheave):at(d1)-sheave*Math.cos(a),y=this.cableY(Math.min(d,d1))
+      // Uphill bars hang at hip height off the spring box, paid out over the first metres; returning ones hang free at their full 2.3 m.
+      const drop=up?2.25+(Math.max(2.2,y-(this.ground(d)+.95))-2.25)*smooth(0,3,s):2.25
+      // A rider taking hold: the cord pays out behind the grip until the spring takes up (boardview.js).
+      const lag=this.pull?.i===i?this.pull.lag:0
       o.position.set(x,y,-d);o.rotation.set(0,0,0);o.scale.set(1,1,1);o.updateMatrix();box.setMatrixAt(i,o.matrix)
-      o.scale.set(1,drop,1);o.updateMatrix();rope.setMatrixAt(i,o.matrix)
-      o.position.y=y-drop;o.scale.set(1,1,1);o.rotation.y=PI/2;o.updateMatrix();bar.setMatrixAt(i,o.matrix)
+      o.rotation.x=Math.atan2(lag,drop);o.scale.set(1,Math.hypot(drop,lag),1);o.updateMatrix();rope.setMatrixAt(i,o.matrix)
+      o.position.set(x,y-drop,-d-lag);o.scale.set(1,1,1);o.rotation.set(0,PI/2,0);o.updateMatrix();bar.setMatrixAt(i,o.matrix)
     }
     for(const p of this.parts)p.instanceMatrix.needsUpdate=true
   }

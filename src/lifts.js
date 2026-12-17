@@ -18,7 +18,7 @@ export const tiers=[{name:'Day pass',rides:0},{name:'Week pass',rides:8},{name:'
 const kinds=Object.keys(liftNames)
 export function createPass(storage,peaks,key='alpineworld.pass.v1',now=()=>Date.now()){
   const ids=peaks.map(p=>p.id)
-  let s={issued:0,rides:{},climbed:0},saved=true
+  let s={issued:0,rides:{},climbed:0,clean:0},saved=true
   try{
     const raw=storage.getItem(key)
     if(raw!=null){
@@ -31,7 +31,8 @@ export function createPass(storage,peaks,key='alpineworld.pass.v1',now=()=>Date.
         if(typeof r!=='object'||kinds.some(k=>r[k]!=null&&!(Number.isInteger(r[k])&&r[k]>=0)))throw Error()
         rides[id]=Object.fromEntries(kinds.map(k=>[k,r[k]||0]))
       }
-      s={issued:v.issued,rides,climbed:v.climbed}
+      // Passes from before boarding was timed have no count of clean boardings.
+      s={issued:v.issued,rides,climbed:v.climbed,clean:Number.isInteger(v.clean)&&v.clean>0?v.clean:0}
     }
   }catch{saved=false}
   function save(){
@@ -46,7 +47,7 @@ export function createPass(storage,peaks,key='alpineworld.pass.v1',now=()=>Date.
     return {number,issued:s.issued,total:n,climbed:Math.round(s.climbed),tier:tier.name,level:tiers.indexOf(tier),
       next:next?{name:next.name,left:next.rides-n}:null,
       resorts:ids.filter(id=>s.rides[id]),count:ids.length,
-      by:Object.fromEntries(kinds.map(k=>[k,Object.values(s.rides).reduce((m,r)=>m+r[k],0)])),saved}
+      by:Object.fromEntries(kinds.map(k=>[k,Object.values(s.rides).reduce((m,r)=>m+r[k],0)])),clean:s.clean,saved}
   }
   // One ride through the gate. Returns what the reader would show.
   function scan(peakId,kind,metres){
@@ -60,5 +61,11 @@ export function createPass(storage,peaks,key='alpineworld.pass.v1',now=()=>Date.
     const after=tierOf(total())
     return {ok:true,first,here:kinds.reduce((m,k)=>m+r[k],0),total:total(),tier:after.name,upgraded:after!==before}
   }
-  return {view,scan}
+  // Got on first time and in time, without the liftie slowing the lift.
+  function clean(){
+    s.clean++
+    save()
+    return s.clean
+  }
+  return {view,scan,clean}
 }

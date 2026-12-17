@@ -407,7 +407,7 @@ export class Scenery{
   }
   dispose(){disposeTree(this.root)}
 }
-function gondola(){
+export function gondola(){
   const red='#ef3617',b=new Parts()
   b.bar(iron,.041,[.12,-.05,0],[.12,-.76,0])
     .bar(iron,.05,[.12,-.76,0],[0,-1.19,0])
