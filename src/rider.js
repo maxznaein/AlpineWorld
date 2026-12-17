@@ -125,7 +125,7 @@ function makeDeck(width,len,board,color,n=28) {
 function makeBoot(b,board,accent,fine){
   const n=fine?12:8,shell=board?slate:dark,wide=board?1.1:1
   b.block(black,0,.048,-.073,.1*wide,.03,.318,.012,0,0,0,1)
-  b.add(loft([[-.15,.03*wide,.03,.085],[-.135,.046*wide,.05,.1],[-.09,.052*wide,.06,.108],[-.03,.055*wide,.06,.108],[.03,.057*wide,.052,.1],[.09,.056*wide,.042,.092],[.135,.05*wide,.036,.086],[.158,.036*wide,.028,.08],[.166,.012,.012,.078]],n),shell,0,0,-.065,-PI/2)
+  b.add(loft([[-.15,.03*wide,.03,.085],[-.135,.048*wide,.052,.1],[-.09,.055*wide,.064,.11],[-.03,.058*wide,.064,.112],[.03,.06*wide,.056,.104],[.09,.058*wide,.045,.094],[.135,.052*wide,.038,.087],[.158,.037*wide,.029,.08],[.166,.012,.012,.078]],n),shell,0,0,-.065,-PI/2)
   b.add(loft([[.12,.05*wide,.056,-.002],[.17,.052*wide,.06,-.012],[.215,.053*wide,.06,-.022],[.245,.05*wide,.056,-.028],[.25,.04,.046,-.028]],n),board?dark:slate,0,0,-.005)
   b.block(accent,0,.115,.083,.05,.04,.012,0,.1)
   if(board){
@@ -133,9 +133,9 @@ function makeBoot(b,board,accent,fine){
     b.block(dark,0,.15,-.12,.05,.012,.16,0,.3)
     if(fine)for(let i=0;i<4;i++)b.block(ivory,0,.128+.017*i,-.185+.045*i,.062,.006,.008,0,.3)
   }else{
-    b.block(silver,0,.153,-.118,.09,.011,.022,0,.28).block(silver,0,.128,-.19,.084,.011,.02,0,.22)
+    b.block(silver,0,.157,-.105,.1,.01,.022,0,.2).block(silver,0,.134,-.168,.094,.01,.02,0,.24)
      .block(accent,0,.2,-.074,.078,.022,.012,0,-.16)
-    if(fine)for(const s of [-1,1])b.oval(gray,.056*s,.166,-.012,.008,.014,.014,0,0,0,6).block(gray,s*.05,.148,-.118,.012,.014,.03,0,.28)
+    if(fine)for(const s of [-1,1])b.oval(gray,.056*s,.166,-.012,.008,.014,.014,0,0,0,6).block(gray,s*.052,.15,-.105,.012,.014,.03,0,.2)
   }
 }
 // A gauntlet glove in the frame of the wrist: the cuff runs up the forearm,
@@ -159,8 +159,9 @@ function makePole(b,accent,fine){
     .line(black,.004,[0,.046,.009],[0,.021,.085],[0,-.07,.07],[0,-.08,0])
 }
 // The jacket as rings of [height, half width, half depth, set back]. The
-// first ring turns the hem under and the last rolls the collar in.
-const torso=[[-.144,.168,.122,.012],[-.134,.202,.148,.012],[-.1,.204,.15,.012],[-.03,.196,.144,.01],[.06,.185,.134,.006],[.14,.185,.133,.004],[.22,.192,.138,.002],[.3,.2,.144,0],[.37,.204,.142,.004],[.42,.2,.134,.008],[.46,.18,.118,.01],[.49,.142,.1,.008],[.515,.102,.088,.002],[.535,.08,.082,-.006],[.575,.075,.08,-.018],[.6,.072,.077,-.026],[.596,.058,.062,-.026]]
+// first three are the seat of the trousers closing the hem from below,
+// and the last rolls the collar in.
+const torso=[[-.172,.09,.075,.02],[-.164,.15,.115,.016],[-.146,.186,.138,.014],[-.136,.196,.15,.004],[-.1,.198,.152,.002],[-.03,.194,.146,.004],[.06,.185,.134,.006],[.14,.185,.133,.004],[.22,.192,.138,.002],[.3,.2,.144,0],[.37,.205,.142,.004],[.42,.204,.134,.008],[.46,.192,.12,.01],[.49,.158,.102,.008],[.515,.108,.088,.002],[.535,.08,.082,-.006],[.575,.075,.08,-.018],[.6,.072,.077,-.026],[.596,.058,.062,-.026]]
 // A point on the cloth at a height and a distance from the spine, front or back.
 function on(y,x,back=0,out=.007){
   let i=1
@@ -171,21 +172,23 @@ function on(y,x,back=0,out=.007){
 function makeBody(b,c,fine) {
   const shell=c.jacket,shade=tint(shell,.56),n=fine?24:12
   b.add(dye(loft(torso,n,(v,i,a)=>{
-    if(i>1&&i<10){
+    if(i>3&&i<12){
       const f=.004*sin(5*a+1.4*i)
       v.x+=cos(a)*f
       v.z+=sin(a)*f
       v.y+=.006*sin(a*3+i*.4)
     }
+    // The hem is cut higher in front, where the thighs come up under it.
+    if(i<5)v.y+=.07*max(0,-sin(a))
     return v
   }),(col,x,y,z,k)=>{
     const ring=k/n|0
-    if(ring===0||ring===torso.length-1)col.set(shade).multiplyScalar(.5)
-    else col.set(shell).multiplyScalar((y<-.09?.82:1)*(abs(x)>.15&&y>.15&&y<.42?.86:1)*(1+.035*sin(y*38+x*11)))
+    if(ring<3)col.set(c.pants).multiplyScalar(.9)
+    else if(ring===torso.length-1)col.set(shade).multiplyScalar(.5)
+    else col.set(shell).multiplyScalar((ring<5?.82:1)*(abs(x)>.15&&y>.15&&y<.42?.86:1)*(1+.035*sin(y*38+x*11)))
   }),null)
-  // The seat of the trousers fills the hem, and a folded hood rides behind the collar.
-  b.oval(c.pants,0,-.075,.004,.172,.13,.128,0,0,0,fine?14:8)
-   .oval(shell,0,.5,.098,.125,.058,.052,.4,0,0,fine?10:6)
+  // A folded hood rides behind the collar.
+  b.oval(shell,0,.5,.098,.125,.058,.052,.4,0,0,fine?10:6)
   if(fine){
     // Front zip with its pull, two hand pockets and a chest pocket.
     b.on(b.bone,.5).line(dark,.0048,...[-.13,-.03,.08,.2,.31,.42,.5,.545,.59].map(y=>on(y,0,0,.004)))
@@ -246,8 +249,8 @@ function makeHead(b,c,fine) {
   // A neck gaiter up to the jaw, then the face that shows under the goggles.
   b.on(bone,0).add(loft([[-.2,.05,.054,.04],[-.13,.055,.06,.022],[-.1,.061,.069,.006],[-.094,.05,.06,.004]],n),dark)
    .on(bone,.3).add(loft([[-.106,.04,.058,.002],[-.098,.052,.07,0],[-.086,.061,.082,-.004],[-.062,.071,.09,-.004],[-.036,.078,.094,-.002],[-.01,.083,.097,0],[.03,.085,.099,.002]],n),skin)
-   .oval(skin,0,-.03,-.098,.014,.025,.018,-.3,0,0,fine?8:6)
-   .block(lip,0,-.065,-.092,.03,.005,.006)
+   .oval(skin,0,-.028,-.099,.016,.028,.021,-.3,0,0,fine?8:6)
+   .block(lip,0,-.066,-.0915,.026,.004,.006)
   // The shell is cut away over the face and comes down over the ears.
   const cut=[.118,.1,.068,.03]
   const shell=[[-.066,.076,.086,.012],[-.07,.088,.098,.012],[-.052,.104,.116,.01],[-.02,.111,.126,.008],[.02,.114,.131,.006],[.05,.113,.131,.006],[.08,.106,.124,.006],[.105,.09,.106,.006],[.122,.062,.074,.006],[.131,.03,.036,.006],[.134,.004,.004,.006]]
@@ -315,7 +318,8 @@ const t1=vec(),t2=vec(),t3=vec(),t4=vec(),t5=vec(),basis=new T.Matrix4()
 // half depth, set back], drawn straight with the knee or elbow at the
 // origin. Folds gather either side of the joint and over the boot.
 const legRings=[[-.412,.058,.062,-.004],[-.404,.079,.086,-.002],[-.385,.081,.088,0],[-.34,.075,.082,.004],[-.29,.072,.08,.008],[-.22,.07,.078,.01],[-.15,.067,.074,.008],[-.09,.066,.071,.002],[-.045,.069,.072,-.004],[0,.071,.074,-.008],[.045,.072,.076,-.004],[.09,.076,.08,0],[.16,.084,.088,.002],[.24,.092,.097,.004],[.32,.098,.103,.004],[.39,.099,.103,.002],[.44,.092,.096,0],[.475,.072,.076,0],[.495,.04,.042,0]]
-const armRings=[[-.268,.036,.036],[-.262,.047,.047],[-.235,.048,.048],[-.2,.046,.047],[-.15,.049,.05],[-.1,.053,.054],[-.055,.057,.058],[-.025,.055,.057],[0,.06,.061],[.025,.056,.058],[.055,.06,.061],[.11,.063,.064],[.18,.068,.069],[.25,.074,.075],[.3,.078,.079],[.335,.074,.075],[.362,.058,.059],[.378,.03,.03]]
+const armRings=[[-.268,.036,.036],[-.262,.047,.047],[-.235,.048,.048],[-.2,.046,.047],[-.15,.049,.05],[-.1,.053,.054],[-.055,.057,.058],[-.025,.055,.057],[0,.06,.061],[.025,.056,.058],[.055,.06,.061],[.11,.063,.064],[.18,.068,.069],[.25,.074,.075],[.29,.077,.078],[.325,.071,.072],[.35,.05,.051],[.362,.02,.02]]
+for(const r of legRings.slice(1)){r[1]*=1.1;r[2]*=1.1}
 const legPaint=(color,s)=>(c,y,ca,sa,i)=>i?c.set(color).multiplyScalar((y<-.36?.62:1)*(abs(y)<.1?(i%2?.9:1.04):1)*(ca*s>.93?.8:1)*(ca*s<-.5&&y>.2?.8:1)*(1+.03*sin(y*31+sa*3))):c.set(black)
 const armPaint=(color,s)=>(c,y,ca,sa,i)=>!i?c.set(black):y<-.23?c.set(dark):c.set(color).multiplyScalar((abs(y)<.07?(i%2?.9:1.05):1)*(ca*s<-.6&&y>.1?.84:1)*(1+.03*sin(y*37+sa*3)))
 // Three bones carry a limb: one each side of the joint and one between
