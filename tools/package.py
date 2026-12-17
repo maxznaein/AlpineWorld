@@ -12,7 +12,7 @@ for folder in ['src','art','public','tools','tests','workspace','drizzle','docs'
         if p.is_symlink() or not p.is_file() or any(k in p.parts for k in ['node_modules','__pycache__','.git','dist']):continue
         if folder=='workspace' and p.suffix!='.js': continue
         if any(k.startswith('.') or k=='AW_DEM' for k in p.relative_to(root).parts):continue
-        if p.suffix not in {'.js','.mjs','.py','.cpp','.txt','.md','.webp','.woff2','.css','.json','.sql','.html','.svg','.jpg'}:continue
+        if p.suffix not in {'.js','.mjs','.py','.cpp','.txt','.md','.webp','.woff2','.css','.json','.sql','.html','.svg','.jpg','.png'}:continue
         members.append((p,p.relative_to(root).as_posix()))
 hashes=[]
 with zipfile.ZipFile(out,'w',compression=zipfile.ZIP_DEFLATED,compresslevel=8) as z:
