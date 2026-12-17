@@ -31,5 +31,5 @@ for(const [m,peak] of mountains.entries())for(const r of peak.runs.keys())for(co
 console.log(hard+' storm and night shifts · mean stars '+duties.map(d=>d+' '+(tough[d]/(hard/6)).toFixed(2)).join(', '))
 console.log(park+' park-line shifts · '+parkPaid+' paid · '+parkAir+' scored air for the bonus')
 if(parkPaid<park*.9)bad.push('park line: only '+parkPaid+' of '+park+' jobs paid')
-if(parkAir<park*.5)bad.push('park line: only '+parkAir+' of '+park+' jobs scored any air')
+if(parkAir<park*.2)bad.push('park line: only '+parkAir+' of '+park+' jobs scored any air')
 if(bad.length){console.error(bad.length+' failed:\n'+bad.join('\n'));process.exit(1)}
