@@ -1,0 +1,169 @@
+/* Online rooms and the co-op lodge. From the 2.5 project, on this game's variables. */
+.postcard{position:relative;min-height:130px;border-radius:16px;isolation:isolate;overflow:hidden;background:linear-gradient(135deg,#3465a9,#a0c9e8);display:flex;align-items:flex-end}
+.postcard img,.postcard:after{position:absolute;inset:0;width:100%;height:100%;z-index:-1}
+.postcard img{object-fit:cover;object-position:50% 50%}
+.postcard:after{content:"";background:linear-gradient(15deg,#031730f2,#0e2e4a77 57%,transparent)}
+.postcard>div{padding:18px 20px}
+.atlas .postcard h3{font:italic 800 clamp(30px,4.2vh,46px)/.98 Display,sans-serif;text-transform:uppercase;letter-spacing:-.02em;margin:.14em 0}
+.atlas .postcard small{color:white;font-size:.76em;text-transform:uppercase;letter-spacing:.13em;font-weight:800}
+.postcard span{font-size:.875em;color:#e5f3fc}
+.room-share{display:flex;gap:8px;flex-wrap:wrap}
+.atlas .room-share button{flex:1;padding:8px;font-size:.95em;justify-content:center}
+.atlas .host-course,.race-snow{color:var(--pale);font-size:.93em}
+#race-place{position:absolute;top:calc(var(--top) + 38px);left:50%;transform:translateX(-50%);padding:6px 12px;border-radius:18px;background:#081c31c9;color:#edff8d;font-size:.86em;font-weight:800;pointer-events:none}
+#opponents{position:absolute;inset:0;overflow:hidden;pointer-events:none}
+#opponents span{position:absolute;top:0;left:0;max-width:170px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;padding:4px 9px;border-radius:10px;text-shadow:0 1px #14365099;background:#112c44bd;color:#fff;font-size:.79em;font-weight:800}
+@media(max-width:700px){#race-place{right:var(--right);left:auto;top:calc(var(--top) + 78px);font-size:12px;transform:none}}
+/* Online lobby and persistent resort lodge */
+.menu nav [data-do=rooms]{background:#e1ff57;color:#10223a;border-color:#eaff9b;box-shadow:0 3px 18px #05162128}
+.online-sheet .online-form{gap:12px}
+.online-form>button{justify-content:center}
+.online-form label{font-size:.94em;font-weight:800}
+.online-form input#alias{margin-bottom:0}
+.online-form .join-line{display:flex;align-items:center;gap:10px}
+.online-form .join-line input{min-width:0;margin-bottom:0;font-weight:800}
+.online-form .join-line button{height:48px;min-height:48px;margin-top:6px;padding:0 16px}
+.online-form .online-photo{min-height:92px}
+.online-form .online-photo>div{padding:12px 16px}
+.online-form .online-photo h3{font-size:31px}
+.online-form>small{margin:-6px 2px 3px}
+.or-host{display:flex;align-items:center;gap:12px;font-size:.78em;font-weight:800;text-transform:uppercase;letter-spacing:.1em;color:var(--pale)}
+.or-host:before,.or-host:after{content:"";flex:1;height:1px;background:var(--hair)}
+.lodge-shade{padding:calc(min(3vh,25px) + env(safe-area-inset-top)) calc(min(3vw,30px) + env(safe-area-inset-right)) calc(min(3vh,25px) + env(safe-area-inset-bottom)) calc(min(3vw,30px) + env(safe-area-inset-left))}
+.modal.lodge{width:min(100%,608px);max-height:min(100%,780px);padding:0;gap:0;overflow:hidden;--lx:24px;--ly:16px;--green:#a3edbe;font-size:15px;background:linear-gradient(155deg,#182f47 4%,#091e31 65%,#0a1c30 100%)}
+.lodge-top{isolation:isolate;position:relative;display:flex;justify-content:space-between;align-items:flex-end;gap:12px;padding:22px var(--lx) 18px;flex:none;background:#163149}
+.lodge-top img,.lodge-top:before{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;object-position:center 45%;z-index:-2}
+.lodge-top:before{content:"";z-index:-1;background:linear-gradient(90deg,#061327c4,#0a203530 78%),linear-gradient(0deg,#0a1f34db,transparent)}
+.lodge-title{min-width:0}
+.lodge-title>span,.lodge-fund,.lodge-invite small,.lodge-nav,.lodge-tools,.lodge-invite,.lodge-actions,.duty-tile span,.shift-objective>div,.shift-objective strong,.crew-line,.plan-row,.shift-result{display:flex;align-items:center}
+.lodge-title>span,.lodge-invite small{font:800 11px/1.2 Manrope;text-transform:uppercase;letter-spacing:.12em}
+.lodge-title>span{gap:6px;color:var(--accent);margin-bottom:6px}
+.lodge-title h2{font-size:clamp(35px,8vw,53px);line-height:.98;overflow-wrap:anywhere}
+.lodge-title p{font-weight:750;font-size:13px;margin-top:6px}
+.lodge-exit{position:absolute;top:12px;right:var(--lx);width:35px;height:35px}
+.lodge-exit .icon{width:19px}
+.lodge-invite{gap:6px;margin-top:32px}
+.lodge-invite button{border-radius:12px;border:1px solid #cadcf158;color:white;background:#061727be;padding:5px 12px;min-height:49px;gap:10px;font-size:13px}
+.lodge-invite small{font-size:9px;color:#cce3fa}
+.lodge-invite b{font-size:18px;letter-spacing:.115em;line-height:1.25;display:block;user-select:text}
+.lodge-invite svg{width:18px}
+.lodge #share-room{flex:none;margin:5px var(--lx);padding:8px;background:#061425;border:1px solid #9fcbe4;border-radius:8px;user-select:text;font-size:16px}
+.lodge-tools{gap:12px;justify-content:space-between;margin:0 var(--lx);border-bottom:1px solid var(--hair);flex:none}
+.lodge-nav{gap:22px}
+.lodge-nav button{border-radius:0;color:#c8d8e8;height:50px;font-size:.95em;gap:6px}
+.lodge-nav button .icon{width:18px}
+.lodge-nav button[aria-pressed=true]{color:var(--accent)}
+.lodge-nav button[aria-pressed=true]:after{content:"";position:absolute;bottom:-1px;left:0;right:0;height:3px;background:var(--accent);border-radius:2px}
+.lodge-fund{color:#ffda86;font-size:.98em;gap:6px;white-space:nowrap}
+.lodge-pages{padding:var(--ly) var(--lx);scroll-padding-block:12px}
+.lodge-pages>div:not(:empty)+div:not(:empty),.resort-history,.lodge-card{margin-top:var(--ly)}
+.lodge-pages h3{font-weight:800;font-size:1.12em}
+.lodge-pages p,.lodge-pages small{color:var(--pale);font-weight:600;font-size:.89em;line-height:1.48}
+.shift-objective>div{gap:6px;justify-content:space-between}
+.shift-objective strong{color:var(--green);white-space:nowrap;gap:4px;font-size:.95em}
+.job-bars{margin:10px 0 8px}
+.job-bars i{height:6px;border-radius:4px;flex:1;background:#eef7ff27}
+.job-bars .filled{background:var(--green)}
+.duty-grid{margin-top:10px;display:grid;gap:9px;grid-template-columns:repeat(3,minmax(0,1fr))}
+.duty-tile{display:grid;gap:5px;text-align:left;justify-content:stretch;background:#fff1;border:1px solid #91b7ce47;padding:12px;border-radius:14px}
+.duty-tile span{gap:8px;min-width:0}
+.duty-tile svg,.crew-line svg{color:var(--role)}
+.duty-tile small,.crew-line b{display:block;text-overflow:ellipsis;white-space:nowrap;overflow:hidden}
+.duty-tile small{font-size:.8em;line-height:1.35}
+.duty-tile[aria-pressed=true]{background:#d7fd4514;border:1px solid var(--accent);box-shadow:0 0 0 1px var(--accent) inset}
+.duty-tile[aria-pressed=true] small{color:var(--accent);font-weight:800}
+.duty-tile[disabled]{opacity:.61;cursor:default}
+.duty-desc,.shift-result,.lodge-card,.debrief-note{border-radius:12px;background:#071623a6;padding:12px 14px}
+.duty-desc{margin-top:12px}
+.duty-desc b,.plan-row small{color:white}
+.shift-result,.crew-line,.plan-row{gap:13px}
+.shift-result>div,.crew-line span,.plan-row div{flex:1;min-width:0}
+.shift-result>strong{text-align:right}
+.shift-result strong small{display:block;color:#ffdf77;letter-spacing:.1em}
+.shift-result.succeeded svg,.shift-result.succeeded strong{color:var(--green)}
+.crew-line,.plan-row{padding:13px 0;border-bottom:1px solid #eff7ff21}
+.crew-line span{display:grid;gap:2px}
+.crew-line span small,.crew-line strong{font-size:.82em}
+.crew-line strong{color:var(--green);text-align:right;max-width:44%}
+.resort-history p,.project-head p,.lodge-card p{margin-top:6px}
+.resort-history div{font-size:.86em;border-left:2px solid #82ddff77;padding-left:11px;margin:10px 0;overflow-wrap:anywhere}
+.lodge-card,.lodge-actions,.crew-line{overflow-wrap:anywhere}
+.lodge-card button{margin-top:9px;margin-right:9px}
+.resort-plans{margin-top:8px}
+.plan-row>span{display:grid;place-items:center;background:#fdfcff10;border-radius:14px;width:46px;height:46px;color:#ffd779}
+.plan-row h3{font-size:1em;margin-bottom:4px}
+.plan-row button,.radio-strip button{font-size:.87em;border:1px solid #cde6ff5c;background:#ffffff0a;border-radius:12px;min-height:42px;padding:7px 10px}
+.plan-row button{min-width:83px;color:var(--accent)}
+.plan-row button[disabled]{cursor:default;color:var(--pale);opacity:.8}
+.plan-row button.voted{background:#cfff5617;border-color:var(--accent)}
+.plan-row button.built{color:var(--green);opacity:1}
+.radio-strip{display:grid;grid-template-columns:1fr 1fr;gap:7px}
+.radio-strip button{min-height:39px}
+.lodge-actions{justify-content:space-between;padding:14px var(--lx);gap:12px;border-top:1px solid #ffffff2e;background:#08182aa1}
+.lodge-actions>span{color:var(--pale);font-size:.91em}
+.lodge-actions button{min-width:45%;height:50px}
+.lodge-actions button:disabled{cursor:default}
+.lodge-actions button svg{width:18px}
+.paused .radio-strip{margin-top:0}
+.play:has(#duty:not([hidden])) #race-place{display:none}
+@media(hover:hover){
+ .duty-tile:not(:disabled):hover,.plan-row button:not(:disabled):hover,.radio-strip button:hover,.lodge-invite button:hover{background:#e7f3ff21}
+ .lodge-nav button:hover{color:#fff}
+}
+@media(max-width:550px){
+ .modal.lodge{--lx:16px;--ly:14px;font-size:14px;border-radius:20px}
+ .lodge-tools{gap:6px}
+ .lodge-nav{gap:16px}
+ .lodge-nav button{font-size:.94em;height:44px}
+ .lodge-nav button svg{display:none}
+ .lodge-top{padding-top:16px;padding-bottom:14px;gap:6px}
+ .lodge-title h2{font-size:clamp(26px,7.6vw,40px);line-height:1}
+ .lodge-title p{font-size:11px}
+ .lodge-title>span{font-size:10px}
+ .lodge-invite .share span{display:none}
+ .lodge-invite button{min-height:43px;gap:6px;padding:5px 8px;border-radius:11px}
+ .lodge-invite b{font-size:15px}
+ .lodge-exit{top:8px;width:34px;height:34px}
+ .lodge-fund{font-size:12px;gap:4px}
+ .duty-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:7px}
+ .duty-tile{padding:9px 11px;gap:3px}
+ .duty-tile span{gap:6px}
+ .duty-tile span svg{width:18px;height:18px}
+ .duty-tile span svg:nth-child(3){width:13px}
+ .duty-desc{padding:10px 12px;margin-top:9px}
+ .shift-result,.crew-line,.plan-row{gap:9px}
+ .plan-row button{min-width:69px;max-width:76px}
+ .plan-row>span{width:26px;background:transparent}
+ .lodge-actions{padding-block:11px}
+ .lodge-actions button{min-width:45%;font-size:1em;padding:7px 12px;height:46px}
+ .online-sheet .online-form{gap:10px}
+}
+@media(max-width:365px){
+ .modal.lodge{--lx:12px;--ly:11px;font-size:13px}
+ .lodge-invite button{padding-inline:6px}
+ .lodge-title p{font-size:10px}
+ .lodge-invite button svg,.lodge-fund svg{width:15px}
+ .lodge-nav{gap:12px}
+ .lodge-nav button{font-size:12px}
+ .plan-row>span{display:none}
+}
+@media(max-height:540px){
+ .modal.lodge{--ly:10px;--lx:16px;font-size:13px}
+ .lodge-top{padding-top:10px;padding-bottom:10px;align-items:center;padding-right:64px}
+ .lodge-title h2{font-size:26px}
+ .lodge-title>span{display:none}
+ .lodge-title p{font-size:11px;margin-top:2px}
+ .lodge-invite{margin-top:0}
+ .lodge-invite button,.lodge-actions button{min-height:39px;height:40px}
+ .lodge-invite button b{font-size:14px}
+ .lodge-actions{padding-block:7px}
+ .lodge-nav button{height:37px}
+ .lodge-exit{top:14px}
+ .online-form .online-photo{display:none}
+ .duty-grid{gap:7px}
+ .duty-tile{padding:9px}
+}
+.resort-history button{min-height:42px;height:auto;margin-top:12px;padding:10px 14px;font-size:13px}
+.track-progress .mate-dot{position:absolute;display:block;top:-10px;transform:translateX(-50%);width:8px;height:8px;background:var(--role);border:1px solid #122437;box-shadow:0 1px 3px #04142777;border-radius:50%;transition:left .26s linear;pointer-events:none}
+.track-progress .mate-dot.mate-back{background:#fff;opacity:.75}
+@media(max-width:475px){.track-progress .mate-dot{top:-8px;width:6px;height:6px}}

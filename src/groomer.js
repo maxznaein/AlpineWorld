@@ -19,7 +19,8 @@ const laneHalf=2.4,cellAcross=.4,cellAlong=1,shift=1000,wandOut=4.7,wandGap=18
 
 export function lane(c){
   const rng=random(c.seed*5+17),p=rng()*6.2832,q=rng()*6.2832
-  const start=max(0,c.length-shift-20),d0=start+12,d1=c.length-8
+  // On the shortest pistes the machine still starts clear of the start gate, where a crew's riders line up.
+  const start=max(36,c.length-shift-20),d0=start+12,d1=c.length-8
   // A gentle weave that stays clear of the piste edge and its chalets.
   const x=d=>c.center(d)+clamp(c.half(d)-6,0,5.6)*smooth(start+16,start+80,d)*(1-smooth(c.length-60,c.length-14,d))*(.8*sin(d*.024+p)+.2*sin(d*.063+q))
   const rows=floor((d1-d0)/cellAlong),mid=new Float64Array(rows)
@@ -228,7 +229,9 @@ function cordMap(){
 export const darkness=c=>c.m.weather===5?1:c.day?clamp(1-c.day.sun):[.2,.2,.65,.6,.65][c.m.weather]??.3
 const across=8
 export class Snowcat{
-  constructor(scene,c,run){
+  // `remote` is a crewmate's machine seen from another rider's seat: no
+  // work lights of its own and no claim on the camera.
+  constructor(scene,c,run,remote=false){
     this.c=c;this.run=run
     this.root=group(scene)
     const night=darkness(c),glow=glowMap()
@@ -253,7 +256,7 @@ export class Snowcat{
       this.cat.add(s,s.target)
       return s
     }
-    this.lights=[spot(-1.9,-24,.56,60,38),spot(.1,9,.8,24,30)]
+    this.lights=remote?[]:[spot(-1.9,-24,.56,60,38),spot(.1,9,.8,24,30)]
     // Corduroy: one row of vertices a metre, laid as the tiller moves on.
     const rows=this.rows=Math.ceil(c.length-run.lane.start)+40,n=across+1
     const g=new T.BufferGeometry(),index=new Uint16Array((rows-1)*across*6)
@@ -356,10 +359,9 @@ export class Snowcat{
   }
   // Called at the end of the ordinary ride frame: the machine stands in
   // for the rider, takes the camera and draws the frame itself.
-  frame(w,dt,r,freeze){
+  frame(w,dt,r,freeze,remote=false){
     const c=this.c,run=this.run,cam=w.camera,time=w.time,motion=freeze?0:dt
-    w.rider.root.visible=false
-    this.dusk(w.sky)
+    if(!remote){w.rider.root.visible=false;this.dusk(w.sky)}
     this.cat.position.set(r.x,r.y,-r.d)
     this.cat.rotation.set(r.pitch,-r.yaw,r.bank,'YXZ')
     this.cat.updateMatrixWorld()
@@ -390,6 +392,7 @@ export class Snowcat{
       this.dust=0
       w.fx.puff(r.x-sin(r.yaw)*4.3,r.y+.25,-r.d+cos(r.yaw)*4.3,1)
     }
+    if(remote)return false
     const fp=w.cameraMode==='eyes',far=w.cameraMode==='wide'
     this.angle=damp(this.angle??r.yaw,mix(c.direction(r.d+8),r.yaw,fp?1:.72),fp?9:2.6,motion)
     this.tilt=damp(this.tilt??0,atan((c.middle(r.d+3)-c.middle(r.d+23))/20),3,motion)

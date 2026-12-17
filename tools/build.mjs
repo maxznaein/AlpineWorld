@@ -10,7 +10,7 @@ const bundle=async()=>{
   const target='es2021'
   const {outputFiles}=await build({entryPoints:['src/main.js'],bundle:true,write:false,minify:true,target,define:{__TEST__:test?'true':'false'},legalComments:'inline'})
   const code=outputFiles[0].text.replace(/<\/script/gi,'<\\/script')
-  let style=await fs.readFile('src/style.css','utf8')
+  let style=(await Promise.all(['style','resort'].map(f=>fs.readFile('src/'+f+'.css','utf8')))).join('\n')
   const config=await fs.readFile('index.html','utf8')
   const shell=(css,script,js=code)=>config.replace('/* STYLES */',()=>css).replace('/* CONFIG */',()=>script).replace('/* GAME */',()=>js)
   const css=(await transform(style,{loader:'css',minify:true,target:'safari15'})).code

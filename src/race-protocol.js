@@ -2,7 +2,8 @@ import {clamp,mix} from './trails.js'
 export const maxRiders=6
 export const activeMs=28000
 export const pulseMs=265
-export const protocol=2
+// 4: this build's poses and co-op job reports. 2 was the 2.1 game, 3 the separate 2.5 edition.
+export const protocol=4
 export const roomCode=s=>String(s||'').trim().toUpperCase()
 export const validCode=s=>typeof s==='string'&&/^[A-HJ-NP-Z2-9]{6}$/.test(s)
 export const encodeState=r=>[
@@ -33,6 +34,11 @@ export function ranking(room){
 }
 // Interpolate between received samples. Dead reckon briefly only if the
 // next one is late. After a network gap, keep the last safe location.
+// Each rider keeps their own lane on the start line until movement arrives.
+export function startOffset(room,slot=room.self){
+  const index=room.players.findIndex(p=>p.slot===slot)
+  return index<0?0:(index-(room.players.length-1)/2)*1.38
+}
 export function samplePose(samples,at,course){
   if(!samples.length)return null
   const newest=samples[samples.length-1]

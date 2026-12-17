@@ -145,7 +145,7 @@ export class RescueRun{
 
 const orange='#f4791f',red='#c4202b',dark='#1c1f24',steel='#8f99a3',skin='#d9a27f',white='#e8eef5'
 // One of the resort's standing figures, dressed for the patrol.
-function figure(kind,jacket,trousers,helmet){
+export function figure(kind,jacket,trousers,helmet){
   const {p,c:slot,i:index}=people[kind],pos=new Float32Array(p.length),col=new Float32Array(p.length)
   for(let i=0;i<p.length;i++)pos[i]=p[i]/1000
   const tint=[jacket,trousers,helmet,...fixed.slice(3)].map(h=>new T.Color(h))
@@ -241,7 +241,7 @@ export class RescueView{
     this.from=new T.Quaternion();this.to=new T.Quaternion()
   }
   // Called at the end of the ordinary ride frame, which then draws.
-  frame(w,dt,r,freeze){
+  frame(w,dt,r,freeze,remote=false){
     const c=this.c,run=this.run,s=run.site,on=run.loaded,cam=w.camera,motion=freeze?0:dt
     this.hurt.visible=!on
     this.load.visible=on
@@ -258,7 +258,7 @@ export class RescueView{
     // A chase camera straight behind hides the sled behind the patroller,
     // so with a load on it moves out over one shoulder and looks past them.
     this.aside=damp(this.aside,on?1:0,1.8,motion)
-    if(this.aside>.002&&w.cameraMode!=='eyes'){
+    if(!remote&&this.aside>.002&&w.cameraMode!=='eyes'){
       const a=w.followAngle,k=this.aside*(w.cameraMode==='wide'?2.5:1.75)
       cam.position.x+=cos(a)*k;cam.position.z+=sin(a)*k
       cam.position.y=max(cam.position.y+.35*this.aside,c.heightAt(cam.position.x,-cam.position.z)+1.4)

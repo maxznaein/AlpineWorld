@@ -1,5 +1,6 @@
 import {ApiProblem,demand,json} from './common.js'
 import {manageRoom} from './rooms.js'
+import {manageResort,isResort} from './resorts.js'
 import {collaborate} from './studio.js'
 
 // Identity is supplied by a private service binding, never by browser headers.
@@ -16,6 +17,9 @@ export async function api(request,db,identify){
     try{data=JSON.parse(body)}catch{}
     demand(data&&typeof data==='object','Invalid message.')
     if(url.pathname==='/api/studio')return json(await collaborate(db,user,data))
+    // Invite links and the same code box work for both kinds of room.
+    if(url.pathname==='/api/resort'||url.pathname==='/api/room'&&data.op==='join'&&await isResort(db,data.code))
+      return json(await manageResort(db,user,data))
     demand(url.pathname==='/api/room','Unknown endpoint.',404)
     return json(await manageRoom(db,user,data))
   }catch(e){

@@ -8,7 +8,7 @@ import {SnowFX} from './powder.js'
 import {Rider} from './rider.js'
 import {spawn} from './physics.js'
 import {ghostState} from './goals.js'
-import {workView} from './work.js'
+import {workView,Mate} from './work.js'
 const {cos,sin,max,min,atan,abs}=Math
 export class World {
   constructor(canvas,options={}){
@@ -60,7 +60,7 @@ export class World {
     return true
   }
   clearGuests(){
-    for(const model of this.others?.values()||[])model.dispose()
+    for(const model of this.others?.values()||[]){model.mate?.dispose();model.dispose()}
     this.others=new Map()
   }
   guests(session,local){
@@ -78,13 +78,17 @@ export class World {
         this.others.set(p.slot,model)
       }
       const gap=Math.hypot(local.x-state.x,local.d-state.d)
-      model.root.visible=gap>.75&&gap<165
+      // In a co-op resort a crewmate brings their job with them, and the piste crew sits in the cab.
+      const seed=session.room.resort?.seed
+      if(seed!==undefined&&p.role&&!model.mate&&p.playing)model.mate=new Mate(this.scene,this.c,p.role,seed)
+      model.mate?.update(this,0,state,p.work,false)
+      model.root.visible=gap>.75&&gap<165&&!model.mate?.cat
       if(!model.root.visible)continue
       model.root.position.set(state.x,state.y+.012,-state.d)
       model.root.rotation.set(state.pitch,-state.yaw,state.bank,'YXZ')
       model.pose(this.time,state,'ride')
     }
-    for(const [slot,model] of this.others)if(!active.has(slot)){model.dispose();this.others.delete(slot)}
+    for(const [slot,model] of this.others)if(!active.has(slot)){model.mate?.dispose();model.dispose();this.others.delete(slot)}
   }
   // The rider's own best run, drawn translucent so it never hides the line.
   setGhost(trace,board,look){

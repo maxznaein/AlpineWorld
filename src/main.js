@@ -1,5 +1,8 @@
-import {Session,roomForm,lobby,standings} from './network.js'
-import {decodeState} from './race-protocol.js'
+import {Session,roomForm,lobby,standings,invitation,inviteCode} from './network.js'
+import {decodeState,startOffset} from './race-protocol.js'
+import {roles,checkpoint,liveTask,goal} from './resort.js'
+import {lodge,refreshLodge,radio,onlineNotice,crewMarkers} from './resort-ui.js'
+import {downloadTeamLog} from './resort-log.js'
 import {createTour} from './tour.js'
 import {createCareer,hint} from './career.js'
 import {createSaga,cut} from './saga.js'
@@ -19,7 +22,7 @@ import {medal,targets,validTrace,gap,pilot} from './goals.js'
 import {Project} from './studio.js'
 import {icon,logo} from './icons.js'
 import * as ui from './ui.js'
-import {startWork,debrief,afterDark} from './work.js'
+import {startWork,debrief,afterDark,workFor,resumeWork} from './work.js'
 
 const $=s=>document.querySelector(s)
 const view=$('#view'),pop=$('#pop'),loading=$('#loading'),canvas=$('#game'),notice=$('#toast')
@@ -70,9 +73,23 @@ async function chapterRun(r){
   if(!busy)start(true)
 }
 let session=null
+async function copyInvitation(codeOnly){
+  if(!session?.room)return
+  const code=session.room.code
+  const text=codeOnly?code:invitation(code)
+  try{
+    await navigator.clipboard.writeText(text)
+    toast(codeOnly?'Room code copied':'Invite link copied')
+  }catch{
+    const box=$('#share-room')
+    if(box){box.hidden=false;box.value=text;box.focus();box.select()}
+    toast('Select and copy the highlighted invitation.')
+  }
+}
 function leaveRoom(){
   if(!session)return
   session.leave()
+  write('room',null)
   session=null
   world.clearGuests()
   Object.assign(player,soloSelection)
@@ -80,6 +97,14 @@ function leaveRoom(){
 }
 let soloSelection=null
 function displayLobby(room){
+  if(room.resort){
+    if(!pop.querySelector('.lodge')){
+      closeAll()
+      overlay(lodge(room))
+    }
+    refreshLodge(pop,room,session.tab)
+    return
+  }
   const markup=lobby(room)
   if(dialogs.at(-1)!==markup){
     const focus=document.activeElement?.dataset?.do
@@ -93,15 +118,30 @@ function displayLobby(room){
 }
 async function receive(s,room,previous){
   if(session!==s)return
-  if(!room.starts){
-    if(previous?.starts){
+  if(!previous){
+    write('room',room.code)
+    if(room.resort)write('resort',room.code)
+    write('nickname',s.me().alias)
+  }
+  if(room.resort){
+    const status=onlineNotice(room,previous)
+    if(status)toast(status)
+  }
+  if(!room.starts||room.waiting){
+    if(previous?.starts&&!previous.waiting){
       stopRun();world.clearGuests();world.view('menu');rider=null
       setScreen('menu')
     }
     displayLobby(room)
     return
   }
-  if(!previous?.starts){
+  // The lodge has the rider's result: back inside while the others finish.
+  if(room.resort&&s.me().result&&screen==='ride'){
+    stopRun();closeAll();world.clearGuests();world.view('menu')
+    setScreen('finish');view.replaceChildren();displayLobby(room)
+    return
+  }
+  if(!previous?.starts||previous.waiting){
     const {n,r,mode,tuning}=room.course
     const me=s.me()
     const next=makeCourse(n,r,tuning,mode)
@@ -114,7 +154,7 @@ async function receive(s,room,previous){
     }catch{
       busy=false
       leaveRoom()
-      toast('The race course could not load. Returning to solo play.')
+      toast('The online course could not load. Returning to solo play.')
       await menu(true)
       return
     }finally{busy=false}
@@ -127,18 +167,30 @@ async function receive(s,room,previous){
       rider.contact=rider.jump<.035
       rider.switch=!!rider.switch
       rider.top=rider.speed
+      if(room.resort){resumeWork(work,me.work);updateHUD()}
     }
   }
   if(screen==='finish')displayLobby(room)
 }
-async function connectRoom(host){
+function onlineForm(code){
+  overlay(roomForm(course,code))
+  $('#alias').value=read('nickname','')||''
+}
+function teamSend(op,data={}){
+  if(!session?.room?.resort)return
+  return session.send(op,data).then(()=>{
+    if(op==='say')toast('Message sent to the crew')
+  }).catch(e=>toast(e.tag?e.message:'Check your connection and try again.'))
+}
+async function connectRoom(host,resort=false){
   if(session)return
   sound.unlock()
   soloSelection={n:player.n,r:player.r,mode:player.mode,board:player.board}
   const s=session=new Session({receive,rider:()=>screen==='ride'||screen==='finish'?rider:null,
-    warn:toast,lost:text=>{toast(text);menu()}})
+    work:()=>checkpoint(work),warn:toast,lost:text=>{toast(text);menu()}})
   try{
-    await s.connect(host?null:$('#code').value,$('#alias').value.trim(),player,course)
+    const name=$('#alias').value.trim()||(player.board?'Boarder ':'Skier ')+(100+Math.floor(Math.random()*900))
+    await s.connect(host?null:$('#code').value,name,player,course,resort)
   }catch(e){
     if(session===s){leaveRoom();toast(e.tag?e.message:'Could not reach the workspace.')}
   }
@@ -403,9 +455,20 @@ function overlay(key,push=true){
   view.inert=true
   if(key==='studio')project.open(pop,course,()=>menu(),toast)
   else pop.innerHTML=key==='career'?ui.career(career.view()):key==='pause'?ui.paused(course):key==='options'?ui.settings(prefs):key==='help'?ui.help():key==='credits'?ui.credits():key
+  const picture=pop.querySelector('[data-photo]')
+  if(picture){
+    const id=picture.dataset.photo
+    picture.src=window.ALPINE_ASSETS?.[id]||'./assets/'+id
+  }
   if(key==='pause'&&session){
     pop.querySelector('[data-do="restart"]').remove()
-    pop.querySelector('.sub').textContent='The race clock keeps running. Resume or leave the room.'
+    if(session.room.resort){
+      const role=roles[session.me().role]
+      pop.querySelector('.sub').textContent=role.name+' · '+role.task
+      const quit=pop.querySelector('[data-do="quit"]')
+      quit.querySelector('span').textContent='Leave resort'
+      quit.insertAdjacentHTML('beforebegin',radio()+ui.button('abandon','back','End my shift without credit','text-btn'))
+    }else pop.querySelector('.sub').textContent='The race clock keeps running. Resume or leave the room.'
   }
   if(key!=='studio')pop.querySelector('button')?.focus({preventScroll:true})
   redraw()
@@ -443,6 +506,11 @@ function event(name,value){
 }
 function end(){
   if(session){
+    if(session.room.resort){
+      session.finalWork=checkpoint(work)
+      // A job lost on the hill never reaches the base, so it is handed back.
+      if(rider.d<course.length)teamSend('abandon')
+    }
     stopRun()
     setScreen('finish')
     view.innerHTML=''
@@ -509,13 +577,18 @@ function start(inStory=false){
   brief=job?career.view().item:null
   warned=false
   rider=spawn(course,player.board)
+  const resort=session?.room?.resort
+  if(session){
+    rider.x=startOffset(session.room)
+    rider.y=rider.ground=course.heightAt(rider.x,0)
+  }
   // A story job rides on the form the story has left in the legs, and a childhood one at a child's size.
   if(job)rider.form=career.fitness()
   // Where a job stops short of the finish, the bar and the counters measure to there.
   ends=brief?.until?{d:course.length*brief.until,gates:course.gates.filter(g=>g.d<course.length*brief.until).length}:null
   world.riderScale=brief?.small||1
   view.classList.remove('blackout')
-  work=startWork(brief?.work||duty,course,rider)
+  work=startWork(resort?workFor(session.me().role):brief?.work||duty,course,rider,resort?.seed)
   world.setWork(work)
   const saved=prefs.ghost&&!session&&course.mode!=='park'&&course.mode!=='free'?read('ghost.'+recordKey(course,player.mode,player)):null
   pace=validTrace(saved)?{trace:saved,i:0,owed:penalty*Math.max(0,Math.round(((record(course)||0)-(saved.length-1)/10)/penalty))}:null
@@ -524,13 +597,44 @@ function start(inStory=false){
   view.innerHTML=ui.hud(course,player.board,prefs)
   runAbort=new AbortController()
   runControls=controls($('#surface'),ready,()=>false,runAbort.signal)
-  runUI={surface:$('#surface'),bar:$('.track-progress'),clock:$('#clock'),gates:$('#counter'),notify:$('#notify'),launch:$('#launch'),speed:$('#speed'),delta:$('#delta'),snow:$('#underfoot')}
+  if(session)$('#surface').insertAdjacentHTML('beforeend','<div id="race-place"></div><div id="opponents" aria-hidden="true"></div>')
+  runUI={place:$('#race-place'),tags:$('#opponents'),surface:$('#surface'),bar:$('.track-progress'),clock:$('#clock'),gates:$('#counter'),notify:$('#notify'),launch:$('#launch'),speed:$('#speed'),delta:$('#delta'),snow:$('#underfoot')}
   alertUntil=0
   resetClock()
   updateHUD()
 }
+// A name over every other rider in view: who it is, their job and how far.
+function raceLabels(){
+  if(!session||!runUI?.tags)return
+  const {tags}=runUI,room=session.room,present=new Set()
+  for(const p of room.players){
+    if(p.slot===room.self||!p.active)continue
+    const node=world.others?.get(p.slot)?.root
+    if(!node?.visible)continue
+    const point=node.position.clone()
+    point.y+=2.22
+    point.project(world.camera)
+    if(point.z<0||point.z>=1||Math.abs(point.x)>.9||Math.abs(point.y)>.74)continue
+    present.add(p.slot)
+    let tag=Array.from(tags.children).find(e=>e.dataset.slot===p.slot)
+    if(!tag){
+      tag=document.createElement('span')
+      tag.dataset.slot=p.slot
+      tags.append(tag)
+    }
+    tag.textContent=p.alias+(room.resort&&p.role?' · '+roles[p.role].short:'')+' · '+Math.round(Math.hypot(rider.x-node.position.x,rider.d+node.position.z))+' m'
+    tag.style.transform='translate(-50%,-100%) translate('+((point.x+1)*world.width*.5)+'px,'+((1-point.y)*world.height*.5)+'px)'
+  }
+  for(const tag of Array.from(tags.children))if(!present.has(tag.dataset.slot))tag.remove()
+}
 function updateHUD(){
   const r=rider,c=course,h=runUI
+  const resort=session?.room.resort
+  if(resort&&h.place&&(!h.lastPlace||r.time-h.lastPlace>.14)){
+    h.lastPlace=r.time
+    crewMarkers(h.bar,session.room)
+    h.place.textContent=roles[session.me().role].short+' · '+(resort.opened>=resort.day?'Piste open':'Team '+Math.min(resort.today.length,goal)+'/'+goal)
+  }
   const speed=Math.round(r.speed*3.6)
   h.speed.textContent=speed
   h.speed.parentElement.style.setProperty('--sweep',Math.min(260,speed*2.22)+'deg')
@@ -583,7 +687,20 @@ function action(str){
   if(busy)return
   if(roamAction(key,a))return
   switch(key){
-    case 'rooms':if(window.ALPINE_WORKSPACE)overlay(roomForm(course));break
+    case 'rooms':if(window.ALPINE_WORKSPACE)onlineForm(read('room','')||read('resort',''));break
+    case 'host-resort':connectRoom(true,true);break
+    case 'lodge':
+      if(session?.room.resort&&['shift','works','mates'].includes(a)){
+        session.tab=a;refreshLodge(pop,session.room,a)
+      }
+      break
+    case 'role':teamSend('role',{role:a});break
+    case 'build':teamSend('vote',{project:a==='none'?null:a});break
+    case 'drop':case 'abandon':teamSend(key);break
+    case 'say':teamSend('say',{line:+a});break
+    case 'team-log':downloadTeamLog(session,pop.querySelector('[data-do="team-log"]'),toast);break
+    case 'story-choice':teamSend('choice',{choice:a,revision:+b});break
+    case 'invite':case 'copy-code':copyInvitation(key==='copy-code');break
     case 'host':case 'join':connectRoom(key==='host');break
     case 'ready':case 'launch':case 'rematch':
       session?.send(key==='launch'?'start':key,{ready:!session.me().ready}).catch(e=>toast(e.message));break
@@ -696,7 +813,7 @@ function frame(t){
     sound.update(rider,true)
     if(rider.ended)end()
   }
-  if(session?.room?.starts&&screen==='ride')world.guests(session, rider)
+  if(session?.room?.starts&&screen==='ride'){world.guests(session, rider);raceLabels()}
   world.frame(freeze?0:delta,rider,freeze)
   if(screen==='lift'&&world.liftDone)action(liftNext)
 }
@@ -722,6 +839,8 @@ async function boot(){
     syncSettings()
     await project.sync()
     await menu()
+    // An invite link opens the code box filled in. Joining is still a tap.
+    if(window.ALPINE_WORKSPACE&&inviteCode()&&!busy)onlineForm(inviteCode())
     requestAnimationFrame(loop)
   }catch(e){fail('AlpineWorld needs WebGL 2. Use a recent version of Safari, Chrome, Firefox or Edge with graphics acceleration enabled.',e)}
 }
@@ -743,6 +862,9 @@ if(__TEST__)window.testGame={simulateStory(){
   }
   if(rider.ended)end()
   return {ended:rider.ended,view:career.view()}
+},stepJob(){
+  // One tick of the job's own scripted rider, for a co-op seat that has to keep real time.
+  if(work&&!rider.ended&&countdown<=0)work.tick(rider,course,work.pilot(rider),step,true,event)
 },async work(kind,n=player.n,r=player.r,day=player.day){
   // Start a free ride on that run with a work task, as a story job with `work` would.
   night=day==='night'

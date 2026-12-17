@@ -1,4 +1,4 @@
-import {gearFor,encodeState,decodeState,ranking,protocol,roomCode,pulseMs} from './race-protocol.js'
+import {gearFor,encodeState,decodeState,ranking,protocol,roomCode,pulseMs,validCode} from './race-protocol.js'
 import {modal,button} from './ui.js'
 import {modes} from './config.js'
 import {mountains} from './trails.js'
@@ -16,14 +16,35 @@ export async function post(path,data){
   } finally {clearTimeout(timer)}
 }
 
-export function roomForm(c){
-  return modal('Race room',`<div class="scroll atlas">
-    <p>Host ${c.m.name} · ${c.name} · ${modes[c.mode]} or join a friend. Up to six riders.</p>
-    <label>Rider name<input id="alias" maxlength="21" value="Rider" autocomplete="off"></label>
-    ${button('host','plus','Create room','primary')}
-    <label>Room code<input id="code" maxlength="6" placeholder="ABC234" autocapitalize="characters" autocomplete="off"></label>
-    ${button('join','enter','Join or reconnect','glass')}
-    </div>`,'','quit')
+export function invitation(code,href=location.href){
+  if(!validCode(code))return ''
+  const url=new URL(href)
+  url.search='';url.hash=''
+  url.searchParams.set('room',code)
+  return url.href
+}
+export function inviteCode(href=location.href){
+  const code=roomCode(new URL(href).searchParams.get('room'))
+  return validCode(code)?code:''
+}
+export function roomForm(c,code=''){
+  const recent=validCode(code)?code:''
+  return modal('Play online',`<div class="scroll atlas online-form">
+    <p>Up to six people in your workspace can ski or snowboard together.</p>
+    <label>Rider name<input id="alias" maxlength="21" placeholder="Your nickname" autocomplete="off"></label>
+    <label>Room code
+      <span class="join-line"><input id="code" value="${recent}" maxlength="6" placeholder="ABC234" autocapitalize="characters" spellcheck="false" autocomplete="off">
+      ${button('join','enter',recent?'Reconnect':'Join',recent?'primary':'glass')}</span>
+    </label>
+    <div class="or-host"><span>Or host a room</span></div>
+    <div class="postcard online-photo"><img alt="" data-photo="${c.m.id}.webp">
+      <div><small>${c.m.name} · ${c.tuning.powder} cm fresh</small><h3>${c.name}</h3></div>
+    </div>
+    ${button('host-resort','peak','Create co-op resort','primary')}
+    <small>Choose jobs, open pistes and improve a shared resort. Keep your code to return for the next shift.</small>
+    ${button('host','flag','Create race room','glass')}
+    <small>${modes[c.mode]} · Race together on the selected piste.</small>
+    </div>`,'online-sheet','quit')
 }
 
 export class Session{
@@ -33,7 +54,9 @@ export class Session{
     this.pending=Promise.resolve()
     this.clock=0
   }
-  async connect(code,alias,player,c){
+  async connect(code,alias,player,c,cooperative=false){
+    this.path=cooperative?'resort':'room'
+    if(code!==null&&!validCode(roomCode(code)))throw Object.assign(new Error('Enter a valid six-character code.'),{tag:'invalid'})
     await this.send(code===null?'create':'join',{code:roomCode(code),alias,gear:gearFor(player),
       course:{n:c.mountain,r:c.route,mode:c.mode,tuning:c.tuning}})
   }
@@ -43,16 +66,25 @@ export class Session{
       const old=this.room
       const data={op,protocol,code:old?.code,round:old?.round,ticket:old?.ticket,seq:(old?.seq||0)+1,...extra}
       const sent=Date.now()
-      const room=await post('room',data)
+      const room=await post(this.path,data)
+      if(room.resort)this.path='resort'
       if(this.closed){
-        if(room.ticket)post('room',{op:'leave',protocol,code:room.code,ticket:room.ticket}).catch(()=>{})
+        if(!old&&room.ticket)post(this.path,{op:'leave',protocol,code:room.code,ticket:room.ticket}).catch(()=>{})
         return
       }
       const delay=Date.now()-sent
       this.received=Date.now()
-      this.clock=room.clock-sent-delay/2
+      const skew=room.clock-sent-delay/2
+      this.clock=old?this.clock*.84+skew*.16:skew
       this.room=room
-      if(!old||old.round!==room.round)this.samples.clear()
+      if(!old||old.round!==room.round){
+        this.samples.clear()
+        this.finalWork=null
+        this.tab='shift'
+      }
+      for(const slot of this.samples.keys()){
+        if(!room.players.some(p=>p.slot===slot&&p.active))this.samples.delete(slot)
+      }
       for(const p of room.players){
         if(!p.pose||p.slot===room.self)continue
         const samples=this.samples.get(p.slot)||[]
@@ -70,26 +102,39 @@ export class Session{
     this.pending=request.catch(()=>{})
     return request
   }
+  async history(room=this.room){
+    const after=room.resort.eventId,entries=[]
+    while(entries.length<after){
+      if(this.closed)throw Error('Left the resort.')
+      const page=await post('resort',{op:'history',protocol,code:room.code,ticket:room.ticket,after:entries.length})
+      const next=page.events.filter(e=>e.id<=after)
+      if(!next.length||next[0].id!==entries.length+1)throw Error('History unavailable.')
+      entries.push(...next)
+    }
+    return entries
+  }
   schedule(){
     if(this.closed)return
     this.timer=setTimeout(async()=>{
       if(this.closed)return
       try{
         const r=this.hooks.rider(),me=this.me()
-        if(this.room.starts&&r&&this.remaining()<=0&&!me.result){
+        if(this.room.starts&&!this.room.waiting&&r&&this.remaining()<=0&&!me.result){
           const pose=encodeState(r)
-          const finish=r.ended?{top:r.top,air:r.maxAir}:null
-          if(finish)pose[0]=Math.max(pose[0],-this.remaining())
-          await this.send('move',{pose,finish})
+          // A co-op job that failed ends above the base. That is not a finish.
+          const finish=r.ended&&(!this.room.resort||r.d>=this.room.course.length)?{top:r.top,air:r.maxAir}:null
+          if(finish&&!this.room.resort)pose[0]=Math.max(pose[0],-this.remaining())
+          const work=this.room.resort?this.finalWork||this.hooks.work(r):undefined
+          await this.send('move',{pose,finish,work})
         }else await this.send('pulse')
         this.offline=false
       }catch(e){
-        if(e.tag==='lost'||e.tag==='upgrade'){this.hooks.lost(e.message);return}
+        if(e.tag==='lost'||e.tag==='upgrade'||e.tag==='room'){this.hooks.lost(e.message);return}
         if(!this.offline)this.hooks.warn(e.tag?e.message:'Connection interrupted. Retrying…')
         this.offline=true
       }
       this.schedule()
-    },this.offline?1800:this.room.starts?pulseMs:850)
+    },this.offline?1800:this.room.starts&&!this.room.waiting&&!this.me().result?pulseMs:850)
   }
   me(){return this.room.players.find(p=>p.slot===this.room.self)}
   remaining(){return (this.room.starts-Date.now()-this.clock)/1000}
@@ -97,7 +142,7 @@ export class Session{
     this.closed=true
     clearTimeout(this.timer)
     const r=this.room
-    if(r)post('room',{op:'leave',protocol,code:r.code,ticket:r.ticket}).catch(()=>{})
+    if(r)post(this.path,{op:'leave',protocol,code:r.code,ticket:r.ticket}).catch(()=>{})
   }
 }
 
@@ -108,7 +153,12 @@ export function lobby(room){
   const done=ready.every(p=>p.result)
   return modal(room.starts?'Standings':'Room '+room.code,`<div class="scroll atlas">
     <p>${m.name} · ${m.runs[r][0]} · ${modes[mode]} · Round ${room.round}</p>
-    <div id="racers"></div>
+    ${!room.starts?`<div class="room-share">
+      ${button('invite','link','Copy invite link','glass')}
+      ${button('copy-code','copy','Copy code','glass')}</div>
+      <input id="share-room" hidden readonly aria-label="Room invitation">
+      <div class="race-snow">${ready.length} / 6 riders · ${room.course.tuning.powder} cm fresh · ${room.course.tuning.pitch}% pitch</div>`:''}
+    <div id="racers" aria-live="polite"></div>
     ${!room.starts?button('ready','check',me.ready?'Ready ✓ · Undo':'Ready','glass'):''}
     ${room.host?button(room.starts?'rematch':'launch','play',room.starts?'Rematch':'Start together','primary',
       (room.starts?done:ready.length>=2&&ready.every(p=>p.ready))?'':'disabled'):''}
@@ -126,5 +176,5 @@ export function standings(root,room){
     row.textContent=(i+1)+'. '+p.alias+(p.slot===room.self?' (you)':'')+' · '+(p.gear.board?'Board':'Skis')+' · '+status
     return row
   })
-  list.replaceChildren(...lines)
+  if(lines.length!==list.children.length||lines.some((line,i)=>list.children[i].textContent!==line.textContent))list.replaceChildren(...lines)
 }

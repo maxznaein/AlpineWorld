@@ -6,7 +6,7 @@ import {fileURLToPath} from 'node:url'
 import {api} from './api.js'
 export function database(path=':memory:'){
   const sqlite=new DatabaseSync(path)
-  for(const name of ['0000_race_rooms','0001_studio'])
+  for(const name of ['0000_race_rooms','0001_studio','0002_resort'])
     sqlite.exec(readFileSync(new URL('../drizzle/'+name+'.sql',import.meta.url),'utf8'))
   const prepare=text=>({bind(...args){
     const stmt=sqlite.prepare(text)

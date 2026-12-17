@@ -18,14 +18,14 @@ function validateGear(raw){
   }
   return {board:raw.board,look}
 }
-function snapshot(input){
+export function snapshot(input){
   demand(input&&Number.isInteger(input.n)&&Number.isInteger(input.r)&&validCourse(input.n+'-'+input.r)&&Object.hasOwn(modes,input.mode),'Select a piste and race type.')
   const {n,r,mode}=input
   const tuning=settingsFor(mountains[n],input.tuning)
   const course=makeCourse(n,r,tuning,mode)
   return {n,r,mode,tuning,length:course.length,gates:course.gates.length}
 }
-function profile(actor,incoming){
+export function profile(actor,incoming){
   const alias=str(incoming.alias||actor.label,21)
   demand(!/[\u0000-\u001F\u007F<>@]/.test(alias),'Use a short rider name without email addresses or symbols.')
   return {alias,gear:JSON.stringify(validateGear(incoming.gear)),slot:token(8),ticket:token(17)}
@@ -66,7 +66,7 @@ export async function manageRoom(db,actor,p,now=Date.now()){
     code=token(6);ticket=who.ticket
     const res=await db.batch([
       sql(db,'DELETE FROM race_rooms WHERE expires<?',now),
-      sql(db,'INSERT INTO race_rooms(code,course,host_id,created,expires) VALUES(?,?,?,?,?)',code,course,actor.id,now,now+lifetime),
+      sql(db,'INSERT INTO race_rooms(code,course,host_id,created,expires) SELECT ?,?,?,?,? WHERE NOT EXISTS(SELECT 1 FROM resort_rooms WHERE code=?)',code,course,actor.id,now,now+lifetime,code),
       sql(db,'INSERT INTO racers(room,user_id,slot,ticket,alias,gear,joined,ping,ready) VALUES(?,?,?,?,?,?,?,?,1)',code,actor.id,who.slot,ticket,who.alias,who.gear,now,now),
       read(db,actor,code,ticket,now)
     ])

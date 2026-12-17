@@ -29,7 +29,7 @@ export const medalTag=(i,text='')=>i>=0?`<i class="medal medal-${i}" title="${me
 const next=(action,label,ic='right')=>button(action,ic,label,'glass next')
 export const soundBtn=settings=>circle('sound',settings.sound?'sound':'mute',settings.sound?'Mute audio':'Turn sound on')
 export const header=settings=>`<header>${logo}<nav>
-  ${window.ALPINE_WORKSPACE?button('rooms','flag','Race room','glass studio-link','aria-label="Race room"'):''}
+  ${window.ALPINE_WORKSPACE?button('rooms','studio','Online','glass studio-link','aria-label="Play online"'):''}
   ${button('career','medal','Story','glass studio-link','aria-label="Story · Fall Line"')}
   ${button('studio','studio','Studio','glass studio-link','aria-label="Open project studio"')}
   ${soundBtn(settings)}${circle('options','settings','Settings')}
