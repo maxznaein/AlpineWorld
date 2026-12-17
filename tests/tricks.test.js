@@ -5,6 +5,12 @@ import {spawn,step,still,tick} from '../src/physics.js'
 import {name,grade,score,land,limits,help} from '../src/tricks.js'
 import {targets} from '../src/goals.js'
 import {worth,hint} from '../src/trick-view.js'
+import {shiftScene} from '../src/resort-ui.js'
+import {shiftPay} from '../src/resort.js'
+import {encodeState} from '../src/race-protocol.js'
+import {shots} from '../src/audio-mix.js'
+import {Rider,defaultSkier} from '../src/rider.js'
+import {Vector3} from 'three'
 
 // Ride a park run to its big kicker, tucked for the last 120 m. Inputs at
 // the lip (`lip`: 'tuck' or 'brake', with `steer`), then `steer` held for
@@ -55,6 +61,33 @@ test('a straight air off the big kicker is safe on every park, on skis and a boa
     assert.ok(style.clean&&style.points>0&&r.falls===0)
   }
 })
+// The touchdown past the big kicker's lip: how far out, against the
+// bottom of the landing, and how hard (r.land as physics.js sets it).
+function touchdown(n,i,{tuck=true,board=false}={}){
+  const c=makeCourse(n,i,{},'park'),K=c.kicker,r=spawn(c,board),u=still()
+  let hit=null
+  for(let k=0;k<90000&&!r.ended&&!hit;k++){
+    const before=K.d-r.d
+    u.tuck=tuck&&before>3&&before<120
+    tick(r,c,u,step,true,(e,v)=>{if(e==='land'&&r.d>K.d)hit={dz:r.d-K.d,land:r.land,air:v,bottom:K.bottom}})
+  }
+  return hit
+}
+test('a straight air off the big kicker comes down on the landing, not on the flat beyond it',()=>{
+  let soft=0,all=0
+  for(let n=0;n<mountains.length;n++)for(let i=0;i<5;i++){
+    // Tucked all the way down the in-run, as fast as a rider comes.
+    const fast=touchdown(n,i)
+    assert.ok(fast.dz<fast.bottom-5,mountains[n].name+' '+i+': '+fast.dz.toFixed(1)+' of '+fast.bottom.toFixed(1))
+    assert.ok(fast.air>.9)
+    all++;soft+=Number(fast.land<.72)
+    // Just riding down it: a soft landing every time.
+    const easy=touchdown(n,i,{tuck:false,board:(n+i)%2===1})
+    assert.ok(easy.dz<easy.bottom-5&&easy.land<.72,mountains[n].name+' '+i+' '+easy.land.toFixed(2))
+  }
+  // 2.8 landed nine in 45 of the tucked airs softly, most on the run-out.
+  assert.ok(soft>=.75*all,soft+' of '+all)
+})
 test('a flat 360 lands clean when the spin is let go in time, and is named for what happened',()=>{
   const {style}=kicker(0,1,{steer:1,hold:.7})
   assert.equal(style.name,'360')
@@ -66,7 +99,7 @@ test('a flat 360 lands clean when the spin is let go in time, and is named for w
   assert.equal(one.name,'180')
 })
 test('a cork 720 is possible off the big kicker at a good speed, and its name and points are right',()=>{
-  for(const [n,i,board] of [[0,1,false],[2,1,true],[5,2,false]]){
+  for(const [n,i,board] of [[0,1,false],[2,1,true],[5,1,false]]){
     const {style,r}=kicker(n,i,{lip:'tuck',steer:1,hold:1.55,board})
     assert.equal(style.name,'Cork 720',mountains[n].name)
     assert.equal(style.axis,'cork')
@@ -134,6 +167,33 @@ test('a flip off a little hop cannot come round in time: a fall, named as an att
   assert.equal(style.points,0)
   assert.ok(r.falls>=1)
 })
+test('a flip that lands short eases upright over a few frames instead of snapping',()=>{
+  // The bailed back flip off a little hop: about half way over at the snow.
+  const c=makeCourse(3,4,{},'park'),r=spawn(c,false),u=still(),a=new Rider(null,false,defaultSkier,null)
+  const up=new Vector3()
+  let popped=false,landedAt=null,atSnow=0,jump=0,last=0,settled=null
+  for(let k=0;k<90000&&!r.ended;k++){
+    u.jump=!popped&&r.d>60;popped||=u.jump
+    u.brake=!r.contact&&r.air<.05
+    const was=r.contact
+    tick(r,c,u,step,true)
+    a.pose(r.time,r,'ride')
+    // How far the figure is tipped over, as drawn.
+    const shown=Math.acos(Math.min(1,up.set(0,1,0).applyQuaternion(a.spinGroup.quaternion).y))
+    if(popped&&!was&&r.contact&&landedAt===null){landedAt=r.time;atSnow=shown}
+    if(popped&&r.air<.5)jump=Math.max(jump,Math.abs(shown-last))
+    if(landedAt!==null&&shown<.01&&settled===null)settled=r.time-landedAt
+    last=shown
+    if(landedAt!==null&&r.time-landedAt>1)break
+  }
+  assert.ok(jump<.4,'no snap: '+jump.toFixed(2)+' rad in one frame')
+  assert.ok(atSnow>1,'still well over at the snow: '+atSnow.toFixed(2))
+  assert.ok(settled!==null&&settled<.6,'upright again soon: '+settled)
+  // Off the snow and back in the menu nothing is left turned over.
+  a.pose(0,null,'menu')
+  assert.ok(up.set(0,1,0).applyQuaternion(a.spinGroup.quaternion).y>.999)
+  a.dispose()
+})
 const fake=(over={})=>({air:1.5,spin:0,flip:0,axis:0,grab:0,grabTime:0,grabKind:0,fromSwitch:false,peak:3,points:0,spins:0,grabs:0,falls:0,time:10,airAt:8.5,tech:4,...over})
 test('names say what happened: axis, degrees, doubles, grabs and switch',()=>{
   const n=o=>name({axis:0,degrees:0,flips:0,grab:'',switch:false,...o})
@@ -182,9 +242,98 @@ test('the style event keeps its old fields and adds the new ones; outside the pa
   const r=fake({grabTime:.4,grab:.9}),free=land(r,{mode:'free'},false)
   assert.equal(free.points,0)
   assert.equal(r.points,0)
-  assert.equal(free.landing,'sketchy','outside the park a late grab is a stagger, never a fall')
-  assert.ok(worth(free)&&!worth({...free,landing:'clean',grab:'',scored:false}))
-  assert.equal(hint(free),'Let go of the grab before you land')
+  assert.equal(free.landing,'clean','outside the park a hand on the skis at the snow costs nothing, as in 2.7')
+  assert.equal(free.late,false)
+  assert.ok(free.grab,'the grab is still named')
+  assert.ok(worth(free)&&!worth({...free,grab:'',scored:false}))
+  assert.equal(hint(free),'')
+  // In the park it is still a fall.
+  assert.equal(land(fake({grabTime:.4,grab:.9}),{mode:'park'},false).landing,'fall')
+})
+test('racers tucked over the rolls never stagger: no sketchy landings or falls outside the park',()=>{
+  let reached=0,landings=0
+  for(const mode of ['downhill','cross','race','free'])for(let n=0;n<mountains.length;n+=2)for(const i of [0,2]){
+    const c=makeCourse(n,i,{},mode),r=spawn(c,false),u=still()
+    u.tuck=true
+    let most=0
+    for(let k=0;k<200000&&!r.ended;k++){
+      tick(r,c,u,step,true,(e,v)=>{
+        if(e!=='style')return
+        landings++
+        assert.equal(v.landing,'clean',mode+' '+c.name)
+        assert.equal(v.points,0)
+      })
+      most=Math.max(most,r.grab)
+    }
+    reached+=Number(most>.6)
+    assert.equal(r.falls,0,mode+' '+c.name)
+  }
+  // The hands did go down for the skis over the rolls, as they always have.
+  assert.ok(reached>3&&landings>20,reached+' '+landings)
+})
+test('checking speed with the brake down the in-run is a straight air, not a backflip into the snow',()=>{
+  for(const cap of [9,15])for(let n=0;n<mountains.length;n++)for(let i=0;i<5;i++){
+    const c=makeCourse(n,i,{},'park'),K=c.kicker,r=spawn(c,false),u=still()
+    let style=null
+    for(let k=0;k<90000&&!r.ended&&!style;k++){
+      const before=K.d-r.d
+      // Brake whenever over the cap on the snow; let go in the air.
+      u.brake=r.contact&&before<150&&before>-2&&r.speed>cap
+      tick(r,c,u,step,true,(e,v)=>{if(e==='style'&&r.d>K.d)style=v})
+    }
+    assert.equal(style.name,'Straight air',mountains[n].name+' '+i+' at '+cap)
+    assert.equal(r.falls,0)
+  }
+})
+test('on the co-op park line, a free ride scores its jumps for the air bonus',()=>{
+  const c=shiftScene({n:0,r:1,tuning:{jumps:150},mode:'free',park:true}),r=spawn(c,false),u=still()
+  assert.equal(c.mode,'free')
+  assert.ok(c.park)
+  assert.equal(shiftScene({n:0,r:1,tuning:{},mode:'free'}).park,false)
+  const styles=[]
+  for(let k=0;k<200000&&!r.ended;k++){
+    // An ollie at each roll.
+    u.jump=r.contact&&c.rolls.some(roll=>roll.d-r.d>0&&roll.d-r.d<1.2)
+    tick(r,c,u,step,true,(e,v)=>{if(e==='style')styles.push(v)})
+  }
+  assert.ok(styles.length>2&&styles.every(v=>v.scored))
+  const pose=encodeState(r)
+  assert.ok(r.points>0&&pose[19]===r.points,String(r.points))
+  const job={role:'school',stars:3,success:true,detail:'40 turns',credits:55}
+  assert.ok(shiftPay(job,{park:true},pose[19]).credits>55)
+  // Off the park line nothing is scored, as before.
+  const plain=makeCourse(0,1,{jumps:150},'free'),q=spawn(plain,false)
+  for(let k=0;k<200000&&!q.ended;k++){u.jump=q.contact&&plain.rolls.some(roll=>roll.d-q.d>0&&roll.d-q.d<1.2);tick(q,plain,u,step,true,()=>{})}
+  assert.equal(q.points,0)
+})
+test('the landing sound follows the grade, and plain air outside the park adds nothing to its thump',()=>{
+  const kinds=v=>shots('style',v).map(s=>s[0]+':'+s[1]).join(' ')
+  const bite=kinds({clean:true,late:false,landing:'clean',scored:true})
+  const scrape=kinds({clean:true,late:false,landing:'sketchy',scored:true})
+  assert.match(bite,/burst:highpass/)
+  assert.match(scrape,/clip:knock/,'a sketchy landing scrapes, though the rider stayed up')
+  assert.doesNotMatch(scrape,/highpass/)
+  assert.equal(kinds({clean:false,late:false,landing:'fall',scored:true}),scrape)
+  // Every roll in a race: the land thump alone, as in 2.7.
+  assert.equal(shots('style',{clean:true,late:false,landing:'clean',scored:false,grab:''}).length,0)
+  // A grab shown outside the park still bites.
+  assert.equal(kinds({clean:true,landing:'clean',scored:false,grab:'Indy'}),bite)
+  // The older shape still works.
+  assert.equal(kinds({clean:true}),bite)
+  assert.equal(kinds({clean:false}),scrape)
+  // A whole skier-cross run tucked over the rollers: never a scrape, and
+  // nothing but the thump unless a grab is called out.
+  let quiet=0
+  for(const tuck of [true,false]){
+    const c=makeCourse(0,2,{},'cross'),r=spawn(c,false),u=still()
+    u.tuck=tuck
+    for(let k=0;k<200000&&!r.ended;k++)tick(r,c,u,step,true,(e,v)=>{
+      if(e!=='style')return
+      const s=kinds(v)
+      if(v.grab)assert.equal(s,bite);else{assert.equal(s,'');quiet++}
+    })
+  }
+  assert.ok(quiet>3,String(quiet))
 })
 test('tricks are deterministic: the same inputs give the same run',()=>{
   const a=kicker(4,1,{lip:'tuck',steer:-1,hold:1.1}),b=kicker(4,1,{lip:'tuck',steer:-1,hold:1.1})

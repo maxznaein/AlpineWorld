@@ -119,9 +119,12 @@ export function shots(name,v,r){
     case 'fall':return [['thump',66,40,.22,.24,0],['thump',56,36,.15,.2,.17],['thump',50,32,.1,.2,.4],['burst','lowpass',900,.6,.14,.5,.02],['burst','lowpass',700,.6,.08,.6,.36]]
     case 'tree':return [['clip','knock',.22,.8,0],['thump',110,60,.2,.18,0],['burst','bandpass',1900,.6,.07,.9,.06]]
     case 'style':{
+      // Plain air outside the park already has its landing thump.
+      if(v&&!v.scored&&v.landing==='clean'&&!v.grab)return []
       // A clean landing is one crisp bite of the edges; a sketchy one
-      // scrapes and the skis or board clatter.
-      if(v&&v.clean&&!v.late)return [['burst','highpass',4200,.7,.07,.08,0],['thump',95,55,.06,.1,0]]
+      // scrapes and the skis or board clatter. The grade, when it is sent,
+      // says which (`clean` only means the rider stayed up).
+      if(v&&(v.landing?v.landing==='clean':v.clean&&!v.late))return [['burst','highpass',4200,.7,.07,.08,0],['thump',95,55,.06,.1,0]]
       return [['burst','bandpass',900,.8,.14,.5,0],['clip','knock',.12,1.3,.06],['clip','knock',.07,1.1,.17]]
     }
     case 'grab':return [['clip','rustle',.05,1,0]]
