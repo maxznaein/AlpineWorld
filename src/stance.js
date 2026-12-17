@@ -63,7 +63,7 @@ export function read(r,k={}){
   k.elapsed=r?.time||0
   k.sit=r?.sit||0
   // Pushing with the poles: out of the start, and on the flat at walking pace.
-  const crawl=r&&r.contact!==false&&!r.board&&!r.ended?(1-smooth(1.2,4.6,r.speed))*smooth(.6,1.4,r.time)*(1-k.brake)*(1-k.plough)*(1-k.sit):0
+  const crawl=r&&r.contact!==false&&!r.board&&!r.ended?smooth(.15,.6,r.speed)*(1-smooth(1.2,4.6,r.speed))*smooth(.6,1.4,r.time)*(1-k.brake)*(1-k.plough)*(1-k.sit):0
   k.stroke=max(r?.pumping||0,crawl)*(1-.74*abs(k.edge))
   k.plant=sin(k.elapsed*(r?.pumping>.05?7.82:5.2)-.57)
   k.skew=(r?.skid||0)*k.reversed

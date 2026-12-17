@@ -307,7 +307,7 @@ class BoardView{
       hero.firstPerson(false)
       hero.root.position.set(x,y+.012,-d)
       hero.root.rotation.set(.2*sit+.1*late*sin(9*m.since),PI+(k==='hold'||k==='back'?-.35:0)+.03*sin(time*.7),.12*late*sin(7*m.since),'YXZ')
-      hero.pose(time,{...world.idle,speed:0,time,tuck:.25*sit,land:sit,bump:sit,terrainLoad:sit,contact:true},'ride')
+      hero.pose(time,{...world.idle,speed:0,time,tuck:.25*sit,land:sit,bump:sit,terrainLoad:sit,contact:true,sit},'ride')
       if(set!==cam.aspect){
         set=cam.aspect
         const tall=cam.aspect<.89,cw=tall?3.3:4.5,cu=tall?7.6:5.3

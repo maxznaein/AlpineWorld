@@ -197,6 +197,7 @@ export class World {
     this.lift.update(time,r.d,air)
     hero.root.visible=true
     hero.root.scale.setScalar(ride&&this.riderScale||1)
+    if(this.fx?.tracks)this.fx.tracks.scale=ride&&this.riderScale||1
     hero.firstPerson(ride&&this.cameraMode==='eyes')
     if(this.shade){
       const past=ride&&r.time>0?ghostState(this.pace,r.time,c,this.pacer??={}):null
