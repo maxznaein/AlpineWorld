@@ -231,13 +231,14 @@ export function help(){
   const row=(ic,title,txt,key)=>`<div class="help-row">${icon(ic)}<span><b>${title}</b><small>${txt}</small></span><kbd>${key}</kbd></div>`
   return modal('How to play',`
     <div class="scroll guide">
-      ${row('drag','Carve','Press left or right. Slide between them, or drag anywhere on the snow.','← → / A D')}
+      ${row('drag','Carve','Put your left thumb on the stick and slide it: a little for a gentle turn, all the way for a hard one. Holding one side without sliding is a full turn. You can also drag anywhere on the snow.','← → / A D')}
       ${row('tuck','Tuck','Hold for a faster descent. Steering gets wider.','↑ / W')}
       ${row('brake','Brake','Hold to slow down. Release to push off.','↓ / S')}
       ${row('jump','Jump','Tap at the lip of a roller to catch air.','Space')}
       ${row('tuck','Grab','In the air, hold Tuck to grab. Add left or right for a different grab, or hold Brake for a tail grab. Let go before you land.','↑ in air')}
       ${row('camera','Camera','Cycle between chase, wide and first person.','C')}
       ${row('pause','Pause','Resume, restart or return to the mountain.','Esc')}
+      <p><b>Game controller</b> · Left stick or d-pad steers, A jumps, B or the left trigger brakes, X or the right trigger tucks, Start pauses. The on-screen controls hide while you use it. Settings has left-handed controls and tilt to steer.</p>
       <h3>Pick a line on the piste map</h3>
       <p><b>Time trial</b> · Pass between each pair of flags. A miss adds ${penalty} seconds.</p>
       <p><b>Slalom</b> · A quick rhythm of narrow gates. Set each turn early and stay off the brakes.</p>
