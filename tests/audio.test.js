@@ -113,7 +113,7 @@ function fakeEnv({hidden=false,state='suspended',session=true}={}){
   const handlers={}
   const document={hidden,addEventListener:(k,f)=>(handlers[k]??=[]).push(f)}
   const env={webkitAudioContext:Ctx,document,navigator:session?{audioSession:{type:'auto'}}:{},addEventListener:(k,f)=>(handlers[k]??=[]).push(f)}
-  const fire=k=>(handlers[k]||[]).forEach(f=>f())
+  const fire=(k,e)=>(handlers[k]||[]).forEach(f=>f(e))
   return {env,values,made,fire,document,handlers}
 }
 test('unlock on a finished touch, playback session, resume after an interruption',async()=>{
@@ -138,7 +138,7 @@ test('unlock on a finished touch, playback session, resume after an interruption
   assert.equal(ctx.state,'suspended','never resumed while hidden')
   document.hidden=false;fire('visibilitychange')
   assert.equal(ctx.state,'running')
-  ctx.state='suspended';fire('pageshow')
+  ctx.state='suspended';fire('pageshow',{persisted:true})
   assert.equal(ctx.state,'running','back from the page cache')
   assert.ok(asleep({state:'interrupted'})&&asleep({state:'suspended'})&&!asleep({state:'running'})&&!asleep({state:'closed'})&&!asleep(null))
 })
@@ -184,6 +184,7 @@ test('driving the graph: every value finite, lite drops the extras',()=>{
 })
 test('iOS 16 (no audioSession): a silent looping <audio> started in the gesture keeps sound past the silent switch',()=>{
   const {env,made,fire,document}=fakeEnv({session:false})
+  env.GestureEvent=function(){}
   const els=[]
   document.createElement=tag=>{const a={tag,attrs:{},paused:true,plays:0,setAttribute(k,v){this.attrs[k]=v},play(){this.plays++;this.paused=false;return Promise.resolve()},pause(){this.paused=true}};els.push(a);return a}
   const s=new MountainSound(true,env)
@@ -215,4 +216,45 @@ test('iOS 16 (no audioSession): a silent looping <audio> started in the gesture 
   now.document.createElement=()=>assert.fail('no element where audioSession exists')
   new MountainSound(true,now.env);now.fire('touchend')
   assert.equal(now.made.length,1)
+})
+test('the page load and a tab shown for the first time start nothing: only a gesture does',()=>{
+  const {env,made,fire,document}=fakeEnv({session:false})
+  env.GestureEvent=function(){}
+  const els=[]
+  document.createElement=()=>{const a={paused:true,setAttribute(){},play(){this.paused=false;return Promise.resolve()},pause(){this.paused=true}};els.push(a);return a}
+  const s=new MountainSound(true,env)
+  // Every page load fires pageshow (not persisted); a tab opened behind and then shown fires visibilitychange.
+  fire('pageshow',{persisted:false});fire('visibilitychange')
+  document.hidden=true;fire('visibilitychange');document.hidden=false;fire('visibilitychange')
+  assert.equal(made.length,0,'no context before a gesture')
+  assert.equal(els.length,0,'no element before a gesture')
+  assert.ok(!s.primed,'the one-time primer is kept for the gesture')
+  fire('touchend')
+  assert.equal(made.length,1);assert.equal(s.primed,true);assert.equal(els[0].paused,false)
+})
+test('the silent <audio> is only for WebKit without audioSession, not Chrome or Firefox',()=>{
+  const {env,made,fire,document}=fakeEnv({session:false})
+  let els=0
+  document.createElement=()=>({setAttribute(){},play(){els++;return Promise.resolve()},pause(){}})
+  new MountainSound(true,env);fire('touchend');fire('click')
+  assert.equal(made.length,1,'Web Audio still starts')
+  assert.equal(els,0,'no media element plays outside WebKit')
+})
+test('muted during a run, unmuted on the menu: the ride\'s snow and wind do not come back',()=>{
+  const {env,made}=fakeEnv({state:'running'})
+  const s=new MountainSound(true,env),L=()=>s.layers
+  s.unlock()
+  for(let i=0;i<30;i++){made[0].currentTime=i/60;s.update(rider({speed:28}),true)}
+  assert.ok(L().hiss.g.gain.value>.05&&L().wind.g.gain.value>.01,'riding is heard')
+  s.set(false)
+  s.update(null,false)
+  for(let i=0;i<5;i++)s.scene({rung:0},'menu')
+  s.set(true)
+  for(let i=0;i<5;i++)s.scene({rung:0},'menu')
+  assert.equal(s.master.gain.value,.55)
+  for(const k of ['hiss','carve','scrape','ice','slush'])assert.equal(L()[k].g.gain.value,0,k)
+  assert.ok(L().wind.g.gain.value<=.01,'wind '+L().wind.g.gain.value)
+  // Unmuted again mid-run: the next ride frame brings the snow straight back.
+  s.set(false);s.update(rider({speed:28}),true);s.set(true);s.update(rider({speed:28}),true)
+  assert.ok(L().hiss.g.gain.value>.05)
 })

@@ -15,11 +15,14 @@ const pack=async(name,type)=>{
   return {type,etag,content:data.toString(name==='index.html'?'utf8':'base64')}
 }
 const index=await pack('index.html','text/html; charset=utf-8'),assets={}
+// The PNG is the home-screen icon index.html links for iOS.
+const types={webp:'image/webp',woff2:'font/woff2',png:'image/png'}
 for(const folder of ['assets','fonts']){
   for(const name of (await readdir('public/'+folder)).sort()){
-    if(!/\.(webp|woff2)$/.test(name))continue
+    const type=types[name.split('.').pop()]
+    if(!type)continue
     const path=folder+'/'+name
-    assets['/'+path]=await pack(path,name.endsWith('.webp')?'image/webp':'font/woff2')
+    assets['/'+path]=await pack(path,type)
   }
 }
 const {outputFiles}=await build({

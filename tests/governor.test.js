@@ -155,3 +155,39 @@ test('The cap lifts when quick frames come back (Low Power Mode switched off)',(
   const h=createGovernor({start:2});h.beat(0);h.beat(5000);h.beat(NaN);h.beat(-1)
   assert.equal(h.capped,false);assert.equal(h.rung,2)
 })
+// Safari stamps a frame with the time its update ran, not the vsync: under a
+// 30 Hz cap a frame a few ms late is followed by a short gap. Seeded lateness.
+function late(g,{jitter,spike=0,every=Infinity,seconds,seed=1}){
+  let s=seed,t=1000,prev=1000,hi=-1
+  const rnd=()=>(s=(s*1103515245+12345)%2147483648)/2147483648
+  for(let k=1;k<seconds*30;k++){
+    const t1=1000+k*33.333+(k%every===0?spike:rnd()*jitter),ms=t1-prev
+    prev=t=t1;g.beat(t);g.feed(ms)
+    // The worst rung once the cap is known (before it, steps are taken and then undone).
+    if(g.capped)hi=Math.max(hi,g.rung)
+  }
+  return {hi}
+}
+test('30 Hz cap with late frames: the jitter is not taken for quick frames or a faster pace',()=>{
+  for(const jitter of [0,2,5,8,10,14]){
+    const g=createGovernor({start:1,best:1}),{hi}=late(g,{jitter,seconds:180})
+    assert.equal(g.capped,true,'jitter '+jitter)
+    assert.equal(g.rung,1,'back at High and held, jitter '+jitter)
+    assert.equal(hi,1,'never stepped down once the cap is known, jitter '+jitter)
+    assert.equal(g.keep,1,'nothing worse saved, jitter '+jitter)
+  }
+  // Steady frames with now and then one frame very late (a GC pause, a touch handler).
+  for(const spike of [4,7.5,8,9,12,20]){
+    const g=createGovernor({start:1,best:1}),{hi}=late(g,{jitter:1,spike,every:600,seconds:300})
+    assert.equal(g.capped,true,'spike '+spike);assert.equal(g.rung,1,'spike '+spike)
+    assert.equal(hi,1,'spike '+spike);assert.equal(g.keep,1,'spike '+spike)
+  }
+})
+test('A 60 Hz screen that misses the vsync on most frames is not taken for a cap',()=>{
+  for(const p of [.3,.5,.7]){
+    let s=7,t=0;const rnd=()=>(s=(s*1103515245+12345)%2147483648)/2147483648
+    const g=createGovernor({start:1,best:1})
+    for(let i=0;i<60*45;i++){const gap=rnd()<p?33.33:16.67;t+=gap;g.beat(t);g.feed(gap);assert.equal(g.capped,false,'p '+p)}
+    assert.equal(g.rung,worst);assert.equal(g.keep,worst,'and where it ends is remembered')
+  }
+})
