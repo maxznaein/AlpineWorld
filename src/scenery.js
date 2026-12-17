@@ -9,6 +9,8 @@ import {cable,dragLine} from './chairlift.js'
 import {people,fixed} from './people.js'
 import {keepClear,folkAt} from './folk.js'
 import {colliders,shape,contact} from './solids.js'
+import {Signage,poleColor,poleTop,solidsOf} from './signage.js'
+import {gondolaClear} from './gondola.js'
 const {abs,min,max,cos,sin,round}=Math
 const posts='#ff451c',netRed='#e3261c',padYellow='#f4c417',navy='#122336',wood='#6c4232',snow='#edf3ff',slate='#495967',iron='#253647',glass='#283c4e',lamp='#ffcf80'
 
@@ -119,16 +121,16 @@ export function netRun(b,net,run){
   })
 }
 function fencing(b,net,c,{poles,lamps,net:run}){
-  // Orange edge poles read from far off. Looking downhill the right-hand
-  // pole carries the run's colour at the top, the left-hand one does not,
-  // so a rider in flat light knows which edge is which. Each stands in a
+  // Edge poles in the run's colour (signage.js). Looking downhill the
+  // right-hand pole has an orange top, the left-hand one does not, so a
+  // rider in flat light knows which edge is which. Each stands in a
   // little cone of snow kicked up against it.
   for(const {x,d,s} of poles){
     const z=-d,y=c.heightAt(x,d),t=-.05*s
-    b.block(posts,x,y+.78,z,.09,1.96,.09,0,0,0,t)
+    b.block(poleColor(c),x,y+.78,z,.09,1.96,.09,0,0,0,t)
      .block(snow,x-.045*s,y+1.2,z,.093,.13,.093,0,0,0,t)
      .add(new T.ConeGeometry(.21,.17,6,1,true),snow,x,y+.02,z)
-    if(s>0)b.block((grades[c.route]||grades[2])[0],x-.083,y+1.63,z,.096,.3,.096,0,0,0,t)
+    if(s>0)b.block(poleTop(c),x-.083,y+1.63,z,.096,.3,.096,0,0,0,t)
   }
   for(const {x,d,s} of lamps){
     const z=-d,y=c.heightAt(x,d)
@@ -413,6 +415,8 @@ export function sceneryPlan(c,keep=keepClear(c)){
         x=outward(keep,x,u,1.8*r+.4,s)
       }
       const shape=rng(),axis=rng()*PI,tone=rng()
+      // Not on the gondola's station pads or tower feet (gondola.js).
+      if(gondolaClear(c,x,u,r,1.8*r+.4))continue
       q.rocks.push({x,d:u,r,shape,axis,tone})
     }
     if(d<=c.length&&d+90>c.length){
@@ -531,11 +535,12 @@ export class Scenery{
       this.sections.push({g,d,n0,n1:net.idx.length})
     }
     // Everything a rider can run into, from the same plan (solids.js).
-    c.solids=colliders(c,propsOf(c,plan,this.forest.sections.flatMap(q=>q.trees)))
+    c.solids=colliders(c,propsOf(c,plan,this.forest.sections.flatMap(q=>q.trees)),solidsOf(c))
     const folk=group(this.root),at=d=>batch[clamp(Math.floor((d+28)/90),0,batch.length-1)]
     crowd(at,c)
     trampled(folk,c)
     this.sign=trailSign(at,folk,c)
+    this.signs=new Signage(this.root,c)
     this.sections.forEach((q,i)=>{if(batch[i].parts.length)batch[i].mesh(q.g,mat)})
     this.folk=folk
     if(net.idx.length){

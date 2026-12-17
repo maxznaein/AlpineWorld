@@ -6,6 +6,7 @@ import {windGLSL,shelter} from './wind.js'
 import {cable,dragLine} from './chairlift.js'
 import {keepClear,kept} from './folk.js'
 import {contact} from './solids.js'
+import {gondolaClear} from './gondola.js'
 const {abs,min,max,sin,cos,round,floor,atan2,exp,pow,hypot}=Math
 
 // A conifer is a damped cantilever. Its natural sway frequency falls with
@@ -182,6 +183,7 @@ function scatter(c,d0,line,keep){
     if(kept(keep,x,d,min(3,.2*h*width)))return
     // Nor through a chalet, a cannon or a rock the scenery stands here (scenery.js clearOf).
     if(keep.solids?.some(o=>abs(o.d-d)<o.R+3&&contact(o,x,d,clamp(.2*h*width,.4,2.5))))return
+    if(gondolaClear(c,x,d,h,min(3,.2*h*width)))return
     const y=c.heightAt(x,d)-max(h*.044,.17)
     // Bare trees stay cards up close: they have no boughs to grow.
     result.push({x,y,d,h,width,rot,sway,lean,facing,near:near&&h>2.6&&!bare(tx),tx,glow,e})

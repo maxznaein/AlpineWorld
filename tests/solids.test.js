@@ -9,6 +9,7 @@ import {colliders,contact,hitSolids,shape,hard,body,reach,kinds} from '../src/so
 import {propsOf,sceneryPlan,clearOf} from '../src/scenery.js'
 import {plantings} from '../src/forest.js'
 import {folkAt,folkPlan,place} from '../src/folk.js'
+import {solidsOf} from '../src/signage.js'
 
 // Canvas textures are painted in a browser; here a do-nothing 2D context is enough.
 const ctx=new Proxy({},{get:(o,k)=>k.startsWith('create')?()=>({addColorStop(){}}):k==='measureText'?()=>({width:1}):()=>{},set:()=>true})
@@ -26,7 +27,7 @@ test('the colliders are the props the scenery draws, from the same plan',async()
     for(let m=0;m<mountains.length;m++)for(const [r,mode] of [[m%5,'race'],[(m+2)%5,'glade'],[4,'free']]){
       const c=makeCourse(m,r,{},mode),s=new Scenery(new T.Group(),c,assets()),at=`${m}/${r} ${mode}`
       // Built from scratch with no three.js: the very same list.
-      assert.deepEqual(strip(colliders(c,propsOf(c))),strip(c.solids),at)
+      assert.deepEqual(strip(colliders(c,propsOf(c),solidsOf(c))),strip(c.solids),at)
       // Every rock and every tree collider is one the scenery drew.
       const rocks=new Set(s.rocks.map(k=>k.x+','+k.d)),trees=new Set(s.forest.sections.flatMap(q=>q.trees).map(t=>t.x+','+t.d))
       const plan=sceneryPlan(c),chalets=plan.sections.flatMap(q=>q.chalets)
