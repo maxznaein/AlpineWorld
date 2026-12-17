@@ -7,7 +7,7 @@ import {Forest} from './forest.js'
 import {rocks} from './alpine.js'
 import {cable,dragLine} from './chairlift.js'
 import {people,fixed} from './people.js'
-const {abs,min,max,cos,sin}=Math
+const {abs,min,max,cos,sin,round}=Math
 const posts='#ff451c',netRed='#e3261c',padYellow='#f4c417',navy='#122336',wood='#6c4232',snow='#edf3ff',slate='#495967',iron='#253647',glass='#283c4e',lamp='#ffcf80'
 
 function chalet(b,x,y,z,scale=1){
@@ -37,35 +37,62 @@ function chalet(b,x,y,z,scale=1){
     for(let k=-7;k<8;k++)house.block(wood,k*.46,1.42,3.35*s,.08,.62,.08)
   }
   house.block(slate,-1.8,4.87,-1,.63,2.9,.58).block(snow,-1.8,6.30,-1,.77,.17,.70,.06)
+  // Icicles hang from the snow overhang, longest where the eave drips most.
+  const icy=random(round(x*7+z*3))
+  for(const s of [-1,1])for(let k=0;k<13;k++){
+    const l=.15+.6*icy()**2,u=(k-6)*.44+(icy()-.5)*.2
+    house.add(new T.ConeGeometry(.04+.03*icy(),l,4,1,true).rotateX(PI),'#d6e9f6',3.62*s,3.22-l/2,u)
+  }
+  // Someone's skis and poles stuck upright in the bank by the wall.
+  for(const [dx,c] of [[0,'#d8322a'],[.13,'#d8322a'],[.42,iron],[.5,iron]])house.block(c,3.5,.62,-1.7+dx,.05,1.62,c===iron?.025:.085,0,0,0,-.12)
+  house.add(new T.ConeGeometry(.6,.4,7,1,true),snow,3.45,.05,-1.4)
   b.add(house.geo().scale(scale,scale,scale),null,x,y,z,0,.29)
 }
-function boulder(b,x,y,z,r,random,beds){
-  // One craggy mesh: jittered facets, cold strata, snow only where a face looks up.
-  // Same rng calls as before so the shared placement sequence is unchanged.
+function boulder(b,x,y,z,r,random,beds,wind){
+  // One craggy mesh: jittered lump split by joint planes into flat faces,
+  // cold strata, dark lichen on the steep shaded faces, snow where a face
+  // looks up and a drift tail in the lee. Same rng calls as before so the
+  // shared placement sequence is unchanged.
   const shape=random(),axis=random()*PI,tone=random()
   const h=.53+.48*shape,w=.79+.38*tone,l=1.03+.51*(1-shape)
-  // Welded so facets shade round; the jitter keys on position, so shared corners stay shared.
-  const raw=new T.DodecahedronGeometry(r,2)
+  const raw=new T.DodecahedronGeometry(r,1)
   raw.deleteAttribute('normal');raw.deleteAttribute('uv')
   const g=mergeVertices(raw,1e-4),p=g.attributes.position
   raw.dispose()
   const hash=(a,b,c)=>{const v=sin(a*127.1+b*311.7+c*74.7+x*.37+z*.71)*43758.5;return v-Math.floor(v)}
+  // A bedding plane tilted with the mountain's dip, then steep joints.
+  const cuts=[[.18*(hash(1,1,1)-.5),1,.18*(hash(2,2,2)-.5),.62+.22*hash(3,3,3)]]
+  for(let k=0;k<4;k++){const a=hash(k,7,1)*TAU,t=.5*hash(k,8,2)-.15;cuts.push([cos(a)*cos(t),sin(t),sin(a)*cos(t),.72+.26*hash(k,9,3)])}
+  const v=new T.Vector3()
   for(let i=0;i<p.count;i++){
     const k=1+.24*(hash(Math.round(p.getX(i)*40),Math.round(p.getY(i)*40),Math.round(p.getZ(i)*40))-.5)
-    p.setXYZ(i,p.getX(i)*k,p.getY(i)*k,p.getZ(i)*k)
+    v.set(p.getX(i)*k,p.getY(i)*k,p.getZ(i)*k)
+    for(const [nx,ny,nz,o] of cuts){
+      const n=Math.hypot(nx,ny,nz),e=(v.x*nx+v.y*ny+v.z*nz)/n-o*r
+      if(e>0)v.set(v.x-nx/n*e,v.y-ny/n*e,v.z-nz/n*e)
+    }
+    p.setXYZ(i,v.x,v.y,v.z)
   }
   g.scale(w,h,l).rotateX(.19*(shape-.5)).rotateY(axis)
-  g.computeVertexNormals()
-  const n=g.attributes.normal,col=new Float32Array(p.count*3),rock=new T.Color(tone<.32?'#6c737d':tone<.67?'#5a616b':'#4a5058').lerp(new T.Color(beds[tone<.5?1:0]),.5),white=new T.Color(snow),c=new T.Color()
-  for(let v=0;v<p.count;v++){
-    const fy=p.getY(v)/(r*h),band=.86+.28*hash(Math.round(fy*5),1,2)
-    // Snow settles on upward faces and thins toward the base.
-    const cover=Math.min(1,Math.max(0,(n.getY(v)-.42-.2*hash(v,3,4)+.18*fy)/.16))
-    c.copy(rock).multiplyScalar(band).lerp(white,cover)
+  // Hard facets: broken rock, not a pebble.
+  const f=g.toNonIndexed();g.dispose()
+  f.computeVertexNormals()
+  const q=f.attributes.position,n=f.attributes.normal,col=new Float32Array(q.count*3),rock=new T.Color(tone<.32?'#6c737d':tone<.67?'#5a616b':'#4a5058').lerp(new T.Color(beds[tone<.5?1:0]),.5),white=new T.Color(snow),lichen=new T.Color('#2c312c'),c=new T.Color()
+  for(let v=0;v<q.count;v++){
+    const fy=q.getY(v)/(r*h),band=.84+.3*hash(Math.round(fy*5+q.getX(v)*.06),1,2),ny=n.getY(v)
+    // Lichen and wet streaks darken the steep faces turned away from the sun.
+    const dark=Math.max(0,.45-Math.abs(ny))*(.5+.5*n.getZ(v))
+    const cover=clamp((ny-.34-.2*hash(v/3|0,3,4)+.2*fy)/.16)
+    c.copy(rock).multiplyScalar(band).lerp(lichen,min(.6,dark*1.4)).lerp(white,cover)
     c.toArray(col,v*3)
   }
-  g.setAttribute('color',new T.BufferAttribute(col,3))
-  b.add(g,null,x,y,z)
+  f.setAttribute('color',new T.BufferAttribute(col,3))
+  b.add(f,null,x,y,z)
+  // Drifted snow trails downwind of the bigger rocks and banks against them.
+  if(r>1.1){
+    const tail=new T.SphereGeometry(1,7,4,0,TAU,0,PI/2).scale(r*.62*w,r*.34*h,r*1.1).rotateY(Math.atan2(wind.dx,wind.dz))
+    b.add(tail,snow,x+wind.dx*r*.7,y+.24,z+wind.dz*r*.7)
+  }
   if(tone>.54){
     const chip=new T.IcosahedronGeometry(.5*r)
     chip.scale(1,.86,1.32).rotateY(axis+.75)
@@ -95,11 +122,16 @@ function fencing(b,net,c,d0,rng){
   for(let i=0;i<5;i++){
     const d=d0+18*i+4
     if(d<8||d>c.length-15)continue
+    // Orange edge poles read from far off. Looking downhill the right-hand
+    // pole carries the run's colour at the top, the left-hand one does not,
+    // so a rider in flat light knows which edge is which. Each stands in a
+    // little cone of snow kicked up against it.
     for(const s of [-1,1]){
-      const x=c.center(d)+s*(c.half(d)-.38),z=-d,y=c.heightAt(x,d)
-      b.block(s<0?'#0374ce':posts,x,y+.64,z,.075,1.70,.074,0,0,0,-.072*s)
-       .block(snow,x+.038*s,y+1.12,z,.078,.202,.078,0,0,0,-.072*s)
-       .block(navy,x+.064*s,y+1.44,z,.083,.145,.081)
+      const x=c.center(d)+s*(c.half(d)-.38),z=-d,y=c.heightAt(x,d),t=-.05*s
+      b.block(posts,x,y+.78,z,.09,1.96,.09,0,0,0,t)
+       .block(snow,x-.045*s,y+1.2,z,.093,.13,.093,0,0,0,t)
+       .add(new T.ConeGeometry(.21,.17,6,1,true),snow,x,y+.02,z)
+      if(s>0)b.block((grades[c.route]||grades[2])[0],x-.083,y+1.63,z,.096,.3,.096,0,0,0,t)
     }
   }
   if(lit){
@@ -122,6 +154,7 @@ function fencing(b,net,c,d0,rng){
       run.push({x,y:c.heightAt(x,d),z:-d})
     }
     netRun(b,net,run)
+    snowBank(b,run)
   }
 }
 // Red safety netting on the outside of the sharpest bends (top tenth), where a fall runs off the piste.
@@ -137,7 +170,34 @@ export function bendEdges(c,d0,d1){
   return runs.filter(r=>r.length>1)
 }
 function dropFence(b,net,c,d0){
-  for(const run of bendEdges(c,d0,d0+90))netRun(b,net,run.map(p=>({x:p.x,y:p.y,z:-p.d})))
+  for(const run of bendEdges(c,d0,d0+90)){
+    const pts=run.map(p=>({x:p.x,y:p.y,z:-p.d}))
+    netRun(b,net,pts)
+    // Where a fall would carry into the net, long yellow mattresses line its
+    // piste side, as on any race slope.
+    const s=Math.sign(run[0].x-c.center(run[0].d))
+    for(let i=0;i+1<pts.length;i++){
+      const p=pts[i],q=pts[i+1],dx=q.x-p.x,dz=q.z-p.z,l=Math.hypot(dx,dz)
+      b.block(padYellow,(p.x+q.x)/2-s*.22,(p.y+q.y)/2+.42,(p.z+q.z)/2,l-.12,.86,.24,0,0,Math.atan2(-dz,dx),Math.atan2(q.y-p.y,l))
+    }
+    snowBank(b,pts,.42)
+  }
+}
+// A low ridge of snow along the foot of a fence, drifted and pushed up by
+// the groomer: two sloped faces per span.
+export function snowBank(b,run,w=.34){
+  const pos=[]
+  for(let i=0;i+1<run.length;i++){
+    const p=run[i],q=run[i+1],l=Math.hypot(q.x-p.x,q.z-p.z)||1,nx=-(q.z-p.z)/l*w,nz=(q.x-p.x)/l*w
+    const h=k=>.13+.09*sin(k*2.3+p.x),ridge=(o,k)=>[o.x,o.y+h(k),o.z],foot=(o,sg)=>[o.x+sg*nx,o.y-.06,o.z+sg*nz]
+    for(const sg of [-1,1]){
+      const a=foot(p,sg),b2=foot(q,sg),cc=ridge(q,i+1),d=ridge(p,i)
+      pos.push(...(sg>0?[...a,...cc,...b2,...a,...d,...cc]:[...a,...b2,...cc,...a,...cc,...d]))
+    }
+  }
+  const g=new T.BufferGeometry()
+  g.setAttribute('position',new T.Float32BufferAttribute(pos,3))
+  b.add(g,snow)
 }
 function gantry(b,c){
   const d=c.length,x=c.center(d),y=c.heightAt(x,d),z=-d
@@ -202,8 +262,8 @@ export function crowdSpots(c){
 // Run colours follow the European grading: blue, red, black, then the
 // orange of an itinerary and the green of the road home.
 const grades=[['#1f5fd1','EASY'],['#d42a22','INTERMEDIATE'],['#16181c','EXPERT'],['#d9820a','ITINERARY'],['#1e8f4d','HOME RUN']]
-function trailSign(b,parent,c){
-  const {sign:{x,d,ry}}=crowdSpots(c),y=c.heightAt(x,d),[col,label]=grades[c.route]||grades[2]
+function trailSign(at,parent,c){
+  const {sign:{x,d,ry}}=crowdSpots(c),y=c.heightAt(x,d),[col,label]=grades[c.route]||grades[2],b=at(d)
   // Turned toward the piste so riders read it on approach.
   const ax=Math.cos(ry),az=-Math.sin(ry)
   for(const s of [-1,1])b.bar(iron,.05,[x+s*.82*ax,y-.3,-d+s*.82*az],[x+s*.82*ax,y+2.35,-d+s*.82*az])
@@ -224,7 +284,9 @@ function trailSign(b,parent,c){
   face.rotation.y=ry
   return face
 }
-function crowd(b,c){
+// `at(d)` is the batch of the stretch of run at d, so figures are drawn and
+// shadowed only with the stretch they stand in, not from the far end.
+function crowd(at,c){
   const {spots,hut,bench,palette}=crowdSpots(c),rng=random(c.seed*11+5)
   for(const {kind,x,d,ry,s=1,jacket} of spots){
     const {p,c:slot,i:index}=people[kind],pos=new Float32Array(p.length),col=new Float32Array(p.length)
@@ -241,7 +303,7 @@ function crowd(b,c){
     const smooth=mergeVertices(g,1e-4)
     g.dispose()
     smooth.computeVertexNormals()
-    b.add(smooth,null,x,c.heightAt(x,d),-d,0,ry)
+    at(d).add(smooth,null,x,c.heightAt(x,d),-d,0,ry)
   }
   // Built at the origin, then dropped in place facing +z (local front).
   const h=new Parts()
@@ -249,18 +311,18 @@ function crowd(b,c){
   h.block(slate,0,-1.,0,2.5,2.2,2).block(wood,0,1.2,0,2.4,2.4,1.9).block(slate,0,2.55,0,2.9,.3,2.4).block(snow,0,2.93,0,3,.5,2.5,.2)
    .block(glass,0,1.55,.96,1.5,.8,.04).block(wood,0,1.05,1.12,1.7,.08,.36).block('#f2c21b',0,2.15,.98,1.6,.34,.05)
    .block('#d42a22',0,1.98,1.22,2.2,.06,.55,0,-.35)
-  b.add(h.geo(),null,hut.x,Math.min(...[[-1.3,-1],[-1.3,1],[1.3,-1],[1.3,1]].map(([u,v])=>c.heightAt(hut.x+u,hut.d+v))),-hut.d,0,hut.ry)
+  at(hut.d).add(h.geo(),null,hut.x,Math.min(...[[-1.3,-1],[-1.3,1],[1.3,-1],[1.3,1]].map(([u,v])=>c.heightAt(hut.x+u,hut.d+v))),-hut.d,0,hut.ry)
   // Blue fabric lane dividers funnel the lift queue, as at any busy base station.
   const low=cable(c).nodes.at(-1),blue='#1763d6'
   for(const side of [-1,1])for(let k=0;k<4;k++){
     const x=low.x+4.4+k*2.3,d=-low.z+.2+side*1.5,y=c.heightAt(x,d),y1=c.heightAt(x+1.5,d)
-    b.block(blue,x,y+.5,-d,.05,1.2,.05).block(blue,x+1.5,y1+.5,-d,.05,1.2,.05)
+    at(d).block(blue,x,y+.5,-d,.05,1.2,.05).block(blue,x+1.5,y1+.5,-d,.05,1.2,.05)
      .block(blue,x+.75,(y+y1)/2+.72,-d,1.5,.5,.03,0,0,0,Math.atan((y1-y)/1.5))
   }
   const e=new Parts()
   for(const x of [-.8,.8])e.block(iron,x,.22,0,.07,.44,.42).block(iron,x,.62,-.2,.07,.5,.06)
   e.block(wood,0,.46,0,2,.06,.42).block(wood,0,.7,-.22,2,.18,.05).block(snow,0,.5,0,2,.03,.4)
-  b.add(e.geo(),null,bench.x,c.heightAt(bench.x,bench.d),-bench.d,0,bench.ry)
+  at(bench.d).add(e.geo(),null,bench.x,c.heightAt(bench.x,bench.d),-bench.d,0,bench.ry)
 }
 // Packed, footprinted snow where people stand (ski school, bench): terrain-hugging decals sharing one texture.
 function trampled(parent,c){
@@ -308,18 +370,23 @@ export class Scenery{
     const rng=random(c.seed)
     this.forest=new Forest(this.root,c,assets)
     const mat=new T.MeshLambertMaterial({vertexColors:true})
-    const net={pos:[],uv:[],idx:[],u:0},drag=dragLine(c),beds=rocks[c.m.id]||rocks.vento
+    const net={pos:[],uv:[],idx:[],u:0},drag=dragLine(c),beds=rocks[c.m.id]||rocks.vento,batch=[]
+    this.rocks=[]
     for(let d=-28;d<c.length+230;d+=90){
       const g=group(this.root)
       const b=new Parts(),n0=net.idx.length
+      batch.push(b)
       fencing(b,net,c,d,rng)
       dropFence(b,net,c,d)
       for(let i=0;i<12;i++){
-        const u=d+rng()*90,s=(i%2?1:-1)
-        let x=c.center(u)+s*(c.half(u)+4.6+rng()*17)
+        const u=d+rng()*90,s=(i%2?1:-1),out=rng()
         if(u<5)continue
-        if(drag&&u>drag.d0-5&&u<drag.d1+5&&Math.abs(x-drag.at(u))<5)x=drag.at(u)-6
-        boulder(b,x,c.heightAt(x,u)-.39,-u,.67+rng()*2.4,rng,beds)
+        // A boulder's whole footprint (up to 1.8 radii) keeps off the piste.
+        const r=.67+rng()*2.4
+        let x=c.center(u)+s*(c.half(u)+1.2+1.8*r+out*16)
+        if(drag&&u>drag.d0-5&&u<drag.d1+5&&Math.abs(x-drag.at(u))<5+1.8*r)x=drag.at(u)-6-1.8*r
+        this.rocks.push({x,d:u,r})
+        boulder(b,x,c.heightAt(x,u)-.39-.12*r,-u,r,rng,beds,c.wind)
       }
       if(d<=c.length&&d+90>c.length){
         gantry(b,c)
@@ -334,14 +401,13 @@ export class Scenery{
         const xx=c.center(u)+(d<0?-1:rng()<.5?1:-1)*(c.half(u)+1)
         chalet(b,xx,c.heightAt(xx,u)-.2,-u,d<0?1.03:.95)
       }
-      if(b.parts.length)b.mesh(g,mat)
       this.sections.push({g,d,n0,n1:net.idx.length})
     }
-    const people=new Parts(),folk=group(this.root)
-    crowd(people,c)
+    const folk=group(this.root),at=d=>batch[clamp(Math.floor((d+28)/90),0,batch.length-1)]
+    crowd(at,c)
     trampled(folk,c)
-    this.sign=trailSign(people,folk,c)
-    people.mesh(folk,mat)
+    this.sign=trailSign(at,folk,c)
+    this.sections.forEach((q,i)=>{if(batch[i].parts.length)batch[i].mesh(q.g,mat)})
     this.folk=folk
     if(net.idx.length){
       const g=new T.BufferGeometry()
