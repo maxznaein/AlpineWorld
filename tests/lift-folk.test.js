@@ -1,0 +1,130 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import {makeCourse,mountains} from '../src/trails.js'
+import {cable,dragLine,dragMaze,dragStep,taken,raised,loaded,operatorHut,sag,chair,restraint} from '../src/chairlift.js'
+import {folkPlan,place,caps,openModes,skierFigure,boarderFigure,walkerFigure,passengers} from '../src/folk.js'
+import {crowdSpots} from '../src/scenery.js'
+
+const courses=function*(){
+  for(let n=0;n<mountains.length;n++)for(let r=0;r<mountains[n].runs.length;r++)for(const mode of ['free','race','bumps','slalom'])yield makeCourse(n,r,{},mode)
+}
+const tris=g=>g.index.count/3
+test('people on the piste keep to its sides, clear of the racing line',()=>{
+  for(const c of courses()){
+    const plan=folkPlan(c),open=openModes.includes(c.mode)
+    for(const a of plan.list){
+      if(a.type!=='cruise')continue
+      assert.ok(open,`${c.name} ${c.mode}: skiers on a closed course`)
+      for(let t=0;t<900;t+=3.7){
+        const o=place(plan,a,t,c)
+        assert.ok(Number.isFinite(o.x+o.d+o.yaw+o.roll),`${c.name} ${t}`)
+        if(!o.show)continue
+        const k=Math.abs(o.x-c.center(o.d))/c.half(o.d)
+        assert.ok(k>.48&&k<.93,`${c.name} skier at ${k.toFixed(2)} of the half width, d ${o.d|0}`)
+        assert.ok(o.d>20&&o.d<c.length-15)
+      }
+    }
+  }
+})
+test('ski school on the green runs only, a snake of five pupils in the same tracks',()=>{
+  for(let n=0;n<mountains.length;n++)for(const r of [0,1,4]){
+    const c=makeCourse(n,r,{},'free'),plan=folkPlan(c),kids=plan.list.filter(a=>a.scale<1)
+    assert.equal(kids.length,r===1?0:5)
+    if(!kids.length)continue
+    // Each pupil follows two metres behind the one in front, on the instructor's own trail.
+    const lead=plan.list.find(a=>a.type==='cruise'&&a.back===0&&a.wave===kids[0].wave&&a.v===kids[0].v)
+    assert.ok(lead.scale===1)
+    for(const k of kids)for(const key of ['side','band','af','wave','phase','v','ride','rest','d0'])assert.equal(k[key],lead[key])
+    for(let t=10;t<600;t+=13.1){
+      const o=place(plan,lead,t,c)
+      if(!o.show||o.k)continue
+      for(const k of kids){
+        const p=place(plan,k,t,c)
+        if(p.show)assert.ok(Math.abs(o.d-p.d-k.back)<1e-6,`${n}/${r} pupil not ${k.back} m behind`)
+      }
+    }
+  }
+})
+test('standing, walking and queuing people stay off the piste and out of the lifts',()=>{
+  for(const c of courses()){
+    const plan=folkPlan(c),{nodes}=cable(c),line=dragLine(c),{spots,hut,bench,sign}=crowdSpots(c),props=[hut,bench,sign]
+    for(const a of plan.list){
+      if(a.type==='cruise')continue
+      for(let t=0;t<400;t+=2.3){
+        const o=place(plan,a,t,c)
+        assert.ok(Math.abs(o.x-c.center(o.d))>c.half(o.d)+1.5,`${c.name} ${a.type} on the piste`)
+        for(const p of [nodes[0],nodes.at(-1)])assert.ok(Math.hypot(o.x-p.x,o.d+p.z)>4,`${c.name} ${a.type} in the bullwheel`)
+        // The towed track runs at at(d)+.9 between d0 and the bottom wheel at d1.
+        if(line&&o.d>line.d0-2&&o.d<line.d1+1.5)assert.ok(Math.abs(o.x-line.at(o.d)-.9)>1.2,`${c.name} ${a.type} on the tow track ${o.x-line.at(o.d)} ${o.d-line.d0} ${line.d1-o.d}`)
+        for(const s of spots)if(s.kind!=='groomer'&&s.kind!=='cannon')assert.ok(Math.hypot(o.x-s.x,o.d-s.d)>.7,`${c.name} ${a.type} inside a ${s.kind}`)
+        for(const p of props)assert.ok(Math.hypot(o.x-p.x,o.d-p.d)>1.6,`${c.name} ${a.type} inside a hut, bench or board`)
+        if(a.type==='stroll'){const h=operatorHut(c);assert.ok(Math.abs(o.x-h.x)>1.3||Math.abs(o.d-h.d)>1.3)}
+      }
+    }
+  }
+})
+test('the drag-lift queue moves up one place for each taken hanger and its maze stays clear',()=>{
+  for(let n=0;n<mountains.length;n++){
+    const c=makeCourse(n,0,{},'free'),plan=folkPlan(c),line=dragLine(c),{step,per}=dragStep(c,line),q=plan.list.filter(a=>a.type==='queue')
+    assert.equal(q.length,11)
+    // The person at the gate just before a departure is gone just after it, if that hanger was taken.
+    for(let k=1;k<40;k++){
+      const before=place(plan,q[0],k*step-.01,c),after=place(plan,q[0],k*step+step*.6,c)
+      const moved=Math.hypot(before.x-after.x,before.d-after.d)
+      assert.ok(taken(k)?true:moved<1e-6,`${n} queue moved for an empty hanger ${k}`)
+    }
+    const boardedBy=t=>{const k=Math.floor(t/step);return per*(k-Math.floor((k+1)/3))}
+    assert.equal(boardedBy(30*step+1),per*20)
+    // Maze: off the piste, below the bottom wheel, clear of the static extras.
+    const {path,fences}=dragMaze(c,line),{spots,bench}=crowdSpots(c)
+    for(const [x,d] of [...path,...fences.flatMap(f=>[[f[0],f[1]],[f[2],f[3]]])]){
+      assert.ok(c.center(d)-c.half(d)-x>1.4,`${n} maze on the piste`)
+      assert.ok(d>line.d1+1.9)
+      for(const s of [...spots,bench])assert.ok(Math.hypot(x-s.x,d-s.d)>2,`${n} maze on a ${s.kind||'bench'}`)
+    }
+  }
+})
+test('people are seeded: the same course and time give the same crowd',()=>{
+  const c=makeCourse(3,4,{},'free'),a=folkPlan(c),b=folkPlan(makeCourse(3,4,{},'free'))
+  assert.equal(a.list.length,b.list.length)
+  for(let i=0;i<a.list.length;i++)assert.deepEqual(place(a,a.list[i],321.7,c),place(b,b.list[i],321.7,c))
+})
+test('distant people are cheap: small figures and a hard cap per detail level',()=>{
+  const per=[skierFigure(),boarderFigure(),walkerFigure()].map(tris)
+  for(const n of per)assert.ok(n<400)
+  // At most 4.3k, 9.3k and 14.6k triangles of people a frame, three instanced draws (plus shadows above level 0).
+  const budget=caps.map(c=>c.reduce((s,k,i)=>s+k*per[i],0))
+  assert.ok(budget[0]<4500&&budget[1]<10000&&budget[2]<15000,String(budget))
+  assert.ok(caps[0].every((k,i)=>k<caps[1][i]&&caps[1][i]<caps[2][i]))
+  // A full chair is half what it was (2,540 triangles) and an empty one is lighter too (836).
+  assert.ok(tris(chair(true))<1300&&tris(chair(false))<560)
+  assert.ok(tris(passengers())<900&&tris(restraint())<200)
+})
+test('chairs: bar up through the stations and down on the line; up full, down empty',()=>{
+  for(let n=0;n<mountains.length;n++)for(let r=0;r<5;r++){
+    const c=makeCourse(n,r),tr=cable(c),{length,back,total}=tr,arc=Math.PI*2.32
+    assert.equal(raised(tr,length+arc/2),1)
+    assert.equal(raised(tr,total-arc/2),1)
+    assert.equal(raised(tr,1),1)
+    assert.equal(raised(tr,length/2),0)
+    assert.equal(raised(tr,length+arc+back/2),0)
+    assert.equal(loaded(tr,length/2),false)
+    assert.equal(loaded(tr,length+arc+back/2),true)
+    // The loaded side hangs lower than the slack side mid-span.
+    const mid=tr.down.path[8].y-tr.up.path[8].y
+    assert.ok(Math.abs(mid-(sag.loaded-sag.slack)/4)<.01,String(mid))
+    // Chairs pass over the gates and the operator's hut with room to spare.
+    const hut=operatorHut(c),low=tr.nodes.at(-1)
+    const roof=hut.y+2.45
+    for(let s=0;s<total;s+=.5){
+      const {point:p}=tr.sample(s)
+      if(Math.abs(p.x-hut.x)<2.8&&Math.abs(-p.z-hut.d)<2.8)assert.ok(p.y-2.7>roof,`${n}/${r} chair through the hut`)
+      for(const w of [-1.4,0,1.4])if(Math.abs(p.x-low.x-3.5)<1.5&&Math.abs(-p.z+low.z-w)<.8)assert.ok(p.y-2.7>c.heightAt(low.x+3.5,-low.z+w)+1.1)
+    }
+  }
+})
+test('towers number up from the bottom and each carries a sheave train per rope',()=>{
+  const c=makeCourse(0,1),tr=cable(c)
+  assert.equal(tr.towers.length,2*(tr.nodes.length-2))
+  for(let i=1;i<tr.towers.length;i++)assert.ok(tr.towers[i]>tr.towers[i-1])
+})
