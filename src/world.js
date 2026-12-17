@@ -10,6 +10,7 @@ import {spawn} from './physics.js'
 import {ghostState} from './goals.js'
 import {rungs,rungOf} from './governor.js'
 import {workView,Mate} from './work.js'
+import {chase} from './camera.js'
 const {cos,sin,max,min,atan,abs}=Math
 export class World {
   constructor(canvas,options={}){
@@ -237,36 +238,10 @@ export class World {
       hero.root.rotation.set(r.pitch,-r.yaw,r.bank,'YXZ')
       hero.pose(time,r,'ride')
       const motion=freeze?0:dt
-      const k=clamp(r.speed/32)
-      const fp=this.cameraMode==='eyes'
-      const far=this.cameraMode==='wide'
-      const direction=c.direction(r.d+5)
-      this.followAngle=damp(this.followAngle,mix(direction,r.yaw,fp?.9:.56),fp?7.2:4.4,motion)
-      this.followPitch=damp(this.followPitch,atan((c.middle(r.d+3)-c.middle(r.d+23))/20),4.3,motion)
-      const a=this.followAngle
-      const tilt=this.followPitch
-      this.extraY=damp(this.extraY,r.jump,6.5,motion)
-      const ratio=clamp(ar/.91,.5,1)
-      if(fp){
-        hero.root.visible=true
-        const eyeHeight=1.36-.17*r.tuck-.16*r.land-.10*abs(r.edge)
-        cam.position.set(r.x+.15*r.edge-.28*sin(a),r.y+eyeHeight,-r.d+.28*cos(a))
-        cam.rotation.set(-tilt-.237+r.jump*.009,-a,this.calm?0:-r.edge*.092,'YXZ')
-        cam.fov=70+8*k
-      }else{
-        const back=((far?7.45:4.42)+.48*k)/(ratio*.25+.75)
-        const x=r.x-sin(a)*back, z=-r.d+cos(a)*back
-        const h=(far?3.32:2.16)+k*.28
-        const absorbed=c.moguls?r.bump*c.moguls.height*.74:0
-        const targetY=max(r.ground-absorbed+this.extraY+h+back*Math.tan(tilt),c.heightAt(x,-z)+1.45)
-        if(this.anim<.045)this.camY=targetY
-        this.camY=damp(this.camY??targetY,targetY,c.moguls?10:21,motion)
-        const y=max(this.camY,c.heightAt(x,-z)+1.33)
-        cam.position.set(x,y,z)
-        const dir=atan((y-r.y-.90)/back)-(portrait?.105:.111)
-        cam.rotation.set(-dir,-a,this.calm?0:-r.edge*.035,'YXZ')
-        cam.fov=(far?61:55)+6*k+(1-ratio)*15
-      }
+      const v=chase(this,r,c,ar,motion)
+      cam.position.set(v.x,v.y,v.z)
+      cam.rotation.set(v.pitch,v.yaw,v.roll,'YXZ')
+      cam.fov=v.fov
     }
     if(ride&&this.work?.frame(this,dt,r,freeze))return
     this.present(dt,freeze,r,ride)
