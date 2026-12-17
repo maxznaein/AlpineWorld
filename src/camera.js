@@ -38,6 +38,9 @@ function dodge(trees,x,d,room=.9,sides=null){
   if(sides&&sides.size>64)sides.clear()
   return push
 }
+// How much of the slope's pitch each view cancels. All of it made a black
+// run look no steeper than a blue one.
+export const slope={eyes:.8,chase:.85,lift:.2}
 export function chase(s,r,c,aspect,dt){
   const v=s.shot??={x:0,y:0,z:0,pitch:0,yaw:0,roll:0,fov:55}
   // A new run, a restart, a move to another place or another view: nothing
@@ -71,7 +74,9 @@ export function chase(s,r,c,aspect,dt){
     const eyeHeight=1.36-.17*r.tuck-.16*dip-.10*abs(r.edge)-bob
     // The head leans to the inside of the turn, across the skis.
     v.x=r.x+.15*r.edge*cos(a)-.28*sin(a);v.y=r.y+eyeHeight;v.z=-r.d+.15*r.edge*sin(a)+.28*cos(a)
-    v.pitch=-tilt-.237+r.jump*.009+.003*rough*sin(t*6.7+2)
+    // The eyes follow only four fifths of the pitch, so a steep run falls
+    // away below the horizon and looks steep.
+    v.pitch=-slope.eyes*tilt-.237+r.jump*.009+.003*rough*sin(t*6.7+2)
     // And the eyes go a little further into the turn than the shoulders.
     v.yaw=-a-(s.calm?0:.07*(r.turn||0)*smooth(2,12,r.speed))
     v.roll=-lean*.08
@@ -93,7 +98,8 @@ export function chase(s,r,c,aspect,dt){
     const reach=hypot(r.x-x,r.d+z),floor=c.heightAt(x,-z)
     const h=(far?3.32:2.16)+k*.28
     const absorbed=c.moguls?r.bump*c.moguls.height*.74:0
-    let targetY=max(r.ground-absorbed+s.extraY+h+back*tan(tilt),floor+1.45)
+    // Riding a little below the slope line shows the pitch falling away.
+    let targetY=max(r.ground-absorbed+s.extraY+h+back*tan(slope.chase*tilt),floor+1.45)
     // A lip or the crest of a roller between the two must not hide the rider.
     for(const u of [.4,.7])targetY=max(targetY,(c.heightAt(mix(x,r.x,u),mix(-z,r.d,u))+.35-(r.y+.9)*u)/(1-u))
     const rate=c.moguls?10:21
@@ -104,7 +110,8 @@ export function chase(s,r,c,aspect,dt){
     const dir=atan((y-glide(s,m,'seenY',r.y,rate,dt)-.90)/reach)-(portrait?.105:.111)
     // Look a little ahead of the rider into the turn.
     const lead=s.calm?0:clamp(.25*(r.yaw-a),-.09,.09)
-    v.pitch=-dir+.003*rough*sin(t*6.7+2)
+    // and looks a little further out than the slope line, more so the steeper it is.
+    v.pitch=-dir+slope.lift*tilt+.003*rough*sin(t*6.7+2)
     v.yaw=-atan2(r.x-x,r.d+z)-lead
     v.roll=-lean*.04+.0025*rough*sin(t*5.1)
     v.y+=.02*rough*(sin(t*8.3)+.5*sin(t*12.7+1))
