@@ -11,6 +11,20 @@ import {pilotRoom,skiShift} from './resort-pilot.js'
 import {projects,legacy,weatherAt,troubleAt,troubles,needed,shiftPay,nextProject,weathers,rules} from '../src/resort.js'
 import {shiftScene,crewAction} from '../src/resort-ui.js'
 import {teamLog} from '../src/resort-log.js'
+import {Session} from '../src/network.js'
+import {readFileSync} from 'node:fs'
+import {refreshLodge} from '../src/resort-ui.js'
+
+// The lodge's footer as a browser would show it, on a bare stand-in for the page.
+function footerOf(room){
+  const el=()=>({dataset:{},textContent:'',innerHTML:'',scrollTop:0,contains:()=>false,setAttribute(){},querySelectorAll:()=>[]})
+  const parts={},root={querySelector:q=>parts[q]||(parts[q]=el()),querySelectorAll:()=>[]}
+  // The suite shares one process: leave no page behind for the other tests.
+  const had='document' in globalThis,page=globalThis.document
+  if(!page)globalThis.document={activeElement:null}
+  try{refreshLodge(root,room)}finally{if(!had)delete globalThis.document;else globalThis.document=page}
+  return parts['#lodge-footer'].innerHTML
+}
 
 function run(t,course={n:0,r:0,mode:'race',tuning:{powder:24}}){
   const db=database()
@@ -210,16 +224,54 @@ test('The fast quad: back at base, a rider takes a second job in the same shift 
   assert.notEqual(data.role,first)
   const back=await f.send(0,'again',data)
   assert.ok(back.waiting&&f.me(0).lapped&&!f.me(0).result)
+  // The lodge offers the second job, to the lead of a solo crew too.
+  assert.ok(footerOf(back).includes('data-do="drop"'))
   await assert.rejects(f.send(0,'again',data),{tag:'wait'})
   await f.send(0,'drop')
+  // The second job starts at the top with a clean report, not at the base with the first lap's.
+  assert.equal(f.me(0).lap,1)
+  assert.equal(f.me(0).pose,null)
+  assert.equal(f.me(0).work,null)
   f.advance(4001)
   await f.ski([0])
   const v=f.state[0].resort
   assert.equal(v.today.length,2)
   assert.equal(f.me(0).shifts,2)
   assert.deepEqual(v.recent.filter(e=>e.type==='duty_finished').map(e=>e.role),[first,data.role])
+  assert.ok(!footerOf(f.state[0]).includes('data-do="drop"'),'two jobs a shift at most')
   await f.next(1)
   assert.equal(f.me(0).lapped,false)
+})
+test('A crewmate on a second quad lap is followed from the top, not held at the base',async t=>{
+  const rooms=[]
+  const real=globalThis.fetch
+  t.after(()=>{globalThis.fetch=real})
+  globalThis.fetch=async()=>({ok:true,json:async()=>rooms.shift()})
+  const pose=(time,d)=>[time,0,d,...Array(12).fill(0)]
+  const room=(round,time,d,lap)=>({code:'ABC234',ticket:'t',round,seq:1,self:'a',starts:1,clock:Date.now(),resort:{},
+    players:[{slot:'a',active:true,pose:null},{slot:'b',active:true,pose:pose(time,d),...(lap==null?{}:{lap})}]})
+  const s=new Session({receive:()=>{}})
+  s.schedule=()=>{}
+  const times=()=>s.samples.get('b').map(p=>p.time)
+  // An older service sends no lap: samples still only move forward.
+  for(const [time,d] of [[108,1000],[109.8,1020],[2,30]]){rooms.push(room(4,time,d));await s.send('pulse')}
+  assert.deepEqual(times(),[108,109.8])
+  // The rider's second lap: its clock restarts and is taken at once.
+  for(const [time,d,lap] of [[2,30,1],[2.3,40,1],[2.6,52,1]]){rooms.push(room(4,time,d,lap));await s.send('pulse')}
+  assert.deepEqual(times(),[2,2.3,2.6])
+  assert.equal(s.samples.get('b').at(-1).d,52)
+  assert.ok(s.samples.get('b').received)
+})
+test('The Done button style leaves the chapter and job strips alone',()=>{
+  const css=readFileSync(new URL('../src/style.css',import.meta.url),'utf8')
+  // A segment <i class="done"> of a chapter strip inside a dialog must keep flex:1.
+  const rules=[...css.matchAll(/(^|})([^{}]*\.done[^{}]*)\{([^}]*)\}/gm)]
+    .filter(m=>/(^|;)\s*(flex|width)\s*:/.test(m[3])).map(m=>m[2].trim())
+  for(const sel of rules)for(const part of sel.split(',')){
+    if(!/\.modal\b/.test(part))continue
+    assert.ok(/:where\(button\)\.done|button\.done|\.modal>\.done/.test(part),'only the button: '+part)
+  }
+  assert.ok(rules.some(r=>r.includes('.modal :where(button).done')))
 })
 test('An old lodge still plays: legacy ops and a resort saved before rules 2 load and run',async t=>{
   const f=run(t)

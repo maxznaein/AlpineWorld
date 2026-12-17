@@ -888,7 +888,7 @@ p.say.sms{max-width:330px;border:2px solid #2c3b49;border-radius:18px 18px 18px 
 .modal .primary,.modal .glass{height:auto;min-height:max(var(--btn),44px);padding-top:.35em;padding-bottom:.35em}
 .modal .start{min-height:max(calc(var(--btn) + 8px),50px);font-size:1.2em}
 .modal .text-btn{min-height:44px}
-.modal .done{flex:none;width:100%}
+.modal :where(button).done{flex:none;width:100%}
 .modal .sub{margin-top:-.5em}
 .modal .scroll>.sub:first-child{margin-top:0}
 /* Results: the score card, the details, the way on. */

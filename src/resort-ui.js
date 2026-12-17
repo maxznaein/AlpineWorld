@@ -217,7 +217,8 @@ function footer(room){
   }else{
     const away=team.filter(m=>m.playing&&!m.result)
     const finished=!away.length
-    const canDrop=room.waiting&&self.role&&(!finished||!room.host)
+    // Back from a fast-quad lap the lead (or a solo crew) still has the second job to ski.
+    const canDrop=room.waiting&&self.role&&(!finished||!room.host||self.lapped)
     note=finished?(room.host?'Everyone is back':'Waiting for '+escape(lead?.alias)):away.length+' still skiing'
     if(canDrop)act=button('drop','play','Join shift','primary')
     else if(room.host)act=button('rematch','right',room.resort.opened===room.resort.day?'Next piste':'Next shift','primary',finished?'':'disabled')

@@ -54,11 +54,12 @@ export function stateFor(s,positions,self,code,now,expires){
     course:s.course,resort:publicProgress(s),seq:own?.round===s.round?own.seq:0,
     players:s.people.map(m=>{
       const t=positions.get(m.slot)
-      const motion=t?.round===s.round&&t.movement?JSON.parse(t.movement):null
+      // A fast-quad lap starts again from the top: the last lap's finish is not where the rider is.
+      const motion=t?.round===s.round&&t.movement?JSON.parse(t.movement):null,cur=motion&&(motion.lap||0)===(m.lap||0)?motion:null
       return {slot:m.slot,alias:m.alias,gear:m.gear,role:m.role,ready:m.ready,
         host:m.slot===s.leader,active:live.includes(m),playing:m.playing,
-        pose:motion?.pose||null,work:motion?.work||null,result:m.result,
-        shifts:m.shifts,earned:m.earned,vote:m.vote,stars:m.stars||0,fixes:m.fixes||0,lapped:!!m.lapped,
+        pose:cur?.pose||null,work:cur?.work||null,result:m.result,
+        shifts:m.shifts,earned:m.earned,vote:m.vote,stars:m.stars||0,fixes:m.fixes||0,lapped:!!m.lapped,lap:m.lap||0,
         radio:m.radio&&now-m.radio.at<7500?m.radio:null}
     })}
 }
