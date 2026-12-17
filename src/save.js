@@ -15,7 +15,7 @@ function loadLook(board){
 }
 export function loadPrefs(){
   const s=read('settings',{}),def={
-    quality:'high',camera:'follow',sound:true,controls:true,snow:true,assist:true,ghost:true,learn:true,auto:true,lefty:false,tilt:false,
+    quality:'high',camera:'follow',sound:true,controls:true,snow:true,assist:true,ghost:true,learn:true,auto:true,lefty:false,tilt:false,skis:false,
     calm:matchMedia('(prefers-reduced-motion: reduce)').matches
   }
   for(const k in def)if(typeof def[k]==='boolean'&&typeof s[k]==='boolean')def[k]=s[k]
