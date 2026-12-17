@@ -40,7 +40,7 @@ export class DutyRun{
     if(this.kind==='supplies')return 'Cargo · '+(t.hits+t.hard)+' / '+marks.knocks+' knocks'
     return Math.floor(t.powder)+' / '+marks.survey[0]+' m sampled'
   }
-  tick(r,c,u,dt,assist=true,emit=()=>{}){
+  tick(r,c,u,dt,assist=true,emit=()=>{},o=null){
     if(r.ended)return
     const t=this.tally
     const hear=(name,value)=>{
@@ -48,7 +48,7 @@ export class DutyRun{
       if(name==='bank'||name==='tree'||name==='fall'){t.hits++;this.knock(name==='fall'?'Fall':name==='tree'?'Tree':'Into the bank',emit)}
       emit(name,value)
     }
-    tick(r,c,u,dt,assist,hear)
+    tick(r,c,u,dt,assist,hear,o)
     const off=r.x-c.center(r.d)
     // A post is checked from whichever half of the piste the rider passes it on.
     while(t.path.length<3&&r.d>=this.posts[t.path.length].d){

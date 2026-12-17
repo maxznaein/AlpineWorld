@@ -277,7 +277,11 @@ export function settings(p,skill=null,picture=''){
     ${toggle('skis','skis','Two ski columns: a ball for each ski')}
     ${toggle('lefty','rotate','Left-handed controls')}
     ${toggle('tilt','orbit','Tilt to steer')}
-    ${toggle('assist','route','Steering assist')}`)}
+    ${toggle('assist','route','Steering assist')}
+    <p>${p.assist?'Let go and your line follows the trail, eased in off the edges.':'You steer every turn. Let go and the skis keep the line you left them on.'}</p>
+    ${toggle('gentle','person','Gentle falls')}
+    ${toggle('quickup','restart','Quick recovery')}
+    ${toggle('boardhelp','hold','Lift boarding help')}`)}
     ${group('Sound',`${toggle('sound','sound','Mountain sound')}`)}
   </div></div>
   <div class="set-foot">${button('help','help','How to play','text-btn')}${button('credits','book','Credits','text-btn')}${done()}</div>`,'settings setup')
@@ -290,9 +294,9 @@ export function help(){
   return modal('How to play',`
     <div class="scroll guide">
       <h3>Controls</h3>
-      ${row('drag','Carve','Slide your left thumb on the stick: a little for a gentle turn, all the way for a hard one. Holding one side is a full turn. You can also drag anywhere on the snow.','← → / A D')}
-      ${row('tuck','Tuck','Hold for a faster descent. Steering gets wider.','↑ / W')}
-      ${row('brake','Brake','Hold to slow down. Release to push off.','↓ / S')}
+      ${row('drag','Carve','Slide your left thumb on the stick: a little for a gentle turn, all the way for a hard one. Hold it and the turn keeps coming round; let go and you hold that line. You can also drag anywhere on the snow.','← → / A D')}
+      ${row('tuck','Tuck','Hold for a faster descent. Steering gets wider. Stopped or slow, it pushes you along: poles on skis, the back foot on a board.','↑ / W')}
+      ${row('brake','Brake','Hold to slow down. Turn across the hill and you can stop without it.','↓ / S')}
       ${row('jump','Jump','Tap at the lip of a roller to catch air.','Space')}
       ${row('tuck','Grab','In the air, hold Tuck to grab. Add left or right for a different grab, or hold Brake for a tail grab. Let go before you land.','↑ in air')}
       ${row('jump','Tricks',trickHelp,'↑ ↓ at the lip')}
@@ -321,10 +325,10 @@ export function help(){
       <p>Press the button, or Space, as the carrier reaches the line: grab the hanger, sit as the chair arrives, step in while the cabin doors are open. A miss only costs you one carrier, and the liftie helps after two.</p>
       <h3>Snow and edges</h3>
       <p>Grey-blue patches are ice: edges hold far less there. Soft piles near the sides are slow. Above the trees the wind packs a rippled crust and a headwind costs speed.</p>
-      <p>An edge only holds so much. Ask for more at speed and the turn opens out and skids. With steering assist off, forcing a turn on ice puts you on your hip.</p>
+      <p>An edge only holds so much. Ask for more at speed and the turn opens out and skids. Forcing a turn on ice puts you on your hip, and a fast run into the bank puts you down, unless Gentle falls is on.</p>
       <h3>Records</h3>
       <p>Every run except Free ride has bronze, silver and gold targets. Each mountain has a fourth, ungroomed itinerary route.</p>
-      <p>Steering assist follows the trail when you release the controls. Looks and personal bests stay on this device.</p>
+      <p>Steering is yours: the skis hold whatever line you leave them on, as far as straight across the hill. Steering assist in Settings follows the trail when you release the controls, and its records are kept apart. Looks and personal bests stay on this device.</p>
     </div>${done('Got it')}`,'instructions')
 }
 export function credits(){

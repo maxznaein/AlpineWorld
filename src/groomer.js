@@ -80,7 +80,7 @@ export class GroomRun{
     if(!last||hypot(cx-last[0],cd-last[1])>=1)this.path.push([cx,cd,r.yaw])
     this.off=tx-l.x(td)
   }
-  tick(r,c,u,dt,assist=true,emit=()=>{}){
+  tick(r,c,u,dt,assist=true,emit=()=>{},o=null){
     if(r.ended)return
     r.time+=dt
     u.jump=false
