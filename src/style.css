@@ -988,8 +988,9 @@ kbd{white-space:nowrap}
  .r-cols{row-gap:var(--gap)}
  .setup .m-head h2,.instructions .m-head h2{font-size:30px}
  .roam-base{width:min(100%,680px)}
- .roam-base .actions-list{grid-template-columns:repeat(auto-fit,minmax(150px,1fr))}
- .roam-base .actions-list .text-btn{grid-column:1/-1;margin:0}
+ .roam-base .actions-list{display:flex;flex-wrap:wrap}
+ .roam-base .actions-list>*{flex:1 1 150px}
+ .roam-base .actions-list .text-btn{flex-basis:100%;margin:0}
 }
 /* A phone on its side has no height to spare: the round close does the job of Done. */
 @media (min-aspect-ratio:89/100) and (max-height:480px){.modal>.done{display:none}}
