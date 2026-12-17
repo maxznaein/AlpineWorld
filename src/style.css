@@ -667,7 +667,7 @@ body[data-screen="lift"] .lift-skip{pointer-events:auto}
 .steer-pad .held-key svg{width:calc(var(--key)*.46);height:calc(var(--key)*.46);stroke-width:2.6}
 .steer-pad i{left:50%;top:50%;width:calc(var(--r)*2px);height:calc(var(--r)*2px);margin:calc(var(--r)*-1px) 0 0 calc(var(--r)*-1px);border:1.5px dashed #e5f5ff8f;border-radius:50%;background:radial-gradient(closest-side,#e5f5ff00 62%,#e5f5ff1f);opacity:0;transform:translate(calc(var(--ox)*1px),calc(var(--oy)*1px));transition:opacity .2s}
 .steer-pad.live i{opacity:1}
-.steer-pad b{position:absolute;left:50%;top:50%;width:calc(var(--key)*.92);height:calc(var(--key)*.92);margin:calc(var(--key)*-.46) 0 0 calc(var(--key)*-.46);border-radius:50%;border:2px solid #ffffffd9;background:radial-gradient(circle at 50% 34%,#f6fbffeb,#c9dcedd6 58%,#8fa9c0d1);box-shadow:0 4px 14px #04121f8f,inset 0 -3px 6px #4f6c8573;transform:translate(calc(var(--kx)*1px),calc(var(--ky)*1px));transition:transform .2s cubic-bezier(.2,.85,.3,1.3),border-color .2s;pointer-events:none;z-index:1}
+.steer-pad b{position:absolute;left:50%;top:50%;width:calc(var(--key)*.92);height:calc(var(--key)*.92);margin:calc(var(--key)*-.46) 0 0 calc(var(--key)*-.46);border-radius:50%;border:2px solid #ffffffd9;background:radial-gradient(circle at 50% 34%,#f6fbff,#c9dced 58%,#8fa9c0);box-shadow:0 4px 14px #04121f8f,inset 0 -3px 6px #4f6c8573;transform:translate(calc(var(--kx)*1px),calc(var(--ky)*1px));transition:transform .2s cubic-bezier(.2,.85,.3,1.3),border-color .2s;pointer-events:none;z-index:1}
 .steer-pad.live b{transition:none;border-color:var(--accent);box-shadow:0 4px 14px #04121f8f,inset 0 -3px 6px #4f6c8573,0 0 0 5px #dbfc4538}
 .actions{display:block;width:calc(var(--key)*2.36);height:calc(var(--key)*2.2)}
 .actions .held-key{position:absolute;width:var(--key);height:var(--key);justify-content:center;border-radius:50%;font-size:clamp(10px,calc(var(--key)*.145),14px);transition:transform .08s,box-shadow .12s}
@@ -684,5 +684,6 @@ body[data-screen="lift"] .lift-skip{pointer-events:auto}
 .lefty .actions [data-hold=tuck]{right:auto;left:calc(var(--key)*.72)}
 .gamepad .steer-pad,.gamepad .actions{display:none}
 @media (max-width:590px) and (max-aspect-ratio:89/100){
- .play:not(.no-keys):not(.gamepad){--pad-h:calc(var(--key)*2.2 + var(--lift))}
+ .play:not(.no-keys):not(.gamepad){--pad-h:calc(var(--stick-h) + var(--lift))}
+ .play:not(.no-keys):not(.gamepad) #underfoot{bottom:calc(var(--bottom) + var(--pad-h) + 100px)}
 }

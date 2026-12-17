@@ -62,35 +62,39 @@ export function controls(surface,active,tap,signal,prefs={},env={}){
   const mark=(node,k,on)=>{if(drawn[k]!==on){drawn[k]=on;node.classList.toggle(k,on);box=null}}
   const frame=()=>box||(box=pad.getBoundingClientRect())
   const reach=()=>clamp(frame().width*.26,36,96)
+  // The turn asked for at this instant. A press on the pad builds and a tap
+  // fades with time, so the physics reads it afresh on every tick.
+  function turn(t){
+    let angle=Number(keys.has('KeyD')||keys.has('ArrowRight'))-Number(keys.has('KeyA')||keys.has('ArrowLeft'))+game.steer
+    for(const p of taps)if(t<p.until)angle+=thumb(p,t)
+    for(const p of pointers.values())if(p.control==='steer')angle+=p.pad?thumb(p,t):p.amount
+    if(prefs.tilt&&t-lean.at<600)angle+=lean.v
+    return clamp(angle,-1,1)
+  }
+  Object.defineProperty(u,'steer',{get:()=>turn(now()),set(){},enumerable:true})
   function refresh(t=now()){
-    const dir=Number(keys.has('KeyD')||keys.has('ArrowRight'))-Number(keys.has('KeyA')||keys.has('ArrowLeft'))
     u.brake=keys.has('ArrowDown')||keys.has('KeyS')||game.brake
     u.tuck=keys.has('ArrowUp')||keys.has('KeyW')||game.tuck
-    let angle=dir+game.steer,jump=keys.has('Space')||game.jump,live=null
+    let jump=keys.has('Space')||game.jump,live=null
     if(taps.length)taps=taps.filter(p=>t<p.until)
-    for(const p of taps)angle+=thumb(p,t)
     for(const p of pointers.values()){
       if(p.control==='brake')u.brake=true
       if(p.control==='tuck')u.tuck=true
       if(p.control==='jump')jump=true
-      if(p.control==='steer'){
-        if(p.pad){angle+=thumb(p,t);live=p}
-        else angle+=p.amount
-      }
+      if(p.pad)live=p
     }
-    if(prefs.tilt&&t-lean.at<600)angle+=lean.v
-    u.steer=clamp(angle,-1,1)
+    const steer=turn(t)
     if(u.brake)u.tuck=false
-    const down={left:u.steer<-.03,right:u.steer>.03,brake:u.brake,tuck:u.tuck,jump}
+    const down={left:steer<-.03,right:steer>.03,brake:u.brake,tuck:u.tuck,jump}
     for(const button of press){
       const k=button.dataset.hold
       if(drawn[k]!==down[k]){drawn[k]=down[k];button.classList.toggle('held',down[k])}
     }
-    paint('--steer',u.steer.toFixed(3))
+    paint('--steer',steer.toFixed(3))
     mark(pad,'live',!!live)
     // The knob sits under the thumb. With no thumb on it, it shows the turn.
     const r=live?live.radius:reach(),b=frame()
-    let kx=u.steer*r,ky=0
+    let kx=steer*r,ky=0
     if(live){
       const cx=b.left+b.width*.5,cy=b.top+b.height*.5,ox=live.x0-cx,oy=live.y0-cy
       kx=clamp(ox+clamp(live.x-live.x0,-r,r),-b.width*.5,b.width*.5)
