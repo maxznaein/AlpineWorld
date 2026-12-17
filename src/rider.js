@@ -17,7 +17,9 @@ export const budget={triangles:24000,calls:10,lite:8000}
 const dark='#101925',black='#090f1a',slate='#364457',gray='#677286',ivory='#e9f1ed',silver='#b9c7d2',citron='#d7fb3b',skin='#d9a27f',lip='#a35a4c'
 const tint=(color,n)=>new T.Color(color).multiplyScalar(n)
 const {sin,cos,sqrt,abs,max,min}=Math
-const axisY=(yaw,lean=0)=>new T.Quaternion().setFromEuler(new T.Euler(-lean,yaw,0,'YXZ'))
+// Scratch values for posing, so a frame allocates nothing.
+const turned=new T.Quaternion(),angles=new T.Euler(),axisZ=vec(0,0,1),hipLine=vec(),chestRight=vec(),chestFront=vec()
+const axisY=(yaw,lean=0)=>turned.setFromEuler(angles.set(-lean,yaw,0,'YXZ'))
 
 // Every piece of the figure is baked into one geometry and follows one bone,
 // with a gloss that tells cloth from skin from moulded plastic.
@@ -436,6 +438,7 @@ export class Rider {
     const bones=[this.body,this.head],ids=this.ids={body:0,head:1,base:[],hand:[],pole:[],leg:[],arm:[]}
     const bone=o=>bones.push(o)-1,three=()=>[0,1,2].map(()=>group(this.spinGroup))
     this.parts=[]
+    this.hips=vec()
     for(const s of [-1,1]){
       const base=group(isBoard?this.boardBase:this.spinGroup)
       if(ski)put(base,ski,gear)
@@ -522,9 +525,9 @@ export class Rider {
     const pelvisY=mix(upright,board?.42:.37,fallen)
     const bodySway=lean*((board?.434:.484)+.11*toe)*mix(1,deep,.55)+.042*edge-.018*transfer+.05*wobble*sway+.17*fallen*fallSide
     const back=board?.007+.052*brake-.036*speed+.034*air:.038+.026*speed+.44*crouch-.049*stroke*plant-.07*wobble
-    const hips=vec(bodySway+.019*quiet-(board?.039+.223*crouch:0),pelvisY,back)
+    const hips=this.hips.set(bodySway+.019*quiet-(board?.039+.223*crouch:0),pelvisY,back)
     const stanceYaw=board?-1.37+.082*lean:lean*.238+transfer*.045
-    const pelvisRight=vec(1,0,0).applyQuaternion(axisY(stanceYaw))
+    const pelvisRight=hipLine.set(1,0,0).applyQuaternion(axisY(stanceYaw))
     const pelvisPitch=board?.014*transfer-.045*lean:-.048*lean
     this.spinGroup.rotation.y=(reversed<0?PI:0)+(r?.spin||0)-(r?.skid||0)
     const skew=(r?.skid||0)*reversed
@@ -587,13 +590,13 @@ export class Rider {
     // Rotate around the fall line as well as the athlete's local waist.
     // This preserves a counter-rotated chest above the downhill ski.
     this.body.position.copy(hips)
-    this.body.quaternion.setFromAxisAngle(vec(0,0,1),sideBend)
+    this.body.quaternion.setFromAxisAngle(axisZ,sideBend)
       .multiply(axisY(torsoAngle,bodyPitch))
     const watch=riding?-(r.gaze||0)-.11*transfer+.49*skew:.55+.15*sin(time*.69)
     const aim=board?(reversed<0?-1.18:.95)+watch*.57-.17*lean:backwards?1.04:watch-.21*lean
     this.head.rotation.set(bodyPitch*.83-(riding?.067:.021)+.023*quiet,mode==='edit'?(board?.89:.11):clamp(aim,-1.23,1.23),-.65*sideBend,'YXZ')
-    const torsoRight=vec(1,0,0).applyQuaternion(this.body.quaternion)
-    const torsoFront=vec(0,0,-1).applyQuaternion(this.body.quaternion)
+    const torsoRight=chestRight.set(1,0,0).applyQuaternion(this.body.quaternion)
+    const torsoFront=chestFront.set(0,0,-1).applyQuaternion(this.body.quaternion)
     for(const part of this.parts){
       const {s,glove,pole,leg,arm,ankle,offset,bend,footRight}=part
       const hip=part.hip.copy(hips).add(offset)
@@ -642,14 +645,14 @@ export class Rider {
           // Indy: back hand, toe edge. Mute: front hand, toe edge. Melon:
           // front hand, heel edge. Tail: back hand on the tail.
           const hand=grabKind===0||grabKind===3?1:-1
-          if(s===hand)hold=vec(grabKind===2?-.17:grabKind===3?0:.17,.035,grabKind===3?.78:grabKind===0?.07:-.08)
+          if(s===hand)hold=t5.set(grabKind===2?-.17:grabKind===3?0:.17,.035,grabKind===3?.78:grabKind===0?.07:-.08)
             .applyQuaternion(this.boardBase.quaternion).add(this.boardBase.position)
         }else{
           const right=this.parts[1].base,left=this.parts[0].base
-          if(grabKind===0&&s>0)hold=vec(.085,.075,.04).applyQuaternion(right.quaternion).add(right.position)
-          if(grabKind===1&&s>0)hold=vec(.02,.075,-.36).applyQuaternion(left.quaternion).add(left.position)
-          if(grabKind===2&&s<0)hold=vec(-.07,.085,.14).applyQuaternion(right.quaternion).add(right.position)
-          if(grabKind===3&&s>0)hold=vec(0,.05,.56).applyQuaternion(right.quaternion).add(right.position)
+          if(grabKind===0&&s>0)hold=t5.set(.085,.075,.04).applyQuaternion(right.quaternion).add(right.position)
+          if(grabKind===1&&s>0)hold=t5.set(.02,.075,-.36).applyQuaternion(left.quaternion).add(left.position)
+          if(grabKind===2&&s<0)hold=t5.set(-.07,.085,.14).applyQuaternion(right.quaternion).add(right.position)
+          if(grabKind===3&&s>0)hold=t5.set(0,.05,.56).applyQuaternion(right.quaternion).add(right.position)
         }
         if(hold)palm.lerp(hold,grab)
         else{
