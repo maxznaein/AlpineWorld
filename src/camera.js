@@ -1,40 +1,106 @@
-import {clamp,damp,mix} from './trails.js'
-const {cos,sin,max,atan,abs,tan}=Math
+import {clamp,mix,smooth} from './trails.js'
+const {cos,sin,max,atan,atan2,abs,tan,tanh,exp,hypot,sign}=Math
 // The ride camera, as plain numbers so it can be run without a renderer.
 // `s` carries what lasts between frames (followAngle, followPitch, extraY,
 // camY: the world itself in the game) and says which view is wanted
-// (cameraMode, calm, anim). The answer is left in s.shot: a position and a
-// YXZ rotation.
+// (cameraMode, calm). The answer is left in s.shot: a position and a YXZ
+// rotation.
+
+// Ease s[key] toward a goal that has moved in a straight line since the last
+// frame. A plain damp() takes the goal as it is at the end of the frame, so
+// at 20 frames a second the camera ran up to 4 degrees ahead of where it is
+// at 120. This lands in the same place however the time is cut up.
+function glide(s,m,key,goal,rate,dt){
+  const from=m[key]??goal,a=s[key]??goal
+  m[key]=goal
+  if(!(dt>0))return s[key]=a
+  const e=exp(-rate*dt)
+  return s[key]=goal+(a-from)*e-(goal-from)*(1-e)/(rate*dt)
+}
+// Up to a metre short of a limit nothing changes; beyond that the excess is
+// squeezed so the limit is approached and never crossed, with no corner.
+const within=(u,limit)=>u<limit-1?u:limit-exp(limit-1-u)
+// Sideways shove that keeps the camera out of the trunks of a tree run.
+function dodge(trees,x,d,room=.9){
+  let lo=0,hi=trees.length
+  while(lo<hi){const mid=lo+hi>>1;if(trees[mid].d<d-2.5)lo=mid+1;else hi=mid}
+  let push=0
+  for(let j=lo;j<trees.length&&trees[j].d<d+2.5;j++){
+    const t=trees[j],ex=x-t.x,gap=hypot(ex,d-t.d),clear=t.r+room
+    if(gap<clear)push+=(ex<0?-1:1)*(clear-gap)
+  }
+  return push
+}
 export function chase(s,r,c,aspect,dt){
   const v=s.shot??={x:0,y:0,z:0,pitch:0,yaw:0,roll:0,fov:55}
+  // A new run, a restart, a move to another place or another view: nothing
+  // to ease from (what was eased in the other view is long out of date).
+  let m=s.rig
+  if(!m||abs(r.d-m.at)>12||s.anim<.045||m.mode!==s.cameraMode){m=s.rig={mode:s.cameraMode};s.camY=s.seenY=s.dodge=s.dip=undefined}
+  m.at=r.d
   const k=clamp(r.speed/32)
   const fp=s.cameraMode==='eyes'
   const far=s.cameraMode==='wide'
   const portrait=aspect<.89
-  const direction=c.direction(r.d+5)
-  s.followAngle=damp(s.followAngle,mix(direction,r.yaw,fp?.9:.56),fp?7.2:4.4,dt)
-  s.followPitch=damp(s.followPitch,atan((c.middle(r.d+3)-c.middle(r.d+23))/20),4.3,dt)
-  const a=s.followAngle
-  const tilt=s.followPitch
-  s.extraY=damp(s.extraY,r.jump,6.5,dt)
+  const direction=c.direction(r.d+5),off=r.yaw-direction
+  // While the rider steers, the camera goes about half way round with them
+  // and keeps the piste ahead in view. Once they hold a line it comes round
+  // behind their skis (up to a traverse of 40 degrees or so), so the snow
+  // never slides sideways across the picture: before, it stayed half way and
+  // a rider going straight looked as if they were drifting.
+  const busy=smooth(.08,.5,abs(r.turn||0))
+  const a=glide(s,m,'followAngle',fp?r.yaw-.12*busy*off:direction+.75*tanh(off/.75)*(1-.5*busy),fp?7.2:5.2,dt)
+  const tilt=glide(s,m,'followPitch',atan((c.middle(r.d+3)-c.middle(r.d+23))/20),4.3,dt)
+  glide(s,m,'extraY',r.jump,6.5,dt)
   const ratio=clamp(aspect/.91,.5,1)
+  // The horizon banks a little in a hard carve and not at all on a straight.
+  const lean=s.calm?0:r.edge*smooth(.15,.6,abs(r.edge))
+  // Rough snow is felt as a slow, small sway. Never a rattle.
+  const rough=s.calm?0:smooth(.12,.5,r.rough||0)*k,t=r.time
   if(fp){
-    const eyeHeight=1.36-.17*r.tuck-.16*r.land-.10*abs(r.edge)
-    v.x=r.x+.15*r.edge-.28*sin(a);v.y=r.y+eyeHeight;v.z=-r.d+.28*cos(a)
-    v.pitch=-tilt-.237+r.jump*.009;v.yaw=-a;v.roll=s.calm?0:-r.edge*.092
+    // The jolt of a landing arrives over a few frames, as knees take it.
+    const dip=glide(s,m,'dip',r.land,26,dt)
+    const bob=s.calm?0:.035*clamp(r.terrainLoad||0,-1,1)+.012*rough*sin(t*8.3)
+    const eyeHeight=1.36-.17*r.tuck-.16*dip-.10*abs(r.edge)-bob
+    // The head leans to the inside of the turn, across the skis.
+    v.x=r.x+.15*r.edge*cos(a)-.28*sin(a);v.y=r.y+eyeHeight;v.z=-r.d+.15*r.edge*sin(a)+.28*cos(a)
+    v.pitch=-tilt-.237+r.jump*.009+.003*rough*sin(t*6.7+2)
+    // And the eyes go a little further into the turn than the shoulders.
+    v.yaw=-a-(s.calm?0:.07*(r.turn||0)*smooth(2,12,r.speed))
+    v.roll=-lean*.08
     v.fov=70+8*k
   }else{
     const back=((far?7.45:4.42)+.48*k)/(ratio*.25+.75)
-    const x=r.x-sin(a)*back, z=-r.d+cos(a)*back
+    let x=r.x-sin(a)*back
+    const z=-r.d+cos(a)*back
+    // Swinging out behind a turn must not carry the camera through the
+    // netting or into the trees: it stays on the piste, or no further out
+    // than the rider, and looks at them from there.
+    const mid=c.center(-z),out=x-mid
+    x=mid+sign(out)*within(abs(out),max(c.half(-z)+.15,abs(r.x-c.center(r.d))))
+    if(c.trees?.length){
+      x+=glide(s,m,'dodge',dodge(c.trees,x,-z),12,dt)
+      // and if a trunk still comes too close, step out of it there and then.
+      x+=dodge(c.trees,x,-z,.35)
+    }
+    const reach=hypot(r.x-x,r.d+z),floor=c.heightAt(x,-z)
     const h=(far?3.32:2.16)+k*.28
     const absorbed=c.moguls?r.bump*c.moguls.height*.74:0
-    const targetY=max(r.ground-absorbed+s.extraY+h+back*tan(tilt),c.heightAt(x,-z)+1.45)
-    if(s.anim<.045)s.camY=targetY
-    s.camY=damp(s.camY??targetY,targetY,c.moguls?10:21,dt)
-    const y=max(s.camY,c.heightAt(x,-z)+1.33)
+    let targetY=max(r.ground-absorbed+s.extraY+h+back*tan(tilt),floor+1.45)
+    // A lip or the crest of a roller between the two must not hide the rider.
+    for(const u of [.4,.7])targetY=max(targetY,(c.heightAt(mix(x,r.x,u),mix(-z,r.d,u))+.35-(r.y+.9)*u)/(1-u))
+    const rate=c.moguls?10:21
+    const y=max(glide(s,m,'camY',targetY,rate,dt),floor+1.33)
     v.x=x;v.y=y;v.z=z
-    const dir=atan((y-r.y-.90)/back)-(portrait?.105:.111)
-    v.pitch=-dir;v.yaw=-a;v.roll=s.calm?0:-r.edge*.035
+    // Aim at where the rider is on the whole, not at every ripple under the
+    // skis, so they ride the bumps and the horizon stays put.
+    const dir=atan((y-glide(s,m,'seenY',r.y,rate,dt)-.90)/reach)-(portrait?.105:.111)
+    // Look a little ahead of the rider into the turn.
+    const lead=s.calm?0:clamp(.25*(r.yaw-a),-.09,.09)
+    v.pitch=-dir+.003*rough*sin(t*6.7+2)
+    v.yaw=-atan2(r.x-x,r.d+z)-lead
+    v.roll=-lean*.04+.0025*rough*sin(t*5.1)
+    v.y+=.02*rough*(sin(t*8.3)+.5*sin(t*12.7+1))
     v.fov=(far?61:55)+6*k+(1-ratio)*15
   }
   return v
