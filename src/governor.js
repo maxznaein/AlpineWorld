@@ -28,7 +28,11 @@ export const firstRung=({touch=false,saved=null}={})=>whole(saved,1,worst,touch?
 // a page in a frame not yet tapped) shows every frame 33 ms apart however light
 // the picture. That is the screen's pace, not the graphics' cost: no frame
 // gap under `quick` for `capAfter` ms of frames and the pace is taken as a cap.
-export const quick=25,capAfter=6000
+// Safari stamps a frame when it runs, not at the vsync, so a frame a few ms
+// late is followed by a short gap, never by two unless it is a period late:
+// only `quickRun` short gaps in a row are quick frames, and gaps are read as
+// whole display periods (`period`).
+export const quick=25,capAfter=6000,quickRun=3,period=1000/60
 export function createGovernor({start=1,best=1}={}){
   best=whole(best,0,worst,1)
   let rung=whole(start,best,worst,max(best,1))
@@ -37,7 +41,7 @@ export function createGovernor({start=1,best=1}={}){
   let ceiling=best,window=[],span=0,hold=0,calm=0,tried=-1,since=Infinity,stalls=0
   // The pace: time since a quick frame, the quickest gap since, the rung then
   // (`anchor`), and the rung before steps taken on frames that only kept pace (`undo`).
-  let prev=-1,slowFor=0,pace=Infinity,capped=false,anchor=rung,undo=-1
+  let prev=-1,slowFor=0,pace=Infinity,capped=false,anchor=rung,undo=-1,quicks=0
   const settle=()=>{window=[];span=0;hold=400;stalls=0}
   // Limits for a capped screen: a frame is slow once it misses the cap's own pace.
   const slowLimit=()=>capped?max(slowAt,pace*1.3):slowAt
@@ -55,11 +59,13 @@ export function createGovernor({start=1,best=1}={}){
       prev=t
       if(!(ms>0)||ms>100)return rung
       if(ms<quick){
+        if(++quicks<quickRun)return rung
         slowFor=0;pace=Infinity;anchor=rung;undo=-1
         if(capped){capped=false;settle()}
         return rung
       }
-      slowFor+=ms;pace=min(pace,ms)
+      quicks=0
+      slowFor+=ms;pace=min(pace,max(2,Math.round(ms/period))*period)
       if(!capped&&slowFor>capAfter){
         capped=true
         // Steps taken before the cap was known bought nothing: put them back.
@@ -88,7 +94,7 @@ export function createGovernor({start=1,best=1}={}){
         calm=0
         if(tried===rung&&since<15000)ceiling=min(worst,rung+1)
         // Every frame a steady 30 a second: maybe the graphics, maybe a cap. Stepped all the same, and undone if it proves a cap.
-        if(!capped&&slowFor>0&&fast>=28&&slow<=40&&undo<0)undo=rung
+        if(!capped&&slowFor>0&&fast>=quick&&slow<=40&&undo<0)undo=rung
         if(rung<worst){rung=min(worst,rung+(slow>max(45,slowLimit()*1.4)?2:1));settle()}
       }else if(slow<smoothLimit())calm++
       else calm=0
