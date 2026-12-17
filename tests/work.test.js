@@ -265,7 +265,8 @@ test('a fall with the sled ends the run as not finished',()=>{
     let t0=0
     const down=shift('rescue',0,2,(run,rider)=>{
       if(run.phase!=='carry'){t0=rider.time;return run.pilot(rider,1)}
-      return {steer:rider.time-t0>6?Math.sign(Math.sin((rider.time-t0)*.5)):0,brake:false}
+      // Let it run, then a quick flick across: steering by hand the skis hold that line into the bank.
+      return {steer:rider.time-t0>6&&rider.time-t0<6.35?1:0,brake:false}
     },{board,assist:false,day:'1-0'})
     assert.equal(down.rider.falls,1)
     assert.equal(down.run.failed,'You fell with the sled')

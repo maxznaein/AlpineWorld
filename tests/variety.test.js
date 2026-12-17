@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import {makeCourse,mountains,atlasPeaks,timed,grades,gradeColors} from '../src/trails.js'
 import {modes,validCourse,peakCount,routeCount} from '../src/config.js'
 import {spawn,step,still,tick,penalty} from '../src/physics.js'
-import {pilot,par,targets,medal,validTrace,ghostState,gap} from '../src/goals.js'
+import {pilot,par,targets,medal,validTrace,ghostState,gap,classic} from '../src/goals.js'
 import {createTour} from '../src/tour.js'
 
 function ride(c,board=false,steer=pilot){
@@ -11,7 +11,7 @@ function ride(c,board=false,steer=pilot){
   for(let i=0;i<40000&&!r.ended;i++){
     const s=steer(c,r)
     u.steer=s??0
-    tick(r,c,u,step,s===null,(name,v)=>events.push([name,v]))
+    tick(r,c,u,step,s===null,(name,v)=>events.push([name,v]),classic)
     assert.ok(Number.isFinite(r.x+r.y+r.speed+r.yaw+r.load+r.slip))
   }
   assert.ok(r.ended,c.m.name+' '+c.name+' '+c.mode+' should finish')
@@ -154,14 +154,14 @@ test('a saved run replays as a ghost and gives a running gap',()=>{
   let worst=0
   for(let i=0;i<120*30;i++){
     u.steer=pilot(c,again)??0
-    tick(again,c,u,step,false)
+    tick(again,c,u,step,false,undefined,classic)
     if(i%60===0&&again.time>2)worst=Math.max(worst,Math.abs(gap(r.trace,again,state)))
   }
   assert.ok(worst<.12,'gap to an identical run was '+worst)
   const slow=spawn(c,false),lag={i:0}
   for(let i=0;i<120*30;i++){
     u.steer=pilot(c,slow)??0;u.brake=i>600&&i<1200
-    tick(slow,c,u,step,false)
+    tick(slow,c,u,step,false,undefined,classic)
   }
   assert.ok(gap(r.trace,slow,lag)>.5)
 })
