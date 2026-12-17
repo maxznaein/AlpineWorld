@@ -252,7 +252,8 @@ test('Only one rider can claim a contested job. A stale ready action cannot adva
   assert.equal(reply.round,2)
   assert.equal(reply.players.find(m=>m.slot===reply.self).ready,false)
   assert.equal(reply.resort.credits,0)
-  assert.ok(!reply.resort.brief)
+  // Between shifts the lodge always has something to say, and no question yet.
+  assert.ok(reply.resort.brief.title&&reply.resort.brief.text&&!reply.resort.brief.choices.length)
   await assert.rejects(f.send(0,'choice',{choice:'anything',revision:reply.resort.eventId}),{tag:'conflict'})
 })
 test('A team can share an ordered anonymous playtest record spanning multiple pages with a story writer',async t=>{
@@ -280,4 +281,33 @@ test('A team can share an ordered anonymous playtest record spanning multiple pa
   }
   assert.throws(()=>teamLog(s,events.slice(1)),/Incomplete/)
   assert.throws(()=>teamLog(s,first.events),/Incomplete/)
+})
+test('The story runs on the real ledger: a card for the crew, a question after a signature, one answer from the lead',async t=>{
+  const f=run(t)
+  await f.team(3)
+  const first=f.state[0].resort.brief
+  assert.match(first.title,/The lease/)
+  assert.ok(first.text.length<=500&&!first.choices.length)
+  assert.ok(!('story' in f.state[0].resort))
+  await f.launch(3)
+  await f.ski(3)
+  assert.equal(f.state[0].resort.opened,1)
+  await f.send(0,'rematch')
+  await f.group(3,'pulse')
+  const asked=f.state[1].resort.brief
+  assert.equal(asked.choices.length,3)
+  assert.ok(asked.choices.every(c=>/^[a-zA-Z0-9_-]{1,32}$/.test(c.id)&&c.label.length<=60))
+  assert.deepEqual(asked,f.state[2].resort.brief)
+  const pick={choice:asked.choices[1].id,revision:asked.revision}
+  await assert.rejects(f.send(1,'choice',pick),{tag:'conflict'})
+  await assert.rejects(f.send(0,'choice',{...pick,choice:'nothing'}),{tag:'conflict'})
+  await assert.rejects(f.send(0,'choice',{...pick,revision:asked.revision-1}),{tag:'conflict'})
+  const told=(await f.send(0,'choice',pick)).resort.brief
+  assert.ok(told.text!==asked.text&&!told.choices.length&&told.revision>asked.revision)
+  await assert.rejects(f.send(0,'choice',pick),{tag:'conflict'})
+  const log=await f.send(2,'history',{after:0})
+  assert.deepEqual(log.events.filter(e=>e.type==='story_choice').map(e=>e.choice),[pick.choice])
+  // A rider who arrives later reads the same card.
+  await f.group(3,'pulse')
+  assert.deepEqual(f.state[2].resort.brief,told)
 })
