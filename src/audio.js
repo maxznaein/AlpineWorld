@@ -34,8 +34,9 @@ export class MountainSound{
     const wake=()=>this.wake()
     for(const g of gestures)doc.addEventListener(g,wake,{capture:true,passive:true})
     // Hidden tab: silent. Back (or restored from the back-forward cache): resume.
-    doc.addEventListener('visibilitychange',()=>doc.hidden?this.sleep():this.wake())
-    env.addEventListener?.('pageshow',wake)
+    // Only a gesture makes the context: the load's own pageshow does not.
+    doc.addEventListener('visibilitychange',()=>doc.hidden?this.sleep():this.ctx&&this.wake())
+    env.addEventListener?.('pageshow',()=>this.ctx&&this.wake())
   }
   wake(){
     if(!this.enabled||this.env.document?.hidden)return
@@ -52,10 +53,11 @@ export class MountainSound{
   // iOS 16 has no audioSession, and Web Audio there follows the silent switch.
   // A media element playing (silence, on a loop) moves the page to the
   // playback category, so the game is heard: started inside the gesture that
-  // unlocks, paused whenever the sound is off or the page is hidden.
+  // unlocks, paused whenever the sound is off or the page is hidden. Only
+  // WebKit (GestureEvent): elsewhere a media element can duck the player's music.
   hold(on){
     const env=this.env,doc=env.document
-    if(env.navigator?.audioSession||!doc?.createElement)return
+    if(env.navigator?.audioSession||!env.GestureEvent||!doc?.createElement)return
     let a=this.keep
     if(on&&!a){
       try{
@@ -153,7 +155,8 @@ export class MountainSound{
     param.setTargetAtTime(value,this.ctx.currentTime,tau)
   }
   update(r,action){
-    if(!this.master||!this.enabled)return
+    // Muted, the end of a run still silences the layers, so unmuting on the menu brings no ride back.
+    if(!this.master||!this.enabled&&action)return
     this.r=action?r:null
     const m=ride(r,{action,wind:this.wind,temp:this.temp??0},this.mix),L=this.layers
     for(const k of layers){
