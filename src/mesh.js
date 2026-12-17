@@ -112,6 +112,7 @@ export function disposeTree(root, keep=new Set()){
   root.traverse(m=>{
     if(m.geometry)geos.add(m.geometry)
     if(m.isInstancedMesh)m.dispose()
+    if(m.isSkinnedMesh)m.skeleton.dispose()
     if(m.material)for(const a of [].concat(m.material))mats.add(a)
     if(m.customDepthMaterial)mats.add(m.customDepthMaterial)
   })
