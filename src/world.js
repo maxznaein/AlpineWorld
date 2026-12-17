@@ -150,6 +150,7 @@ export class World {
     }
     this.field?.setDetail?.(g.detail)
     this.fx?.setDetail?.(g.detail)
+    this.rider?.setDetail?.(g.detail)
   }
   view(mode){
     if(mode!=='ride')this.setWork(null)
