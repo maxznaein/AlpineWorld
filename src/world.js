@@ -170,6 +170,8 @@ export class World {
   }
   frame(dt,state,freeze=false){
     if(!this.rider)return
+    // A story scene films the loaded mountain its own way (cutscene.js).
+    if(this.cut)return this.cut.frame(this,dt)
     this.time+=dt
     this.anim+=dt
     const time=this.time,c=this.c,cam=this.camera,hero=this.rider,ar=cam.aspect,portrait=ar<.89

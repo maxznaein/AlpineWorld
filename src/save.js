@@ -19,6 +19,8 @@ export function loadPrefs(){
     calm:matchMedia('(prefers-reduced-motion: reduce)').matches
   }
   for(const k in def)if(typeof def[k]==='boolean'&&typeof s[k]==='boolean')def[k]=s[k]
+  // Story conversations play as cut scenes unless switched off (cutscene.js).
+  def.scenes=s.scenes!==false
   if(['high','ultra','eco'].includes(s.quality))def.quality=s.quality
   // Where automatic graphics settled last time on this device.
   if(Number.isInteger(s.rung)&&s.rung>=1&&s.rung<=5)def.rung=s.rung
