@@ -1,5 +1,5 @@
 import * as T from 'three'
-import {vec,up,PI,TAU,Parts,group,put,loft,disposeTree} from './mesh.js'
+import {vec,PI,TAU,Parts,group,put,loft,disposeTree} from './mesh.js'
 import {clamp,mix,smooth} from './trails.js'
 
 export const colors={
@@ -12,34 +12,80 @@ export const colors={
 }
 export const defaultSkier={jacket:0,pants:0,helmet:0,goggles:0,deck:0,pack:0}
 export const defaultBoard={jacket:1,pants:1,helmet:1,goggles:2,deck:2,pack:3}
-const dark='#101925',black='#090f1a',slate='#364457',gray='#677286',ivory='#e9f1ed',silver='#b9c7d2',citron='#d7fb3b'
+// The whole figure is one skinned mesh inside this budget, the lens and the skis or board on top.
+export const budget={triangles:24000,calls:10,lite:8000}
+const dark='#101925',black='#090f1a',slate='#364457',gray='#677286',ivory='#e9f1ed',silver='#b9c7d2',citron='#d7fb3b',skin='#d9a27f',lip='#a35a4c'
 const tint=(color,n)=>new T.Color(color).multiplyScalar(n)
-const addTo=(a,b,f)=>a.clone().addScaledVector(b,f)
 const {sin,cos,sqrt,abs,max,min}=Math
 const axisY=(yaw,lean=0)=>new T.Quaternion().setFromEuler(new T.Euler(-lean,yaw,0,'YXZ'))
 
-function insignia(b,x,y,z,size,side=1,c=ivory){
+// Every piece of the figure is baked into one geometry and follows one bone,
+// with a gloss that tells cloth from skin from moulded plastic.
+class Kit extends Parts {
+  bone=0
+  gloss=0
+  on(bone,gloss=0){this.bone=bone;this.gloss=gloss;return this}
+  count(){return this.parts.reduce((n,g)=>n+g.index.count,0)}
+  add(g,color,...at){
+    const si=g.attributes.skinIndex,sw=g.attributes.skinWeight
+    super.add(g,color,...at)
+    const n=g.attributes.position.count
+    if(si){g.setAttribute('skinIndex',si);g.setAttribute('skinWeight',sw)}
+    else{
+      const i=new Uint16Array(n*4),w=new Float32Array(n*4)
+      for(let k=0;k<n;k++){i[k*4]=this.bone;w[k*4]=1}
+      g.setAttribute('skinIndex',new T.BufferAttribute(i,4))
+      g.setAttribute('skinWeight',new T.BufferAttribute(w,4))
+    }
+    g.setAttribute('gloss',new T.BufferAttribute(new Float32Array(n).fill(this.gloss),1))
+    return this
+  }
+}
+function dye(g,paint){
+  const p=g.attributes.position,a=new Float32Array(p.count*3),c=new T.Color()
+  for(let i=0;i<p.count;i++){paint(c,p.getX(i),p.getY(i),p.getZ(i),i);c.toArray(a,i*3)}
+  g.setAttribute('color',new T.BufferAttribute(a,3))
+  return g
+}
+function insignia(b,x,y,z,size,c=ivory){
   const at=(u,v)=>[x+size*u,y+size*v,z]
   const r=size*.081
-  b.bar(c,r,at(-.52,-.27),at(-.066,.39))
-  b.bar(c,r,at(-.075,.38),at(.33,-.26))
-  b.bar(c,r,at(.115,-.27),at(.365,.12))
-  b.bar(c,r,at(.336,.12),at(.596,-.27))
+  b.bar(c,r,at(-.52,-.27),at(-.066,.39),r,5)
+  b.bar(c,r,at(-.075,.38),at(.33,-.26),r,5)
+  b.bar(c,r,at(.115,-.27),at(.365,.12),r,5)
+  b.bar(c,r,at(.336,.12),at(.596,-.27),r,5)
 }
-function makeDeck(width,len,board,color) {
-  // Taper, sidecut, rocker and a bevelled steel running edge.
-  const b=new Parts(),profiles=[],n=48
+// Ski bindings sit in the frame of the boot: a toe piece, a heel piece with
+// its lever, and the plate and brake between them.
+function skiBinding(b,accent){
+  b.block(dark,0,.037,-.07,.066,.014,.44)
+   .block(slate,0,.06,-.266,.078,.04,.07,.012,0,0,0,1).block(accent,0,.079,-.25,.094,.012,.026).block(gray,0,.083,-.283,.04,.01,.03)
+   .block(slate,0,.066,.14,.07,.062,.1,.014,0,0,0,1).block(accent,0,.106,.178,.05,.014,.075,0,-.4).block(gray,0,.1,.12,.058,.012,.03)
+  for(const s of [-1,1])b.bar(gray,.005,[s*.05,.042,.09],[s*.064,.07,.2],.005,5)
+}
+// Strap bindings: a baseplate, a highback behind the calf and two ratchet straps.
+function boardBinding(b,accent){
+  b.block(black,0,.03,-.07,.14,.022,.27,.008,0,0,0,1)
+   .block(dark,0,.19,.108,.118,.25,.02,.01,-.2,0,0,1).block(accent,0,.265,.127,.09,.03,.012,0,-.2)
+   .block(slate,0,.176,-.045,.16,.05,.05,.014,.62,0,0,1).block(gray,.079,.16,-.03,.012,.04,.03,0,.62)
+   .block(slate,0,.108,-.195,.156,.04,.04,.012,.35,0,0,1).block(gray,.076,.1,-.19,.012,.03,.026,0,.35)
+  for(const s of [-1,1])b.block(dark,s*.07,.07,.03,.012,.07,.2)
+}
+function makeDeck(width,len,board,color,n=28) {
+  // Taper, sidecut, rocker and a bevelled steel running edge. Stations
+  // crowd toward the tip and tail, where the shape turns.
+  const b=new Parts(),profiles=[]
   for(let i=0;i<=n;i++){
-    const k=2*i/n-1
+    const k=sin((2*i/n-1)*PI/2)
     const end=abs(k),r=end>.90?(end-.90)/.10:0
     const y=.010+.085*Math.pow(smooth(.69,1.08,-k),2)+.042*Math.pow(smooth(.72,1.04,k),2)+.004*(1-k*k)
     const w=width*(.4+.118*k*k)*sqrt(max(.0002,1-r*r*.999))
     const z=k*len*.5-(board?0:.076)
-    profiles.push({w,y,z})
+    profiles.push({w,y,z,k})
   }
   const g=new T.BufferGeometry(),p=[],cs=[],indices=[]
   for(let i=0;i<n;i++){
-    const a=profiles[i],d=profiles[i+1],k=i/n
+    const a=profiles[i],d=profiles[i+1],k=(a.k+d.k)/4+.5
     const paint=(k<.185 || (k>.29&&k<.73) || k>.87)?color:k<.215|| (k>.79&&k<.825)?ivory:dark
     function quad(tl,tr,bl,br,c) {
       const start=p.length/3
@@ -64,206 +110,171 @@ function makeDeck(width,len,board,color) {
   g.setAttribute('color',new T.Float32BufferAttribute(cs,3))
   g.computeVertexNormals()
   b.add(g,null)
-  for(const s of [-1,1]){
-    for(let k=0;k<3;k++){
-      const z=len*s*(.312+k*.02)-(board?0:.076)
-      b.bar(k?color:ivory,width*.025,[-.25*width,.031,z-width*.09],[.25*width,.031,z+width*.09])
-    }
+  for(const s of [-1,1])for(let k=0;k<3;k++){
+    const z=len*s*(.312+k*.02)-(board?0:.076)
+    b.block(k?color:ivory,0,.03,z,width*.5,.004,width*.05,0,0,.5)
   }
-  return b
+  if(board)for(const s of [-1,1]){
+    const fix=new Parts()
+    boardBinding(fix,color)
+    b.add(fix.geo(),null,0,0,.281*s,0,-PI/2-.252*s)
+  }else skiBinding(b,color)
+  return b.geo()
 }
-function makeBoot(board,accent){
-  const b=new Parts()
-  b.block(black,0,.052,-.022,.136,.047,.327,.014)
-   .block(silver,0,.069,-.036,.135,.022,.297,.009)
-   .block(slate,0,.111,-.049,.137,.10,.285,.042)
-   .block(black,0,.117,-.144,.143,.086,.127,.035)
-   .add(loft([[.077,.072,.106,-.02],[.14,.079,.106,-.027],[.22,.077,.083,-.012],[.303,.085,.093,-.033],[.31,.08,.083,-.033]]),board?slate:dark)
-   .block(gray,0,.158,.064,.111,.144,.056,.015,-.13)
-   .block(black,0,.202,.073,.102,.021,.046,.004,-.10)
-   .block(ivory,0,.214,.092,.062,.006,.006,0,-.1)
-   .block(accent,0,.179,.094,.077,.043,.012,.004,-.11)
-  for(const y of [.142,.184,.224,.269]){
-    b.block(y>.233?accent:silver,0,y,-.126+(y-.142)*.18,.118,.019,.032,.006,-.18)
-    for(const s of [-1,1])b.block(gray,s*.058,y,-.081,.018,.022,.083,.005,.25)
-  }
-  for(const s of [-1,1]){
-    b.oval(gray,.075*s,.154,.008,.008,.014,.014)
-    b.block(dark,s*.069,.069,.02,.025,.062,.139,.008)
-  }
+// A moulded shell lofted along the foot, a hinged cuff, buckles and a lugged sole.
+function makeBoot(b,board,accent,fine){
+  const n=fine?12:8,shell=board?slate:dark,wide=board?1.1:1
+  b.block(black,0,.048,-.073,.1*wide,.03,.318,.012,0,0,0,1)
+  b.add(loft([[-.15,.03*wide,.03,.085],[-.135,.046*wide,.05,.1],[-.09,.052*wide,.06,.108],[-.03,.055*wide,.06,.108],[.03,.057*wide,.052,.1],[.09,.056*wide,.042,.092],[.135,.05*wide,.036,.086],[.158,.036*wide,.028,.08],[.166,.012,.012,.078]],n),shell,0,0,-.065,-PI/2)
+  b.add(loft([[.12,.05*wide,.056,-.002],[.17,.052*wide,.06,-.012],[.215,.053*wide,.06,-.022],[.245,.05*wide,.056,-.028],[.25,.04,.046,-.028]],n),board?dark:slate,0,0,-.005)
+  b.block(accent,0,.115,.083,.05,.04,.012,0,.1)
   if(board){
-    b.block(black,0,.144,.106,.16,.233,.032,.015,-.19)
-    b.block(accent,0,.219,.106,.166,.032,.026,.008,-.19)
-    b.block(black,0,.158,-.118,.171,.046,.037,.016)
+    // Laces up a soft tongue.
+    b.block(dark,0,.15,-.12,.05,.012,.16,0,.3)
+    if(fine)for(let i=0;i<4;i++)b.block(ivory,0,.128+.017*i,-.185+.045*i,.062,.006,.008,0,.3)
   }else{
-    for(const s of [-1,1])b.block(slate,0,.043,.19*s-.031,.114,.051,.125,.009)
-    b.block(black,0,.067,.158,.105,.092,.105,.011)
-    b.block(accent,0,.11,.161,.087,.015,.065,.006)
-    b.block(gray,0,.072,-.221,.115,.072,.087,.018)
-    b.block(accent,0,.101,-.221,.094,.015,.057,.005)
+    b.block(silver,0,.153,-.118,.09,.011,.022,0,.28).block(silver,0,.128,-.19,.084,.011,.02,0,.22)
+     .block(accent,0,.2,-.074,.078,.022,.012,0,-.16)
+    if(fine)for(const s of [-1,1])b.oval(gray,.056*s,.166,-.012,.008,.014,.014,0,0,0,6).block(gray,s*.05,.148,-.118,.012,.014,.03,0,.28)
   }
-  for(const s of [-1,1]){
-    for(let i=0;i<4;i++)b.block('#555e6a',.065*s,.089,.019*i-.032,.026,.012,.008)
-    b.line('#758293',.0028,[.074*s,.11,-.127],[.073*s,.124,-.093],[.074*s,.142,-.039])
-  }
-  return b
 }
-function makeGlove(accent,s){
-  const b=new Parts()
-  b.oval(black,0,.007,0,.052,.077,.065)
-  b.block(slate,.026*s,.002,.004,.062,.091,.087,.023,-.2)
-  b.oval(dark,-s*.029,.02,-.038,.031,.045,.042,.36)
-  for(let i=0;i<4;i++)b.oval(black,.003,-.041+i*.021,-.041,.042,.015,.026,.05)
-  b.block(accent,s*.057,.022,.008,.009,.012,.041,.003)
-  return b
+// A gauntlet glove in the frame of the wrist: the cuff runs up the forearm,
+// the fist closes round the pole and the thumb wraps over it.
+function makeGlove(b,accent,s,fine){
+  const n=fine?10:6
+  b.oval(black,0,-.014,0,.042,.05,.05,0,0,0,n)
+   .oval(black,-s*.014,.004,.043,.02,.03,.022,0,0,0,fine?8:6)
+   .add(dye(loft([[.012,.043,.043],[.055,.049,.049],[.102,.056,.056],[.104,.045,.045]],n),(c,x,y)=>c.set(y>.1?black:slate)),null)
+  if(fine)b.add(loft([[.058,.0515,.0515],[.074,.0535,.0535]],n),accent)
+   .block(black,s*.03,-.03,-.03,.03,.03,.04,.012,0,0,0,1)
 }
-function makePole(accent){
-  const b=new Parts()
-  b.bar(black,.016,[0,.068,0],[0,-.112,0],.018,10)
-   .bar(slate,.009,[0,-.1,0],[0,-1.12,0],.006,8)
-   .bar(accent,.0095,[0,-.128,0],[0,-.36,0],.0088,8)
-   .bar(ivory,.0095,[0,-.38,0],[0,-.412,0])
-   .bar(silver,.0055,[0,-1.11,0],[0,-1.20,0],.003)
-   .add(new T.CylinderGeometry(.047,.042,.009,12),black,0,-1.105,0)
-  b.line(black,.005,[0,.046,.009],[0,.021,.102],[0,-.084,.083],[0,-.091,0])
-  return b
+function makePole(b,accent,fine){
+  const n=fine?6:4
+  b.bar(black,.0145,[0,-.062,0],[0,.05,0],.017,fine?8:5)
+   .bar(slate,.0085,[0,-.06,0],[0,-1.12,0],.0055,n)
+   .bar(accent,.0092,[0,-.1,0],[0,-.38,0],.0085,n)
+   .bar(silver,.005,[0,-1.11,0],[0,-1.2,0],.002,4)
+   .add(new T.CylinderGeometry(.014,.046,.014,fine?10:6),black,0,-1.105,0)
+  if(fine)b.oval(black,0,.054,0,.02,.012,.02,0,0,0,6).bar(ivory,.0094,[0,-.395,0],[0,-.42,0],.0094,n)
+    .line(black,.004,[0,.046,.009],[0,.021,.085],[0,-.07,.07],[0,-.08,0])
 }
-function makeBody(c) {
-  const b=new Parts(),shell=c.jacket,shade=tint(shell,.56),lite=tint(shell,1.14)
-  const profile=[[-.083,.167,.139,.002],[-.074,.209,.157,.002],[-.064,.219,.161,.007],[-.048,.22,.160,.002],[-.032,.211,.161],[-.014,.211,.161],[.01,.197,.15],[.027,.199,.138],[.05,.19,.141],[.072,.193,.143],[.081,.184,.143],[.097,.188,.135],[.119,.181,.135],[.145,.183,.142],[.168,.188,.138],[.195,.188,.143],[.226,.202,.146],[.264,.209,.155],[.294,.214,.16],[.345,.218,.155],[.371,.216,.154],[.414,.222,.148],[.439,.225,.141],[.465,.223,.134],[.492,.212,.13],[.513,.18,.12],[.54,.123,.10],[.544,.093,.095]]
-  b.add(loft(profile,40,(v,i,a)=>{
-    const f=(.0031+.0051*(1-smooth(6,16,i)))*sin(5*a+1.4*i)
-    if(i<8){v.z-=.019*max(0,-sin(a))*(1-i/8);v.x*=1.035}
-    v.x+=cos(a)*f
-    v.z+=sin(a)*f+.004*sin(9*a-i*.58)
-    v.y+=.009*sin(a*3+i*.40)+.005*sin(a*6+i*.5)
+// The jacket as rings of [height, half width, half depth, set back]. The
+// first ring turns the hem under and the last rolls the collar in.
+const torso=[[-.144,.168,.122,.012],[-.134,.202,.148,.012],[-.1,.204,.15,.012],[-.03,.196,.144,.01],[.06,.185,.134,.006],[.14,.185,.133,.004],[.22,.192,.138,.002],[.3,.2,.144,0],[.37,.204,.142,.004],[.42,.2,.134,.008],[.46,.18,.118,.01],[.49,.142,.1,.008],[.515,.102,.088,.002],[.535,.08,.082,-.006],[.575,.075,.08,-.018],[.6,.072,.077,-.026],[.596,.058,.062,-.026]]
+// A point on the cloth at a height and a distance from the spine, front or back.
+function on(y,x,back=0,out=.007){
+  let i=1
+  while(i<torso.length-2&&torso[i][0]<y)i++
+  const a=torso[i-1],b=torso[i],k=clamp((y-a[0])/(b[0]-a[0])),rx=mix(a[1],b[1],k)
+  return [x*(1+out/rx),y,mix(a[3],b[3],k)+(back?1:-1)*(mix(a[2],b[2],k)*sqrt(max(0,1-x*x/(rx*rx)))+out)]
+}
+function makeBody(b,c,fine) {
+  const shell=c.jacket,shade=tint(shell,.56),n=fine?24:12
+  b.add(dye(loft(torso,n,(v,i,a)=>{
+    if(i>1&&i<10){
+      const f=.004*sin(5*a+1.4*i)
+      v.x+=cos(a)*f
+      v.z+=sin(a)*f
+      v.y+=.006*sin(a*3+i*.4)
+    }
     return v
-  }),shell)
-  b.add(loft([[-.086,.163,.13,.002],[-.079,.215,.159,.002],[-.065,.222,.167,.004],[-.057,.217,.157,.004]],32),shade)
-  // Baffled high collar, folded storm hood, continuous zip and storm flaps.
-  b.add(loft([[.44,.151,.124],[.505,.141,.134],[.57,.146,.143,-.018],[.612,.135,.132,-.025],[.617,.112,.112,-.025]],32),shell)
-  b.add(loft([[.585,.121,.128,-.023],[.618,.126,.126,-.023],[.629,.108,.106,-.023]],32),dark)
-  b.oval(shade,0,.485,.114,.189,.089,.096,.3)
-  b.oval(lite,0,.51,.105,.186,.085,.112,.30)
-  b.oval(shell,0,.533,.101,.16,.076,.107,.38)
-  b.line(shade,.005,[-.152,.536,.15],[-.098,.544,.194],[0,.552,.202],[.091,.53,.194],[.144,.53,.164])
-  const zipper=[[-.003,-.079,-.159],[-.004,-.014,-.165],[0,.072,-.147],[0,.15,-.148],[0,.25,-.159],[0,.303,-.166],[0,.39,-.152],[0,.438,-.149],[0,.50,-.139],[0,.571,-.165],[0,.61,-.159]]
-  b.line(dark,.0062,...zipper)
-  b.block(silver,0,.565,-.169,.013,.051,.007,.002,.07)
+  }),(col,x,y,z,k)=>{
+    const ring=k/n|0
+    if(ring===0||ring===torso.length-1)col.set(shade).multiplyScalar(.5)
+    else col.set(shell).multiplyScalar((y<-.09?.82:1)*(abs(x)>.15&&y>.15&&y<.42?.86:1)*(1+.035*sin(y*38+x*11)))
+  }),null)
+  // The seat of the trousers fills the hem, and a folded hood rides behind the collar.
+  b.oval(c.pants,0,-.075,.004,.172,.13,.128,0,0,0,fine?14:8)
+   .oval(shell,0,.5,.098,.125,.058,.052,.4,0,0,fine?10:6)
+  if(fine){
+    // Front zip with its pull, two hand pockets and a chest pocket.
+    b.on(b.bone,.5).line(dark,.0048,...[-.13,-.03,.08,.2,.31,.42,.5,.545,.59].map(y=>on(y,0,0,.004)))
+     .block(silver,...on(.57,0,0,.008),.012,.03,.006)
+    for(const s of [-1,1])b.bar(dark,.004,on(.0,s*.105,0,.005),on(.11,s*.15,0,.005),.004,5)
+    b.bar(dark,.0035,on(.3,-.085,0,.005),on(.39,-.08,0,.005),.0035,5).on(b.bone,0)
+  }
+  if(c.pack==='#ffffff'){
+    if(fine)insignia(b,0,.33,on(.33,0,1,.006)[2],.13)
+    return
+  }
+  const pack=c.pack
+  b.on(b.bone,.12)
+   .block(pack,0,.27,.228,.27,.42,.14,.055,-.04,0,0,fine?2:1)
+   .block(tint(pack,.74),0,.19,.285,.22,.22,.06,.028,-.04,0,0,1)
+   .block(dark,0,.085,.215,.25,.06,.11,.02,0,0,0,1)
+  if(!fine)return
+  b.block(tint(pack,1.35),0,.405,.265,.2,.1,.06,.028,-.12,0,0,1)
+   .line(black,.006,[-.03,.47,.215],[-.03,.515,.205],[.03,.515,.205],[.03,.47,.215])
+   .block(citron,0,.35,.3,.06,.008,.006,0,-.04)
+  insignia(b,0,.19,.318,.07)
   for(const s of [-1,1]){
-    b.line(shade,.003,[s*.135,-.07,-.106],[s*.132,.109,-.100],[s*.14,.219,-.103],[s*.161,.307,-.102],[s*.175,.376,-.09])
-    b.line(dark,.005,[s*.11,.00,-.132],[s*.127,.074,-.113],[s*.145,.165,-.102])
-    b.block(black,s*.148,.149,-.102,.01,.033,.006,.002,-.08,.57*s,.09*s)
-    b.line(lite,.003,[s*.116,.48,-.105],[s*.165,.45,-.105],[s*.198,.427,-.075])
+    // Shoulder strap over the top and round under the arm, compression straps on the bag.
+    b.line(dark,.015,[s*.085,.455,.15],[s*.1,.527,.01],on(.47,s*.108,0,.012),on(.38,s*.118,0,.012),on(.28,s*.13,0,.012),on(.19,s*.158,0,.01),[s*.2,.13,.02],on(.11,s*.13,1,.008))
+     .block(black,s*.137,.27,.235,.012,.03,.11).block(black,s*.137,.36,.23,.012,.03,.11)
+     .block(gray,s*.14,.27,.262,.014,.034,.02)
   }
-  b.line(shade,.005,[.071,.219,-.144],[.068,.31,-.157],[.076,.374,-.144])
-  insignia(b,-.082,.358,-.157,.057,-1)
-  if(c.pack!=='#ffffff'){
-    const pack=c.pack
-    for(const s of [-1,1]){
-      // Shoulder webbing and hip belt.
-      const strap=[[s*.128,.282,.174],[s*.177,.461,.089],[s*.161,.51,.021],[s*.146,.504,-.078],[s*.151,.451,-.115],[s*.164,.336,-.121],[s*.181,.21,-.08],[s*.191,.14,.048],[s*.142,.115,.163]]
-      b.line(dark,.027,...strap)
-      b.line(slate,.012,...strap.map(([x,y,z])=>[x+.017*s,y+.01,z]))
-      b.block(black,.168*s,.287,-.121,.049,.047,.026,.004,.12,.48*-s)
-      b.block(gray,.164*s,.291,-.137,.041,.013,.013,.003,.10,.48*-s)
-      b.line(dark,.013,[s*.159,.339,-.137],[s*.067,.327,-.169],[0,.328,-.173])
-      b.line(black,.019,[s*.141,.084,.171],[s*.196,.086,.053],[s*.171,.088,-.074],[s*.095,.084,-.13],[0,.082,-.152])
-    }
-    b.block(dark,0,.083,-.157,.071,.045,.018,.004)
-    b.block(slate,.005,.329,-.18,.045,.033,.017,.004)
-    b.line(dark,.011,[-.039,.485,.197],[-.036,.54,.201],[.032,.54,.201],[.039,.486,.197])
-    b.block(black,0,.267,.176,.321,.46,.155,.066,-.045)
-    b.block(pack,0,.28,.214,.293,.467,.163,.072,-.038)
-    b.block(tint(pack,.76),0,.184,.259,.265,.251,.102,.044,-.045)
-    b.block(tint(pack,1.43),0,.31,.265,.241,.283,.09,.044,-.058)
-    b.block(pack,0,.291,.29,.216,.283,.076,.037,-.029)
-    b.line(black,.005,[-.108,.168,.3],[-.115,.33,.299],[-.104,.413,.298],[0,.449,.293],[.104,.413,.298],[.115,.328,.299],[.109,.166,.305])
-    b.block(dark,0,.123,.298,.231,.065,.029,.014,-.062)
-    for(const s of [-1,1]){
-      b.block(black,.117*s,.202,.28,.021,.246,.044,.006,-.053,.04*s)
-      b.block(black,.139*s,.238,.253,.041,.029,.109,.004,-.025,-s*.27)
-      b.block(slate,.139*s,.24,.302,.034,.035,.021,.005,0,.34*s)
-      b.block(gray,.109*s,.171,.307,.011,.056,.008,0,0,0,.04*s)
-      b.block(citron,.078*s,.367,.329,.008,.053,.006,.002,.06)
-      b.block(dark,.072*s,.212,.329,.013,.086,.01)
-      for(const dy of [-.023,.015])b.block(tint(pack,1.5),.072*s,.211+dy,.336,.014,.008,.008)
-    }
-    insignia(b,0,.35,.334,.068,1,ivory)
-    b.block(citron,0,.131,.316,.076,.009,.007)
-    b.block(gray,0,.302,.331,.048,.005,.007)
-    b.block(slate,0,.084,.308,.087,.02,.007,.002)
-  } else {
-    insignia(b,0,.34,.165,.148,1,ivory)
-  }
-  return b
+  b.line(dark,.007,on(.37,-.118,0,.016),on(.37,0,0,.012),on(.37,.118,0,.016)).block(gray,...on(.37,.03,0,.016),.03,.022,.01)
+   .line(black,.011,...[-.55,-.3,0,.3,.55].map(k=>on(.06,.184*sin(k*PI),abs(k)>.5,.008)),[.19,.06,.04]).block(gray,...on(.06,0,0,.014),.05,.03,.012)
+  b.on(b.bone,0)
 }
-
-function makeHead(parent,c,env,mat) {
-  const b=new Parts(),helmet=c.helmet
-  // Balaclava, brow, neck, ear pads and a wrapped helmet strap.
-  b.oval(dark,0,-.046,-.014,.109,.145,.119)
-   .oval(black,0,-.024,-.051,.096,.11,.108)
-   .oval(dark,0,-.081,-.095,.086,.065,.069)
-   .oval(slate,0,-.037,-.14,.022,.024,.029)
-  for(const s of [-1,1]){
-    b.oval(black,.109*s,-.02,-.012,.023,.075,.066,.18)
-     .oval(dark,.116*s,-.025,.002,.024,.062,.053,.08)
-     .oval(slate,.131*s,-.027,.007,.01,.039,.035)
-    b.line(dark,.009,[.124*s,-.038,.012],[.091*s,-.119,-.016],[.025*s,-.151,-.051])
-    b.block(black,.1*s,-.089,-.013,.022,.023,.032,.005,.22)
-  }
-  const shell=[[-.055,.06,.079,.062],[-.038,.103,.108,.028],[-.011,.126,.128,.01],[.02,.134,.149],[.047,.137,.154],[.070,.137,.158,-.007],[.092,.131,.152,-.008],[.11,.119,.134,-.006],[.13,.099,.108],[.143,.078,.085],[.152,.051,.056],[.157,.018,.016],[.158,.002,.002]]
-  const lift=(v,i,a)=>{v.y+=smooth(6,0,i)*.073*max(0,-sin(a));return v}
-  b.add(loft(shell,42,lift),helmet)
-  b.add(loft([[-.043,.075,.085,.052],[-.021,.125,.129,.012],[.018,.136,.152,-.001],[.042,.139,.156,-.002]],42,lift),black)
-  b.oval(dark,0,.070,-.118,.126,.015,.068,.03)
-  b.oval(helmet,0,.078,-.118,.126,.016,.067,.03)
-  for(const s of [-1,1]){
-    for(const j of [0,1,2]){
-      b.oval(black,s*(.048+.012*j),.144-.0048*j,.032-j*.009,.0046,.0035,.038,-.15,.10*s,-.34*s)
-    }
-    b.oval(black,.116*s,.09,.046,.004,.006,.021,-.3,.38*s,-.22*s)
-    b.oval(slate,.116*s,.087,.045,.004,.002,.017,-.3,.38*s,-.22*s)
-    b.block(silver,.137*s,.046,.003,.005,.013,.041,.002,.02)
-  }
-  b.block(dark,0,.023,.151,.039,.062,.018,.004,-.07)
-  b.block(gray,0,.01,.163,.024,.029,.006)
-  b.block(ivory,0,.076,.148,.046,.007,.006,.003,-.26)
-  // A dark gasket and a separate, curved reflective lens.
-  for(const s of [-1,1]){
-    const strap=[[s*.106,.006,-.118],[s*.139,.009,-.054],[s*.138,.010,.031],[s*.11,.012,.1],[s*.052,.014,.141],[0,.014,.15]]
-    for(let j=-2;j<=2;j++)b.line((j===-2||j===2)?black:dark,.007,...strap.map(([x,y,z])=>[x,y+.009*j,z]))
-    b.block(ivory,s*.145,.013,-.009,.006,.011,.037,.002,.16)
-    b.block(c.deck,s*.145,.012,.037,.006,.013,.016,.002,.16)
-    b.oval(black,s*.094,.007,-.113,.029,.057,.031,.02)
-  }
-  function shield(w,h,z){
-    const p=[],idx=[],uv=[],g=new T.BufferGeometry(),n=44,jmax=8
-    for(let i=0;i<=n;i++){
-      const t=i/n*2-1,r=abs(t),x=w*Math.sin(t*1.16)
-      const edge=r>.84?sqrt(max(.02,1-((r-.84)/.16)**2)):1
-      for(let j=0;j<=jmax;j++){
-        const v=j/jmax
-        const yy=.009+h*edge*(2*v-1)+.016*(1-v)*Math.exp(-t*t*19)
-        p.push(x,yy,-z*Math.cos(t*1.014)-.018+(.009*v*v-.006*v)-.005*Math.sin(v*PI))
-        uv.push(i/n,v)
-        if(i<n&&j<jmax){
-          const k=i*(jmax+1)+j
-          idx.push(k,k+1,k+jmax+1,k+jmax+1,k+1,k+jmax+2)
-        }
+// The curved face of the goggles: a notch for the nose and rounded ends.
+function shield(w,h,z,n=16,jmax=4){
+  const p=[],idx=[],uv=[],g=new T.BufferGeometry()
+  for(let i=0;i<=n;i++){
+    const t=i/n*2-1,r=abs(t),x=w*sin(t*1.16)
+    const edge=r>.84?sqrt(max(.02,1-((r-.84)/.16)**2)):1
+    for(let j=0;j<=jmax;j++){
+      const v=j/jmax
+      const yy=.009+h*edge*(2*v-1)+.016*(1-v)*Math.exp(-t*t*19)
+      p.push(x,yy,-z*cos(t*1.014)-.018+(.009*v*v-.006*v)-.005*sin(v*PI))
+      uv.push(i/n,v)
+      if(i<n&&j<jmax){
+        const k=i*(jmax+1)+j
+        idx.push(k,k+1,k+jmax+1,k+jmax+1,k+1,k+jmax+2)
       }
     }
-    g.setAttribute('position',new T.Float32BufferAttribute(p,3))
-    g.setAttribute('uv',new T.Float32BufferAttribute(uv,2))
-    g.setIndex(idx)
-    g.computeVertexNormals()
-    return g
   }
-  b.add(shield(.14,.060,.165),dark)
-  b.mesh(parent,mat)
-  const goggle=new T.ShaderMaterial({
-    uniforms:{ peaks:{value:env},tint:{value:new T.Color(c.goggles)} },
+  g.setAttribute('position',new T.Float32BufferAttribute(p,3))
+  g.setAttribute('uv',new T.Float32BufferAttribute(uv,2))
+  g.setIndex(idx)
+  g.computeVertexNormals()
+  return g
+}
+const lensShape=fine=>shield(.103,.039,.109,fine?16:8,fine?4:2)
+function makeHead(b,c,fine) {
+  const n=fine?20:10,helmet=c.helmet,bone=b.bone
+  // A neck gaiter up to the jaw, then the face that shows under the goggles.
+  b.on(bone,0).add(loft([[-.2,.05,.054,.04],[-.13,.055,.06,.022],[-.1,.061,.069,.006],[-.094,.05,.06,.004]],n),dark)
+   .on(bone,.3).add(loft([[-.106,.04,.058,.002],[-.098,.052,.07,0],[-.086,.061,.082,-.004],[-.062,.071,.09,-.004],[-.036,.078,.094,-.002],[-.01,.083,.097,0],[.03,.085,.099,.002]],n),skin)
+   .oval(skin,0,-.03,-.098,.014,.025,.018,-.3,0,0,fine?8:6)
+   .block(lip,0,-.065,-.092,.03,.005,.006)
+  // The shell is cut away over the face and comes down over the ears.
+  const cut=[.118,.1,.068,.03]
+  const shell=[[-.066,.076,.086,.012],[-.07,.088,.098,.012],[-.052,.104,.116,.01],[-.02,.111,.126,.008],[.02,.114,.131,.006],[.05,.113,.131,.006],[.08,.106,.124,.006],[.105,.09,.106,.006],[.122,.062,.074,.006],[.131,.03,.036,.006],[.134,.004,.004,.006]]
+  b.on(bone,1).add(dye(loft(shell,n,(v,i,a)=>{if(i<5)v.y+=cut[max(0,i-1)]*max(0,-sin(a));return v}),(col,x,y,z,k)=>col.set(k<n?black:helmet)),null)
+  // Frame of the goggles and the strap round the back of the helmet.
+  b.add(shield(.108,.046,.104,fine?16:8,fine?4:2),dark)
+  const m=fine?14:7,p=[],idx=[],a0=-.62,a1=PI+.62
+  for(let i=0;i<=m;i++){
+    const a=mix(a0,a1,i/m)
+    for(const y of [-.006,.031])p.push(.118*cos(a),y,.007+.134*sin(a))
+    if(i<m)idx.push(2*i,2*i+1,2*i+2,2*i+2,2*i+1,2*i+3)
+  }
+  const band=new T.BufferGeometry()
+  band.setAttribute('position',new T.Float32BufferAttribute(p,3))
+  band.setIndex(idx)
+  b.on(bone,.2).add(band,black)
+  if(!fine)return
+  b.on(bone,1).block(c.deck,0,.012,.143,.03,.026,.008).block(ivory,0,.076,.137,.04,.007,.006,0,-.26)
+  for(const s of [-1,1]){
+    for(const j of [0,1])b.block(black,s*.036,.118-.02*j,-.062-.03*j,.014,.004,.026,0,-.42-.3*j,0,-s*.3)
+    b.block(c.goggles,s*.113,.012,-.03,.006,.022,.03,0,0,-s*.3)
+  }
+  b.on(bone,.2).line(black,.0045,[.086,-.06,.01],[.066,-.098,-.02],[0,-.114,-.04],[-.066,-.098,-.02],[-.086,-.06,.01])
+}
+function lensMaterial(env,color){
+  return new T.ShaderMaterial({
+    uniforms:{ peaks:{value:env},tint:{value:new T.Color(color)} },
     vertexShader:`
       varying vec3 V; varying vec3 N; varying vec2 U;
       void main(){
@@ -286,94 +297,76 @@ function makeHead(parent,c,env,mat) {
         #include <colorspace_fragment>
       }`
   })
-  put(parent,shield(.136,.054,.170),goggle)
 }
 
 // Bend each limb through a pole vector. The fixed bone lengths determine the
 // joint position. Nothing is parented to an unplanted boot or free-floating knee.
-export function solveJoint(a,b,pole,lower,upper) {
-  const axis=b.clone().sub(a)
+export function solveJoint(a,b,pole,lower,upper,out=vec()) {
+  const axis=t1.copy(b).sub(a)
   const d=max(.001,axis.length())
   axis.multiplyScalar(1/d)
   const along=clamp((lower*lower-upper*upper+d*d)/(2*d),0,d)
   const offset=sqrt(max(.000005,lower*lower-along*along))
-  const lateral=pole.clone().addScaledVector(axis,-axis.dot(pole)).normalize()
-  return a.clone().addScaledVector(axis,along).addScaledVector(lateral,offset)
+  const lateral=t2.copy(pole).addScaledVector(axis,-axis.dot(pole)).normalize()
+  return out.copy(a).addScaledVector(axis,along).addScaledVector(lateral,offset)
 }
-const legShape=[[.035,.064],[.067,.083],[.076,.093],[.095,.092],[.121,.087],[.135,.093],[.16,.092],[.20,.082],[.235,.09],[.264,.083],[.29,.086],[.32,.082],[.354,.081],[.401,.085],[.43,.089],[.46,.09],[.49,.095],[.518,.095],[.546,.093],[.574,.098],[.61,.095],[.64,.1],[.67,.107],[.70,.104],[.74,.108],[.78,.11],[.82,.101],[.87,.094],[.92,.083],[.97,.078],[1,.076],[1.04,.06]]
-const armShape=[[.04,.046],[.086,.06],[.103,.061],[.136,.055],[.15,.064],[.19,.066],[.24,.071],[.31,.073],[.35,.074],[.40,.071],[.45,.074],[.48,.078],[.52,.077],[.546,.074],[.59,.08],[.64,.079],[.68,.082],[.73,.081],[.8,.083],[.88,.082],[.94,.084],[1,.079],[1.06,.058],[1.096,.025],[1.10,.005]]
-class Flexible {
-  constructor(root,isLeg,color,s,mat){
-    const profile=isLeg?legShape:armShape,n=18
-    const g=loft(profile.map(([t,r])=>[t,r,r]),n)
-    this.mesh=put(root,g,mat)
-    this.mesh.frustumCulled=false
-    this.mesh.geometry.boundingSphere=new T.Sphere(vec(0,.86,0),1.45)
-    this.attr=g.attributes.position
-    this.attr.setUsage(T.DynamicDrawUsage)
-    const co=[],samples=[]
-    for(let i=0;i<profile.length;i++){
-      const [t,r]=profile[i],ring=[]
-      for(let j=0;j<n;j++){
-        const a=TAU*j/n, x=cos(a), z=sin(a)
-        const seam=(s*x>.91)
-        const v=sin(a*3.0+i*1.57+sin(a+i*.63))+sin(a*5+i*.53)*.61
-        const crease=1+v*(isLeg?.041:.031)+.017*sin(a*9-i*.54)
-        const r2=crease*r
-        const shade=(seam?.82:1)*(.936+.107*v)
-        const col=tint(color,shade)
-        if(isLeg){
-          if(t<.14 || (t<.34&&x*s<-.42))col.set(dark)
-          else if(t<.148)col.multiplyScalar(.67)
-          if(t>.365&&t<.57&&z<-.22)col.multiplyScalar(.81)
-          if(t>.93||t>.73&&x*s<-.59)col.multiplyScalar(.65)
-          if(t>.64&&t<.74&&s*x>.88&&z<0)col.multiplyScalar(.53)
-          if(t>.40&&t<.46&&s*x>.90)col.multiplyScalar(1.28)
-          if(t>.663&&t<.804&&x*s>.7)col.multiplyScalar(.74)
-          if(t>.772&&t<.82&&x*s>.84)col.multiplyScalar(.79)
-        }else {
-          if(t<.137)col.set(dark)
-          if(t>=.135&&t<.18)col.set(slate)
-          if(t>.59&&t<.94&&s*x>.15&&z>.12)col.multiplyScalar(.78)
-          if(t>.71&&t<.80&&s*x>.77&&s===-1)col.set(slate)
-          if(t>.72&&t<.74&&s*x>.93&&s===-1)col.set(ivory)
-          if(t>.29&&t<.38&&s*x>.65&&s===1)col.multiplyScalar(.44)
-          if(t>.89&&s*x<-.56)col.multiplyScalar(.55)
-        }
-        co.push(col.r,col.g,col.b)
-        const seamWave=sin(a*2.0+i*.74)*.008+sin(a*5.0+i*.37)*.004
-        ring.push([x*r2,z*r2*(isLeg?(1+t*.115):1),seamWave])
-      }
-      samples.push({t,ring})
-    }
-    this.samples=samples
-    g.setAttribute('color',new T.Float32BufferAttribute(co,3))
-  }
-  update(a,k,b,right){
-    const ab=k.clone().sub(a),bc=b.clone().sub(k)
-    const v=vec(),w=vec(),u=vec(),m=vec()
-    let index=0
-    for(const {t,ring} of this.samples){
-      const fac=smooth(.34,.67,t)
-      v.copy(ab).lerp(bc,fac).normalize()
-      w.crossVectors(right,v).normalize()
-      u.crossVectors(v,w).normalize()
-      if(t<.5)m.copy(a).addScaledVector(ab,2*t)
-      else m.copy(k).addScaledVector(bc,2*t-1)
-      if(t>.38&&t<.62)m.addScaledVector(bc,.052*(1-abs(t-.5)/.12)).addScaledVector(ab,-.052*(1-abs(t-.5)/.12))
-      for(const [x,z,y] of ring){
-        this.attr.setXYZ(index++,m.x+x*u.x+y*v.x+z*w.x,m.y+x*u.y+y*v.y+z*w.y,m.z+x*u.z+y*v.z+z*w.z)
+const t1=vec(),t2=vec(),t3=vec(),t4=vec(),t5=vec(),basis=new T.Matrix4()
+// Trouser legs and sleeves as rings of [height from the joint, half width,
+// half depth, set back], drawn straight with the knee or elbow at the
+// origin. Folds gather either side of the joint and over the boot.
+const legRings=[[-.412,.058,.062,-.004],[-.404,.079,.086,-.002],[-.385,.081,.088,0],[-.34,.075,.082,.004],[-.29,.072,.08,.008],[-.22,.07,.078,.01],[-.15,.067,.074,.008],[-.09,.066,.071,.002],[-.045,.069,.072,-.004],[0,.071,.074,-.008],[.045,.072,.076,-.004],[.09,.076,.08,0],[.16,.084,.088,.002],[.24,.092,.097,.004],[.32,.098,.103,.004],[.39,.099,.103,.002],[.44,.092,.096,0],[.475,.072,.076,0],[.495,.04,.042,0]]
+const armRings=[[-.268,.036,.036],[-.262,.047,.047],[-.235,.048,.048],[-.2,.046,.047],[-.15,.049,.05],[-.1,.053,.054],[-.055,.057,.058],[-.025,.055,.057],[0,.06,.061],[.025,.056,.058],[.055,.06,.061],[.11,.063,.064],[.18,.068,.069],[.25,.074,.075],[.3,.078,.079],[.335,.074,.075],[.362,.058,.059],[.378,.03,.03]]
+const legPaint=(color,s)=>(c,y,ca,sa,i)=>i?c.set(color).multiplyScalar((y<-.36?.62:1)*(abs(y)<.1?(i%2?.9:1.04):1)*(ca*s>.93?.8:1)*(ca*s<-.5&&y>.2?.8:1)*(1+.03*sin(y*31+sa*3))):c.set(black)
+const armPaint=(color,s)=>(c,y,ca,sa,i)=>!i?c.set(black):y<-.23?c.set(dark):c.set(color).multiplyScalar((abs(y)<.07?(i%2?.9:1.05):1)*(ca*s<-.6&&y>.1?.84:1)*(1+.03*sin(y*37+sa*3)))
+// Three bones carry a limb: one each side of the joint and one between
+// them that turns half as far, so the cloth keeps its girth round the bend.
+function limb(rings,n,bones,spread,paint){
+  const pos=[],col=[],si=[],sw=[],idx=[],c=new T.Color()
+  rings.forEach(([y,rx,rz,cz=0],i)=>{
+    const m=smooth(0,1,1-abs(y)/spread)
+    for(let j=0;j<n;j++){
+      const a=TAU*j/n
+      pos.push(cos(a)*rx,y,cz+sin(a)*rz)
+      paint(c,y,cos(a),sin(a),i)
+      col.push(c.r,c.g,c.b)
+      si.push(bones[y<0?0:2],bones[1],0,0)
+      sw.push(1-m,m,0,0)
+      if(i){
+        const k=(i-1)*n+j,l=(i-1)*n+(j+1)%n
+        idx.push(k,k+n,l,l,k+n,l+n)
       }
     }
-    this.attr.needsUpdate=true
-    this.mesh.geometry.computeVertexNormals()
-  }
+  })
+  const g=new T.BufferGeometry()
+  g.setIndex(idx)
+  g.setAttribute('position',new T.Float32BufferAttribute(pos,3))
+  g.setAttribute('color',new T.Float32BufferAttribute(col,3))
+  g.setAttribute('skinIndex',new T.Uint16BufferAttribute(si,4))
+  g.setAttribute('skinWeight',new T.Float32BufferAttribute(sw,4))
+  g.computeVertexNormals()
+  return g
 }
-function fabric(){
+// Pose a limb from its three joints: nothing is rebuilt, three bones turn.
+function turn(bone,at,v,right){
+  const w=t3.crossVectors(right,v).normalize(),u=t4.crossVectors(v,w)
+  bone.position.copy(at)
+  bone.quaternion.setFromRotationMatrix(basis.makeBasis(u,v,w))
+}
+function flex(bones,a,k,b,right){
+  const v1=t1.copy(k).sub(a).normalize(),v2=t2.copy(b).sub(k).normalize()
+  const girth=1+.7*(1/sqrt(.5+.5*sqrt(max(0,.5+.5*v1.dot(v2))))-1)
+  turn(bones[0],k,v1,right)
+  turn(bones[2],k,v2,right)
+  turn(bones[1],k,v1.add(v2).normalize(),right)
+  bones[1].scale.set(girth,1,girth)
+}
+// Cloth, skin and plastic share one material: the gloss of each vertex
+// sets how rough it is, and only cloth carries the weave.
+function suit(){
   const cloth=new T.MeshStandardMaterial({roughness:.89,metalness:.012,vertexColors:true})
   cloth.onBeforeCompile=source=>{
-    source.vertexShader='varying vec3 vTextile;\n'+source.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\nvTextile=position;')
-    source.fragmentShader='varying vec3 vTextile;\n'+source.fragmentShader
+    source.vertexShader='attribute float gloss;\nvarying float vGloss;\nvarying vec3 vTextile;\n'+source.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\nvTextile=position;vGloss=gloss;')
+    source.fragmentShader='varying float vGloss;\nvarying vec3 vTextile;\n'+source.fragmentShader
     source.fragmentShader=source.fragmentShader.replace('#include <color_fragment>',`
       #include <color_fragment>
       // A subtle ripstop grid follows the seams. Fade it smoothly into
@@ -381,16 +374,46 @@ function fabric(){
       vec2 p=vec2(vTextile.x+.613*vTextile.z,vTextile.y-.24*vTextile.z);
       vec2 ring=abs(fract(p*71.)-.5);
       float line=1.-smoothstep(.00,.093,min(ring.x,ring.y));
-      float gap=1.-smoothstep(.0023,.0065,length(fwidth(p)));
+      float gap=(1.-smoothstep(.0023,.0065,length(fwidth(p))))*(1.-smoothstep(.0,.25,vGloss));
       float pile=fract(sin(dot(floor(p*357.),vec2(11.231,7.845)))*5248.123);
       diffuseColor.rgb*=1.+gap*((pile-.50)*.104-.084*line);
+    `).replace('#include <roughnessmap_fragment>',`
+      #include <roughnessmap_fragment>
+      roughnessFactor=mix(.89,.34,vGloss);
+    `).replace('#include <metalnessmap_fragment>',`
+      #include <metalnessmap_fragment>
+      metalnessFactor=mix(.012,.2,vGloss*vGloss);
     `).replace('#include <opaque_fragment>',`
       float rim=pow(1.-abs(dot(normal,normalize(vViewPosition))),3.);
-      outgoingLight+=rim*(diffuseColor.rgb*.25+vec3(.023,.03,.041));
+      outgoingLight+=rim*(diffuseColor.rgb*.25+vec3(.023,.03,.041))*(1.-.6*vGloss);
       #include <opaque_fragment>
     `)
   }
   return cloth
+}
+// One geometry for the whole figure. The boots come first in the index so
+// the helmet camera can draw them alone.
+function build(c,board,fine,ids){
+  const b=new Kit()
+  for(const k of [0,1]){b.on(ids.base[k],.85);makeBoot(b,board,c.deck,fine)}
+  const boots=b.count()
+  b.on(ids.body)
+  makeBody(b,c,fine)
+  b.on(ids.head)
+  makeHead(b,c,fine)
+  for(const k of [0,1]){
+    const s=k?1:-1
+    b.on(0,0).add(limb(legRings,fine?14:8,ids.leg[k],.11,legPaint(c.pants,s)),null)
+     .add(limb(armRings,fine?12:8,ids.arm[k],.085,armPaint(c.jacket,s)),null)
+    b.on(ids.hand[k],.3)
+    makeGlove(b,c.deck,s,fine)
+    if(board)continue
+    b.on(ids.pole[k],1)
+    makePole(b,c.deck,fine)
+  }
+  const g=b.geo()
+  g.userData.boots=boots
+  return g
 }
 export class Rider {
   constructor(parent,isBoard,look,env){
@@ -399,30 +422,56 @@ export class Rider {
     this.board=isBoard
     this.body=group(this.spinGroup)
     this.head=group(this.body,0,.675,-.055)
-    const clothes=fabric()
-    const gear=new T.MeshStandardMaterial({roughness:.45,metalness:.23,vertexColors:true})
-    gear.side=T.DoubleSide
     const color=Object.fromEntries(Object.keys(colors).map(k=>[k,colors[k][look[k]]?.[1]||colors[k][0][1]]))
     this.colors=color
-    makeBody(color).mesh(this.body,clothes)
-    makeHead(this.head,color,env,gear)
-    const trouser=new Parts()
-    trouser.oval(color.pants,0,-.048,-.003,.18,.128,.123)
-    trouser.mesh(this.body,clothes)
-    this.parts=[]
+    const gear=new T.MeshStandardMaterial({roughness:.42,metalness:.2,vertexColors:true})
     this.boardBase=group(this.spinGroup)
-    if(isBoard)makeDeck(.308,1.63,true,color.deck).mesh(this.boardBase,gear)
+    // Skis and board stay meshes of their own: they come off at the gondola.
+    if(isBoard)put(this.boardBase,makeDeck(.308,1.63,true,color.deck),gear)
+    const ski=isBoard?null:makeDeck(.129,1.85,false,color.deck)
+    const bones=[this.body,this.head],ids=this.ids={body:0,head:1,base:[],hand:[],pole:[],leg:[],arm:[]}
+    const bone=o=>bones.push(o)-1,three=()=>[0,1,2].map(()=>group(this.spinGroup))
+    this.parts=[]
     for(const s of [-1,1]){
-      const base=group(isBoard?this.boardBase:this.spinGroup),boot=group(base)
-      if(!isBoard)makeDeck(.129,1.85,false,color.deck).mesh(base,gear)
-      makeBoot(isBoard,color.deck).mesh(boot,gear)
-      const glove=makeGlove(color.deck,s).mesh(this.spinGroup,clothes)
-      const pole=!isBoard?makePole(color.deck).mesh(this.spinGroup,gear):null
-      this.parts.push({s,base,boot,glove,pole,
-        leg:new Flexible(this.spinGroup,true,color.pants,s,clothes),
-        arm:new Flexible(this.spinGroup,false,color.jacket,s,clothes)})
+      const base=group(isBoard?this.boardBase:this.spinGroup)
+      if(ski)put(base,ski,gear)
+      const glove=group(this.spinGroup),pole=isBoard?null:group(this.spinGroup),leg=three(),arm=three()
+      ids.base.push(bone(base))
+      ids.hand.push(bone(glove))
+      if(pole)ids.pole.push(bone(pole))
+      ids.leg.push(leg.map(bone))
+      ids.arm.push(arm.map(bone))
+      this.parts.push({s,base,glove,pole,leg,arm,ankle:vec(),offset:vec(),bend:vec(),footRight:vec(),knee:vec(),hip:vec(),shoulder:vec(),elbow:vec()})
     }
+    this.full=build(color,isBoard,true,ids)
+    this.lite=null
+    this.fine=true
+    this.detail=2
+    this.eyes=false
+    const figure=this.figure=new T.SkinnedMesh(this.full,suit())
+    figure.castShadow=figure.receiveShadow=true
+    figure.frustumCulled=false
+    this.spinGroup.add(figure)
+    figure.bind(new T.Skeleton(bones,bones.map(()=>new T.Matrix4())),new T.Matrix4())
+    // Riders further down the hill are drawn from a lighter copy of the figure.
+    figure.onBeforeRender=(renderer,scene,cam)=>{
+      const e=figure.matrixWorld.elements,f=cam.matrixWorld.elements
+      this.use(this.detail>0&&Math.hypot(f[12]-e[12],f[13]-e[13],f[14]-e[14])<(this.fine?17:13))
+    }
+    this.lens=put(this.head,lensShape(true),lensMaterial(env,color.goggles))
+    this.lens.castShadow=false
     this.pose(0)
+  }
+  // 0 is the light figure throughout, for a weak tablet; 1 and 2 keep the full one close up.
+  setDetail(level){
+    this.detail=level
+    if(!level)this.use(false)
+  }
+  use(fine){
+    if(fine===this.fine)return
+    this.fine=fine
+    const g=this.figure.geometry=fine?this.full:this.lite??=build(this.colors,this.board,false,this.ids)
+    g.setDrawRange(0,this.eyes?g.userData.boots:Infinity)
   }
   pose(time,state=null,mode='menu'){
     const riding=mode==='ride', r=riding?state:null,board=this.board
@@ -504,29 +553,25 @@ export class Rider {
         base.rotation.set(air*(s*.079+.073)+tips+.3*fold,s*wedge*.18-edge*.021+s*stroke*plant*.047+s*air*.084-s*cross+.5*fold,amount-.35*fold,'YXZ')
         base.position.set(s*spread-.1*fold,.049*abs(sin(amount))+.031*air*(1+s)+.15*grab+.1*fold,s*(.022-.109*lean+.031*air+.056*stroke*plant)+.12*fold)
       }
-      const ankle=vec(0,.171,-.008).applyQuaternion(base.quaternion).add(base.position)
-      const footRight=vec(1,0,0).applyQuaternion(base.quaternion)
-      const bend=vec(0,0,-1).applyQuaternion(base.quaternion)
+      const ankle=part.ankle.set(0,.171,-.008).applyQuaternion(base.quaternion).add(base.position)
+      const footRight=part.footRight.set(1,0,0).applyQuaternion(base.quaternion)
+      const bend=part.bend.set(0,0,-1).applyQuaternion(base.quaternion)
       if(board){
         ankle.applyQuaternion(this.boardBase.quaternion).add(this.boardBase.position)
         footRight.applyQuaternion(this.boardBase.quaternion)
         bend.applyQuaternion(this.boardBase.quaternion)
         bend.z+=s*.147-.072*edge+.071*airborneTurn
         bend.x+=.42*toe-.12*heel
-        bend.multiplyScalar(.63).add(vec(0,.92,0).applyQuaternion(this.boardBase.quaternion))
+        bend.multiplyScalar(.63).add(t5.set(0,.92,0).applyQuaternion(this.boardBase.quaternion))
       }else{
         bend.x+=edge*.61+.21*transfer+s*(.07+.17*brake+.079*air)
       }
-      const offset=pelvisRight.clone().multiplyScalar(s*.098)
+      const offset=part.offset.copy(pelvisRight).multiplyScalar(s*.098)
       offset.y+=s*pelvisPitch
       if(!board)offset.z+=.027+.021*speed
       const dx=hips.x+offset.x-ankle.x, dz=hips.z+offset.z-ankle.z
       const reach=sqrt(max(.01,.863*.863-dx*dx-dz*dz))
       hips.y=min(hips.y,ankle.y+reach-offset.y)
-      part.ankle=ankle
-      part.offset=offset
-      part.bend=bend
-      part.footRight=footRight
     }
 
     const shoulderCounter=board?-.961+.20*lean-.132*transfer:.267*lean+.075*transfer
@@ -547,12 +592,10 @@ export class Rider {
     const torsoFront=vec(0,0,-1).applyQuaternion(this.body.quaternion)
     for(const part of this.parts){
       const {s,glove,pole,leg,arm,ankle,offset,bend,footRight}=part
-      const hip=hips.clone().add(offset)
-      const knee=solveJoint(ankle,hip,bend,.428,.444)
-      part.knee=knee
-      part.hip=hip
-      leg.update(ankle,knee,hip,footRight)
-      const shoulder=vec(.19*s,.443,.011).applyQuaternion(this.body.quaternion).add(hips)
+      const hip=part.hip.copy(hips).add(offset)
+      const knee=solveJoint(ankle,hip,bend,.428,.444,part.knee)
+      flex(leg,ankle,knee,hip,footRight)
+      const shoulder=part.shoulder.set(.19*s,.443,.011).applyQuaternion(this.body.quaternion).add(hips)
       const leading=board?-s*reversed:s*edge
       const follow=sin(elapsed*3.09+s*.7)*.019+sin(time*1.73+s*2.1)*.012
       const plantSide=clamp(.82*abs(transfer)-s*transfer)
@@ -562,7 +605,7 @@ export class Rider {
       const forward=board?
          .096-.08*leading+.104*edge+.09*airborneTurn*s+.084*tuck:
          .266+.153*tuck+.086*plantSide-.036*brake+s*(.103*edge+.075*transfer)-.29*stroke*plant
-      const palm=shoulder.clone().addScaledVector(torsoRight,s*(armWidth+follow)-edge*.024)
+      const palm=glove.position.copy(shoulder).addScaledVector(torsoRight,s*(armWidth+follow)-edge*.024)
         .addScaledVector(torsoFront,forward+follow)
       const drop=board?
         -.374+.111*speed+.205*air+.052*brake-.19*lean*s+.096*airborneTurn*s+.057*leading:
@@ -576,7 +619,7 @@ export class Rider {
         palm.x+=lean*.24*trail+.034*transfer
       }
       if(airborneTurn){
-        palm.lerp(hips.clone().add(vec(.19*s,.32,-.34)),abs(airborneTurn)*.86)
+        palm.lerp(t5.set(.19*s,.32,-.34).add(hips),abs(airborneTurn)*.86)
       }
       // Saving a stumble: both arms fly out and circle against the fall.
       if(wobble){
@@ -612,16 +655,14 @@ export class Rider {
         }
       }
       palm.y=max(.072,palm.y)
-      const delta=palm.clone().sub(shoulder)
+      const delta=t5.copy(palm).sub(shoulder)
       palm.copy(shoulder).add(delta.setLength(clamp(delta.length(),.22,.631)))
-      const elbowPole=torsoRight.clone().multiplyScalar(s*(.40+.19*tuck)).addScaledVector(torsoFront,-1)
+      const elbowPole=t5.copy(torsoRight).multiplyScalar(s*(.40+.19*tuck)).addScaledVector(torsoFront,-1)
       elbowPole.y-=.51+.25*tuck
-      const elbow=solveJoint(palm,shoulder,elbowPole,.32,.325)
-      part.shoulder=shoulder
-      part.elbow=elbow
-      arm.update(palm,elbow,shoulder,torsoRight)
-      glove.position.copy(palm)
-      glove.rotation.set(-.39-.28*tuck+.25*air,torsoAngle+s*.18,s*.18+.23*edge)
+      const elbow=solveJoint(palm,shoulder,elbowPole,.32,.325,part.elbow)
+      flex(arm,palm,elbow,shoulder,torsoRight)
+      // The glove follows the forearm, with its grip turned along the pole.
+      const grip=t5.copy(torsoFront)
       if(pole){
         pole.position.copy(palm)
         const poleY=clamp((palm.y+.018)/1.20,.16,.997)
@@ -630,15 +671,22 @@ export class Rider {
         const contact=max(plantSide,.79*stroke*clamp(plant+.32))
         const poleAng=min(1.62,trail+clear*(1-contact)+.29*stroke*max(0,-plant))
         pole.rotation.set(-poleAng,s*(.268+.21*plantSide+.13*brake)+.119*edge+(backwards?PI:0),0,'YXZ')
+        grip.set(0,1,0).applyQuaternion(pole.quaternion)
       }
+      const wrist=t1.copy(elbow).sub(palm).normalize(),across=t2.crossVectors(wrist,grip).normalize()
+      glove.quaternion.setFromRotationMatrix(basis.makeBasis(across,wrist,t3.crossVectors(across,wrist)))
     }
   }
+  // The helmet camera sees only the boots and what is under them.
   firstPerson(enabled){
-    this.body.visible=!enabled
-    for(const part of this.parts){
-      part.leg.mesh.visible=part.arm.mesh.visible=part.glove.visible=!enabled
-      if(part.pole)part.pole.visible=!enabled
-    }
+    this.eyes=enabled
+    this.lens.visible=!enabled
+    const g=this.figure.geometry
+    g.setDrawRange(0,enabled?g.userData.boots:Infinity)
   }
-  dispose(){disposeTree(this.root)}
+  dispose(){
+    this.full.dispose()
+    this.lite?.dispose()
+    disposeTree(this.root)
+  }
 }
