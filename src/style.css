@@ -644,3 +644,14 @@ body[data-screen="lift"] .lift-skip{pointer-events:auto}
  .board-btn{min-height:52px;font-size:1.3em}
  .board-say{padding:4px 14px}
 }
+
+/* Technique on the results screen: what the run added and what comes next. */
+.technique{margin:.9em 0 0;padding:.75em .9em;border:1px solid var(--hair);border-radius:14px;text-align:left}
+.technique p{display:flex;align-items:center;gap:.5em;margin:0}
+.technique p span{margin-left:auto;opacity:.75;font-size:.86em;white-space:nowrap}
+.technique .how{display:block;margin:.45em 0 0;font-size:.9em;line-height:1.4;opacity:.92}
+.technique .bar{height:6px;margin:.6em 0 .4em;border-radius:3px;background:var(--hair);overflow:hidden}
+.technique .bar i{display:block;height:100%;border-radius:3px;background:var(--accent)}
+.technique small{display:block;opacity:.75}
+.technique.up{border-color:var(--accent)}
+.technique.up b{color:var(--accent)}

@@ -14,6 +14,7 @@ import {parseDay} from './day.js'
 import {makePack} from './snowpack.js'
 import {createPass,liftFor} from './lifts.js'
 import {startBoarding} from './boardview.js'
+import {createTechnique,createTally,byAge,full,stageName} from './technique.js'
 import {createRoam,liftsAt} from './roam.js'
 import {defaultBoard,defaultSkier} from './rider.js'
 import {step,tick,spawn,elapsedText,penalty} from './physics.js'
@@ -33,6 +34,7 @@ const tour=createTour(atlasPeaks,{getItem:key=>localStorage.getItem(key),setItem
 const books={saga:createSaga({getItem:key=>localStorage.getItem(key),setItem:(key,value)=>localStorage.setItem(key,value)}),vento:createCareer({getItem:key=>localStorage.getItem(key),setItem:(key,value)=>localStorage.setItem(key,value)})}
 let career=books.saga
 const thump=(name,value)=>sound.event(name,value)
+const technique=createTechnique({getItem:key=>localStorage.getItem(key),setItem:(key,value)=>localStorage.setItem(key,value)})
 const pass=createPass({getItem:key=>localStorage.getItem(key),setItem:(key,value)=>localStorage.setItem(key,value)},mountains)
 let chapter=null,outcome=null,landings=0,liftNext='restart'
 // The career borrows the mountain for one job at a time. The rider's own
@@ -40,7 +42,7 @@ let chapter=null,outcome=null,landings=0,liftNext='restart'
 let job=null,working=false,away=null,brief=null,warned=false,ends=null
 // A work run (night grooming, rescue) steps the rider in place of the plain
 // physics. `duty` asks for one outside the story.
-let work=null,duty='',night=false
+let work=null,duty='',night=false,tally=null
 function office(ask=false){
   if(dialogs.at(-1)==='career')dialogs.pop()
   overlay('career')
@@ -456,7 +458,7 @@ function overlay(key,push=true){
   sound.update(null,false)
   view.inert=true
   if(key==='studio')project.open(pop,course,()=>menu(),toast)
-  else pop.innerHTML=key==='career'?ui.career(career.view()):key==='pause'?ui.paused(course):key==='options'?ui.settings(prefs):key==='help'?ui.help():key==='credits'?ui.credits():key
+  else pop.innerHTML=key==='career'?ui.career(career.view()):key==='pause'?ui.paused(course):key==='options'?ui.settings(prefs,stageName(false,technique.level(false))+' on skis, '+stageName(true,technique.level(true)).toLowerCase()+' on a board'):key==='help'?ui.help():key==='credits'?ui.credits():key
   const picture=pop.querySelector('[data-photo]')
   if(picture){
     const id=picture.dataset.photo
@@ -532,11 +534,15 @@ function end(){
     if(mode!=='park'&&mode!=='free')keepGhost(recordKey(course,mode,player),rider.trace)
   }
   const goal={targets:targets(course,player.board),medal:medal(course,player.board,value)}
+  // Practice counts on skis or a board, not in the cab or behind the sled.
+  const learned=tally&&!['groom','rescue'].includes(shift?.kind)?technique.earn(player.board,tally.stats(rider)):null
+  tally=null
   stopRun()
   setScreen('finish')
   view.innerHTML=''
   world.cameraMode='wide'
-  overlay(ui.stats(course,rider,best(course),pb,goal))
+  overlay(ui.stats(course,rider,best(course),pb,goal,learned))
+  if(learned?.up)sound.tone(1175)
   if(shift)debrief(pop,shift,rider)
   if(verdict&&verdict.status!=='ignored'){
     const btn=pop.querySelector('[data-do="restart"]')
@@ -587,6 +593,14 @@ function start(inStory=false){
   }
   // A story job rides on the form the story has left in the legs, and a childhood one at a child's size.
   if(job)rider.form=career.fitness()
+  // Technique is learned: a plough first, carving later (technique.js). In
+  // Fall Line it is whatever a child of that age can do, and those years are
+  // then learned for good. The staff of One winter at Vento can ski already.
+  // Online everybody rides with everything, so races and shared jobs are even.
+  const age=job&&Number.isFinite(brief?.age)?brief.age:null
+  if(age!=null)technique.atLeast(player.board,byAge(age))
+  rider.tech=session||!prefs.learn?full:job?(age!=null?byAge(age):full):technique.level(player.board)
+  tally=prefs.learn&&!session?createTally():null
   // Where a job stops short of the finish, the bar and the counters measure to there.
   ends=brief?.until?{d:course.length*brief.until,gates:course.gates.filter(g=>g.d<course.length*brief.until).length}:null
   world.riderScale=brief?.small||1
@@ -605,6 +619,7 @@ function start(inStory=false){
   alertUntil=0
   resetClock()
   updateHUD()
+  if(rider.tech<full)message(stageName(player.board,rider.tech),'',2.6)
 }
 // A name over every other rider in view: who it is, their job and how far.
 function raceLabels(){
@@ -813,6 +828,7 @@ function frame(t){
     while(accumulator>=step&&!rider.ended){
       if(work)work.tick(rider,course,runControls.input,step,prefs.assist,event)
       else tick(rider,course,runControls.input,step,prefs.assist,event)
+      tally?.tick(rider)
       if(brief)cut(rider,course,brief,thump)
       accumulator-=step
     }
@@ -883,5 +899,5 @@ if(__TEST__)window.testGame={simulateStory(){
   duty=kind
   start()
   return !!work
-},get task(){return work},get session(){return session},tour,get career(){return career},books,get world(){return world},get player(){return player},get course(){return course},get screen(){return screen},get r(){return rider},get dialogs(){return dialogs},get ready(){return !busy},get controls(){return runControls},project,action,frame,redraw,get launch(){return countdown}}
+},get task(){return work},technique,get session(){return session},tour,get career(){return career},books,get world(){return world},get player(){return player},get course(){return course},get screen(){return screen},get r(){return rider},get dialogs(){return dialogs},get ready(){return !busy},get controls(){return runControls},project,action,frame,redraw,get launch(){return countdown}}
 boot()

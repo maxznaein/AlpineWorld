@@ -1,5 +1,5 @@
 import {clamp,mix,damp,smooth} from './trails.js'
-const {abs,atan,sin,cos,max,min,tan,hypot}=Math
+const {abs,atan,sin,cos,max,min,tan,hypot,floor}=Math
 export const step = 1/120
 export const penalty=2
 export const elapsedText = (seconds, decimals=2) => {
@@ -28,6 +28,14 @@ export function spawn(course, board = false) {
 export const still = () => ({steer:0,brake:false,tuck:false,jump:false})
 export const grabs={board:['Indy','Mute','Melon','Tail grab'],ski:['Safety','Mute','Japan','Tail grab']}
 export const grabName=(board,kind)=>(board?grabs.board:grabs.ski)[kind]||''
+// What a rider can do at each stage of learning (r.tech 0 to 3, set by the
+// game; absent or 4 is everything): how much the edge holds, how quickly the
+// feet answer, how low a tuck goes, how much plough or side slip is held,
+// and how much of every turn is skidded. Names are in technique.js.
+export const stages={
+  ski:[[.46,.72,0,1,0],[.58,.8,.3,.55,.15],[.74,.9,.7,0,.4],[.92,1,1,0,.1]],
+  board:[[.46,.7,0,1,0],[.58,.8,.3,.5,.2],[.74,.9,.7,0,.4],[.92,1,1,0,.1]]
+}
 function tumble(r,side,emit){
   r.down=1.25;r.downSide=side;r.wobble=1;r.falls++
   emit('fall')
@@ -60,7 +68,9 @@ export function tick(r,c,u,dt,assist=true,emit=()=>{}){
   const weak=1-clamp(r.form??1)
   r.wobble=damp(r.wobble,0,2.3*(1-.45*weak),dt)
   if(weak&&r.contact&&r.speed>34-16*weak)r.wobble=max(r.wobble,min(.8,(r.speed-34+16*weak)/9))
-  const brake=!!u.brake&&!down&&(r.contact||r.air<.1), tuck=!!u.tuck&&!brake&&!down
+  const stage=r.tech>=0&&r.tech<4?stages[board?'board':'ski'][floor(r.tech)]:null
+  const [grip,quick,low,plough,scrub]=stage||[1,1,1,0,0]
+  const brake=!!u.brake&&!down&&(r.contact||r.air<.1), tuck=!!u.tuck&&!brake&&!down&&low>0
   const snow=traveling&&c.surface?c.surface(x,d,r.snow??={}):null
   // Earlier passes changed this spot. A packed line carries the rider
   // higher and holds better, until a thin snowpack is polished to ice.
@@ -93,10 +103,14 @@ export function tick(r,c,u,dt,assist=true,emit=()=>{}){
   const check=board?1.10:.91*smooth(5,15,speed)
   // When the edges let go the tails step out, so the skis point further
   // into the turn than the rider is travelling. On the hip they go sideways.
-  const drift=down?1.22*r.downSide:Math.sign(r.edge)*r.wash*(board?.3:.25)
+  // A beginner holds a plough the whole way, or opens one to start each
+  // turn. On a board the same thing is a side slip on the heel edge.
+  if(stage||r.wedge)r.wedge=damp(r.wedge||0,traveling&&!down?plough*(r.tech<1?1:.3+.7*clamp(abs(r.turn)*1.6)):0,5,dt)
+  const slipping=board&&r.wedge?.55*r.wedge*(r.switch?-1:1):0
+  const drift=down?1.22*r.downSide:Math.sign(r.edge)*r.wash*(board?.3:.25)+slipping
   r.skid=damp(r.skid,brake&&traveling?check*r.skidSide:traveling?drift:0,brake?5:7.1,dt)
-  r.tuck=damp(r.tuck,tuck?1:0,5,dt)
-  r.turn=damp(r.turn,down?0:clamp(u.steer||0,-1,1)*(1-.3*r.wobble),(board?6.4:8.8)*(1-.3*bogged)*(1-.28*weak),dt)
+  r.tuck=damp(r.tuck,tuck?low:0,5,dt)
+  r.turn=damp(r.turn,down?0:clamp(u.steer||0,-1,1)*(1-.3*r.wobble),(board?6.4:8.8)*(1-.3*bogged)*(1-.28*weak)*quick,dt)
   const steer=r.turn, side=Math.sign(offset)
   // The steering aid follows the trail tangent. The gates are up to the rider.
   const aim=assist?atan((c.center(d+23)-x)/30):atan(cross*.55)
@@ -105,13 +119,13 @@ export function tick(r,c,u,dt,assist=true,emit=()=>{}){
   const pressure=(1-r.tuck*.18)*(1-r.brake*.24)
   let target=clamp(aim*(1-abs(steer)*.85)+steer*turnLimit*pressure,-1.08,1.08)
   target=mix(target,-side*.75,wall*wall)
-  const maxRate=(board?1.43:1.62)*(1-.39*speedK)*dt
+  const maxRate=(board?1.43:1.62)*(1-.39*speedK)*quick*dt
   const next=damp(r.yaw,target,traveling?3.80:1.05,dt)
   let twist=clamp(next-r.yaw,-maxRate,maxRate)
   // An edge holds only so much. Groomed snow carries well over two g for a
   // strong skier, a little less for one board edge, and ice far less.
   // Past that the turn opens out whatever the rider asks for.
-  const hold=9.81*(board?2.1:2.3)*(snow?snow.grip:1)*(1-.28*r.off)*(1-.2*weak)
+  const hold=9.81*(board?2.1:2.3)*(snow?snow.grip:1)*(1-.28*r.off)*(1-.2*weak)*grip
   let demand=speed*abs(twist)/dt
   if(traveling&&demand>hold*1.22){twist*=hold*1.22/demand;demand=hold*1.22}
   r.yaw+=twist
@@ -124,6 +138,8 @@ export function tick(r,c,u,dt,assist=true,emit=()=>{}){
   const slide=smooth(.8,1.22,demand/hold)
   r.wash=damp(r.wash,traveling?max(slide,.55*pivot*speedK):0,11,dt)
   r.slip=damp(r.slip,traveling?clamp(max(r.wash,abs(r.skid)*.8)):0,13,dt)
+  // Short of carving, part of every turn is pushed round on a flat ski.
+  if(scrub&&traveling)r.slip=max(r.slip,scrub*clamp(demand/5))
   r.load=damp(r.load,traveling?clamp(hypot(1,lateral/9.81)*(1+.45*r.terrainLoad)+.7*r.land,.2,3.4):0,10,dt)
   // Ice that will not hold at speed first unsettles the rider, then puts
   // an unassisted rider who keeps forcing the turn onto their hip.
@@ -134,7 +150,7 @@ export function tick(r,c,u,dt,assist=true,emit=()=>{}){
   // and carries through it briefly on a change of direction.
   const lastEdge=r.edge
   const requested=clamp(atan(lateral/12)*.75+steer*.25,-.97,.97)
-  r.edge=damp(lastEdge,traveling?requested*(.27+speedK*.73):0,9.4,dt)
+  r.edge=damp(lastEdge,traveling?requested*(.27+speedK*.73)*(stage?.4+.6*grip:1):0,9.4,dt)
   r.edgeRate=damp(r.edgeRate,clamp((r.edge-lastEdge)/dt*.25,-1,1),10,dt)
   r.lean=damp(r.lean,r.edge,9,dt)
   const lookAhead=c.gates[r.index]
@@ -190,6 +206,8 @@ export function tick(r,c,u,dt,assist=true,emit=()=>{}){
       if(trod&&trod.pile>.5&&speed>9)r.wobble=max(r.wobble,.3*trod.pile*speedK)
     }
     accel=gravity-drag-friction-resistance-r.brake*(6.6+.18*speed)
+    // A plough pushes snow the whole time, and harder the faster it goes.
+    if(r.wedge)accel-=r.wedge*(.3+.02*speed*speed)*smooth(1.5,5,speed)
     // A short push gets the rider over the starting lip and out of a stop.
     if(!brake)accel+=max(0,1-speed/5)*(rising?10.4:5.5)
     if(brake && speed <.09)accel=-10

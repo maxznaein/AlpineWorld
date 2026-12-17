@@ -138,7 +138,13 @@ export function paused(c){
       ${button('quit','home','Back to mountain','text-btn')}
     </div>`,'paused','resume')
 }
-export function stats(c,r,best,record,goal=null){
+// Technique on the results screen: what this run added and what comes next.
+export const learning=v=>!v?'':`<div class="technique${v.up?' up':''}">
+  <p>${icon('school',18)}<b>${v.up?'You’ve learned '+v.name.toLowerCase():v.name}</b><span>+${v.gained} practice</span></p>
+  ${v.up?`<p class="how">${v.text}</p>`:''}
+  ${v.next?`<div class="bar" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${Math.round(v.next.part*100)}"><i style="width:${Math.round(v.next.part*100)}%"></i></div><small>${num(v.next.left)} more to ${v.next.name.toLowerCase()}. Linked turns count most.</small>`:'<small>There is nothing left to learn but the mountain.</small>'}
+</div>`
+export function stats(c,r,best,record,goal=null,learned=null){
   const misses=r.index-r.passes
   const metric=(i,v,k)=>`<div class="metric">${icon(i,20)}<b>${v}</b><span>${k}</span></div>`
   const race=timed(c.mode),park=c.mode==='park'
@@ -158,6 +164,7 @@ export function stats(c,r,best,record,goal=null){
       ${c.trap&&r.trapSpeed?metric('tuck',Math.round(r.trapSpeed*3.6)+' km/h','Speed trap'):metric('tuck',Math.round(r.top*3.6)+' km/h','Top speed')}
       ${park&&r.grabs?metric('jump',r.grabs+' grab'+(r.grabs===1?'':'s'),'Held'):metric('jump',r.maxAir.toFixed(2)+' s','Best air')}
     </div>
+    ${learning(learned)}
     <div class="actions-list">${button('restart','restart','Ride again','primary')}${button('lift','jump',liftNames[liftFor(c)]+' up','glass')}
       <div class="pair">${button('end-map','map','Piste map','glass')}${button('quit','home','Mountain','glass')}</div>
     </div>`,'results','quit')
@@ -200,7 +207,7 @@ export function forecast(c,day){
     ${day?button('day-reset','restart','Back to the mountain’s own conditions','text-btn'):''}
   </div>`,'settings')
 }
-export function settings(p){
+export function settings(p,skill=null){
   const toggle=(k,i,label)=>`<button class="toggle" data-do="set:${k}" role="switch" aria-checked="${!!p[k]}">${icon(i,19)}<span>${label}</span><i></i></button>`
   return modal('Settings',`
   <div class="scroll prefs">
@@ -208,6 +215,8 @@ export function settings(p){
     <p>${p.quality==='eco'?'Lower resolution and simplified shadows.':p.quality==='high'?'Detailed snow and shadows with adaptive resolution.':'Highest resolution, shadow detail and forest density.'}</p>
     <h3>Camera</h3>${options({follow:'Chase',wide:'Wide',eyes:'First person'},'cam',p.camera)}
     ${toggle('assist','route','Steering assist')}
+    ${toggle('learn','school','Learn technique as you ride')}
+    <p>${p.learn?(skill?`You ride with what you have learned: ${skill}. Practice brings the next stage.`:'You start in a snowplough and practice brings parallel turns, then carving.'):'Everything is open: full carving from the first run.'}</p>
     ${toggle('ghost','timer','Race the ghost of your best run')}
     ${toggle('controls','drag','Touch controls')}
     ${toggle('snow','flake','Snow particles')}

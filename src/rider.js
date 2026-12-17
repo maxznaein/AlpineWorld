@@ -489,9 +489,11 @@ export class Rider {
         base.position.set(0,0,.281*s)
         base.rotation.y=-PI/2-.252*s
       }else{
-        const wedge=brake*(1-clamp(abs(skew)*1.5))
+        // A learner's plough is the same shape as the braking wedge, held all the way down.
+        const plough=(r?.wedge||0)*(1-air)
+        const wedge=max(brake*(1-clamp(abs(skew)*1.5)),1.6*plough)
         const amount=-(.55*edge*deep+.082*lean+s*wedge*.22-.34*skew*(1-fallen))*(1-air)
-        const spread=.186+.022*speed+.135*brake-.021*tuck+.043*air+.021*mass+.05*wobble
+        const spread=.186+.022*speed+.135*max(brake,plough)-.021*tuck+.043*air+.021*mass+.05*wobble
         // Each grab has its own shape: a safety tucks both skis up level,
         // a mute crosses the tips, a japan folds one knee in behind, and
         // a tail grab drops the tips so the tail comes up to the hand.
