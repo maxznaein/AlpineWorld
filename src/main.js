@@ -13,6 +13,7 @@ import {makeCourse,mountains,atlasPeaks,timed,clamp} from './trails.js'
 import {parseDay} from './day.js'
 import {makePack} from './snowpack.js'
 import {createPass,liftFor} from './lifts.js'
+import {startBoarding} from './boardview.js'
 import {createRoam,liftsAt} from './roam.js'
 import {defaultBoard,defaultSkier} from './rider.js'
 import {step,tick,spawn,elapsedText,penalty} from './physics.js'
@@ -246,6 +247,7 @@ function roamLift(kind){
   world.liftKind=kind
   world.view('lift')
   view.innerHTML=ride.ok?ui.gate(course,kind,ride):ui.button('lift-skip','jump','Skip to top','glass lift-skip')
+  startBoarding(world,view,{kind,assist:prefs.assist,seed:course.seed+(ride.total||0),pass,sound})
   sound.tone(ride.upgraded?1175:880)
 }
 // The trail board at the top station. Another mountain can be browsed
@@ -560,6 +562,7 @@ function liftRide(){
   world.liftKind=kind
   world.view('lift')
   view.innerHTML=ride.ok?ui.gate(course,kind,ride):ui.button('lift-skip','jump','Skip to top','glass lift-skip')
+  startBoarding(world,view,{kind,assist:prefs.assist,seed:course.seed+(ride.total||0),pass,sound})
   sound.tone(ride.upgraded?1175:880)
 }
 function start(inStory=false){

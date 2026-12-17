@@ -145,6 +145,7 @@ export class World {
     this.autoAngle=true
     this.liftDone=false
     this.liftSeat=null
+    this.boarding=this.boarding?.stop()
   }
   frame(dt,state,freeze=false){
     if(!this.rider)return
@@ -155,6 +156,8 @@ export class World {
     if(this.liftLegs)this.liftLegs.visible=this.mode==='lift'&&this.liftRide==='chair'
     if(this.cabin)this.cabin.visible=this.mode==='lift'&&this.liftRide==='gondola'
     if(this.mode==='lift'){
+      // Getting on comes first: a timed moment at the bottom station (boardview.js).
+      if(this.boarding?.frame(this,dt))return
       // The kind of lift is set by the game before the ride. A run with
       // no drag line falls back to the chair.
       const kind=this.liftKind==='gondola'?'gondola':(this.liftKind==='button'||this.liftKind==='tbar')&&this.lift.chairs.drag?'drag':'chair'

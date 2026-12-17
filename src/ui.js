@@ -181,7 +181,8 @@ export function pass(v){
     <div class="ledger pass-stats">${stat(num(v.total),'lifts ridden')}${stat(num(v.climbed)+' m','climbed by lift')}${stat(v.resorts.length+' / '+v.count,'resorts')}</div>
     <p class="resorts">${mountains.map(m=>`<span class="${v.resorts.includes(m.id)?'been':''}"><i class="flag flag-${m.id}"></i>${m.name}</span>`).join('')}</p>
     <p>${Object.entries(liftNames).map(([k,name])=>`${name} ${v.by[k]}`).join(' · ')}</p>
-    <p><small>${v.next?`${v.next.left} more ride${v.next.left===1?'':'s'} to a ${v.next.name.toLowerCase()}.`:'There is no pass above this one.'} Take a lift from the results screen after any run. Nothing is locked: the pass only keeps count.</small></p>
+    <p>Clean boardings ${num(v.clean)} · got on first time, in time</p>
+    <p><small>${v.next?`${v.next.left} more ride${v.next.left===1?'':'s'} to a ${v.next.name.toLowerCase()}.`:'There is no pass above this one.'} Take a lift from the results screen after any run and time your boarding at the bottom. Nothing is locked: the pass only keeps count.</small></p>
   </div>`,'settings')
 }
 // The hour and the sky decide what the snow is like. Each combination
