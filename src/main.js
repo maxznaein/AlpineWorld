@@ -729,7 +729,7 @@ function updateHUD(){
   const sign=countdown>0&&session?String(Math.ceil(countdown)):countdown>0?(countdown>1.68?'3':countdown>.84?'2':'1'):r.time<.48?'GO':''
   if(h.launch.dataset.sign!==sign){
     h.launch.dataset.sign=sign
-    const tip=c.moguls?'Carve between the bumps':c.mode==='race'?'Ride between the flags':c.mode==='slalom'?'Quick turns. Set each one early':c.mode==='downhill'?'Tuck the straights. Speed trap ahead':c.mode==='cross'?'Ride the banks, absorb the rollers':c.mode==='glade'?'Follow the open lane through the trees':c.mode==='park'?'Spin with a turn. Hold Tuck to grab':'Drag anywhere to carve'
+    const tip=c.moguls?'Carve between the bumps':c.mode==='race'?'Ride between the flags':c.mode==='slalom'?'Quick turns. Set each one early':c.mode==='downhill'?'Tuck the straights. Speed trap ahead':c.mode==='cross'?'Ride the banks, absorb the rollers':c.mode==='glade'?'Follow the open lane through the trees':c.mode==='park'?'Spin with a turn. Hold Tuck to grab':prefs.skis?'Lean both balls to carve':'Drag anywhere to carve'
     h.launch.innerHTML=sign?sign+(countdown>0?'<small>'+(job&&hint(brief)||work?.tip||tip)+'</small>':''):''
   }
 }

@@ -1,4 +1,4 @@
-# AlpineWorld 2.6 · Winter Atlas
+# AlpineWorld 2.7 · Winter Atlas
 
 A downhill skiing and snowboarding game for modern browsers with WebGL 2. This copy is self-contained. No sign-in, app install or download is needed during offline play.
 
@@ -21,6 +21,8 @@ If you already have Python 3 on your device, you can also run `python3 AlpineWor
 - Timed and park runs show the bronze, silver and gold targets at the finish. Your best run returns as a faint ghost with a running split. Switch it off in Settings.
 - **Rider** lets you rotate the athlete and change six items. The appearance does not affect performance.
 - Preferences and records use local storage when the browser allows it. They are separate from the project source.
+
+**New in 2.7.** The home screen is three slides: **Story**, **Co-op** and **Free ski**. Free ski opens once you pass the first story lesson (anyone who played an older version keeps it open). The story now teaches you to ski for real: fifteen lessons, from gliding into a box and stopping, through the button lift, plough turns, linked arcs and edging, to carving a corridor, with a coach who says what to do and what went wrong. Short cut scenes at the start of the story's parts show the people in it on the mountain; switch them off under Settings, Play. Let go of the controls and the skis now hold their line instead of drifting to the side. The rider moves like a skier (knees, hips, angulation, plough, tuck), the tracks and the snow thrown up come from the real ski and board edges, and powder rolls off in clouds and curls. On a touch screen you can try **Two ski columns** in Settings, Controls: a column at each edge with a ball for each ski.
 
 **Story** opens *Fall Line*. You are six at Vento, and your father, who once raced an Olympic downhill, teaches you on the forest road and the button lift. Seven parts and twenty-six jobs follow sixteen years: club races paid for by night grooming and rescue work, the circuit, the face at Lumière where his racing stopped and where yours nearly does, the knee, the way back, and the Olympic downhill on the same face. *Form* is what your legs have; after the injury it is low and you can feel it in the ride until the work brings it back. Winning opens **Free roam**: a whole day on any mountain, run after run and lift after lift, with the clock and the snow moving on each lap. A text button at the foot of the panel switches to the other story.
 
