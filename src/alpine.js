@@ -307,9 +307,10 @@ function snowMaterial(assets,c){
       float cord=(sin(cordFreq)*.044+sin(2.*cordFreq)*.011)*grooves*cordK;
       #if SNOW_DETAIL > 0
         // Further off the corduroy still reads, as fine streaks down the fall line.
-        float bands=(1.-smoothstep(.03,.15,footprint))*smoothstep(.006,.03,footprint)*(1.-fresh*.86)*(1.-ice)*(1.-.7*crust)*cordK;
-        float bandPhase=stripe*35.75+.4*detail.g;
-        cord+=sin(bandPhase)*.021*bands;
+        // The fine grooves are lost a few metres out; these carry the pattern on.
+        float bands=(1.-smoothstep(.022,.075,footprint))*smoothstep(.004,.016,footprint)*(1.-smoothstep(.3,.85,fresh))*(1.-ice)*(1.-.7*crust)*min(1.,cordK);
+        float bandPhase=stripe*35.75+.5*detail.g;
+        float bandCord=sin(bandPhase)*.03*bands;
       #endif
       float marks=pow(abs(cos(stripe*.927)),164.);
       #if SNOW_DETAIL > 0
@@ -317,7 +318,11 @@ function snowMaterial(assets,c){
       #else
         float seam=0.;
       #endif
-      float grooming=(cord-.117*marks+.058*seam+.023*step(.50,fract(stripe*.14753)))*(1.-fresh);
+      #if SNOW_DETAIL > 0
+        float grooming=(cord-.117*marks+.058*seam+.023*step(.50,fract(stripe*.14753)))*(1.-fresh)+bandCord;
+      #else
+        float grooming=(cord-.117*marks+.058*seam+.023*step(.50,fract(stripe*.14753)))*(1.-fresh);
+      #endif
       // Older lines from previous skiers, irregularly buried by spindrift.
       float old=0.;
       #if SNOW_DETAIL > 0
@@ -434,7 +439,7 @@ function snowMaterial(assets,c){
       vec2 wrinkle=(hollows.rg-.50)*(.084+.47*fresh)+(bumps.rg-.50)*(.099+.25*fresh);
       wrinkle.x+=cos(cordFreq)*grooves*.062*cordK;
       #if SNOW_DETAIL > 0
-        wrinkle.x+=cos(bandPhase)*bands*.036;
+        wrinkle.x+=cos(bandPhase)*bands*.085;
       #endif
       wrinkle+=blow*.15*windMask*ribSlope;
       wrinkle+=crags*.42*(surface.rg-.5);

@@ -26,7 +26,7 @@ class Tracks{
         const wall=Math.exp(-((side-.55)**2)*45)*(u<0?1:.55)
         const ridge=Math.exp(-((side-.76)**2)*70)*(.55+.6*lump)
         const spill=(1-smooth(.84,1,side))*smooth(.78,.86,side)*(lump*.7+grit*.3>.58?1:0)
-        const a=min(1,(.4*trough+.34*wall)*(.5+.5*pow)+.74*ridge+.7*spill)*(.9+.1*cos(j*.049))
+        const a=min(1,(.6*trough+.46*wall)*(.72+.28*pow)+.8*ridge+.7*spill)*(.9+.1*cos(j*.049))
         // The floor and shaded wall take blue skylight. The rims catch the sun.
         const lit=min(1,ridge*1.3+spill)
         const r=mix(.6-.1*wall+.04*grit,.97+.03*grit,lit),g=mix(.67-.08*wall+.04*grit,.985,lit),b=mix(.9-.02*wall,1,lit)
@@ -114,7 +114,7 @@ class Tracks{
       const disp=(.191+.019*clamp(r.speed/17)+.094*r.brake-.019*r.tuck)*s*shift+(r.board?.118:.034)*r.edge*locked
       const displaced=.24*abs(r.skid||0)+.043*r.carve+.056*r.land+.05*(r.slip||0)
       const loose=1+.45*(r.soft||0)+.5*r.off+2.2*(r.sink||0)
-      const size=((r.board?.209:.103)*(1-(r.board?.7:.5)*locked)+displaced*(r.board?1.95:.61))*loose+.018*sin(r.length*2.6+s)*(1-locked)
+      const size=((r.board?.209:.118)*(1-(r.board?.7:.42)*locked)+displaced*(r.board?1.95:.68))*loose+.018*sin(r.length*2.6+s)*(1-locked)
       const row=[]
       // Four points across: raised edge, floor, floor, raised edge. Loose
       // and deep snow is pushed up. A locked edge on hardpack lifts nothing.
@@ -151,7 +151,7 @@ void main(){
  vec4 pt=modelViewMatrix*vec4(position,1.);
  float size=custom.x*focal/max(.25,-pt.z);
  gl_PointSize=clamp(size,1.1,cap);
- sprite=vec3(custom.y*smoothstep(.24,1.18,-pt.z),custom.z,custom.x);
+ sprite=vec3(custom.y*smoothstep(.24,1.18+2.2*custom.x,-pt.z),custom.z,custom.x);
  gl_Position=projectionMatrix*pt;
 }`
 const particleFragment=`
@@ -244,7 +244,7 @@ export class SnowFX{
     for(const v of this.data)v.life=0
     for(const v of this.clumps)v.life=0
     this.landed=0
-    this.residue=this.wake=0
+    this.residue=this.wake=this.billow=0
   }
   capFor(height){return Math.max(48,Math.round(height*this.budget.cap))}
   burst(r,n,depth){
@@ -316,7 +316,7 @@ export class SnowFX{
       const wall=clamp(1.3*max(slip,abs(r.skid||0))+r.brake+down)
       const dry=(1-ice)*(1-wet),deep=min(depth,1.8)
       // Deep, soft snow lifts a cloud that hangs; packed snow only a brief curl.
-      const mistShare=clamp(.2+.35*soft+1.5*(r.sink||0)+.2*wall+.3*r.off)*dry
+      const mistShare=clamp(.1+.2*soft+.8*(r.sink||0)+.1*wall+.15*r.off)*dry
       while(this.residue>=1){
         this.residue--
         const v=this.data[this.i++%budget.spray]
@@ -349,6 +349,32 @@ export class SnowFX{
         v.grow=mist?1.9+.8*v.hang:2.1
         v.drag=mist?1.2+.9*v.hang:2.6
         v.opacity=mist?(.16+rand()*.15)*(.75+.25*deep)/(.6+.4*share):splash?(.36+rand()*.3)/(.6+.4*share):.56+rand()*.43
+      }
+      // The cloud itself. A turn at speed in deep or soft snow throws a few
+      // big, soft puffs to the outside that rise to the hip or the shoulder,
+      // hang for a second and go with the wind. Running straight leaves a
+      // lower plume behind, and packed snow gives a smaller spray.
+      const turn=clamp(.8*abs(r.edge)*(r.load||1)+.8*wall+.3*r.carve)
+      const deepK=clamp(.75*soft+4*(r.sink||0)+.5*r.off)*dry
+      const puffs=r.contact&&enabled?k*((10+38*turn)*deepK+22*turn*(1-deepK)*(1-.7*ice)*(1-wet)):0
+      this.billow=(this.billow||0)+puffs*share*dt
+      while(this.billow>=1){
+        this.billow--
+        const v=this.data[this.i++%budget.spray]
+        const s=abs(r.edge)>.08?-Math.sign(r.edge):rand()<.5?-1:1
+        const offset=s*(.2+rand()*.4),back=.15+.75*rand()
+        v.x=r.x+ca*offset-back*sa;v.z=-r.d+sa*offset+back*ca
+        v.y=r.y+.1+rand()*.22
+        // It keeps most of the rider's speed, so it opens beside and behind
+        // them where it can be seen, and is not left in the camera's face.
+        const out=(1.1+rand()*2.7)*s*(.3+.7*turn)*(.5+.5*k),keep=(.7+rand()*.2)*r.speed
+        v.vx=out*ca+keep*sa;v.vz=out*sa-keep*ca
+        v.vy=(1.4+rand()*2.3)*(.45+.55*turn)*mix(.6,1,deepK)
+        v.hang=mix(.3,1,deepK)
+        v.life=v.total=(.75+rand()*.6)*mix(.62,1.25,deepK)
+        v.cloud=true;v.seed=rand()
+        v.size=(.46+rand()*.36)*mix(.44,1,deepK)*(.55+.45*turn);v.grow=2.6;v.drag=1
+        v.opacity=(.24+rand()*.18)*mix(.85,1.1,deepK)/(.6+.4*share)
       }
       // Sunk in loose snow, the legs push a bow wave that boils up round the shins.
       const sunk=r.contact&&enabled?clamp((r.sink||0)*7)*clamp(r.speed/5):0
