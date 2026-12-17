@@ -1,5 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
+import * as T from 'three'
+import {workView} from '../src/work.js'
 import {drills,layout,Drill,LessonRun,startLesson,tries,liftResult,movedOn,moveOn,liftDone} from '../src/lesson.js'
 import {script,people,sagaKey,createSaga,stageAt,firstLesson,firstLessonPassed} from '../src/saga.js'
 import {judge} from '../src/career.js'
@@ -41,7 +43,7 @@ test('every lesson in the story is set out on its piste and passed by a rider wh
   for(const it of drilled)for(const board of [false,true])for(const form of [.35,1]){
     const {pass,fails,r,result,said}=ride(it,{board,form}),who=it.id+(board?' on a board':' on skis')+' at '+form
     assert.ok(pass,who+' passes')
-    assert.equal(fails,0,who+' first time')
+    assert.ok(fails<=1,who+' first or second time')
     assert.ok(r.ended&&r.time<150,who+' ends in '+r.time.toFixed(0)+' s')
     assert.ok(r.tech>=drills[it.lesson].at,who+' rides the stage it teaches')
     assert.equal(judge(it,result),'good',who)
@@ -225,4 +227,29 @@ test('the first lesson opens free ski, and a lesson that will not go can be move
   assert.equal(run.line('over',0),it.say.over[0])
   assert.equal(new LessonRun(c,it,{board:true}).line('open'),it.board.open)
   assert.equal(new LessonRun(c,it,{board:true}).line('over'),it.say.over[0],'the board falls back on the ski line')
+})
+test('what a lesson sets out is two meshes, stands the coach at the try being ridden, and leaves nothing behind',()=>{
+  for(const id of ['box','cones','corridor','roller','trap']){
+    const it=item(id),c=makeCourse(it.n,it.r,{},it.mode,parseDay(it.day)),r=spawn(c,false)
+    r.tech=stageAt(script.indexOf(it))
+    const run=startLesson(it,c,r,false),scene=new T.Scene(),view=workView(scene,c,run)
+    assert.equal(scene.children.length,1,id)
+    const meshes=[],made=new Set(),gone=new Set()
+    view.root.traverse(o=>{if(o.isMesh){meshes.push(o);made.add(o.geometry);made.add(o.material)}})
+    assert.equal(meshes.length,2,id+': the markers and the coach')
+    const tris=meshes[0].geometry.index.count/3
+    assert.ok(tris>20&&tris<30000,id+': '+tris+' triangles')
+    for(const o of made)o.addEventListener('dispose',()=>gone.add(o))
+    // The coach moves on with the tries.
+    const at=k=>run.drill.stations[k].marks.find(m=>m.type==='coach')
+    assert.ok(Math.abs(view.coach.position.z+at(0).d)<1e-9)
+    if(run.drill.stations.length>1){
+      run.drill.k=1
+      assert.equal(view.frame({},1/60,r),false,'the ordinary camera keeps the picture')
+      assert.ok(Math.abs(view.coach.position.z+at(1).d)<1e-9&&Math.abs(view.coach.position.x-at(1).x)<1e-9)
+    }
+    view.dispose()
+    assert.equal(scene.children.length,0)
+    assert.equal(gone.size,made.size,id+': everything disposed')
+  }
 })

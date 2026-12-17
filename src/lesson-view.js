@@ -26,7 +26,7 @@ export class LessonView{
     }
     for(const s of run.drill.stations)for(const m of s.marks){
       const {d,x}=m
-      if(m.type==='cone')b.add(new T.ConeGeometry(.17,.46,10),orange,x,h(x,d)+.23,-d).block(white,x,h(x,d)+.27,-d,.2,.06,.2)
+      if(m.type==='cone')b.add(new T.ConeGeometry(.21,.56,10),orange,x,h(x,d)+.28,-d).block(white,x,h(x,d)+.36,-d,.15,.06,.15)
       else if(m.type==='flag'){
         // A short stubby gate flag, panel towards the piste.
         const y=h(x,d),col=m.side>0?red:blue

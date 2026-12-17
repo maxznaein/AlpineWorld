@@ -32,8 +32,10 @@ const part=(no,items)=>items.map(i=>({...i,part:no}))
 // teaches it and `say` is what they answer each fault with (`board` where a
 // snowboard is told something else). Done on any of its three tries it is
 // "good"; "ok" is moved on from. Passing it brings the story to stage `teach`.
+// A child is drawn at a child's size, as on the childhood jobs.
 const lesson=(id,age,title,when,n,r,day,drill,coach,teach,goal,brief,after,say,board={},gain={})=>({type:'job',id,age,title,when,n,r,mode:'free',day,goal,
-  need:{},best:{misses:2},gain:{ok:gain.ok||{},good:gain.good||{}},brief,after,lesson:drill,coach,who:people[coach][0],teach,say,board})
+  need:{},best:{misses:2},gain:{ok:gain.ok||{},good:gain.good||{}},brief,after,lesson:drill,coach,who:people[coach][0],teach,say,board,
+  ...age<13?{small:[.6,.66,.72,.76,.8,.82,.84][age-6]}:{}})
 // What gets said whichever way a run went, after the lines about the run.
 const lift=[['margit','The chairlift also works, Ivo. You’ve had a pass for it for eight years.'],['dad','I like this lift.']]
 const split=[['lena','I was at Lumière the day your father went. I’d raced the day before. We were all at the finish.'],
@@ -57,7 +59,7 @@ export const script=Object.freeze([
   ...part(1,[
   lesson('box',6,'The box','26 December · 15:20',0,4,'3-0','stop','dad',0,
     'Glide down Strada del Bosco to the box Dad has stamped out, and stop inside it.',
-    [['mum','Boxing Day. The shop’s shut, so he’s been out there since two. Go and see before he comes in for you.'],
+    [['mum','Santo Stefano. The shop’s shut, so he’s been out there since two. Go and see before he comes in for you.'],
      ['dad','See the box? Four poles. I stamped it out with my boots.'],
      ['dad','You go down to it and you stop in it. Not before, not after. In.'],
      ['dad','Miss it and there’s another one further down. And one after that. I made three.'],
@@ -212,7 +214,7 @@ export const script=Object.freeze([
       ['dad','Again. Before she sees it.']],
      ok:[['dad','Close. She can have the rest of it.']],
      good:[['dad','Lines. Go and look at them.'],
-      ['dad','You only see your first ones once. Mine were in nineteen seventy-nine. On a road.']]},
+      ['dad','You only see your first ones once. Margit skied over mine before I could show anybody.']]},
     {open:'Roll the ankles. Then wait.',skid:['You’re pushing the tails. Roll the ankles and wait.','Skidded. Don’t steer it, tip it.','Still pushing. Less. Let it do the work.'],
      brake:'No brakes in this one.',slow:'More speed. It won’t bend that slow.',shallow:'Further. Stay on it longer.',straight:'Tip it. Go on.',
      pass:'Lines. Thin ones.',again:['Next flags.','Last time. Then I want to see the tracks.']},
@@ -237,7 +239,7 @@ export const script=Object.freeze([
     [['lena','First Tuesday. Everybody stops. Nobody stops in the same place twice. That’s my problem with all of you.'],
      ['lena','A line and a box. Fast to the line. Then everything goes sideways at once and you’re stopped before the box runs out.'],
      ['lena','Brake before the line and it doesn’t count. I’m standing on it. I’ll know.'],
-     ['lena','I did this drill with your father in nineteen ninety. He stopped short every time and said the line was in the wrong place.']],
+     ['lena','I did this drill with your father when we were fifteen. He stopped short every time and said the line was in the wrong place.']],
     {fail:[['lena','You come to the line like a pensioner, or you go straight through the box. Find a third thing.'],
       ['lena','Again.']],
      ok:[['lena','We’ll leave it. It comes. It always comes in March.']],
