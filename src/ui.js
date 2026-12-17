@@ -122,6 +122,7 @@ export function hud(c,b,prefs){
     <div class="speed"><b id="speed">0</b><span>km/h</span></div>
     <div id="underfoot" aria-label="Snow under your skis"></div>
     <div class="actions" role="group" aria-label="Brake, tuck and jump">${hold('brake','brake','Brake')}${hold('tuck','tuck','Tuck')}${hold('jump','jump','Jump','jump')}</div>
+    <div class="ski-pad" role="group" aria-label="A ball for each ski">${['l','r'].map(s=>`<div class="ski-col" data-ski="${s}"><small>Tuck</small><i></i><em></em><b></b><small>Brake</small></div>${hold('jump','jump','Jump','ski-jump '+s)}`).join('')}<p class="ski-tip">Slide both balls to turn. Up to tuck, down to brake, tips together to plough.</p></div>
     <div class="launch" id="launch"></div>
   </section>`
 }
@@ -219,6 +220,7 @@ export function settings(p,skill=null,picture=''){
     <p>${p.learn?(skill?`You ride with what you have learned: ${skill}. Practice brings the next stage.`:'You start in a snowplough and practice brings parallel turns, then carving.'):'Everything is open: full carving from the first run.'}</p>
     ${toggle('ghost','timer','Race the ghost of your best run')}
     ${toggle('controls','drag','Touch controls')}
+    ${toggle('skis','skis','Two ski columns: a ball for each ski')}
     ${toggle('lefty','rotate','Left-handed controls')}
     ${toggle('tilt','orbit','Tilt to steer')}
     ${toggle('snow','flake','Snow particles')}
@@ -239,6 +241,7 @@ export function help(){
       ${row('camera','Camera','Cycle between chase, wide and first person.','C')}
       ${row('pause','Pause','Resume, restart or return to the mountain.','Esc')}
       <p><b>Game controller</b> · Left stick or d-pad steers, A jumps, B or the left trigger brakes, X or the right trigger tucks, Start pauses. The on-screen controls hide while you use it. Settings has left-handed controls and tilt to steer.</p>
+      <p><b>Two ski columns</b> · A second touch layout in Settings: a column at each edge of the screen with a ball for each ski. Slide both balls the same way to turn, and one alone turns as far. Push both up to tuck, pull both down to brake, and bring the tips together for a snowplough. Each ball starts from wherever your thumb lands. Jump is beside each column. In the air the balls spin and grab as the stick and keys do. On a snowboard the two balls work the same way.</p>
       <h3>Pick a line on the piste map</h3>
       <p><b>Time trial</b> · Pass between each pair of flags. A miss adds ${penalty} seconds.</p>
       <p><b>Slalom</b> · A quick rhythm of narrow gates. Set each turn early and stay off the brakes.</p>
