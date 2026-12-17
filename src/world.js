@@ -11,6 +11,7 @@ import {ghostState} from './goals.js'
 import {rungs,rungOf} from './governor.js'
 import {workView,Mate} from './work.js'
 import {chase} from './camera.js'
+import {gondolaRide} from './gondola-view.js'
 const {cos,sin,max,min,atan,abs}=Math
 export class World {
   constructor(canvas,options={}){
@@ -299,83 +300,65 @@ export class World {
     this.liftLegs.rotation.set(0,cam.rotation.y,0)
     this.present(dt,false,r,false)
   }
-  // Towed up the nursery slope on a button or a T-bar, skis on the snow.
+  // Towed up the nursery slope on a button or a T-bar, skis in the ruts of
+  // the groomed track. The spring box between grip and rider gives a little:
+  // it stretches more on the steeper pitches and bobs as the track changes.
   dragFrame(dt){
-    const drag=this.lift.chairs.drag,{d0,d1,at}=drag.line,L=drag.length,c=this.c,cam=this.camera,time=this.time,hero=this.rider
+    const drag=this.lift.chairs.drag,{d1,at}=drag.line,L=drag.length,c=this.c,cam=this.camera,time=this.time,hero=this.rider
     if(this.liftSeat==null){
       this.liftClock=this.time
       let best=0
       for(let i=1;i<drag.count;i++)if(drag.along(this.liftClock,i)<drag.along(this.liftClock,best))best=i
       this.liftSeat=best
       this.liftLast=0
+      this.tow=null
     }
     this.liftClock+=dt*2.3
     this.wind=(this.wind||0)+dt
     let s=drag.along(this.liftClock,this.liftSeat)
     if(s<this.liftLast||s>L-3){s=L-3;this.liftDone=true}
     this.liftLast=s
-    const d=d1-s,x=at(d)+drag.sheave,y=c.heightAt(x,d)
-    const slope=Math.atan((c.heightAt(x,d-.6)-c.heightAt(x,d+.6))/1.2)
+    const tow=this.tow??={lag:.3,v:0,cam:null}
+    const track=u=>c.heightAt(at(u)+drag.sheave,u),pitch=u=>Math.atan((track(u-3)-track(u+3))/6)
+    const slope=pitch(d1-s)
+    for(let left=dt;left>1e-6;left-=1/120){
+      const h=Math.min(left,1/120),rest=.22+.8*Math.tan(slope)
+      tow.v+=(-11.6*(tow.lag-rest)-1.7*tow.v+.6*Math.sin((d1-s)*2.1)*Math.sin(time*3.1))*h
+      tow.lag+=tow.v*h
+    }
+    drag.pull=this.liftDone?null:{i:this.liftSeat,lag:tow.lag}
+    const d=d1-s+tow.lag-.2,x=at(d)+drag.sheave,y=track(d),lean=pitch(d)
     const r={...this.idle,d,x,y,ground:y,speed:2.4}
     this.field.update(d-150)
     this.scenery.update(d-150,false,this.wind,this.quality)
     this.sky.update(time,r,false)
     this.lift.update(this.liftClock,d,this.wind)
     hero.root.visible=true
-    hero.firstPerson(false)
-    hero.root.position.set(x,y+.012,-d)
-    hero.root.rotation.set(slope,Math.PI+.05*sin(time*.7),0,'YXZ')
+    const eyes=this.cameraMode==='eyes'
+    hero.firstPerson(eyes)
+    // Leaning back a touch against the pull, swaying with the rope.
+    hero.root.position.set(x,y+.012+.025*Math.max(0,-tow.v),-d)
+    hero.root.rotation.set(lean-.04-.05*tow.v,Math.PI+.05*sin(time*.7),.015*sin(time*1.3),'YXZ')
     hero.pose(time,null,'menu')
-    // Look up the line from behind and a little to one side.
-    const side=this.liftSeat%2?-1:1
-    const cx=x+side*2.3,cz=-(d+6.2)
-    cam.position.set(cx,Math.max(y+2.2-6.2*Math.tan(slope)*.55,c.heightAt(cx,-cz)+1.3),cz)
     cam.up.set(0,1,0)
-    cam.lookAt(x-side*.4,y+1.25,-(d-5))
-    cam.fov=58
-    this.present(dt,false,r,false)
-  }
-  // Up the mountain in a cabin, high over the run just ridden.
-  gondolaFrame(dt){
-    const c=this.c,cam=this.camera,time=this.time
-    const bottom=Math.min(c.length-60,820),top=96
-    if(this.liftSeat==null){this.liftSeat=0;this.liftS=0;this.cabinY=null}
-    this.wind=(this.wind||0)+dt
-    this.liftS=Math.min(1,this.liftS+dt/23)
-    this.liftDone=this.liftS>=1
-    const k=this.liftS,ease=k*k*(3-2*k)
-    const d=mix(bottom,top,ease),x=c.center(d)-c.half(d)-11
-    const ground=Math.max(c.heightAt(x,d),c.heightAt(x,d-30),c.heightAt(x,d+30),c.heightAt(x+8,d))
-    this.cabinY=this.cabinY==null?ground+14:damp(this.cabinY,ground+14,1.6,dt)
-    const y=this.cabinY,r={...this.idle,d,x,y:y-2,speed:0}
-    this.field.update(d-140)
-    this.scenery.update(d-140,false,this.wind,this.quality)
-    this.sky.update(time,r,false)
-    this.lift.update(time,d,this.wind)
-    this.rider.root.visible=false
-    // Wind and the passing of each tower rock the cabin a little.
-    const gust=this.fx.air?.gust||0
-    const sway=.012*sin(time*.8)+.02*gust*sin(time*1.7),nod=.01*sin(time*1.1+1)
-    cam.position.set(x,y,-d)
-    cam.rotation.set(-.17+nod,-.26+.05*sin(time*.21),sway,'YXZ')
-    cam.fov=66
-    if(!this.cabin){
-      // Window pillars, sills, the panels below them and a roof rail.
-      const b=new Parts(),frame='#1b2430',trim='#c8d2dc',seat='#27455e'
-      for(const sx of [-1,1])for(const sz of [-1,1])b.bar(frame,.07,[sx*.95,-1.1,sz*1.15],[sx*.88,1.05,sz*1.08],.07,6)
-      for(const sx of [-1,1])b.bar(frame,.05,[sx*.95,-.62,-1.15],[sx*.95,-.62,1.15]).block(seat,sx*.97,-.88,0,.04,.5,2.3).bar(frame,.05,[sx*.88,1.05,-1.08],[sx*.88,1.05,1.08]).bar(frame,.035,[sx*.92,-1.1,0],[sx*.9,1.05,0],.035,6)
-      for(const sz of [-1,1])b.bar(frame,.05,[-.95,-.62,sz*1.15],[.95,-.62,sz*1.15]).block(seat,0,-.88,sz*1.17,1.9,.5,.04).bar(frame,.05,[-.88,1.05,sz*1.08],[.88,1.05,sz*1.08])
-      b.block(frame,0,-1.14,0,1.9,.08,2.3).block(frame,0,1.1,0,1.82,.07,2.22)
-       .block(seat,0,-.72,.98,1.5,.12,.3)
-       .bar(trim,.022,[-.6,.98,-.2],[.6,.98,-.2]).block('#d9a441',.93,-.1,.4,.03,.34,.22)
-      this.cabin=b.mesh(this.scene,new T.MeshLambertMaterial({vertexColors:true}))
-      this.cabin.castShadow=false
+    if(eyes){
+      // Helmet view: up the track past the hanger, the ruts at your feet.
+      cam.position.set(x-.2,y+1.62,-d+.06)
+      cam.rotation.set(lean-.16+.012*sin(time*1.7),Math.PI+.1+.04*sin(time*.5),.01*sin(time*1.3),'YXZ')
+      cam.fov=70
+    }else{
+      // Look up the line from behind and a little to one side, eased so the camera never jolts.
+      const side=this.liftSeat%2?-1:1,cx=x+side*2.3,cd=d+6.2
+      const want=vec(cx,Math.max(y+2.3+6.2*Math.tan(lean)*.55,c.heightAt(cx,cd)+1.3),-cd)
+      tow.cam=tow.cam&&this.anim>.1?tow.cam.lerp(want,1-Math.exp(-dt*5)):want
+      cam.position.copy(tow.cam)
+      cam.lookAt(x-side*.4,y+1.25,-(d-5))
+      cam.fov=58
     }
-    this.cabin.visible=true
-    this.cabin.position.copy(cam.position)
-    this.cabin.rotation.set(0,0,sway,'YXZ')
     this.present(dt,false,r,false)
   }
+  // Up the top section of the gondola in a cabin (gondola-view.js).
+  gondolaFrame(dt){gondolaRide(this,dt)}
   present(dt,freeze,r,ride){
     const cam=this.camera,time=this.time
     cam.updateProjectionMatrix()
