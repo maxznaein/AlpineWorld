@@ -354,7 +354,7 @@ class BoardView{
       return {g,leaves:[-1,1].map(s=>put(g,leaf,mat,-.992,-2.3,s*.225)),open:0}
     })
     // Skis off and carried, as in any cabin.
-    const decks=hero.board?[hero.boardBase.children[0]]:hero.parts.map(p=>p.base.children[0])
+    const decks=hero.board?[hero.boardBase.children[0]]:hero.parts.map(p=>p.base.children.find(o=>o.isMesh))
     for(const o of decks)if(o)o.visible=false
     this.restore=()=>{for(const o of decks)if(o)o.visible=true;hero.root.visible=true}
     const stand={w:1.25,u:0}
