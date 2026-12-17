@@ -16,6 +16,12 @@ const gestures=['touchend','pointerup','click','keydown']
 // Older Safari returns nothing from connect(), so nodes are joined one pair at a time.
 const chain=(...n)=>{for(let i=1;i<n.length;i++)n[i-1].connect(n[i]);return n.at(-1)}
 const quiet=p=>{p?.catch?.(()=>{})}
+// A quarter second of silence as an 8 kHz, 8-bit WAV (128 is the 8-bit zero).
+const hush=()=>{
+  const n=2000,head=[82,73,70,70,...u32(36+n),87,65,86,69,102,109,116,32,16,0,0,0,1,0,1,0,...u32(8000),...u32(8000),1,0,8,0,100,97,116,97,...u32(n)]
+  return 'data:audio/wav;base64,'+btoa(String.fromCharCode(...head)+String.fromCharCode(128).repeat(n))
+}
+const u32=v=>[v&255,v>>8&255,v>>16&255,v>>24&255]
 export class MountainSound{
   // `env` is the window, or a stand-in for tests.
   constructor(enabled,env=globalThis){
@@ -35,13 +41,33 @@ export class MountainSound{
     if(!this.enabled||this.env.document?.hidden)return
     if(!this.ctx)return this.unlock()
     if(asleep(this.ctx))quiet(this.ctx.resume?.())
+    this.hold(true)
     // Older iOS opens the output only once a sound has started in a gesture.
     if(!this.primed){
       this.primed=true
       try{const s=this.ctx.createBufferSource();s.buffer=this.ctx.createBuffer(1,1,this.ctx.sampleRate);s.connect(this.ctx.destination);s.start(0)}catch{}
     }
   }
-  sleep(){if(this.ctx&&this.ctx.state==='running')quiet(this.ctx.suspend?.())}
+  sleep(){this.hold(false);if(this.ctx&&this.ctx.state==='running')quiet(this.ctx.suspend?.())}
+  // iOS 16 has no audioSession, and Web Audio there follows the silent switch.
+  // A media element playing (silence, on a loop) moves the page to the
+  // playback category, so the game is heard: started inside the gesture that
+  // unlocks, paused whenever the sound is off or the page is hidden.
+  hold(on){
+    const env=this.env,doc=env.document
+    if(env.navigator?.audioSession||!doc?.createElement)return
+    let a=this.keep
+    if(on&&!a){
+      try{
+        a=this.keep=doc.createElement('audio')
+        a.setAttribute('playsinline','');a.setAttribute('x-webkit-airplay','deny')
+        a.loop=true;a.preload='auto';a.src=hush()
+      }catch{this.keep=null;return}
+    }
+    if(!a)return
+    if(on&&this.enabled&&!doc.hidden){if(a.paused!==false)quiet(a.play?.())}
+    else if(a.paused===false)a.pause?.()
+  }
   unlock(){
     if(!this.enabled)return
     if(this.ctx)return this.wake()
@@ -49,6 +75,7 @@ export class MountainSound{
     if(!C)return
     // Play through the iPhone's silent switch, as a game with sound turned on should.
     try{if(env.navigator?.audioSession)env.navigator.audioSession.type='playback'}catch{}
+    this.hold(true)
     try{
       const ctx=this.ctx=new C(),rate=ctx.sampleRate
       const limit=ctx.createDynamicsCompressor()
@@ -103,6 +130,7 @@ export class MountainSound{
   set(enabled){
     this.enabled=enabled
     if(enabled)this.unlock()
+    else this.hold(false)
     if(!this.master)return
     this.master.gain.setTargetAtTime(enabled?.55:0,this.ctx.currentTime,.04)
     // Off: once faded, the context stops using the battery.

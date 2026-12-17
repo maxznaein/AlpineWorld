@@ -16,6 +16,8 @@ export class World {
   constructor(canvas,options={}){
     this.canvas=canvas
     this.renderer=new T.WebGLRenderer({canvas,alpha:false,antialias:true,powerPreference:'high-performance', preserveDrawingBuffer:!!options.capture})
+    // Reading back each shader's compile log stalls Safari once per shader: the test build keeps it to catch errors.
+    if(typeof __TEST__!=='undefined'&&!__TEST__)this.renderer.debug.checkShaderErrors=false
     // A rung is how much picture this device is given (governor.js).
     this.rung=options.rung??rungOf[options.quality]??1
     this.renderer.shadowMap.enabled=rungs[this.rung].shadow>0
@@ -140,10 +142,12 @@ export class World {
   // Shadows and snow detail for this rung, on whatever is loaded.
   detail(){
     const g=rungs[this.rung],map=this.renderer.shadowMap,type=g.soft?T.PCFSoftShadowMap:T.PCFShadowMap
-    // A change of filter is compiled into every lit material.
-    if(map.type!==type){map.type=type;this.scene.traverse(o=>{for(const m of [].concat(o.material||[]))m.needsUpdate=true})}
-    map.enabled=g.shadow>0
+    // A change of filter, or shadows on or off, is compiled into every lit material:
+    // without it, materials keep sampling a shadow map that is no longer drawn.
+    if(map.type!==type||map.enabled!==g.shadow>0){map.type=type;map.enabled=g.shadow>0;this.scene.traverse(o=>{for(const m of [].concat(o.material||[]))m.needsUpdate=true})}
     const shadow=this.sky?.sun.shadow
+    // Off: the shadow map's memory is given back; on again, three.js makes a new one.
+    if(shadow&&!g.shadow&&shadow.map){shadow.map.dispose();shadow.map=null}
     if(shadow&&g.shadow&&shadow.mapSize.x!==g.shadow){
       shadow.map?.dispose()
       shadow.map=null

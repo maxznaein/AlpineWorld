@@ -997,6 +997,23 @@ kbd{white-space:nowrap}
 @media (hover:hover){
  .atlas .tour-run:not(:disabled):hover{background:#2b4259}
 }
+/* iPhone and iPad (ios.js does the rest). The ride's Pause and Camera stay a thumb's size on a phone on its side. The ski columns and the stick keep clear of the edges Safari swipes back and forward from (upright a phone has no inset to do it), and the jump buttons move with them. A cut scene's line sits above the home indicator on a phone on its side, and its bars are measured on the visible height. */
+.play nav .round{min-width:44px;min-height:44px}
+.play{--ski-l:max(calc(env(safe-area-inset-left) + 24px),calc(var(--left) - 10px));--ski-r:max(calc(env(safe-area-inset-right) + 24px),calc(var(--right) - 10px))}
+.steer-pad{left:max(calc(env(safe-area-inset-left) + 24px),var(--left))}
+.ski-col[data-ski=l]{left:var(--ski-l)}
+.ski-col[data-ski=r]{right:var(--ski-r)}
+.ski-jump.l{left:calc(var(--ski-l) + 10px + var(--key)*1.78)}
+.ski-jump.r{right:calc(var(--ski-r) + 10px + var(--key)*1.78)}
+@media (max-width:590px) and (max-aspect-ratio:89/100){
+ .ski-jump.l{left:calc(var(--ski-l) + 10px + var(--key)*.1)}
+ .ski-jump.r{right:calc(var(--ski-r) + 10px + var(--key)*.1)}
+}
+@supports (height:100dvh){.cut{--bar:clamp(46px,calc((100dvh - 100vw / 2.1) / 2),24dvh)}}
+@media (min-aspect-ratio:89/100) and (max-height:565px){
+ .cut-line{bottom:calc(env(safe-area-inset-bottom) + 8px);transform:translateX(-50%)}
+ .cut-next{bottom:calc(env(safe-area-inset-bottom) + 10px);transform:none}
+}
 /* Frosted glass is blurred again for every frame of a moving picture, and a tablet cannot afford it. None while riding or on a lift, on any device; none anywhere on a touch screen or once automatic graphics has stepped down (html.plain, set in main.js). A little more ink in the background does the same job. */
 .play .timing,.play .speed,.play .steer-pad,.play .held-key,.play .round,.play .glass,.play .switch,.gate,.lift-skip,.boarding,.boarding *{backdrop-filter:none;-webkit-backdrop-filter:none}
 :where(.play) .timing{background:#091f36de}

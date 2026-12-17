@@ -24,7 +24,9 @@ const bundle=async()=>{
   }
   const out=test?'test-build':'build'
   await fs.mkdir(out,{recursive:true})
-  await fs.writeFile(out+'/AlpineWorld.html',shell(inline,'window.ALPINE_ASSETS='+JSON.stringify(assets)))
+  // The single file carries its home-screen icon inside it, as it does everything else.
+  const icon='data:image/png;base64,'+(await fs.readFile('public/assets/apple-touch-icon.png')).toString('base64')
+  await fs.writeFile(out+'/AlpineWorld.html',shell(inline,'window.ALPINE_ASSETS='+JSON.stringify(assets)).replace('href="assets/apple-touch-icon.png"',()=>'href="'+icon+'"'))
   await fs.writeFile(out+'/index.html',shell(css,args.has('--workspace')?'window.ALPINE_WORKSPACE=true;':''))
   await fs.cp('public',out,{recursive:true})
   console.log('Built '+out+' with '+Object.keys(assets).length+' assets and '+Math.round(code.length/1024)+' KB of game code.')

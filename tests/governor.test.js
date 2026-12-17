@@ -95,3 +95,63 @@ test('A setting picked by hand is held exactly, and automatic can be switched ba
   for(const bad of [{start:-1},{start:99},{start:'x'},{best:7},{}])assert.ok(createGovernor(bad).rung>=0)
   assert.equal(createGovernor({start:0,best:1}).rung,1,'automatic never starts above its best')
 })
+
+// A device as the governor sees it: the graphics cost `cost[rung]` ms a frame and
+// the screen shows a frame every `period` ms, so a frame takes whole periods.
+// Every frame is drawn and timed; `beat` hears the same frames' timestamps.
+function ride(g,period,cost,seconds,t0=0){
+  let t=t0
+  while(t<t0+seconds*1000){
+    const gap=Math.max(1,Math.ceil(cost[g.rung]/period-1e-9))*period
+    t+=gap;g.beat(t);g.feed(gap)
+  }
+  return t
+}
+const light=[12,10,8,6,5,4],heavy=[40,30,24,18,14,10],slower=[60,45,35,25,15,10]
+test('60 Hz, light: stays where it starts and keeps it',()=>{
+  const g=createGovernor({start:2,best:1})
+  ride(g,16.7,light,20)
+  assert.equal(g.rung,2);assert.equal(g.capped,false);assert.equal(g.keep,2)
+})
+test('60 Hz, heavy: a steady 30 a second that a cheaper picture can beat is stepped down to the smooth rung and kept',()=>{
+  const g=createGovernor({start:2,best:1})
+  ride(g,16.7,heavy,20)
+  assert.equal(g.rung,4,'the first rung that holds 60')
+  assert.equal(g.capped,false)
+  assert.equal(g.keep,4,'and that is remembered')
+})
+test('30 Hz cap (Low Power Mode), light: not driven down to Minimum, and nothing is saved from it',()=>{
+  const g=createGovernor({start:2,best:1})
+  const seen=new Set()
+  let t=0
+  for(let i=0;i<20;i++){t=ride(g,33.3,light,1,t);seen.add(g.rung);assert.equal(g.keep,2,'the next launch still starts at Medium')}
+  assert.equal(g.capped,true)
+  assert.equal(g.rung,2,'back to where it was once the cap is known')
+  t=ride(g,33.3,light,30,t)
+  assert.equal(g.rung,2,'and it holds there')
+  // Between runs it may try a better picture: 30 a second is smooth for a capped screen.
+  assert.equal(g.rest(),1)
+  ride(g,33.3,light,10,t)
+  assert.equal(g.rung,1,'and holds it')
+  assert.equal(g.keep,2,'a capped session still leaves the saved rung alone')
+})
+test('30 Hz cap, heavy: steps down until it keeps the 30, then stops short of Minimum',()=>{
+  const g=createGovernor({start:2,best:1})
+  ride(g,33.3,slower,30)
+  assert.equal(g.capped,true)
+  assert.equal(g.rung,4,'the first rung that keeps pace with the cap')
+  assert.equal(g.keep,2,'not saved for a launch without the cap')
+  // Without the cap known, 33 ms frames alone would have gone on to Minimum.
+  assert.equal(run(createGovernor({start:4,best:1}),33.3,3),worst)
+})
+test('The cap lifts when quick frames come back (Low Power Mode switched off)',()=>{
+  const g=createGovernor({start:2,best:1})
+  let t=ride(g,33.3,light,10)
+  assert.equal(g.capped,true)
+  ride(g,16.7,light,2,t)
+  assert.equal(g.capped,false)
+  assert.equal(g.keep,g.rung)
+  // Paused frames and hidden pages say nothing about the pace.
+  const h=createGovernor({start:2});h.beat(0);h.beat(5000);h.beat(NaN);h.beat(-1)
+  assert.equal(h.capped,false);assert.equal(h.rung,2)
+})
