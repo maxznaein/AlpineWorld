@@ -23,11 +23,14 @@ const within=(u,limit)=>u<limit-1?u:limit-exp(limit-1-u)
 // Sideways shove that keeps the camera out of the trunks of a tree run.
 // Each trunk keeps the side the camera first met it on (`sides`), so the
 // push cannot flip and throw the camera across as it passes behind it.
+// A chalet or the groomer (solids.js view, `reach` its widest) is looked
+// for further along the run than a trunk.
 function dodge(trees,x,d,room=.9,sides=null){
+  const w=max(2.5,(trees.reach||0)+room+.6)
   let lo=0,hi=trees.length
-  while(lo<hi){const mid=lo+hi>>1;if(trees[mid].d<d-2.5)lo=mid+1;else hi=mid}
+  while(lo<hi){const mid=lo+hi>>1;if(trees[mid].d<d-w)lo=mid+1;else hi=mid}
   let push=0
-  for(let j=lo;j<trees.length&&trees[j].d<d+2.5;j++){
+  for(let j=lo;j<trees.length&&trees[j].d<d+w;j++){
     const t=trees[j],ex=x-t.x,dd=d-t.d,gap=hypot(ex,dd),clear=t.r+room
     if(gap>=clear+.6){sides?.delete(t);continue}
     // Outside the trunk the side follows the camera; inside, it holds.
