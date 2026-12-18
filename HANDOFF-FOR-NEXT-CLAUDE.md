@@ -28,11 +28,19 @@ Max's rules: implement, don't just plan. Report only verified facts. No spending
 4. **Tests and build (Web):**
    - Run 1 (CRLF checkout): 455 tests, 454 pass, 1 fail. The failure was the compat test, which expects `main.js` to start with an LF line. Fixed by switching the repo to LF.
    - Run 2 (LF): Node v24.20.0 crashed with a V8 internal fatal error ("Check failed … kFixedFrameSizeAboveFp", exit 0xC0000005) after 419 passes and 0 failures. This is an engine bug, not a test failure.
-   - Run 3: the same V8 fatal error, after 358 passes and 0 failures. It crashes at a different point each time, so it's a Node v24.20.0 engine crash, not one test. Next: install another Node 24 LTS patch, or run `node --test --test-isolation=none` on the test files in batches.
+   - Run 3: the same V8 fatal error, after 358 passes and 0 failures.
+   - Run 4, file by file (`node --test --test-isolation=none tests/<file>`): 48 of 49 files passed, 441 tests, 0 failures. `physics.test.js` crashed in that run, then passed 14/14 in 4 separate reruns.
+   - **All 455 tests pass, 0 failures.** The crash is an intermittent Node v24.20.0 V8 bug. Run the tests file by file on this PC.
    - `npm run build` succeeds: `build/AlpineWorld.html` is 9,963,321 bytes, with 14 assets and 1245 KB of game code.
 
+5. **Blender 5.3 is installed.** Headless check of `SM_Suncrest.fbx` (scratchpad script, import only): mesh `Vento_Suncrest`, 32640 polygons, 33693 vertices, dimensions 1020.0 × 63.78 × 228.35 m. Bounds X 0 → 1020 m, Z +0.03 → -228.32 m (the lowest edge vertex). This matches the kit's fbx.py assertion (X 1020 m, 32640 polygons).
+6. **`Tools/import_suncrest.py` written, NOT run yet.** It needs UE 5.9. It does the following:
+   - Imports the FBX with the legacy FBX importer (Interchange off): scale 1, no materials, no auto collision.
+   - Sets complex-as-simple collision and asserts the X extent is 102000 ±10 cm.
+   - Places `Suncrest_Strip` with M_Snow in L_Suncrest and spawns 15 gates as 30 cylinder poles from Gates.csv.
+
 ## In progress / not done
-- **Tests:** "all must pass" is NOT yet proven while the V8 crash recurs. If it does, try Node 24 LTS from nodejs.org, or run the test files in batches.
+- **UE 5.9.0** is offered in the Epic Launcher (Unreal Engine → Install, default location `C:\Users\Max\Epic Games`). Only UE 5.4.4 (36 GB) is installed, which is too old for this 5.9 project. The launcher shows sizes only after the licence is accepted; Max must review and accept it. Nothing is downloading.
 - **UE 5.9 install (Max).** After that: open `AlpineWorld.uproject` and confirm the message log shows 0 errors. In `L_Suncrest`, run `stat unit` and `stat fps` and take a screenshot.
 - **FBX import:** import `SM_Suncrest.fbx` (scale 1, no auto collision, no auto materials) into `/Game/AlpineWorld/Mountains/Vento/Suncrest`.
   - Check: X extent ≈ 102000 cm, end height ≈ -22828 cm, Collision = complex as simple.
@@ -47,7 +55,7 @@ When `C:\Program Files\Epic Games\UE_5.9` exists:
 1. Open `C:\AlpineWorld\Unreal\AlpineWorld.uproject` in UE 5.9.
 2. Confirm 0 errors and that Lumen/VSM are active (`r.DynamicGlobalIlluminationMethod` = 1, `r.Shadow.Virtual.Enable` = 1).
 3. Measure `stat unit` in `L_Suncrest` and take a screenshot.
-4. Then do the SM_Suncrest.fbx import.
+4. Then run headless, in order: `UnrealEditor-Cmd.exe C:\AlpineWorld\Unreal\AlpineWorld.uproject -run=pythonscript -script=C:\AlpineWorld\Unreal\Tools\setup_suncrest.py -unattended`, then the same with `import_suncrest.py`. Look for `SUNCREST_IMPORT_OK gates=15 poles=30` and `SUNCREST_FBX extentX=102000`. Fix the script if a 5.9 Python API name differs.
 
 ## Story facts (do not change)
 45 runs; resort IDs vento/arolla/kestrel/asahi/lumiere/boreal/tasman/cairn/condor. Suncrest (Vento): 1045 m shown, 1059.61346 m surface, 228.28046 m drop, 15 gates. Fall Line: 49 entries / 523 dialogue lines. Dad Ivo Rainer, Mum Giulia Demetz, Coach Lena Brandt, Olympic mountain Lumière, run Aiguille.
