@@ -10,6 +10,7 @@ import {people,fixed} from './people.js'
 import {keepClear,folkAt,onHill} from './folk.js'
 import {colliders,shape,contact} from './solids.js'
 import {Signage,poleColor,poleTop,solidsOf,arch} from './signage.js'
+import {levelOf} from './identity.js'
 import {gondolaClear} from './gondola.js'
 const {abs,min,max,cos,sin,round}=Math
 const posts='#ff451c',netRed='#e3261c',padYellow='#f4c417',navy='#122336',wood='#6c4232',snow='#edf3ff',slate='#495967',iron='#253647',glass='#283c4e',lamp='#ffcf80'
@@ -227,7 +228,8 @@ export function crowdSpots(c){
   const gd=-low.z-9,gs=low.x>c.center(gd)?-1:1
   spots.push({kind:'groomer',x:c.center(gd)+gs*(c.half(gd)+5.5),d:gd,ry:gs*PI/2+.35})
   for(let d=120;d<c.length-20;d+=70+rng()*30){
-    const s=Math.round(d/10)%2?1:-1,x=c.center(d)+s*(c.half(d)+3.2)
+    // Clear of the band a rider can reach (half + 3.45 m), so no cannon makes a pocket against the bank.
+    const s=Math.round(d/10)%2?1:-1,x=c.center(d)+s*(c.half(d)+4.5)
     if(nodes.some(n=>Math.hypot(x-n.x,d+n.z)<8))continue
     spots.push({kind:'cannon',x,d,ry:-s*PI/2+(rng()-.5)*.6})
   }
@@ -246,11 +248,10 @@ export function crowdSpots(c){
   const sign={x:c.center(sd)+ss*(c.half(sd)+2.6),d:sd,ry:-ss*.55}
   return {spots,sign,hut,bench,palette:outfits[Math.floor(rng()*outfits.length)]}
 }
-// Run colours follow the European grading: blue, red, black, then the
-// orange of an itinerary and the green of the road home.
-const grades=[['#1f5fd1','EASY'],['#d42a22','INTERMEDIATE'],['#16181c','EXPERT'],['#d9820a','ITINERARY'],['#1e8f4d','HOME RUN']]
+// Run colours follow the European grading, measured from each run's own
+// steepness (identity.js levelOf): green, blue, red, black, and the orange of an itinerary.
 function trailSign(at,parent,c){
-  const {sign:{x,d,ry}}=crowdSpots(c),y=c.heightAt(x,d),[col,label]=grades[c.route]||grades[2],b=at(d)
+  const {sign:{x,d,ry}}=crowdSpots(c),y=c.heightAt(x,d),{paint:col,label:grade}=levelOf(c.mountain,c.route),label=grade.toUpperCase(),b=at(d)
   // Turned toward the piste so riders read it on approach.
   const ax=Math.cos(ry),az=-Math.sin(ry)
   for(const s of [-1,1])b.bar(iron,.05,[x+s*.82*ax,y-.3,-d+s*.82*az],[x+s*.82*ax,y+2.35,-d+s*.82*az])

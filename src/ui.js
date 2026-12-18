@@ -1,5 +1,6 @@
 import {icon,logo} from './icons.js'
-import {grades,gradeColors,mountains,atlasPeaks,timed} from './trails.js'
+import {mountains,atlasPeaks,timed} from './trails.js'
+import {levelOf} from './identity.js'
 import {medalNames} from './goals.js'
 import {colors} from './rider.js'
 import {modes} from './config.js'
@@ -25,7 +26,7 @@ const skies=m=>`<div class="conditions">
   <span title="Fresh snow">${icon('flake',19)}${m.snow} cm</span>
 </div>`
 const region=m=>`<div class="region"><i class="flag flag-${m.id}" aria-hidden="true"></i>${m.area}<b></b>${m.country}</div>`
-const dot=r=>`<i class="grade grade-${r}" style="--paint:${gradeColors[r]}"></i>`
+const dot=(r,n)=>{const l=levelOf(n,r);return `<i class="grade grade-${l.index}" style="--paint:${l.color}" title="${l.label}"></i>`}
 const sport=b=>`<div class="sport switch" aria-label="Equipment" role="group">${['Skis','Snowboard'].map((k,i)=>button('sport:'+i,i?'board':'skis',k,i===+b?'selected':'',`aria-pressed="${i===+b}"`)).join('')}</div>`
 export const options=(entries,key,value)=>`<div class="switch">${Object.entries(entries).map(([k,v])=>button(key+':'+k,'',v,k===value?'selected':'',`aria-pressed="${k===value}"`)).join('')}</div>`
 const start=(txt='Start run')=>button('start','play',txt,'primary start')
@@ -80,7 +81,7 @@ function freeSlide(v,c,b,best,medal){
     <div class="s-top"><p class="kicker">Free ski</p>${region(m)}</div>
     <h1 class="${m.name.length>=7?'long':''}">${m.name}</h1>
     ${skies(m)}
-    <button class="pick" data-do="map" aria-label="Piste map. Change mountain, piste or discipline. Now ${c.name}, ${modes[c.mode]}">${dot(c.route)}<span><strong>${c.name}</strong><small>${modes[c.mode]} · ${dist(c)}${best?' · Best '+best:''}</small></span>${medal>=0?medalTag(medal):''}<em>Piste map${icon('right',15)}</em></button>
+    <button class="pick" data-do="map" aria-label="Piste map. Change mountain, piste or discipline. Now ${c.name}, ${modes[c.mode]}">${dot(c.route,c.mountain)}<span><strong>${c.name}</strong><small>${modes[c.mode]} · ${dist(c)}${best?' · Best '+best:''}</small></span>${medal>=0?medalTag(medal):''}<em>Piste map${icon('right',15)}</em></button>
     ${sport(b)}
     ${button('start','play',startLabels[c.mode]||'Start run','primary start','data-main')}`,
     `${tile('forecast','timer',c.day?c.day.clock+' · '+c.day.label:'Snow report',c.day?c.day.notes[0]:'Choose the hour and the weather')}
@@ -126,7 +127,7 @@ export function maps(relief,r,mode,bestOf,medalOf=()=>-1){
   const n=relief.n,all=relief.courses,m=all[r].m
   return `<section class="page maps">
     <div class="contour zone" id="relief">
-      ${all.map(c=>`<button class="on-map ${c.route===r?'active':''}" data-pin="${c.route}" data-do="route:${c.route}">${dot(c.route)}${c.name}</button>`).join('')}
+      ${all.map(c=>`<button class="on-map ${c.route===r?'active':''}" data-pin="${c.route}" data-do="route:${c.route}">${dot(c.route,c.mountain)}${c.name}</button>`).join('')}
     </div>
     <div class="map-nav">${back()}${button('reset-map','compass','Reset view','text-btn')}</div>
     <div class="deck panel">
@@ -137,7 +138,7 @@ export function maps(relief,r,mode,bestOf,medalOf=()=>-1){
       </div>
       <div class="course-list scroll" role="group" aria-label="Pistes on ${m.name}">
         ${all.map(c=>`<button data-do="route:${c.route}" aria-pressed="${c.route===r}" class="course">
-          ${dot(c.route)}<span><b>${c.name}</b><small>${grades[c.route]} · ${dist(c)} · ↓ ${c.drop} m</small></span>
+          ${dot(c.route,c.mountain)}<span><b>${c.name}</b><small>${levelOf(c.mountain,c.route).label} · ${dist(c)} · ↓ ${c.drop} m</small></span>
           ${bestOf(c,mode)?'<small class="pb">'+medalTag(medalOf(c,mode))+bestOf(c,mode)+'</small>':''}${c.route===r?icon('check',18):''}
         </button>`).join('')}
       </div>
@@ -151,7 +152,7 @@ export const hold=(key,i,name,extra='',label=name)=>`<button data-hold="${key}" 
 export function hud(c,b,prefs){
   return `<section id="surface" class="play page ${prefs.controls?'':'no-keys'}" aria-label="Downhill">
     <div class="timing">
-      <div class="hud-route">${dot(c.route)}${c.name}</div>
+      <div class="hud-route">${dot(c.route,c.mountain)}${c.name}<span id="section"></span></div>
       <div id="clock">${elapsedText(0)}</div>
       <div id="gates">${icon(timed(c.mode)?'gates':'peak',18)}<span id="counter"></span></div>
       <div id="delta" aria-label="Gap to your best run"></div>
@@ -353,7 +354,7 @@ export function atlas({current:c,index,total,completed,runs,saved},outcome){
   const log=completed.map(ch=>`<p><strong>${ch.name} · ${ch.title}</strong> · ${ch.ending}</p>`).join('')
   const locked=r=>runs.includes(String(r))||(c.route!=null&&r!==c.route)
   const run=(name,r)=>{const done=runs.includes(String(r))
-    return `<button type="button" data-do="chapter:${r}" class="tour-run${done?' mapped':''}" ${locked(r)?'disabled':''}>${dot(r)}<span><b>${name}</b>${done?'<small>Mapped</small>':''}</span>${icon(done?'check':'play',16)}</button>`}
+    return `<button type="button" data-do="chapter:${r}" class="tour-run${done?' mapped':''}" ${locked(r)?'disabled':''}>${dot(r,c?.peak)}<span><b>${name}</b>${done?'<small>Mapped</small>':''}</span>${icon(done?'check':'play',16)}</button>`}
   return modal('Winter atlas',`<div class="scroll atlas tour">
     <div class="chapters" aria-label="${index} of ${total} chapters completed">${Array.from({length:total},(_,i)=>`<i class="${i<index?'done':i===index?'here':''}"></i>`).join('')}</div>
     ${!saved?'<p>Storage unavailable. Progress may only last this session.</p>':''}
@@ -488,7 +489,7 @@ export function roamBoard(v,list){
     <p class="sub">${icon('clock',15)}<b>${v.clock} · ${v.label}</b> · ${d?d.sky.label+' · '+d.air+'°C · '+d.notes[0]:m.sky}</p>
     <div class="course-list scroll">
       ${list.map(c=>`<button data-do="roam-run:${c.route}" class="course">
-        ${dot(c.route)}<span><b>${c.name}</b><small>${grades[c.route]} · ${dist(c)} · ↓ ${c.drop} m · ${liftNames[liftFor(c)]}</small></span>${icon('play',15)}
+        ${dot(c.route,c.mountain)}<span><b>${c.name}</b><small>${levelOf(c.mountain,c.route).label} · ${dist(c)} · ↓ ${c.drop} m · ${liftNames[liftFor(c)]}</small></span>${icon('play',15)}
       </button>`).join('')}
     </div>
     <div class="roam-foot"><small>Lap ${v.laps+1} of the day · ↓ ${num(v.vertical)} m so far</small>${button('roam-end','home','Call it a day','text-btn')}</div>

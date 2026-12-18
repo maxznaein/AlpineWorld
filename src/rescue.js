@@ -142,7 +142,8 @@ export class RescueRun{
       return {steer,brake,tuck:false,jump:false}
     }
     let aim=c.center(r.d+20)
-    if(care>.5)for(const roll of c.rolls)if(roll.d>r.d-4&&roll.d-r.d<60)aim=roll.x+(roll.x>c.center(roll.d)?-1:1)*min(9.5,c.half(roll.d)-2)
+    // A roll's x is across from the piste's centre (trails.js terrain).
+    if(care>.5)for(const roll of c.rolls)if(roll.d>r.d-4&&roll.d-r.d<60)aim=c.center(roll.d)+roll.x+(roll.x>0?-1:1)*min(9.5,c.half(roll.d)-2)
     const steer=clamp(atan((aim-r.x)/20)*2-r.yaw*1.1,-1,1)
     return {steer,brake:care>.5?r.speed>8.2:false,tuck:false,jump:false}
   }

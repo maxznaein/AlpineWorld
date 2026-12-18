@@ -3,7 +3,8 @@
 // here with what it knows (act). Markup follows the other dialogs (ui.js
 // modal): buttons that say what they do, lists a screen reader reads row by
 // row, and nothing typed is ever put on the page as markup.
-import {mountains,gradeColors,grades} from './trails.js'
+import {mountains} from './trails.js'
+import {levelOf} from './identity.js'
 import {modes} from './config.js'
 import {elapsedText} from './physics.js'
 import {medalNames} from './goals.js'
@@ -13,7 +14,8 @@ import {store,board,jumps,who,nameOf,setName,askName,nameHint,nameMax,dateText,d
 export const esc=v=>String(v).replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';')
 const btn=(a,i,txt='',cls='',attrs='')=>`<button type="button" data-do="${a}" class="${cls}" ${attrs}>${i?icon(i):''}${txt?'<span>'+txt+'</span>':''}</button>`
 const pick=(a,label,on,extra='')=>btn(a,'',label,on?'selected':'',`aria-pressed="${on}" ${extra}`)
-const dot=r=>`<i class="grade grade-${r}" style="--paint:${gradeColors[r]}" aria-hidden="true"></i>`
+// The run's measured European colour and its sign shape (identity.js).
+const dot=(r,n=state.n)=>{const l=levelOf(n,r);return `<i class="grade grade-${l.index}" style="--paint:${l.color}" aria-hidden="true"></i>`}
 const place=n=>n+(n%100>10&&n%100<14?'th':['th','st','nd','rd'][n%10]||'th')
 const medalMark=m=>m>=0?`<i class="medal medal-${m}" title="${medalNames[m]} medal"></i>`:''
 const sportName=b=>b?'Snowboard':'Skis'
@@ -40,7 +42,7 @@ function runsBody(s){
   const m=mountains[state.n],run=m.runs[state.route][0],sport=sportName(state.board).toLowerCase()
   const v=board(s,state),title=`${run}, ${modes[state.mode]}, ${sport}`
   return `${stepper()}
-    <div class="bd-chips scroll-x" role="group" aria-label="Piste">${m.runs.map((r,i)=>pick('bd:run:'+i,dot(i)+esc(r[0]),i===state.route,`title="${grades[i]}"`)).join('')}</div>
+    <div class="bd-chips scroll-x" role="group" aria-label="Piste">${m.runs.map((r,i)=>pick('bd:run:'+i,dot(i)+esc(r[0]),i===state.route,`title="${levelOf(state.n,i).label}"`)).join('')}</div>
     <div class="bd-chips scroll-x" role="group" aria-label="Discipline">${Object.entries(modes).map(([k,name])=>pick('bd:mode:'+k,name,k===state.mode)).join('')}</div>
     <h3>${dot(state.route)}${esc(run)} · ${modes[state.mode]}</h3>
     ${v.now.length?list(v.now.map(e=>runRow(e,state.mode,s)),'Top ten: '+title):`<p class="bd-empty">No ${state.mode==='park'?'scores':'times'} on ${sport} here yet. Finish a run and it goes on the board.</p>`}

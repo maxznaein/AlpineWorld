@@ -3,7 +3,8 @@
 // storage for the Records panel, and moves the slides. The markup of the
 // slides themselves is home() in ui.js. Everything down to "The slides"
 // is pure: no DOM and no Three.js.
-import {mountains,makeCourse,grades,gradeColors} from './trails.js'
+import {mountains,makeCourse} from './trails.js'
+import {levelOf} from './identity.js'
 import {modes,roamKey,fields} from './config.js'
 import {parseDay,hours,skies} from './day.js'
 import {medal,medalNames} from './goals.js'
@@ -134,7 +135,7 @@ export function recordsBody(rows,v){
     ${v.roam.days?line('mountain','Free roam',number(v.roam.days)+(v.roam.days===1?' day':' days')+' · '+number(v.roam.vertical)+' m of vertical'):''}
     <h3>Personal bests</h3>
     ${rows.length?peaks.map(n=>`<div class="rec-peak"><i class="flag flag-${mountains[n].id}" aria-hidden="true"></i>${mountains[n].name}</div>
-      ${rows.filter(r=>r.n===n).map(r=>`<div class="rec-row" data-best="${rows.indexOf(r)}"><i class="grade grade-${r.route}" style="--paint:${gradeColors[r.route]}" title="${grades[r.route]}"></i><span><b>${r.name}</b><small>${bestNote(r)}</small></span><em></em><strong>${bestText(r)}</strong></div>`).join('')}`).join(''):
+      ${rows.filter(r=>r.n===n).map(r=>`<div class="rec-row" data-best="${rows.indexOf(r)}"><i class="grade grade-${levelOf(r.n,r.route).index}" style="--paint:${levelOf(r.n,r.route).color}" title="${levelOf(r.n,r.route).label}"></i><span><b>${r.name}</b><small>${bestNote(r)}</small></span><em></em><strong>${bestText(r)}</strong></div>`).join('')}`).join(''):
       '<p>No runs finished yet. Your best on every piste, in every discipline, is kept here.</p>'}
     <p><small>Records, medals and ghosts stay on this device. Skis and snowboard, steering assist on and off, and each snow report keep their own.</small></p>
   </div>`

@@ -15,11 +15,14 @@ const memory=(init={})=>{
 }
 const player={board:false,prefs:{assist:false}}
 const reshaped=c=>({...c,line:2})
+// The same course as 2.9 had it: the line its records were set on.
+const earlier=c=>({...c,line:1})
 const getter=s=>k=>{try{return JSON.parse(s.getItem('aw2.'+k))}catch{return null}}
 
 test('record keys: unchanged without a line, their own key on a reshaped line',()=>{
   const c=makeCourse(0,1,{},'race')
-  assert.equal(lineOf(c),lineOf({line:undefined}))
+  assert.equal(lineOf(c),2,'the runs are reshaped')
+  assert.equal(lineOf(makeCourse(0,1,{},'park')),2,'and so is the park')
   assert.equal(lineOf({}),1);assert.equal(lineOf({line:1}),1);assert.equal(lineOf({line:2}),2);assert.equal(lineOf({line:'2'}),1)
   const old=recordKey({...c,line:undefined},'race',player)
   assert.equal(old,'best.vento.1.race.0.0.19.100.100.100.100.100.100')
@@ -49,7 +52,7 @@ test('the earlier line is shown, labelled, until the new line has a best of its 
   a.setItem('aw2.'+recordKey(c,'race',{board:false,prefs:{assist:true}}),'59')
   assert.deepEqual(bestOf(c,'race',player,getter(a)),{v:59,assist:true,earlier:false})
   // Without a line nothing changes from 2.9.
-  const plain=makeCourse(0,1,{},'race')
+  const plain=earlier(makeCourse(0,1,{},'race'))
   assert.deepEqual(bestOf(plain,'race',player,getter(s)),{v:61.2,assist:false,earlier:false})
   // The Records panel labels it.
   const rows=bests(s)
@@ -91,12 +94,12 @@ test('ghosts of the earlier line are kept and never counted against the dozen',(
   const one=keepGhosts(old,'best.new.0.race')
   assert.deepEqual(one.gone,[old[0]])
   // The ghost for a reshaped run is looked for under its own key, so an old one is never raced there.
-  const c=makeCourse(0,1,{},'race')
+  const c=earlier(makeCourse(0,1,{},'race'))
   assert.notEqual('ghost.'+recordKey(reshaped(c),'race',player),'ghost.'+recordKey(c,'race',player))
 })
 
 test('top ten: order, ties, park points, skis and board apart, studio pistes left out',()=>{
-  const s=memory(),c=makeCourse(2,0,{},'race')
+  const s=memory(),c=earlier(makeCourse(2,0,{},'race'))
   const times=[70,65.5,68,65.5,80,72,71,90,66,67,75,64]
   times.forEach((v,i)=>addRun(s,{c,mode:'race',board:false,assist:i===3,value:v,date:'2026-12-'+String(10+i).padStart(2,'0')}))
   const v=board(s,{n:2,route:0,mode:'race',board:false},1)
@@ -114,11 +117,11 @@ test('top ten: order, ties, park points, skis and board apart, studio pistes lef
   assert.equal(addRun(s,{c,mode:'race',board:true,value:100}),1)
   assert.equal(board(s,{n:2,route:0,mode:'race',board:false},1).now[0].v,64)
   // Park: most points first.
-  const p=makeCourse(2,0,{},'park')
+  const p=earlier(makeCourse(2,0,{},'park'))
   for(const v of [1200,3400,800])addRun(s,{c:p,mode:'park',board:false,value:v})
   assert.deepEqual(board(s,{n:2,route:0,mode:'park',board:false},1).now.map(e=>e.v),[3400,1200,800])
   // A piste changed in the studio is a different piste.
-  assert.equal(addRun(s,{c:makeCourse(2,0,{trees:50},'race'),mode:'race',board:false,value:50}),0)
+  assert.equal(addRun(s,{c:earlier(makeCourse(2,0,{trees:50},'race')),mode:'race',board:false,value:50}),0)
   // A reshaped line has its own ten, the earlier one listed apart.
   addRun(s,{c:reshaped(c),mode:'race',board:false,value:69})
   const two=board(s,{n:2,route:0,mode:'race',board:false},2)
@@ -151,8 +154,8 @@ test('the name: asked once, kept short and plain, carried by the records set und
 })
 
 test('bests from before the boards appear on them, read and never rewritten',()=>{
-  const c=makeCourse(4,2,{},'slalom'),key='aw2.'+recordKey(c,'slalom',player)
-  const s=memory({[key]:'55.5',['aw2.'+recordKey(c,'slalom',{board:true,prefs:{assist:true}})]:'57',['aw2.'+recordKey(makeCourse(4,2,{gates:120},'slalom'),'slalom',player)]:'40'})
+  const c=earlier(makeCourse(4,2,{},'slalom')),key='aw2.'+recordKey(c,'slalom',player)
+  const s=memory({[key]:'55.5',['aw2.'+recordKey(c,'slalom',{board:true,prefs:{assist:true}})]:'57',['aw2.'+recordKey(earlier(makeCourse(4,2,{gates:120},'slalom')),'slalom',player)]:'40'})
   const before=new Map(s.m)
   const skis=board(s,{n:4,route:2,mode:'slalom',board:false},1)
   assert.equal(skis.now.length,1)

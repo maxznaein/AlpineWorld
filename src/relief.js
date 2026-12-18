@@ -1,6 +1,7 @@
 import * as T from 'three'
 import {vec,put,group,disposeTree,Parts} from './mesh.js'
-import {clamp,smooth,random,gradeColors,makeCourse,mountains} from './trails.js'
+import {clamp,smooth,random,makeCourse,mountains} from './trails.js'
+import {levelOf} from './identity.js'
 
 const {sin,cos,abs,pow,max,min,hypot,exp,PI}=Math
 // A rotatable piste guide. Lengths and meanders come from the ride's
@@ -92,7 +93,7 @@ export class Relief{
       const track=mapLine(course,longest).map(({x,z})=>vec(x,h(x,z)+.146,z))
       lineData.push(track)
       const curve=new T.CatmullRomCurve3(track)
-      const line=put(g,new T.TubeGeometry(curve,238,.071,8),new T.MeshBasicMaterial({color:gradeColors[r]}))
+      const line=put(g,new T.TubeGeometry(curve,238,.071,8),new T.MeshBasicMaterial({color:levelOf(course.mountain,r).color}))
       const dot=put(g,new T.SphereGeometry(.155,16,12),line.material)
       dot.position.copy(track[148])
       this.lines.push(line)
