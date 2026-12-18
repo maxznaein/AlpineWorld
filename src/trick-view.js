@@ -21,7 +21,7 @@ const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;',
 // Why a trick went down, in a few words.
 export function hint(v){
   if(v.landing==='clean')return ''
-  return v.reason==='grab'?'Let go of the grab before you land':v.reason==='flip'?'Not round in time':v.reason==='spin'?(v.board?'Land with the board pointing down the hill':'Land with the skis pointing down the hill'):''
+  return v.reason==='grab'?'Let go of the grab before you land':v.reason==='flip'?'Not round in time':v.reason==='spin'?(v.board?'Land with the board pointing down the hill':'Land with the skis pointing down the hill'):v.reason==='balance'?(v.grind?.how==='slip'?'Steer against the lean to stay on':'Keep the lean small'):''
 }
 // Whether a landing is worth a call-out: always in the park; elsewhere
 // only a grab or a landing that was not clean (plain air has its own line).
@@ -40,6 +40,8 @@ export function trickCall(host,v){
   el.setAttribute('role','status')
   const parts=[]
   if(v.scored&&v.points)parts.push('+'+num(v.points))
+  // A slide says what it was on and how far.
+  if(v.grind&&v.grind.how!=='slip')parts.push('<i>'+esc(v.grind.feature)+' · '+Math.round(v.grind.length)+' m</i>')
   if(words[v.landing])parts.push('<i>'+words[v.landing]+'</i>')
   if(v.combo>1)parts.push('<em>Combo ×'+v.multiplier+'</em>')
   const why=hint(v)

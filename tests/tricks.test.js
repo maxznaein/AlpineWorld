@@ -48,9 +48,9 @@ test('every park ends on a big kicker the rider is thrown off, with a long landi
   }
   for(const mode of ['race','free','bumps','cross','glade','slalom','downhill'])assert.equal(makeCourse(0,1,{},mode).kicker,null)
   assert.equal(makeCourse(0,1,{jumps:0},'park').kicker,null)
-  // Medals count the kicker as two jumps.
+  // Medals count the kicker as two jumps, and the park's features (park.js layout.jumps) as the rest.
   const c=makeCourse(0,1,{},'park')
-  assert.equal(targets(c,false)[0],(c.rolls.length+2)*330)
+  assert.equal(targets(c,false)[0],(c.layout.jumps+2)*330)
 })
 test('a straight air off the big kicker is safe on every park, on skis and a board',()=>{
   for(let n=0;n<mountains.length;n++)for(const i of [0,2,4]){

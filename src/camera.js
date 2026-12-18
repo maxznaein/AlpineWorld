@@ -77,6 +77,12 @@ export function chase(s,r,c,aspect,dt){
     const eyeHeight=1.36-.17*r.tuck-.16*dip-.10*abs(r.edge)-bob
     // The head leans to the inside of the turn, across the skis.
     v.x=r.x+.15*r.edge*cos(a)-.28*sin(a);v.y=r.y+eyeHeight;v.z=-r.d+.15*r.edge*sin(a)+.28*cos(a)
+    // In the halfpipe the head is out along the wall's normal (the rider's
+    // own up), so up the vertical the eyes are out over the pipe, not in its wall.
+    if(r.pipe||r.pipeAir){
+      const b=r.bank,p=r.pitch,y=r.yaw,ux=-sin(b)*cos(y)-cos(b)*sin(p)*sin(y),uz=-sin(b)*sin(y)+cos(b)*sin(p)*cos(y)
+      v.x+=eyeHeight*ux;v.y+=eyeHeight*(cos(b)*cos(p)-1);v.z+=eyeHeight*uz
+    }
     // The eyes follow only four fifths of the pitch, so a steep run falls
     // away below the horizon and looks steep.
     v.pitch=-slope.eyes*tilt-.237+r.jump*.009+.003*rough*sin(t*6.7+2)

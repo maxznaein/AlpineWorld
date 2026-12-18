@@ -14,7 +14,7 @@ const TAU=2*PI
 // 0 flat spin, 1 cork (rolled over sideways), 2 back (rodeo with a spin),
 // 3 front (misty with a spin).
 export const axes=['flat','cork','back','front']
-export const help='Steer in the air to spin. Press tuck or brake as you leave the lip to flip (add steer for a cork or a rodeo), tap jump in the air to go round twice, and land with the skis down the hill.'
+export const help='Steer in the air to spin; tuck or brake at the lip flips (add steer: cork, rodeo), jump in the air goes twice. Ride onto a rail lined up to slide it, steer to balance, jump to pop off.'
 // A press this long before the takeoff still counts as "at the lip"; after
 // it the window stays open until the hands go down for a grab.
 export const early=.32,late=.1
@@ -40,7 +40,7 @@ export function presses(r,u){
 export const freestyle=c=>c.mode==='park'||!!c.park
 // Leaving the snow: a new trick starts.
 export function takeoff(r){
-  r.axis=0;r.flip=0;r.flipVelocity=0;r.flipGoal=0;r.flipDir=1;r.picked=false
+  r.axis=0;r.flip=0;r.flipVelocity=0;r.flipGoal=0;r.flipDir=1;r.picked=false;r.folded=false
   r.peak=0;r.fromSwitch=!!r.switch;r.airAt=r.time;r.flight=null
 }
 // How long the flight from here will last: straight on over the run's own
@@ -69,27 +69,50 @@ export function pick(r,u,c){
   r.flipDir=r.axis===1?(Math.sign(steer)||1):1
   r.flipGoal=TAU
 }
-// In the air, park and park line only: the inversion runs on by itself to a whole turn
-// (quicker folded round a grab) and stops there; a tap of jump adds one.
-export function air(r,u,dt,tap,c){
+// In the air, park and park line only. With Trick assist (and for every
+// scripted rider) the inversion runs on by itself to a whole turn (quicker
+// folded round a grab) and stops there; a tap of jump adds one. Without it
+// (`manual`) nothing stops it: the rider keeps turning over as long as they
+// are in the air, quicker while the trick's own button is held (tucked up,
+// and a grab tucks tighter still), about half as quick let go (opened out),
+// and a tap of jump folds up for a double. Landing it is up to them.
+export const open=.6,tight=1.12
+export function air(r,u,dt,tap,c,manual=false){
   pick(r,u,c)
   r.peak=max(r.peak,r.jump)
-  spin(r,u,dt)
+  spin(r,u,dt,manual)
   if(!r.axis)return
+  if(manual){
+    if(tap)r.folded=true
+    const held=r.axis===2?!!u.brake:!!u.tuck
+    const want=flipRate*(held?tight:open)*(1+.3*(r.grab||0))*(r.folded?double:1)
+    r.flipVelocity+=(want-r.flipVelocity)*-Math.expm1(-dt*14)
+    r.flip+=r.flipVelocity*dt
+    r.flipGoal=max(r.flipGoal,Math.ceil(r.flip/TAU-1e-9)*TAU)
+    return
+  }
   if(tap&&r.flipGoal<2*TAU)r.flipGoal+=TAU
   const left=r.flipGoal-r.flip
   const want=left>1e-4?min(flipRate*(1+.3*(r.grab||0))*(r.flipGoal>TAU?double:1),left*9):0
   r.flipVelocity+=(want-r.flipVelocity)*-Math.expm1(-dt*14)
   r.flip=min(r.flipGoal,r.flip+r.flipVelocity*dt)
 }
-// Steer spins the rider flat, as it always has. Let go and the spin
-// carries on to the next half-turn if it is most of the way there, or
-// eases back to the last one, so a spin is timed by when the stick is
-// released rather than to a few hundredths of a second.
-export const spinRate=7.4,carry=.35
-export function spin(r,u,dt){
+// Steer spins the rider flat, as it always has. With Trick assist, let go
+// and the spin carries on to the next half-turn if it is most of the way
+// there, or eases back to the last one, so a spin is timed by when the
+// stick is released rather than to a few hundredths of a second. Without
+// it the spin runs on after the stick is let go and dies away (`settle`
+// per second: some 80 degrees more from a full-speed spin), wherever that
+// leaves the rider.
+export const spinRate=7.4,carry=.35,settle=5
+export function spin(r,u,dt,manual=false){
   const steer=Math.max(-1,Math.min(1,u.steer||0))
   let want=steer*spinRate
+  if(manual&&abs(steer)<.25&&r.air>.12){
+    r.spinVelocity*=Math.exp(-settle*dt)
+    r.spin+=r.spinVelocity*dt
+    return
+  }
   if(abs(steer)<.25&&r.air>.12){
     const turning=Math.sign(r.spinVelocity)||Math.sign(r.spin)||1,h=r.spin/PI
     const goal=(turning>0?Math.ceil(h-carry):Math.floor(h+carry))*PI
@@ -106,7 +129,7 @@ export function describe(r,board){
   const turn=(r.flip||0)/TAU,flips=r.axis?Math.floor(turn+.25):0
   const held=r.grabTime>.22
   return {axis:r.axis||0,degrees:half*180,half,flips,spinOff:abs(spin-half)*180,flipOff:abs(turn-round(turn))*360,
-    grab:held?grabName(board,r.grabKind):'',held,switch:!!r.fromSwitch}
+    grab:held?grabName(board,r.grabKind):'',held,switch:!!r.fromSwitch,pipe:!!r.pipeAir}
 }
 export function name(t){
   const deg=t.degrees?String(t.degrees):'',two=t.flips>1?'Double ':''
@@ -116,8 +139,23 @@ export function name(t){
   else if(t.axis===3)base=deg?two+'Misty '+deg:two+'Frontflip'
   else base=deg
   if(t.axis&&!t.flips)base=axes[t.axis].replace(/^./,s=>s.toUpperCase())+' attempt'
+  // Straight up off a pipe wall and back down it is ridden away backwards.
+  if(t.pipe&&!base)return [t.switch?'Fakie air':'Air to fakie',t.grab].filter(Boolean).join(' ')
   const words=[t.switch&&(base||t.grab)?'Switch':'',base,t.grab].filter(Boolean).join(' ')
   return words||(t.switch?'Switch air':'Straight air')
+}
+// Tricks chained within a few seconds of the last landing, without a fall
+// between, build a combo; a fall ends it. Each landing is remembered by
+// name, so repeats are worth less.
+function chain(r,landing){
+  const chained=r.combo>0&&r.comboFalls===r.falls&&r.airAt-r.comboAt<=values.window
+  return landing==='fall'?0:chained?r.combo+1:1
+}
+function keep(r,name,landing,combo){
+  if(landing==='fall'){r.combo=0;return}
+  r.combo=combo;r.comboAt=r.time;r.comboFalls=r.falls
+  const seen=r.seen??={}
+  seen[name]=(seen[name]||0)+1
 }
 // Clean, sketchy or a fall. Kinder below technique stage 4 and on the
 // first try of an inverted axis this run. A hand still on the grab at the
@@ -167,15 +205,9 @@ export function land(r,c,board){
   // Outside the park nobody spins or flips, and nothing there has ever put
   // a rider down.
   if(!park&&landing==='fall')landing='sketchy'
-  const chained=r.combo>0&&r.comboFalls===r.falls&&r.airAt-r.comboAt<=values.window
-  const combo=landing==='fall'?0:chained?r.combo+1:1
+  const combo=chain(r,landing)
   const points=park?score(t,r,landing,combo||1):0
-  if(landing==='fall')r.combo=0
-  else{
-    r.combo=combo;r.comboAt=r.time;r.comboFalls=r.falls
-    const seen=r.seen??={}
-    seen[t.name]=(seen[t.name]||0)+1
-  }
+  keep(r,t.name,landing,combo)
   if(park){
     r.points+=points
     if(landing!=='fall'){r.spins+=t.half;r.grabs+=Number(t.held);r.flips=(r.flips||0)+t.flips}
@@ -186,6 +218,56 @@ export function land(r,c,board){
     // counts for the story), angle the flat degrees, grab the held grab.
     clean:landing!=='fall',angle:t.degrees,points,grab:landing!=='fall'&&t.held?t.grab:'',late:grab>=.6,
     name:t.name,axis:axes[t.axis],degrees:t.degrees,flips:t.flips,switch:t.switch,landing,combo:landing==='fall'?0:combo,
-    multiplier:landing==='fall'?1:min(values.comboMax,1+values.combo*(combo-1)),scored:park,air:r.air,reason,board:!!board
+    multiplier:landing==='fall'?1:min(values.comboMax,1+values.combo*(combo-1)),scored:park,air:r.air,reason,board:!!board,
+    // Out of the halfpipe and back into it (park.js).
+    pipe:t.pipe
   }
 }
+
+// Slides and grinds on the park's rails, boxes and jibs (park.js), named
+// as riders call them: along the rail a 50-50; turned across it a slide
+// (on skis front or back, on a board a boardslide or lipslide, by which
+// way the body turned); weight on the tips or tails a nose or tail press;
+// on the wall a wall-ride.
+export const slides={ski:['Frontslide','Backslide'],board:['Boardslide','Lipslide']}
+export function grindName(g,f,board){
+  if(f.jib==='wall')return 'Wall-ride'
+  if(g.slide)return slides[board?'board':'ski'][g.slide>0?0:1]
+  return g.press>0?'Nose press':g.press<0?'Tail press':'50-50'
+}
+// Points for a slide: the feature, the metres slid, the style and the line
+// (a small line is worth less, a large one more). Clean is ridden to the
+// end or popped off with the balance kept; a wobble past 0.7 is sketchy
+// (half); slipping off scores nothing, and from high up is a fall.
+export const grindValues={metre:14,slide:60,press:70,switch:50,wobbly:.7}
+export function grind(r,c,f,g,how,fell){
+  const board=!!r.board,park=freestyle(c)
+  const base=grindName(g,f,board)
+  const sw=!!g.switch
+  const name=(sw?'Switch ':'')+base
+  const landing=how==='slip'?(fell?'fall':'sketchy'):g.worst>grindValues.wobbly?'sketchy':'clean'
+  const length=min(g.q,f.len)
+  const combo=chain(r,landing==='sketchy'&&how==='slip'?'fall':landing)
+  let points=0
+  if(park&&how!=='slip'){
+    const seen=r.seen?.[name+' '+f.name]||0
+    const variety=max(.3,1/(1+.5*seen))
+    const style=(g.slide?grindValues.slide:g.press?grindValues.press:0)+(sw?grindValues.switch:0)
+    const line=[.75,1,1.35][f.line]??1
+    const mult=min(values.comboMax,1+values.combo*((combo||1)-1))
+    points=round(((f.points||kindPoints[f.kind]||100)+grindValues.metre*length+style)*line*variety*mult*(landing==='sketchy'?values.sketchy:1)/10)*10
+    r.points+=points
+    r.grinds=(r.grinds||0)+1
+  }
+  if(how==='slip'){r.combo=0}
+  else keep(r,name+' '+f.name,landing,combo)
+  r.trick={name,points,landing,combo:r.combo,at:r.time}
+  return {
+    clean:landing!=='fall',angle:0,points,grab:'',late:false,
+    name,axis:'flat',degrees:0,flips:0,switch:sw,landing,combo:how==='slip'?0:combo,
+    multiplier:how==='slip'?1:min(values.comboMax,1+values.combo*((combo||1)-1)),scored:park,air:0,
+    reason:how==='slip'?'balance':landing==='clean'?'':'balance',board,
+    grind:{feature:f.name,kind:f.kind,jib:f.jib,line:['S','M','L'][f.line],length:round(length*10)/10,time:round((r.time-g.at)*100)/100,balance:round(g.worst*100)/100,how}
+  }
+}
+const kindPoints={box:80,downbox:110,cbox:130,rail:120,downrail:160,kink:200,rainbow:180,log:90,tube:100,wall:120}

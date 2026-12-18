@@ -3,6 +3,7 @@ import {settingsFor} from './config.js'
 import {makeWind,windOf} from './wind.js'
 import {conditions} from './day.js'
 import {gondolaPlan,top as liftTop,length as liftLength} from './gondola.js'
+import {layout as parkLayout} from './park.js'
 export const clamp = (x, a = 0, b = 1) => Math.min(b, Math.max(a, x))
 export const mix = (a, b, k) => a + (b - a) * k
 export const damp = (a, b, rate, dt) => mix(a, b, -Math.expm1(-dt * rate))
@@ -156,14 +157,15 @@ export function makeCourse(mountain = 0, route = 0, patch = {}, mode = 'race', d
   // table to a rounded knuckle and a long steep landing that gives back to
   // the run-out. Sized from the run's pitch so that at a good speed there
   // is time for a cork 720, and a straight air always lands on snow.
-  let kicker=null
+  // Above it, the terrain park (park.js): small, medium and large lines of
+  // rails, boxes, jibs and kickers, then a halfpipe. Its snow is the one
+  // hook in terrain() below; laid out over the snow without it.
+  let kicker=null,park=null
   if(mode==='park'){
     rolls.length=0
     const lip=length-265
-    for(let d=118; d<(tuning.jumps>0?lip-200:length-75); d+=120+rng()*46){
-      rolls.push({d,x:Math.sin(d*.075)*2.95,size:(2.45+k*.24)*(.92+rng()*.26)*tuning.jumps/100,park:true})
-    }
     if(tuning.jumps>0)kicker=kickerAt(lip,grade,middle)
+    park=parkLayout({seed,length,tuning,kicker,center,half,middle,grade},(x,d)=>terrain(x,d))
   }
   // The tow track of the beginner drag lift is groomed (towTrack below); it
   // lies wholly outside the band a rider can reach, so this is the snow
@@ -201,6 +203,7 @@ export function makeCourse(mountain = 0, route = 0, patch = {}, mode = 'race', d
       const dz=d-kicker.d
       if(dz>kicker.from&&dz<kicker.to)y+=kicker.rise(dz,v,w,d,floor)
     }
+    if(park)y=park.terrain(x,d,offset,v,w,floor,y)
     if(off>0){
       const ridge=smooth(0,4,off)*(.74+.28*sin(d*.35+x*.3)+.22*cos(d*.77+x))
       const cliff=off*(.22 + .059*k + .175*sin(.021*d+q+Math.sign(offset)*2.54))
@@ -247,7 +250,7 @@ export function makeCourse(mountain = 0, route = 0, patch = {}, mode = 'race', d
     }
   }
   const drop=Math.round(-middle(length)), distance = Math.round(Math.hypot(length,drop))
-  return {mountain, route, m, tuning, mode, seed, name, length, distance, grade, width, drop, center, direction, half, middle, heightAt, terrain, tow:line, towY:tow&&tow.y, get lift(){return plan()}, exposure, wind, surface, day:cond, dayKey:cond?cond.key:'', moguls, gates:timed(mode)?gates:[], rolls, waves, trees, lane, trap, wild, kicker}
+  return {mountain, route, m, tuning, mode, seed, name, length, distance, grade, width, drop, center, direction, half, middle, heightAt, terrain, tow:line, towY:tow&&tow.y, get lift(){return plan()}, exposure, wind, surface, day:cond, dayKey:cond?cond.key:'', moguls, gates:timed(mode)?gates:[], rolls, waves, trees, lane, trap, wild, kicker, layout:park}
 }
 // The big-air kicker as a height added to the run, by metres past the lip
 // (dz) and across (v from the middle, w the half width). Under it the run

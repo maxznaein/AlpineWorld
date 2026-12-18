@@ -2,6 +2,7 @@ import {clamp,mix,damp,smooth} from './trails.js'
 import * as tricks from './tricks.js'
 import {hitSolids} from './solids.js'
 import * as crash from './crash.js'
+import * as park from './park.js'
 const {abs,atan,atan2,sin,cos,max,min,tan,hypot,floor}=Math
 export const step = 1/120
 export const penalty=2
@@ -61,6 +62,8 @@ export function tick(r,c,u,dt,assist=true,emit=()=>{},o=null){
   const gentle=o?.gentle??assist,manual=!assist&&!o?.classic
   const board=r.board
   r.time+=dt
+  // On a rail, a box, a jib or the wall, or in the halfpipe (park.js).
+  if((r.grind||r.pipe)&&park.ride(r,c,u,dt,emit,o,tumble))return settle(r,c,r.x,r.d,emit)
   // Evaluate the fall line and ski pressure at two contact points.
   const x=r.x,d=r.d, c0=c.center(d), w=c.half(d), offset=x-c0
   const off=abs(offset)-w
@@ -220,6 +223,8 @@ export function tick(r,c,u,dt,assist=true,emit=()=>{},o=null){
   r.terrainLoad=damp(r.terrainLoad,traveling?clamp((r.pitch-lastPitch)*speed/dt/10,-1,1):0,11,dt)
   r.press=damp(r.press,traveling?clamp(.74*abs(r.edge)+abs(r.edgeRate)*.14+r.terrainLoad*.27+r.brake*.42):0,8.5,dt)
   r.takeoff=damp(r.takeoff,0,9,dt)
+  // Turned across a rail (park.js), the body comes back round off it.
+  if(r.slide)r.slide=damp(r.slide,0,10,dt)
   if(u.jump&&traveling&&!down&&speed>1.4&&r.time-r.lastTakeoff>.58&&r.launch===0)r.launch=.088
   const released=r.launch>0&&r.launch<=dt
   r.launch=max(0,r.launch-dt)
@@ -275,6 +280,7 @@ export function tick(r,c,u,dt,assist=true,emit=()=>{},o=null){
   r.x+=sin(r.yaw)*ds
   r.d+=cos(r.yaw)*ds
   r.length+=r.speed*dt
+  if(r.pipeAir)park.hold(r,c)
   // A catch of the uphill edge scrubs speed in the deep snow.
   const edge=r.x-c.center(r.d), bound=c.half(r.d)+3.45
   if(abs(edge)>bound){
@@ -321,6 +327,8 @@ export function tick(r,c,u,dt,assist=true,emit=()=>{},o=null){
       emit('trap',r.trapSpeed)
     }
   }
+  // Onto a feature or down into the pipe (park.js).
+  if(c.layout&&park.mount(r,c,u,emit,tumble,dt))return settle(r,c,x,d,emit)
   const ground=c.heightAt(r.x,r.d)
   const slopeSpeed=(ground-r.ground)/dt
   tricks.presses(r,u)
@@ -343,7 +351,9 @@ export function tick(r,c,u,dt,assist=true,emit=()=>{},o=null){
     r.y+=r.vy*dt
     r.air+=dt
     // Spins, flips and corks are for the park and the park line (tricks.js).
-    if(tricks.freestyle(c))tricks.air(r,u,dt,tap,c)
+    // Without Trick assist (o.trickassist false) the rider turns the spin
+    // and the flip themselves; with it, or for a scripted rider, they finish.
+    if(tricks.freestyle(c))tricks.air(r,u,dt,tap,c,!(o?.trickassist??true))
     else r.peak=max(r.peak||0,r.jump)
     r.maxAir=max(r.maxAir,r.air)
     // Hold the tuck in the air to reach down for the board or a ski. The
@@ -353,7 +363,8 @@ export function tick(r,c,u,dt,assist=true,emit=()=>{},o=null){
     r.grab=damp(r.grab,reach?1:0,reach?10:14,dt)
     if(r.grab>.82)r.grabTime+=dt
     if(r.y<=ground){
-      r.land=clamp((slopeSpeed-r.vy)/8)
+      const fell=r.vy
+      r.land=r.pipeAir?park.impact(r,c):clamp((slopeSpeed-r.vy)/8)
       if(r.air>.16){
         emit('land',r.air)
         if(r.land>.72)r.wobble=max(r.wobble,r.land)
@@ -374,6 +385,8 @@ export function tick(r,c,u,dt,assist=true,emit=()=>{},o=null){
       r.spinVelocity=0
       r.air=0
       r.contact=true
+      // Back down a wall of the pipe, the wall carries the speed on.
+      if(c.layout)park.landed(r,c,fell)
     }
   }
   if(r.contact){
@@ -382,6 +395,10 @@ export function tick(r,c,u,dt,assist=true,emit=()=>{},o=null){
   }
   r.ground=ground
   r.jump=r.y-ground
+  settle(r,c,x,d,emit)
+}
+// Gates, the trace a ghost is made from, and the finish: after every tick.
+function settle(r,c,x,d,emit){
   const gate=c.gates[r.index]
   if(gate && gate.d<=r.d){
     const gx=mix(x,r.x,clamp((gate.d-d)/(r.d-d||1)))

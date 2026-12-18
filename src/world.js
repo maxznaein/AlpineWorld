@@ -13,6 +13,7 @@ import {rungs,rungOf} from './governor.js'
 import {workView,Mate} from './work.js'
 import {chase} from './camera.js'
 import {gondolaRide} from './gondola-view.js'
+import {ParkView} from './park-view.js'
 const {cos,sin,max,min,atan,abs}=Math
 export class World {
   constructor(canvas,options={}){
@@ -60,6 +61,7 @@ export class World {
     this.sky=new Atmosphere(this.scene,course,assets,this.quality)
     this.field=new SnowField(this.scene,course,assets)
     this.scenery=new Scenery(this.scene,course,assets)
+    this.parkView?.dispose();this.parkView=course.layout?new ParkView(this.scene,course):null
     this.lift=new Lift(this.scene,course)
     this.fx=new SnowFX(this.scene,course,assets,this.field,{light:this.sky.delta,hero:()=>this.rider})
     this.setRider(board,look)
@@ -369,6 +371,7 @@ export class World {
     const cam=this.camera,time=this.time
     cam.updateProjectionMatrix()
     this.fx.windTime=this.wind
+    this.parkView?.update(ride?r:null,freeze?0:dt,this.c)
     this.fx.tick(freeze?0:dt,time,cam,r,ride,this.yaw,this.renderer.domElement.height,this.quality!=='eco',this.snowFX!==false)
     this.renderer.render(this.scene,cam)
   }
