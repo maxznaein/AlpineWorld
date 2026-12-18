@@ -1,4 +1,4 @@
-// Run identity: what makes each of the 45 runs its own. Every run has a
+// Run identity: what makes each of the 63 runs its own (the 45 and the 18 solo runs). Every run has a
 // signature shape (a bowl, a couloir, a road with tight bends, a dam and a
 // frozen lake...), three named sections, and an honest difficulty colour
 // measured from its real steepness (European marking: green, blue, red,
@@ -50,6 +50,8 @@ export const levelFor=steep=>steep<=limits.green?'green':steep<=limits.blue?'blu
 //  line     ['s',u0,waves,λ,amp]   S-bends; ['z',u0,u1,legs,deg,ease] zigzags
 //           ['x',u0,u1,dx,ease]    a traverse or dogleg; ['arc',u0,u1,dx] one sweep out and back
 //           ['bend',u0,u1,f]       the mountain's meander times f
+//           ['turn',u0,u1,deg0,deg1,ease] one long curve: in to deg0 across the hill,
+//                                  swinging steadily round to deg1, then out again
 //  width    ['w',u0,u1,half,soft]
 //  banks    ['wall'|'cut'|'rim',u0,u1,h,side,beat] (side -1 left, 1 right, 0 both)
 //           ['drop',u0,u1,h,side], ['tilt',u0,u1,k], ['rough',u0,u1,h]
@@ -110,11 +112,49 @@ const runs=[
    {shape:'funnel',level:'itinerary',g:.38,roll:.5,half:10,bend:.6,f:[['p',.28,.45,.35],['w',.04,.24,15,80],['rim',.04,.3,8,0],['w',.3,.42,4.8,40],['wall',.3,.42,12,0,30],['w',.5,.8,12,60]],sec:[[.08,'Funnel'],[.32,'The Choke'],[.52,'Fan']]},
    {shape:'zigzags',level:'green',g:.143,roll:.03,half:10,bend:.3,f:[['z',.2,.8,7,32,95],['cut',.2,.8,3,-1]],sec:[[.1,'Mine Road'],[.45,'Headframe'],[.82,'Corrals']]}]
 ]
+// Routes 5 and 6: two more runs on every mountain, for solo play (trails.js
+// `more`), remembered by their turns. Five kinds, each on three or four
+// mountains, built differently on each: long even giant-slalom sweeps; short
+// linked S-bends through the trees; a long traverse one way and a hard cut
+// back across the fall line; one long banked curve round a shoulder; and a
+// fast cruiser that falls away twice. About one blue and one red a mountain,
+// filling the gap between the greens and the blacks. `k` is the first-three
+// route the run is otherwise built like (width outside its signature, gates,
+// moguls): 0 for a blue, 1 for a red.
+const more=[
+  // Vento
+  [{shape:'larch slalom',level:'blue',k:0,g:.19,roll:.35,half:9.5,bend:.2,f:[['s',.08,11,128,10.5]],sec:[[.06,'Resin Corner'],[.42,'The Needles'],[.8,'Sawpit']]},
+   {shape:'shoulder curve',level:'red',k:1,g:.3,roll:.5,half:11.5,bend:.25,f:[['x',.04,.18,40,50],['turn',.24,.56,-30,30,50],['tilt',.26,.54,-.07],['rim',.22,.58,10,1],['drop',.22,.58,8,-1],['x',.62,.86,-40,60]],sec:[[.1,'Approach'],[.3,'Round the Sasso'],[.66,'Scree Fan']]}],
+  // Arolla
+  [{shape:'giant slalom',level:'blue',k:0,g:.19,roll:.35,half:13.5,bend:.15,f:[['s',.08,9,200,20]],sec:[[.06,'First Beat'],[.42,'Hay Barns'],[.74,'Larch Ballroom']]},
+   {shape:'cutback',level:'red',k:1,g:.3,roll:.5,half:11,bend:.2,f:[['x',.1,.28,-66,50],['x',.3,.4,132,45],['x',.46,.64,-66,60],['tilt',.12,.27,.06]],sec:[[.1,'The Channel'],[.3,'Sluice Gate'],[.48,'Return Leg']]}],
+  // Kestrel
+  [{shape:'shoulder curve',level:'blue',k:0,g:.19,roll:.35,half:13,bend:.25,f:[['x',.04,.2,-38,50],['turn',.26,.6,26,-26,60],['tilt',.28,.58,.06],['rim',.24,.62,12,-1],['x',.64,.9,38,60]],sec:[[.08,'Salt Lick'],[.3,'Bighorn Bend'],[.66,'Aspen Flats']]},
+   {shape:'giant slalom',level:'red',k:1,g:.3,roll:.5,half:13,bend:.15,f:[['s',.1,8,230,24]],sec:[[.08,'Warm Wind'],[.4,'Long Sweeps'],[.72,'Spruce Bench']]}],
+  // Asahi
+  [{shape:'birch slalom',level:'blue',k:0,g:.19,roll:.35,half:9.5,bend:.2,f:[['s',.06,10,124,10]],sec:[[.06,'Shrine Steps'],[.4,'Cedar Weave'],[.78,'Tea House']]},
+   {shape:'fall-aways',level:'red',k:1,g:.25,roll:.2,half:15,bend:.3,f:[['p',.18,.3,-.5],['ramp',.3,.42,.45],['p',.48,.6,-.5],['ramp',.6,.72,.45],['calm',.2,.75,.4]],sec:[[.18,'Gust Bench'],[.32,'First Drop'],[.62,'Second Drop']]}],
+  // Lumière
+  [{shape:'fall-aways',level:'blue',k:0,g:.155,roll:.2,half:16,bend:.35,f:[['p',.14,.28,-.5],['ramp',.28,.4,.45],['p',.52,.64,-.5],['ramp',.64,.76,.45],['w',.3,.8,18,60]],sec:[[.14,'Le Replat'],[.3,'First Dip'],[.66,'Second Dip']]},
+   {shape:'cutback',level:'red',k:1,g:.3,roll:.5,half:11,bend:.2,f:[['x',.06,.21,70,50],['x',.25,.33,-140,40],['x',.38,.53,70,50],['drop',.06,.22,10,1]],sec:[[.08,'The Sash'],[.34,'Hairpin Cut'],[.5,'Glacier Window']]}],
+  // Boreal
+  [{shape:'shoulder curve',level:'blue',k:0,g:.19,roll:.35,half:12.5,bend:.25,f:[['x',.04,.2,36,50],['turn',.24,.6,-26,26,60],['tilt',.26,.58,-.06],['rim',.22,.62,9,1],['x',.64,.9,-36,60]],sec:[[.08,'Herd Fence'],[.3,'Reindeer Bend'],[.68,'Calving Hollow']]},
+   {shape:'birch slalom',level:'red',k:1,g:.3,roll:.5,half:9,bend:.2,f:[['s',.07,10,128,11]],sec:[[.07,'Owl Gate'],[.4,'Pine Weave'],[.76,'The Lavvu']]}],
+  // Tasman
+  [{shape:'giant slalom',level:'blue',k:0,g:.19,roll:.35,half:14,bend:.15,f:[['s',.06,10,170,17]],sec:[[.07,'Fence Line'],[.4,'High Paddock'],[.75,'Dip Yard']]},
+   {shape:'fall-aways',level:'red',k:1,g:.25,roll:.2,half:14,bend:.6,f:[['p',.12,.26,-.5],['ramp',.26,.36,.45],['p',.44,.56,-.45],['ramp',.56,.68,.45],['rough',.1,.3,.06],['arc',.06,.94,-16]],sec:[[.12,'Tussock Shelf'],[.27,'The Southerly'],[.57,'Second Gust']]}],
+  // Cairn
+  [{shape:'burn slalom',level:'blue',k:0,g:.19,roll:.35,half:10,bend:.2,f:[['s',.06,9,128,10],['cut',.06,.94,1.5,-1]],sec:[[.06,'Footbridge'],[.4,'Alder Bends'],[.78,'Mill Lade']]},
+   {shape:'cutback',level:'red',k:1,g:.3,roll:.5,half:11,bend:.2,f:[['x',.05,.26,-68,50],['x',.3,.41,136,40],['x',.46,.67,-68,50],['wall',.06,.26,5,-1]],sec:[[.06,'Deer Fence'],[.44,'The Cutback'],[.62,'Larder Stone']]}],
+  // Cóndor
+  [{shape:'shoulder curve',level:'blue',k:0,g:.19,roll:.35,half:14,bend:.25,f:[['x',.04,.18,-40,50],['turn',.22,.56,27,-27,60],['tilt',.24,.54,.07],['rim',.2,.58,14,-1],['drop',.2,.58,10,1],['x',.62,.88,40,60]],sec:[[.08,'Puma Tracks'],[.28,'The Curve'],[.64,'Salt Pan']]},
+   {shape:'giant slalom',level:'red',k:1,g:.3,roll:.5,half:15,bend:.15,f:[['s',.06,9,250,27]],sec:[[.07,'White Gate'],[.42,'Penitentes'],[.76,'Llama Flats']]}]
+]
 // Mountains and routes that keep the line they had before this table: none.
 // The owner chose to reshape every run; old records stay, marked as from the
 // earlier line (save.js recordKey with c.line).
 export const lineVersion=2
-export const runOf=(n,r)=>runs[n]?.[r]
+export const runOf=(n,r)=>r<5?runs[n]?.[r]:more[n]?.[r-5]
 // The grade as shown everywhere (lists, map, signs, run card). Cheap: no
 // course is built.
 export function levelOf(n,r){
@@ -206,6 +246,10 @@ export function layers(n,r,length,o){
       for(let j=0;j+1<cuts.length;j++)v+=(j%2?-1:1)*smooth(cuts[j]-ease/2,cuts[j]+ease/2,i)*(1-smooth(cuts[j+1]-ease/2,cuts[j+1]+ease/2,i))
       slope[i]+=t*v
     }
+  })
+  each('turn',([,u0,u1,deg0,deg1,ease=60])=>{
+    const a=at(u0),b=at(u1)
+    for(let i=0;i<=N;i++){const w=smooth(a-ease,a,i)*(1-smooth(b,b+ease,i));if(w>0)slope[i]+=w*Math.tan((deg0+(deg1-deg0)*clamp((i-a)/(b-a)))*Math.PI/180)}
   })
   for(let i=1;i<=N;i++)X[i]=X[i-1]+(slope[i]+slope[i-1])/2
   // Whatever a zigzag leaves over is taken out evenly along it.

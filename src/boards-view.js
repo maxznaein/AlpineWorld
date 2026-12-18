@@ -31,7 +31,7 @@ function runRow(e,mode,s){
   return `<li class="bd-row${e.a?' assist':''}" aria-label="${place(e.rank)}. ${esc(who(e,s))}, ${value}${medal>=0?', '+medalNames[medal]+' medal':''}${note?'. '+note:''}"><b class="bd-rank" aria-hidden="true">${e.rank}</b><span aria-hidden="true"><b>${esc(who(e,s))}</b><small>${note}</small></span><em aria-hidden="true">${medalMark(medal)}</em><strong aria-hidden="true">${value}</strong></li>`
 }
 function jumpRow(e,s){
-  const m=mountains[e.mountain],where=[state.scope==='all'?m.name:'',m.runs[e.r][0],modes[e.o]].filter(Boolean).join(' · ')
+  const m=mountains[e.mountain],where=[state.scope==='all'?m.name:'',m.all[e.r][0],modes[e.o]].filter(Boolean).join(' · ')
   const note=[where,dateText(e.t)].filter(Boolean).join(' · ')
   return `<li class="bd-row" aria-label="${place(e.rank)}. ${esc(who(e,s))}, ${heightText(e.h)}. ${note}"><b class="bd-rank" aria-hidden="true">${e.rank}</b><span aria-hidden="true"><b>${esc(who(e,s))}</b><small>${note}</small></span><strong aria-hidden="true">${heightText(e.h)}</strong></li>`
 }
@@ -39,10 +39,10 @@ const list=(rows,label)=>`<ol class="bd-list" aria-label="${label}">${rows.join(
 const stepper=label=>`<div class="bd-peak" role="group" aria-label="Mountain">${btn('bd:peak:-1','left','','round','aria-label="Previous mountain"')}<p><i class="flag flag-${mountains[state.n].id}" aria-hidden="true"></i><b>${mountains[state.n].name}</b></p>${btn('bd:peak:1','right','','round','aria-label="Next mountain"')}</div>`
 
 function runsBody(s){
-  const m=mountains[state.n],run=m.runs[state.route][0],sport=sportName(state.board).toLowerCase()
+  const m=mountains[state.n],run=m.all[state.route][0],sport=sportName(state.board).toLowerCase()
   const v=board(s,state),title=`${run}, ${modes[state.mode]}, ${sport}`
   return `${stepper()}
-    <div class="bd-chips scroll-x" role="group" aria-label="Piste">${m.runs.map((r,i)=>pick('bd:run:'+i,dot(i)+esc(r[0]),i===state.route,`title="${levelOf(state.n,i).label}"`)).join('')}</div>
+    <div class="bd-chips scroll-x" role="group" aria-label="Piste">${m.all.map((r,i)=>pick('bd:run:'+i,dot(i)+esc(r[0]),i===state.route,`title="${levelOf(state.n,i).label}"`)).join('')}</div>
     <div class="bd-chips scroll-x" role="group" aria-label="Discipline">${Object.entries(modes).map(([k,name])=>pick('bd:mode:'+k,name,k===state.mode)).join('')}</div>
     <h3>${dot(state.route)}${esc(run)} · ${modes[state.mode]}</h3>
     ${v.now.length?list(v.now.map(e=>runRow(e,state.mode,s)),'Top ten: '+title):`<p class="bd-empty">No ${state.mode==='park'?'scores':'times'} on ${sport} here yet. Finish a run and it goes on the board.</p>`}
@@ -157,7 +157,7 @@ export function act(key,a,b,ctx){
   if(a==='tab')state.tab=b==='jump'?'jump':'runs'
   if(a==='sport')state.board=b==='1'
   if(a==='peak')state.n=(state.n+mountains.length+(+b|0))%mountains.length
-  if(a==='run')state.route=Math.max(0,Math.min(4,+b|0))
+  if(a==='run')state.route=Math.max(0,Math.min(mountains[state.n].all.length-1,+b|0))
   if(a==='mode'&&Object.hasOwn(modes,b))state.mode=b
   if(a==='scope')state.scope=b==='all'?'all':'peak'
   if(a==='edit')state.editing=b==='1'

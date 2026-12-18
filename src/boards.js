@@ -89,7 +89,7 @@ export function keptMedal(c,board,value,now=medal(c,board,value)){
 export function parseBest(key){
   if(typeof key!=='string'||!key.startsWith('aw2.best.'))return null
   const p=key.slice(9).split('.'),n=mountains.findIndex(m=>m.id===p[0]),route=+p[1],mode=p[2]
-  if(n<0||!mountains[n].runs[route]||!Object.hasOwn(modes,mode)||!/^[01]$/.test(p[3]||'')||!/^[01]$/.test(p[4]||''))return null
+  if(n<0||!mountains[n].all[route]||!Object.hasOwn(modes,mode)||!/^[01]$/.test(p[3]||'')||!/^[01]$/.test(p[4]||''))return null
   const tuning=p.slice(5,12).map(Number)
   if(tuning.length<7||tuning.some(v=>!Number.isFinite(v)))return null
   let rest=p.slice(12),day='',l=1
@@ -173,7 +173,7 @@ export function keepGhosts(list,key,most=12){
 // is the best ten of all of them.
 export const jumpKey=(id,board)=>`aw2.jumps.${id}.${+board}`
 export const leastJump=.5
-const okJump=e=>!!e&&typeof e==='object'&&typeof e.h==='number'&&e.h>0&&e.h<200&&Number.isInteger(e.r)&&mountains[0].runs[e.r]!==undefined
+const okJump=e=>!!e&&typeof e==='object'&&typeof e.h==='number'&&e.h>0&&e.h<200&&Number.isInteger(e.r)&&mountains[0].all[e.r]!==undefined
 const byHeight=(a,b)=>b.h-a.h||(a.t||'').localeCompare(b.t||'')
 function jumpList(s,id,b){
   const list=json(s,jumpKey(id,b))

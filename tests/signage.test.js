@@ -118,7 +118,7 @@ test('signs are disposed with the scenery: geometry, materials and textures back
 
 test('the piste map draws each run from its real shape, and the lines keep apart',()=>{
   for(let m=0;m<mountains.length;m++){
-    const cs=mountains[m].runs.map((_,r)=>makeCourse(m,r)),longest=Math.max(...cs.map(c=>c.distance))
+    const cs=mountains[m].all.map((_,r)=>makeCourse(m,r)),longest=Math.max(...cs.map(c=>c.distance))
     const lines=cs.map(c=>mapLine(c,longest))
     cs.forEach((c,r)=>{
       // What is left after the lane is the run's own centre line, mirrored (seen
@@ -132,7 +132,8 @@ test('the piste map draws each run from its real shape, and the lines keep apart
       // and the shape is big enough to see: half a unit of swing or so on a map ten units long.
       assert.ok(Math.max(...a)-Math.min(...a)>.5,`${c.name}: bends too small to see`)
     })
-    const order=[4,0,1,2,3]
+    // Seven lanes since the two solo runs (relief.js laneOf), gentlest on the left.
+    const order=[4,0,5,1,6,2,3]
     let gap=Infinity
     for(let j=0;j+1<order.length;j++)for(const p of lines[order[j]].slice(10))for(const q of lines[order[j+1]].slice(10))gap=Math.min(gap,Math.hypot(p.x-q.x,p.z-q.z))
     assert.ok(gap>.25,`${mountains[m].name}: two runs come within ${gap.toFixed(2)} on the map`)
