@@ -9,6 +9,21 @@ Max's rules: implement, don't just plan. Report only verified facts. No spending
 - **Unreal Engine: NOT installed.** `C:\Program Files\Epic Games\UE_5.4` is an empty 25 MB stub; the Epic Games Launcher is not installed. Max is installing the launcher and UE 5.9 himself. He's also installing Blender, to be used alongside UE 5.9.
 - Git identity is set per repo (Max). `C:\AlpineWorld\Web` uses `core.autocrlf=false`, because a test needs LF line endings.
 
+## BLOCKER: the PC hard-resets when the editor GUI starts (found 18 Dec 2026, 17:12)
+**Do not launch UnrealEditor.exe again until Max has changed the BIOS settings below.** Each launch reset the whole PC.
+- Opening the editor GUI reset the PC twice (17:06:51 and 17:09:48, Kernel-Power 41, no bugcheck code), each with a WHEA-Logger id 1 "fatal hardware error" on the next boot. The editor log stops mid shader compile (14 workers) with no callstack. The first editor log was written as blank bytes.
+- This is not an Unreal or project fault. Windows event log, last 30 days: 7 blue screens (0x1E, 0x3B ×2, 0xFC, 0xEF, 0x7E, 0x50; two of them today at 16:02 and 16:49, before the editor was ever opened), 9 unexpected resets, 3 × WHEA id 19 "Processor Core, internal parity error, APIC ID 32" (20 Nov, 29 Nov, 18 Dec). Today 38 application crashes, mostly 0xc0000005 in system processes (MsMpEng ×30, SearchIndexer ×4, dwm, TiWorker, powershell). The earlier Node V8 crashes fit the same pattern.
+- Hardware state: i7-14700K on microcode 0x129, ASUS ROG STRIX Z790-H GAMING WIFI BIOS 2503 (July 2024). RAM kit Corsair CMP32GX5M2B6000C30 (rated 6000 MHz) is running at 6200 MHz.
+- RAM use is not the cause: 13.3 GB of 31.7 GB used after boot, no process above 2 GB. `asus_framework` commits 4.4 GB but holds only about 0.2 GB in RAM.
+- Fix (Max, in BIOS): update the BIOS to the current version (newer Intel microcode), load "Intel Default Settings", set RAM to the 6000 MHz XMP profile or lower. Then re-test. If WHEA id 19 on APIC ID 32 continues, the CPU is likely degraded (Intel warranty case).
+- Both headless scripts ran fine before this (short, light load). `git fsck` and `git lfs fsck` are clean on Unreal; `git fsck` is clean on Web.
+
+## Done on the PC since UE 5.9 finished installing (commit `16664cd`, local only)
+- UE 5.9.0 install confirmed complete in the Epic Launcher (changelist 61469031).
+- `setup_suncrest.py` passes headless: `SUNCREST_SETUP_OK actors=HeightFog,SkyAtmosphere,SkyLight,Start_Suncrest,Sun`. 5.9 fix: reuse and clear the existing map instead of delete + `new_level`.
+- `import_suncrest.py` passes headless: `SUNCREST_FBX extentX=102000.0 tris=65280`, `SUNCREST_IMPORT_OK gates=15 poles=30`. 5.9 fix: `spawn_actor_from_class(StaticMeshActor)` + `set_static_mesh` instead of `spawn_actor_from_object`.
+- NOT done: editor GUI check (0 errors, Lumen/VSM), `stat unit`/FPS, screenshot, all art. The Codex "TARGET PREVIEW" images were not found on this PC (not in C:\AlpineWorld, Downloads, Pictures or the open Codex chat); ask Max where they are.
+
 ## Folders (laptop path → PC path)
 - `C:\Users\Maxna\AlpineWorldUnreal\AlpineWorld` → `C:\AlpineWorld\Unreal` (branch `claude-code/unreal-project`)
 - `C:\Users\Maxna\AlpineWorldWeb\gh-branch` → `C:\AlpineWorld\Web` (branch `claude-code/snow06-2.10`)
