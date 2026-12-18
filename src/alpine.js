@@ -1,8 +1,9 @@
 import * as T from 'three'
 import {PI,vec,put,group,canvasTexture,Parts,disposeTree} from './mesh.js'
-import {clamp, mix, smooth, random} from './trails.js'
+import {clamp, mix, smooth, random, towSheave} from './trails.js'
 import {lights} from './day.js'
 import {dragLine} from './chairlift.js'
+import {padSeams} from './gondola.js'
 import {PowderShade,powderShadeShader} from './snow-shade.js'
 import {crustShader,scuffed} from './snow-crust.js'
 
@@ -574,20 +575,48 @@ function snowMaterial(assets,c,plume){
   }
   return mat
 }
-function snowChunk(parent,course,d0,material){
-  const rows=course.moguls?218:102
+// Off the piste the columns are metres apart. Where the tow track (trails.js
+// towTrack) and the gondola's pads and tower feet (gondola.js) are laid into
+// the snow, extra columns follow them so the snow is drawn as it is ridden and built on.
+export function seams(course){
+  const tow=course.tow,out=course.lift?padSeams(course.lift):[]
+  // The tow lane is level from 2.6 m (6 m at the huts) outside the sheave line to 1.5 m inside it, then eases into the bank.
+  if(tow)out.push({from:tow.d0-21,to:tow.d1+23,x:d=>tow.at(d)+towSheave,ks:[-11,-9.5,-8,-6.5,-5,-4,-3,-2,-1,0,1,2,3,4.1]})
+  return out
+}
+// A chunk's rows all have the same columns: a seam's are added to every row
+// of a chunk it crosses, and outside its own rows (`from`..`to`) they rest
+// on the straight line between the columns either side, so the next chunk
+// meets the row without a gap.
+export function snowRow(course,d,near,c=course.center(d),w=course.half(d),floor=course.middle(d)){
   const sides=course.moguls?44:22
-  const axis=[]
-  for(let i=1;i<9;i++)axis.push(-2.8*Math.pow(1.5,8-i)-9)
-  for(let j=-10;j<=10;j+=1)axis.push(j)
-  for(let i=1;i<=8;i++)axis.push(9+2.8*Math.pow(1.5,i-1))
+  const row=[...axis.filter(k=>k<0).map(k=>k-w),...Array.from({length:2*sides+1},(_,i)=>w*(i/sides-1)),...axis.filter(k=>k>0).map(k=>k+w)].map(o=>[o,course.heightAt(c+o,d,c,floor,w)])
+  if(!near.length)return row
+  const lo=row[0][0],hi=row.at(-1)[0],by=(a,b)=>a[0]-b[0],on=[],off=[]
+  for(const s of near){
+    const x=s.x(d)-c,live=d>=s.from&&d<=s.to
+    for(const k of s.ks){const o=clamp(x+k,lo,hi);if(live)on.push([o,course.heightAt(c+o,d,c,floor,w)]);else off.push([o])}
+  }
+  const line=row.concat(on).sort(by)
+  // The resting ones on the line as drawn, laid ones included.
+  for(const p of off){let i=1;while(i<line.length-1&&line[i][0]<p[0])i++;const [a,ya]=line[i-1],[b,yb]=line[i];p[1]=b>a?ya+(yb-ya)*(p[0]-a)/(b-a):ya}
+  return line.concat(off).sort(by)
+}
+const axis=[]
+for(let i=1;i<9;i++)axis.push(-2.8*Math.pow(1.5,8-i)-9)
+for(let j=-10;j<=10;j+=1)axis.push(j)
+for(let i=1;i<=8;i++)axis.push(9+2.8*Math.pow(1.5,i-1))
+export const chunkRows=course=>course.moguls?218:102
+export const chunkSeams=(all,d0)=>all.filter(s=>s.to>=d0&&s.from<=d0+90)
+function snowChunk(parent,course,d0,material,all=seams(course)){
+  const rows=chunkRows(course),near=chunkSeams(all,d0)
   const pos=[],uv=[],idx=[],cond=[],snow0={}
   for(let j=0;j<=rows;j++){
-    const d=d0+j*(90/rows),c=course.center(d),w=course.half(d),floor=course.middle(d)
-    const offsets=[...axis.filter(k=>k<0).map(k=>k-w),...Array.from({length:2*sides+1},(_,i)=>w*(i/sides-1)),...axis.filter(k=>k>0).map(k=>k+w)]
-    const cols=offsets.length
+    const d=d0+j*(90/rows),c=course.center(d),w=course.half(d)
+    const row=snowRow(course,d,near,c,w)
+    const cols=row.length
     for(let i=0;i<cols;i++){
-      const offset=offsets[i],x=c+offset,y=course.heightAt(x,d,c,floor,w)
+      const [offset,y]=row[i],x=c+offset
       pos.push(x,y,-d)
       uv.push(offset,w)
       const s=course.surface(x,d,snow0)
@@ -621,9 +650,10 @@ export class SnowField{
     this.shade()
     this.filter()
     this.sections=[]
+    const all=seams(course)
     for(let d=-28;d<course.length+290;d+=90){
       const g=group(this.root)
-      snowChunk(g,course,d,this.material)
+      snowChunk(g,course,d,this.material,all)
       this.sections.push({g,d})
     }
   }

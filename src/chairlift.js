@@ -3,6 +3,7 @@ import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js'
 import {vec,group,Parts,put,disposeTree,canvasTexture,PI} from './mesh.js'
 import {clamp,smooth,random,towLine} from './trails.js'
 import {dragKind} from './lifts.js'
+import {towBar} from './stance.js'
 import {GondolaLift} from './gondola-view.js'
 import {Crowd,folkMaterials,folkMesh,passengers,keys,jackets,hash} from './folk.js'
 
@@ -134,6 +135,8 @@ export function dragLine(c){
   return c.tow!==undefined?c.tow:towLine(c.route,c.length,c.center,c.half)
 }
 const sheave=.9,cableH=6.4,towSpeed=2.4
+// A towed bar's pole leans forward of the rider (figure frame), or up the hill (world); a cord hangs down.
+const forward=new T.Quaternion().setFromAxisAngle(vec(1,0,0),-towBar.tilt),uphill=new T.Quaternion().setFromAxisAngle(vec(1,0,0),towBar.tilt),hangs=vec(0,-1,0)
 // Hanger spacing and timing, shared with the queue (folk.js): a hanger
 // leaves the bottom wheel every `step` seconds, two in three are taken,
 // each by one rider on a button and two on a T-bar.
@@ -234,19 +237,23 @@ class DragLift{
       if(s<7||s>L-3||this.pull?.i===i)continue
       const k=Math.round((time*2.4-s)/gap)
       if(!taken(k))continue
-      const d=d1-s
-      if(Math.abs(d-me)<.4)continue
-      // Seated just uphill of the bar: a T-bar takes two side by side.
+      const d=d1-s,u=d+towBar.back
+      if(Math.abs(u-me)<.4)continue
+      // Behind the grip, the bar's pole leaning up to its cord: a T-bar takes two side by side.
       for(let j=0;j<(two?2:1);j++){
-        const id=k*2+j,x=at(d)+sheave+(two?(j?.36:-.36):0),u=d-.2
+        const id=k*2+j,x=at(d)+sheave+(two?(j?.36:-.36):0)
         out.push({pose:'ski',x,d:u,y:this.ground(u),yaw:0,pitch:-Math.atan((this.ground(d-.6)-this.ground(d+.6))/1.2),roll:0,s:1,
           look:[jackets[Math.floor(hash(id,1)*10)],Math.floor(hash(id,2)*10),12+Math.floor(hash(id,3)*4),15]})
       }
     }
     return out
   }
-  update(time){
-    const {d0,d1,at}=this.line,L=this.length,o=new T.Object3D(),[rope,box,bar]=this.parts,turn=PI*sheave
+  // `crew`: people ride the taken hangers (riders()). Their bars, and the
+  // player's once `pull.hold` comes on (world.js dragFrame), lean from
+  // under the seat up to the cord; the others hang straight.
+  update(time,crew=true){
+    const {d0,d1,at}=this.line,L=this.length,o=this.o??=new T.Object3D(),[rope,box,bar]=this.parts,turn=PI*sheave
+    const gap=2*L/this.count,pull=this.pull,top=this.top??=new T.Vector3(),lean=this.lean??=new T.Quaternion()
     for(let i=0;i<this.count;i++){
       const s=(time*2.4+i*2*L/this.count)%(2*L),up=s<L,back=s-L
       // The last of the way down is the half turn round the bottom wheel, so a hanger comes round to the loading side.
@@ -255,10 +262,27 @@ class DragLift{
       // Uphill bars hang at hip height off the spring box, paid out over the first metres; returning ones hang free at their full 2.3 m.
       const drop=up?2.25+(Math.max(2.2,y-(this.ground(d)+.95))-2.25)*smooth(0,3,s):2.25
       // A rider taking hold: the cord pays out behind the grip until the spring takes up (boardview.js).
-      const lag=this.pull?.i===i?this.pull.lag:0
+      const mine=pull?.i===i,lag=mine?pull.lag:0
       o.position.set(x,y,-d);o.rotation.set(0,0,0);o.scale.set(1,1,1);o.updateMatrix();box.setMatrixAt(i,o.matrix)
-      o.rotation.x=Math.atan2(lag,drop);o.scale.set(1,Math.hypot(drop,lag),1);o.updateMatrix();rope.setMatrixAt(i,o.matrix)
-      o.position.set(x,y-drop,-d-lag);o.scale.set(1,1,1);o.rotation.set(0,0,0);o.updateMatrix();bar.setMatrixAt(i,o.matrix)
+      o.position.set(x,y-drop,-d-lag);o.quaternion.identity()
+      if(mine&&pull.hold>0&&pull.figure){
+        // Under the player's seat, eased in as the spring takes up.
+        const f=pull.figure
+        f.updateWorldMatrix(true,false)
+        o.position.lerp(top.set(pull.x||0,towBar.y,towBar.z).applyMatrix4(f.matrixWorld),pull.hold)
+        o.quaternion.slerp(f.getWorldQuaternion(lean).multiply(forward),pull.hold)
+      }else if(crew&&up&&!mine&&s>=7&&s<=L-3&&taken(Math.round((time*2.4-s)/gap))){
+        // Someone on it (riders()): facing up the line, the pole leaning up the hill.
+        const u=d+towBar.back
+        o.position.set(at(d)+sheave,this.ground(u)+towBar.y,-(u+towBar.z))
+        o.quaternion.copy(uphill)
+      }
+      o.scale.set(1,1,1);o.updateMatrix();bar.setMatrixAt(i,o.matrix)
+      // The cord from the spring box to the top of the pole.
+      top.set(0,towBar.length,0).applyQuaternion(o.quaternion).add(o.position)
+      top.x-=x;top.y-=y;top.z+=d
+      const len=top.length()
+      o.position.set(x,y,-d);o.quaternion.setFromUnitVectors(hangs,top.divideScalar(len||1));o.scale.set(1,len,1);o.updateMatrix();rope.setMatrixAt(i,o.matrix)
     }
     for(const p of this.parts)p.instanceMatrix.needsUpdate=true
   }
@@ -455,7 +479,7 @@ export class Chairlift{
     if(this.drag){
       this.drag.root.visible=d>this.drag.line.d0-260
       // After dark the hangers go round empty.
-      if(this.drag.root.visible){this.drag.update(time);if(!closed)this.drag.riders(time,d,towed)}
+      if(this.drag.root.visible){this.drag.update(time,!closed);if(!closed)this.drag.riders(time,d,towed)}
     }
     this.crowd.update(time,d,towed,scene)
     this.gondola.update(time,d,air)
@@ -504,6 +528,7 @@ export class Chairlift{
   draw(cam){
     const seen=cam?this.frustum.setFromProjectionMatrix(this.pv.multiplyMatrices(cam.projectionMatrix,cam.matrixWorldInverse)):null
     this.crowd.draw(seen)
+    this.gondola.draw(seen)
     if(!this.root.visible)return
     const {frames,bars}=this,look=frames.geometry.attributes.look,ball=this.ball
     let k=0

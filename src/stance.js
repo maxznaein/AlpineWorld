@@ -80,6 +80,19 @@ export function read(r,k={},board=r?.board){
   return k
 }
 
+// Towed up a drag lift (world.js dragFrame, chairlift.js DragLift): a
+// button's disc, or a T-bar's crossbar, sits under the seat and its pole
+// runs forward and up between the thighs toward the spring cord. In the
+// figure's frame (x right, y up, -z forward): the disc `y` up and `z`
+// back, the pole leaning `tilt` off upright, `length` long, held `hold`
+// along it. A towed rider rides `back` metres behind the grip on the cable.
+export const towBar={y:.6,z:.15,tilt:.8,length:1.3,hold:.72,back:1.25}
+// Where the hand closes on the pole, for a pole `x` across from the rider's middle.
+export function towGrip(x=0,out=[0,0,0]){
+  out[0]=x;out[1]=towBar.y+towBar.hold*cos(towBar.tilt);out[2]=towBar.z-towBar.hold*sin(towBar.tilt)
+  return out
+}
+
 const foot=()=>({x:0,y:0,z:0,rx:0,ry:0,rz:0})
 // The feet in the frame of the figure's spin group (x right, y up off the
 // snow, -z forward): each base is the sole of a boot, the binding of a ski.

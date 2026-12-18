@@ -78,7 +78,8 @@ function station(b,line,st){
 // catwalk, and a train of four sheaves under each rope; its number plate.
 function tower(b,line,t,n){
   const ry=atan2(-line.ox,line.od),q=new Parts(),h=t.y-t.ground,G=gauge/2,wheelG=new T.CylinderGeometry(.24,.24,.09,10).rotateZ(PI/2)
-  q.block(concrete,0,-.1,0,1.9,1,1.9,.06)
+  // The footing goes down three metres, so on a steep bank its downhill side still meets the snow.
+  q.block(concrete,0,-1.3,0,1.9,3.4,1.9,.06)
    .bar(zinc,.55,[0,0,0],[0,h-1.1,0],.36,10)
    .block(zinc,0,h-.95,0,2*G+1.6,.42,.5)
    .block(steel,0,h-.68,.42,2*G+1.4,.05,.05).block(steel,0,h-.68,-.42,2*G+1.4,.05,.05)
@@ -123,6 +124,7 @@ export class GondolaLift{
     this.shell=cabinShell()
     this.cabins=new T.InstancedMesh(this.shell,this.mat,cabins)
     this.cabins.instanceMatrix.setUsage(T.DynamicDrawUsage)
+    // Culled cabin by cabin in draw(), against the frame's own camera.
     this.cabins.frustumCulled=false
     this.cabins.castShadow=false
     this.root.add(this.cabins)
@@ -130,9 +132,28 @@ export class GondolaLift{
     this.st={}
     this.air={}
     this.reach=1e9
+    // Every cabin placed by update(): its matrix and the middle of its body.
+    this.placed=new Float32Array(cabins*16)
+    this.middle=new Float32Array(cabins*3)
+    this.n=0
+    this.ball=new T.Sphere(new T.Vector3(),2.3)
   }
   // Level 0 draws only the cabins near the camera.
-  setDetail(level){this.reach=level>0?1e9:170}
+  setDetail(level){this.reach=level>0?1e9:120}
+  // Only the cabins the camera sees (`seen`, a frustum; null: all of them).
+  // Chairlift.draw calls this from the scene's draw hook each frame.
+  draw(seen){
+    if(!this.root.visible)return
+    const m=this.cabins,ball=this.ball
+    let k=0
+    for(let i=0;i<this.n;i++){
+      if(seen&&!seen.intersectsSphere(ball.set(ball.center.fromArray(this.middle,i*3),2.3)))continue
+      m.instanceMatrix.array.set(this.placed.subarray(i*16,i*16+16),k*16)
+      k++
+    }
+    m.count=k
+    m.instanceMatrix.needsUpdate=true
+  }
   // Every cabin at the lift clock `time`; `hide` is the one the player rides (drawn from inside).
   update(time,d,air=time,hide=-1){
     const line=this.line,c=this.course,o=this.o,st=this.st
@@ -155,10 +176,12 @@ export class GondolaLift{
       o.position.set(p.x,st.y,-p.d)
       o.rotation.set(rock+.008*sin(1.7*time+i*1.3),yaw,lean,'YXZ')
       o.updateMatrix()
-      this.cabins.setMatrixAt(k++,o.matrix)
+      o.matrix.toArray(this.placed,k*16)
+      this.middle[k*3]=p.x;this.middle[k*3+1]=st.y-2.1;this.middle[k*3+2]=-p.d
+      k++
     }
-    this.cabins.count=k
-    this.cabins.instanceMatrix.needsUpdate=true
+    this.n=k
+    this.draw(null)
   }
   dispose(){this.shell.dispose();disposeTree(this.root)}
 }
