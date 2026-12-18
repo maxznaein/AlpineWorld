@@ -18,7 +18,8 @@ window.drawFrame=async function (dt=1){
  callback(window.__t)
 }
 </script>"""
-html=html.replace('<body>','<body>'+helper)
+# Only the page's own body tag: the side-by-side seats (pair.js) also have '<body>' in a string.
+html=html.replace('<body>','<body>'+helper,1)
 def env(p,engine):
  if engine=='webkit':
   path=os.environ.get('AW_WEBKIT')
