@@ -13,20 +13,70 @@ export function pilot(c,r){
   const gate=c.gates[r.index]
   return gate?clamp(atan2(gate.x-r.x,max(3,gate.d-r.d))*1.6-r.yaw*.38,-1,1):null
 }
-const cache=new Map()
-export function par(c,board){
-  const key=[c.seed,c.mode,+board,...Object.values(c.tuning),c.dayKey||''].join('.')
-  if(!cache.has(key)){
-    // Par is the clean line: the same whether or not this course has its scenery's solids (solids.js) loaded.
-    const r=spawn(c,board),u={steer:0},clean={...c,solids:null,people:null}
-    for(let i=0;i<40000&&!r.ended;i++){
+const cache=new Map(),clock=()=>performance.now()
+const parKey=(c,board)=>[c.seed,c.mode,+board,...Object.values(c.tuning),c.dayKey||''].join('.')
+// The reference ride a slice at a time: run(until) rides on until the clock
+// passes `until` and says whether it is down; done() is its result.
+export function ride(c,board){
+  // Par is the clean line: the same whether or not this course has its scenery's solids (solids.js) loaded.
+  // Copied without reading its getters: the lift plan (c.lift) costs a slice on its own and is not ridden.
+  const r=spawn(c,board),u={steer:0},clean=Object.defineProperties({},{...Object.getOwnPropertyDescriptors(c),solids:{value:null,writable:true,enumerable:true},people:{value:null,writable:true,enumerable:true}})
+  let i=0
+  return {run(until=Infinity){
+    while(i<40000&&!r.ended){
       const steer=pilot(c,r)
       u.steer=steer??0
       tick(r,clean,u,step,steer===null,undefined,classic)
+      if(++i%32===0&&clock()>until)return false
     }
-    cache.set(key,r.ended?r.result:0)
-  }
+    return true
+  },done:()=>r.ended?r.result:0}
+}
+export function par(c,board){
+  const key=parKey(c,board)
+  if(!cache.has(key)){const g=ride(c,board);g.run();cache.set(key,g.done())}
   return cache.get(key)
+}
+// Whether targets() answers without a reference ride.
+export const targetsKnown=(c,board)=>c.mode==='free'||c.mode==='park'||cache.has(parKey(c,board))
+
+// Reference rides a screen is waiting for, ridden in the background a slice
+// at a time, so no screen ever waits on one (boards.js, home.js, main.js).
+// `start()` makes the job ({run(until), done()}) when its turn comes;
+// `live()` says whether whoever asked still wants it, and a ride nobody
+// wants any more is let go. The promise has what done() gives.
+export const slice=10
+const jobs=new Map()
+let timer=0
+export function soon(key,start,live=()=>true){
+  let job=jobs.get(key)
+  if(!job)jobs.set(key,job={start,run:null,wants:[]})
+  const p=new Promise((ok,no)=>job.wants.push({live,ok,no}))
+  timer||=setTimeout(work,0)
+  return p
+}
+function work(){
+  const until=clock()+slice
+  timer=0
+  for(const [key,job] of jobs){
+    job.wants=job.wants.filter(w=>w.live())
+    if(!job.wants.length){jobs.delete(key);continue}
+    try{
+      job.run||=job.start()
+      if(!job.run.run(until))break
+      const v=job.run.done()
+      jobs.delete(key)
+      for(const w of job.wants)w.ok(v)
+    }catch(e){jobs.delete(key);for(const w of job.wants)w.no(e)}
+    if(clock()>=until)break
+  }
+  if(jobs.size)timer=setTimeout(work,20)
+}
+// par(), in the background.
+export function parSoon(c,board,live){
+  if(targetsKnown(c,board))return Promise.resolve()
+  const key=parKey(c,board)
+  return soon('par.'+key,()=>{const g=ride(c,board);return {run:g.run,done:()=>{cache.set(key,g.done())}}},live)
 }
 export const medalNames=['Gold','Silver','Bronze']
 // Gold, silver and bronze: seconds to beat, or points to reach in the park.

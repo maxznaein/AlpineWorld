@@ -5,6 +5,8 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {readFileSync} from 'node:fs'
+import {Worker} from 'node:worker_threads'
+import {availableParallelism} from 'node:os'
 import {Scene} from 'three'
 import {makeCourse,mountains} from '../src/trails.js'
 import {spawn,step,still,tick} from '../src/physics.js'
@@ -12,6 +14,7 @@ import {pilot,pilotSpeed,topAt,slopeAt} from '../src/park.js'
 import {ParkView,span} from '../src/park-view.js'
 import {targets,medal} from '../src/goals.js'
 import {jumpRun} from '../src/boards.js'
+import {shots} from '../src/audio-mix.js'
 const {PI,max,abs}=Math
 
 test('the park view builds on every park at the Studio extremes, and leaves nothing behind',()=>{
@@ -147,6 +150,24 @@ function onto(set,assist=false){
   }
   return {r,events,grind,styles:events.filter(([e])=>e==='style').map(([,v])=>v)}
 }
+// The knock against a feature used to be the deep-snow thump ('bank'); its
+// own 'jib' event had no sound at all. Both ways in are heard.
+test('brushing a rail or box, or glancing off its top, makes a sound',()=>{
+  const c=makeCourse(0,1,{},'park'),f=c.layout.features.find(f=>f.jib==='box')
+  const r=spawn(c,false),u=still(),heard=[]
+  const q=f.len/2,side=-1.2
+  r.d=f.d0+f.ed*q-f.ex*side;r.x=f.xa+f.ex*q+f.ed*side
+  r.y=r.ground=c.heightAt(r.x,r.d);r.yaw=f.dir+PI/2*.9;r.speed=3
+  for(let k=0;k<120;k++)tick(r,c,u,step,false,(e,v)=>{if(e==='jib')heard.push(shots(e,v,r))},{trickassist:true})
+  const off=onto({spin:PI+.7}).events.filter(([e])=>e==='jib').map(([e,v])=>shots(e,v,null))
+  assert.ok(heard.length&&off.length)
+  for(const list of [...heard,...off]){
+    assert.ok(list.length>=2&&list.some(s=>s[0]==='clip'))
+    for(const s of list)for(const x of s.slice(1))if(typeof x==='number')assert.ok(Number.isFinite(x)&&x>=0)
+  }
+  // A metal rail rings higher than a box.
+  assert.ok(shots('jib',{jib:'rail'})[0][3]>shots('jib',{jib:'box'})[0][3])
+})
 test('coming down onto a rail upside down or turned across it is a fall; a 180 onto it is ridden switch',()=>{
   // Upside down in a backflip: a fall, called once, and no slide.
   const flip=onto({axis:2,flip:PI,flipGoal:2*PI,picked:true})
@@ -212,3 +233,27 @@ test('park medals: plain 50-50s and straight airs never reach gold on any line, 
   }
   assert.ok(silver>=4,silver+' silver')
 })
+
+// Plain 50-50s chained close together score more than the plain estimate
+// without the combo (Tasman's Tussock at Studio pitch 80-85 gave the plain
+// pilot gold). Every park, every route, at the Studio tunings that bunch
+// the features or slow the rider, on skis and on a board: the plain pilot
+// down the large line never reaches gold. Ridden on a few threads.
+test('park medals: the plain pilot reaches gold on no park at any Studio tuning',async()=>{
+  const tunings=[{pitch:80},{pitch:85},{pitch:90},{jumps:150},{jumps:120},{pitch:85,jumps:150},{bends:50},{bends:150}]
+  const jobs=[]
+  for(let n=0;n<mountains.length;n++)for(let i=0;i<mountains[n].all.length;i++)for(const t of tunings)for(const b of [false,true])jobs.push([n,i,t,b])
+  assert.equal(jobs.length,1008)
+  const K=Math.max(2,Math.min(8,availableParallelism()))
+  const rides=(await Promise.all(Array.from({length:K},(_,k)=>new Promise((ok,no)=>{
+    const w=new Worker(new URL('./park-plain-worker.mjs',import.meta.url),{workerData:{jobs:jobs.filter((_,j)=>j%K===k),line:2}})
+    w.once('message',ok);w.once('error',no)
+  })))).flat()
+  assert.equal(rides.length,jobs.length)
+  const gold=rides.filter(([,,,,v,T])=>v>=T[0]).map(([n,i,t,b,v,T])=>`${n}-${i} ${JSON.stringify(t)} ${b?'board':'skis'} ${v} against ${T}`)
+  assert.deepEqual(gold,[])
+  // The case found: plain is no better than silver there now.
+  const tussock=rides.filter(([n,i,t])=>n===6&&i===0&&t.pitch<=85)
+  assert.ok(tussock.length===6&&tussock.every(([,,,,v,T])=>v<T[0]&&v>=T[1]),JSON.stringify(tussock))
+})
+

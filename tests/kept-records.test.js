@@ -59,3 +59,20 @@ test('reading earlier-line bests never writes or deletes a key',()=>{
   assert.equal(keptMedal(c,false,87.82),0)
   assert.deepEqual([...s.m.entries()],before)
 })
+
+// A tuned or snow-report park is judged by 2.9's own park targets (330, 200
+// and 100 points a jump on the line-1 course), not today's lower bronze: a
+// best that won nothing in 2.9 shows nothing.
+test('an earlier-line park best on a studio piste or a snow report keeps exactly the 2.9 medal',()=>{
+  // From 2.9 itself (8b4af9d goals.js on those pistes).
+  assert.equal(keptMedal(makeCourse(0,0,{pitch:125},'park'),false,480,-1),-1)
+  assert.equal(keptMedal(makeCourse(0,0,{pitch:125},'park'),false,600,-1),2)
+  assert.equal(keptMedal(makeCourse(1,1,{jumps:150},'park'),false,648,-1),-1)
+  assert.equal(keptMedal(makeCourse(1,1,{jumps:150},'park'),false,648),-1,'with today\'s medal as well (medalOf)')
+  assert.equal(keptMedal(makeCourse(1,1,{jumps:150},'park'),false,900,-1),2)
+  for(let n=0;n<mountains.length;n++)for(let r=0;r<5;r++)for(const [patch,day] of [[{pitch:125},null],[{jumps:150},null],[{},'2-1']]){
+    const old=makeCourse(n,r,patch,'park',parseDay(day),1),j=old.rolls.length+(old.kicker?2:0),c=makeCourse(n,r,patch,'park',parseDay(day))
+    const at=v=>keptMedal(c,false,v,-1),id=`${n}-${r} ${JSON.stringify(patch)} ${day}`
+    assert.deepEqual([at(j*80),at(j*100-1),at(j*100),at(j*200),at(j*330)],[-1,-1,2,1,0],id)
+  }
+})

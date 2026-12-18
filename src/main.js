@@ -36,7 +36,7 @@ import {startWork,debrief,afterDark,workFor,resumeWork} from './work.js'
 import {startLesson,moveOn,liftDone} from './lesson.js'
 import {trickCall} from './trick-view.js'
 import {touchy,keepGraphics,graphics,guardPage,askTilt} from './ios.js'
-import {store as boardStore,bestOf,keptMedal,addRun,jumpRun,askName,lineOf,keepGhosts} from './boards.js'
+import {store as boardStore,bestOf,keptMedal,medalKnown,medalSoon,addRun,jumpRun,askName,lineOf,keepGhosts} from './boards.js'
 import * as boardsView from './boards-view.js'
 
 import {seat,openPair} from './pair.js'
@@ -429,11 +429,22 @@ function closeAll(){
   redraw()
 }
 // A medal won on the earlier line stays won (boards.js keptMedal).
+// No screen waits on a reference ride: until it is ridden in the background
+// (boards.js medalSoon) the medal is left off, then medalsIn puts it in.
 function medalOf(c,mode=player.mode){
   const s=shown(c,mode),cc=c.mode===mode?c:makeCourse(c.mountain,c.route,c.tuning,mode,c.day?.day)
+  const old=!s.earlier&&lineOf(c)>1?bestOf({...cc,line:1},mode,player,read).v:0
+  if(s.v&&!medalKnown(cc,player.board,s.earlier||old>0)){medalSoon(cc,player.board,s.earlier||old>0,()=>screen==='menu'||screen==='map').then(medalsSoon,()=>{});return -1}
   if(s.earlier)return keptMedal(cc,player.board,s.v)
-  const old=lineOf(c)>1?bestOf({...cc,line:1},mode,player,read).v:0
   return old?keptMedal(cc,player.board,old,medal(cc,player.board,s.v)):medal(cc,player.board,s.v)
+}
+let medalsDue=0
+const medalsSoon=()=>{medalsDue||=setTimeout(medalsIn,0)}
+function medalsIn(){
+  medalsDue=0
+  const put=(at,m,before)=>{if(!at)return;m=m();at.querySelector('.medal')?.remove();if(m>=0)(before?at.querySelector(before):at)?.insertAdjacentHTML(before?'beforebegin':'afterbegin',ui.medalTag(m))}
+  if(screen==='menu')put($('.home .pick[data-do="map"]'),()=>medalOf(course),'em')
+  if(screen==='map')relief.courses?.forEach(c=>put($(`.course[data-do="route:${c.route}"] .pb`),()=>medalOf(c,mapChoice[2])))
 }
 // What the three home slides show (ui.home) and the Records panel behind the top bar (home.js).
 let localFree=false

@@ -14,7 +14,7 @@ import {logKey} from './roam.js'
 import {sagaKey,firstLessonPassed} from './saga.js'
 import {vento} from './career.js'
 import {icon} from './icons.js'
-import {lineNow,keptMedal,earlierLine} from './boards.js'
+import {lineNow,keptMedal,earlierLine,medalKnown,medalSoon} from './boards.js'
 
 export const slideNames=['Story','Co-op','Free ski']
 // '1' once the first ski lesson of the story has been finished. The story
@@ -105,13 +105,20 @@ export function bestNote(row){
 // The medal a record is worth. The targets come from a reference run down
 // that exact piste, which takes a moment the first time: see fillMedals.
 const medalCache=new Map()
+// The course of a row, built once for the questions asked about it in a row.
+let built=null
+const courseOf=row=>built?.row===row?built.c:(built={row,c:makeCourse(row.n,row.route,row.tuning,row.mode,parseDay(row.day))}).c
+// One set on the earlier line of the runs keeps the medal it won there (boards.js).
+const earlier=row=>(row.line||1)<lineNow()
 export function medalFor(row){
   const id=row.key+'='+row.value
-  // One set on the earlier line of the runs keeps the medal it won there (boards.js).
-  const c=()=>makeCourse(row.n,row.route,row.tuning,row.mode,parseDay(row.day))
-  if(!medalCache.has(id))medalCache.set(id,(row.line||1)<lineNow()?keptMedal(c(),row.board,row.value):medal(c(),row.board,row.value))
+  if(!medalCache.has(id))medalCache.set(id,earlier(row)?keptMedal(courseOf(row),row.board,row.value):medal(courseOf(row),row.board,row.value))
   return medalCache.get(id)
 }
+// Whether medalFor answers without a reference ride, and the rides it needs
+// in the background (boards.js medalSoon) when it does not.
+export const medalReady=row=>row.mode==='free'||medalCache.has(row.key+'='+row.value)||medalKnown(courseOf(row),row.board,earlier(row))
+export const medalLater=(row,live)=>medalSoon(courseOf(row),row.board,earlier(row),live)
 
 // The Records panel. `v` is what main.js knows: the two technique views,
 // the lift pass, the atlas, both stories and the roaming log.
@@ -141,14 +148,16 @@ export function recordsBody(rows,v){
   </div>`
 }
 // Medals are worked out a row at a time after the panel is up, so opening
-// it never waits on a reference run. Stops when the panel is closed.
+// it never waits on a reference run: a row that needs one waits for it to be
+// ridden in the background. Stops when the panel is closed.
 export function fillMedals(root,rows){
-  const total=root.querySelector('#rec-medals'),count=[0,0,0]
-  let i=0
+  const total=root.querySelector('#rec-medals'),count=[0,0,0],live=()=>!!total?.isConnected
+  let i=0,waited=-1
   const next=()=>{
-    if(!total?.isConnected)return
+    if(!live())return
     const until=Date.now()+12
     while(i<rows.length&&Date.now()<until){
+      if(waited!==i&&!medalReady(rows[i])){waited=i;medalLater(rows[i],live).then(next,next);return}
       const m=rows[i].mode==='free'?-1:medalFor(rows[i]),mark=root.querySelector('[data-best="'+i+'"] em')
       if(m>=0){
         count[m]++

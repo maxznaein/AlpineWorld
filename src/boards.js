@@ -8,7 +8,7 @@
 import {mountains,makeCourse} from './trails.js'
 import {modes} from './config.js'
 import {parseDay,hours,skies} from './day.js'
-import {medal,targets} from './goals.js'
+import {medal,par,ride,soon,parSoon,targetsKnown} from './goals.js'
 import {lineOf,recordKey} from './save.js'
 import {modes29,par29,jumps29} from './boards-29.js'
 
@@ -75,33 +75,84 @@ export function bestOf(c,mode,player,get){
 // it is worth now if that is better. A plain piste's 2.9 references are
 // frozen (boards-29.js). A studio piste or a snow report had its own: the
 // reference rider down that exact piste as 2.9 built it, which trails.js
-// still builds (line 1), so it is ridden once (goals.js par, a moment the
-// first time). `c` is the course of that mode, or any object with `mountain`
-// (or `m`), `route`, `mode` and, if not plain, `tuning` and `dayKey`.
+// still builds (line 1), so it is ridden once per device (goals.js ride)
+// and kept under aw2.ref29. A park's needs no ride: 2.9 counted its jumps.
+// `c` is the course of that mode, or any object with `mountain` (or `m`),
+// `route`, `mode` and, if not plain, `tuning` and `dayKey`.
 const better=(a,b)=>a<0?b:b<0?a:Math.min(a,b)
 const before=new Map()
-function targets29(c,board){
+// 2.9's park targets: 330, 200 and 100 points a jump, the kicker two (goals.js at 8b4af9d).
+const park29=old=>{const j=old.rolls.length+(old.kicker?2:0);return [j*330,j*200,j*100]}
+const timed29=p=>p?[p*.965,p*1.05,p*1.18]:null
+// Which 2.9 reference a best needs: [frozen targets] or {key, old()} for one to ride.
+function ref29(c,board){
   const n=c.mountain??mountains.indexOf(c.m),id=mountains[n]?.id,mode=c.mode,day=(c.dayKey||'').replace(/n$/,'')
-  if(!id)return null
+  if(!id)return [null]
   if(stockOf(n,c.tuning)&&!day){
-    if(mode==='park'){const j=jumps29[id][c.route];return j?[j*330,j*200,j*100]:null}
-    const i=modes29.indexOf(mode),p=i<0?0:par29[id][c.route]?.[i*2+(board?1:0)]
-    return p?[p*.965,p*1.05,p*1.18]:null
+    if(mode==='park'){const j=jumps29[id][c.route];return [j?[j*330,j*200,j*100]:null]}
+    const i=modes29.indexOf(mode)
+    return [timed29(i<0?0:par29[id][c.route]?.[i*2+(board?1:0)])]
   }
-  if(mode==='free'||!mountains[n].runs[c.route])return null
-  const key=[n,c.route,mode,+board,...Object.values(c.tuning||{}),day].join('.')
-  if(!before.has(key)){
+  if(mode==='free'||!mountains[n].runs[c.route])return [null]
+  return {key:[id,c.route,mode,+board,...Object.values(c.tuning||{}),day].join('.'),park:mode==='park',
     // Its own seed for goals.js's cache, which would otherwise take it for today's piste.
-    const old=makeCourse(n,c.route,c.tuning||{},mode,parseDay(day),1)
-    before.set(key,targets({...old,seed:'line1.'+old.seed},board))
-  }
-  return before.get(key)
+    // Copied without reading its getters: the lift plan (c.lift) would cost more than the slice.
+    old:()=>{const old=makeCourse(n,c.route,c.tuning||{},mode,parseDay(day),1);return Object.defineProperties({},{...Object.getOwnPropertyDescriptors(old),seed:{value:'line1.'+old.seed,writable:true,enumerable:true}})}}
 }
-export function keptMedal(c,board,value,now=medal(c,board,value)){
-  const t=value>0?targets29(c,board):null
+// The 2.9 references ridden on this device, kept so each is ridden once (a
+// best on the earlier line never changes, nor does the piste it was set on).
+// {<ref29 key>: par} under aw2.ref29, newest last, at most refMost.
+export const refKey='aw2.ref29',refMost=400
+function refRead(s,key){
+  const all=json(s,refKey),v=all&&typeof all==='object'?all[key]:undefined
+  return typeof v==='number'&&v>=0&&Number.isFinite(v)?v:undefined
+}
+function refKeep(s,key,p){
+  const all=json(s,refKey),o=all&&typeof all==='object'&&!Array.isArray(all)?all:{}
+  delete o[key];o[key]=p
+  const ks=Object.keys(o)
+  for(const k of ks.slice(0,Math.max(0,ks.length-refMost)))delete o[k]
+  put(s,refKey,o)
+}
+// undefined: it would need a ride and `ride` is false.
+function targets29(c,board,ride=true,s=store){
+  const ref=ref29(c,board)
+  if(Array.isArray(ref))return ref[0]
+  if(!before.has(ref.key)){
+    if(ref.park)before.set(ref.key,park29(ref.old()))
+    else{
+      let p=refRead(s,ref.key)
+      if(p===undefined){
+        if(!ride)return undefined
+        p=par(ref.old(),board)
+        refKeep(s,ref.key,p)
+      }
+      before.set(ref.key,timed29(p))
+    }
+  }
+  return before.get(ref.key)
+}
+export function keptMedal(c,board,value,now=medal(c,board,value),s=store){
+  const t=value>0?targets29(c,board,true,s):null
   const was=t?t.findIndex(g=>c.mode==='park'?value>=g:value<=g):-1
   return better(was,now)
 }
+// What the screens use, so that none waits on a reference ride: whether
+// keptMedal answers without one, and the ride in the background when not
+// (goals.js soon). `live()` says whether the screen still wants it.
+export const keptKnown=(c,board,s=store)=>targets29(c,board,false,s)!==undefined
+export function keptSoon(c,board,live,s=store){
+  if(keptKnown(c,board,s))return Promise.resolve()
+  const ref=ref29(c,board)
+  return soon('ref29.'+ref.key,()=>{
+    const g=ride(ref.old(),board)
+    return {run:g.run,done:()=>{const p=g.done();refKeep(s,ref.key,p);before.set(ref.key,timed29(p))}}
+  },live)
+}
+// The same for any best's medal: this line's reference (goals.js par) and,
+// for a best with one on the earlier line (`earlier`), 2.9's.
+export const medalKnown=(c,board,earlier,s=store)=>targetsKnown(c,board)&&(!earlier||keptKnown(c,board,s))
+export const medalSoon=(c,board,earlier,live,s=store)=>Promise.all([parSoon(c,board,live),earlier?keptSoon(c,board,live,s):null])
 
 // Every best key save.js writes, read back:
 // aw2.best.<mountain>.<route>.<mode>.<board>.<assist>.<7 tuning values>[.day<key>][.trick][.l<line>]

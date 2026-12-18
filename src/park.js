@@ -263,8 +263,24 @@ export function layout(c,natural,{narrow=null}={}){
   // airs, the pipe's airs by its length, the big air. Gold is 1.4 times that,
   // so on every line it wants slides, presses, spins or grabs; plain down the
   // large line is about silver (tests/park-fixes.test.js rides both).
-  const plain=max(...lines.map((L,i)=>features.filter(f=>f.line===i).reduce((s,f)=>s+kinds[f.kind].points+tricks.grindValues.metre*f.len,0)*L.mult+
-    items.filter(it=>it.line===i&&it.kind==='kicker').length*100))+6*pipe.length+300
+  // Plain 50-50s chain too (tricks.js combo). On a line whose features sit
+  // so close that a plain rider links most of them, the combo is worth more
+  // than gold's margin, so such a line is valued at 0.6 of its chained
+  // worth: a feature counts as linked when the one before it ended (a 50-50
+  // at its end, a kicker 13 m past its lip) less than 35 m up the hill.
+  // tests/park-fixes.test.js rides every park in every Studio tuning.
+  const TV=tricks.values,chained=i=>{
+    let sum=0,k=0,end=-1e9
+    for(const it of items.filter(it=>it.line===i).sort((a,b)=>a.from-b.from)){
+      const f=it.jib?it:null
+      k=(f?f.d0:it.d)-end<=35?k+1:1
+      sum+=(f?(kinds[f.kind].points+tricks.grindValues.metre*f.len)*lines[i].mult:it.kind==='kicker'?100:0)*min(TV.comboMax,1+TV.combo*(k-1))
+      end=f?f.d1:it.kind==='kicker'?it.d+13:it.to
+    }
+    return sum
+  }
+  const plain=max(...lines.map((L,i)=>max(features.filter(f=>f.line===i).reduce((s,f)=>s+kinds[f.kind].points+tricks.grindValues.metre*f.len,0)*L.mult+
+    items.filter(it=>it.line===i&&it.kind==='kicker').length*100,.6*chained(i))))+6*pipe.length+300
   P.plain=round(plain)
   P.jumps=max(1,round(1.4*plain/330)-(K?2:0))
   return P
