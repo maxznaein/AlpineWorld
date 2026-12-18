@@ -36,6 +36,21 @@ export function cabinShell(){
   return b.geo()
 }
 
+// Cabin body colours [main, second livery] per resort.
+export const liveries={vento:[red,'#f4f1ea'],arolla:['#1f5fbf',red],kestrel:['#2a7d6f','#f0b323'],asahi:['#f4f1ea',red],lumiere:['#f0b323','#1f5fbf'],
+  boreal:['#8a1f2c','#d8dde2'],tasman:['#1f5fbf','#f4f1ea'],cairn:['#2a7d6f',red],condor:[orange,'#253647']}
+// The shell's red body panels take the cabin's own colour (instanceColor); every other part keeps its paint.
+function cabinPaint(){
+  const mat=new T.MeshLambertMaterial({vertexColors:true})
+  mat.onBeforeCompile=s=>{
+    s.vertexShader=s.vertexShader.replace('#include <color_vertex>',`#include <color_vertex>
+#ifdef USE_INSTANCING_COLOR
+  vColor.rgb=color.r>.5&&color.g<.08&&color.b<.05?instanceColor.rgb:color.rgb;
+#endif`)
+  }
+  mat.customProgramCacheKey=()=>'cabinpaint'
+  return mat
+}
 // The station at one end of the line: a level deck on a concrete pad, a
 // platform on each side, the bullwheel under a snow-loaded roof, rails
 // round it for the cabins, and a portal over the mouth.
@@ -122,7 +137,11 @@ export class GondolaLift{
     this.static=b.mesh(this.root,this.mat)
     this.static.castShadow=false
     this.shell=cabinShell()
-    this.cabins=new T.InstancedMesh(this.shell,this.mat,cabins)
+    // Each resort paints its cabins its own colour, with every fourth one in a second livery.
+    const [base,accent]=liveries[c.m.id]||liveries.vento
+    this.paint=Array.from({length:cabins},(_,i)=>new T.Color(i%4===3?accent:base))
+    this.cabins=new T.InstancedMesh(this.shell,cabinPaint(),cabins)
+    this.cabins.instanceColor=new T.InstancedBufferAttribute(new Float32Array(cabins*3),3).setUsage(T.DynamicDrawUsage)
     this.cabins.instanceMatrix.setUsage(T.DynamicDrawUsage)
     // Culled cabin by cabin in draw(), against the frame's own camera.
     this.cabins.frustumCulled=false
@@ -135,6 +154,7 @@ export class GondolaLift{
     // Every cabin placed by update(): its matrix and the middle of its body.
     this.placed=new Float32Array(cabins*16)
     this.middle=new Float32Array(cabins*3)
+    this.which=new Uint8Array(cabins)
     this.n=0
     this.ball=new T.Sphere(new T.Vector3(),2.3)
   }
@@ -149,10 +169,11 @@ export class GondolaLift{
     for(let i=0;i<this.n;i++){
       if(seen&&!seen.intersectsSphere(ball.set(ball.center.fromArray(this.middle,i*3),2.3)))continue
       m.instanceMatrix.array.set(this.placed.subarray(i*16,i*16+16),k*16)
+      m.setColorAt(k,this.paint[this.which[i]])
       k++
     }
     m.count=k
-    m.instanceMatrix.needsUpdate=true
+    m.instanceMatrix.needsUpdate=m.instanceColor.needsUpdate=true
   }
   // Every cabin at the lift clock `time`; `hide` is the one the player rides (drawn from inside).
   update(time,d,air=time,hide=-1){
@@ -178,6 +199,7 @@ export class GondolaLift{
       o.updateMatrix()
       o.matrix.toArray(this.placed,k*16)
       this.middle[k*3]=p.x;this.middle[k*3+1]=st.y-2.1;this.middle[k*3+2]=-p.d
+      this.which[k]=i
       k++
     }
     this.n=k

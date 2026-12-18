@@ -16,7 +16,7 @@ function loadLook(board){
 }
 export function loadPrefs(){
   const s=read('settings',{}),def={
-    quality:'high',camera:'follow',sound:true,controls:true,snow:true,assist:false,ghost:true,learn:true,auto:true,lefty:false,tilt:false,skis:false,
+    fps:false,quality:'high',camera:'follow',sound:true,controls:true,snow:true,assist:false,ghost:true,learn:true,auto:true,lefty:false,tilt:false,skis:false,
     calm:matchMedia('(prefers-reduced-motion: reduce)').matches,
     trickassist:false,
     // Split from the assist in 2.9: no bank or ice falls, lenient lift
@@ -35,10 +35,11 @@ export function loadPrefs(){
   }
   // Story conversations play as cut scenes unless switched off (cutscene.js).
   def.scenes=s.scenes!==false
-  if(['high','ultra','eco'].includes(s.quality))def.quality=s.quality
+  if(['high','medium','ultra','eco'].includes(s.quality))def.quality=s.quality
   // Where automatic graphics settled last time on this device.
   if(Number.isInteger(s.rung)&&s.rung>=1&&s.rung<=5)def.rung=s.rung
   if(['eyes','wide','follow'].includes(s.camera))def.camera=s.camera
+  def.volume=Number.isFinite(s.volume)?Math.max(0,Math.min(1,s.volume)):1
   return def
 }
 export function loadPlayer(){

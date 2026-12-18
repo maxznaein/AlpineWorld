@@ -1,3 +1,4 @@
+import {batch,person,flush} from './crowd-rig.js'
 import * as T from 'three'
 import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js'
 import {vec,group,Parts,put,disposeTree,canvasTexture,PI} from './mesh.js'
@@ -5,7 +6,7 @@ import {clamp,smooth,random,towLine} from './trails.js'
 import {dragKind} from './lifts.js'
 import {towBar} from './stance.js'
 import {GondolaLift} from './gondola-view.js'
-import {Crowd,folkMaterials,folkMesh,passengers,keys,jackets,hash} from './folk.js'
+import {Crowd,folkMaterials,folkMesh,palette,passengers,keys,jackets,hash} from './folk.js'
 import {liftPlan,radius,sag} from './lift-plan.js'
 
 const blue='#1763d6',steel='#415768',dark='#1e2d3e',snow='#eef6ff',orange='#ed5421',zinc='#98a4ae',plate='#f4c417',black='#15181c',timber='#6c4232'
@@ -423,7 +424,10 @@ export class Chairlift{
     // chair carries (look.w) and keeps the steel. The bar is its own draw so
     // it can come down; on the lightest level it stays down in the frame.
     this.folk=folkMaterials()
-    const people=()=>passengers(),seated=g=>{const m=mergeGeometries([frame(),...g,people()],false);m.setAttribute('look',new T.InstancedBufferAttribute(new Float32Array(n*4),4).setUsage(T.DynamicDrawUsage));return m}
+    const seated=g=>{const m=mergeGeometries([frame(),...g],false);m.setAttribute('look',new T.InstancedBufferAttribute(new Float32Array(n*4),4).setUsage(T.DynamicDrawUsage));return m}
+    this.people=[false,true].map(f=>batch(this.root,3,f,3*n,palette))
+    this.seatMatrix=new T.Matrix4()
+    this.seatLook=[0,0,0,15]
     this.full=seated([])
     this.lite=seated([restraint().translate(...hinge)])
     this.frames=inst(this.full,this.folk.mat)
@@ -519,11 +523,14 @@ export class Chairlift{
   // so it also decides what casts a shadow: a chair just out of view casts none.
   draw(cam){
     const seen=cam?this.frustum.setFromProjectionMatrix(this.pv.multiplyMatrices(cam.projectionMatrix,cam.matrixWorldInverse)):null
+    this.crowd.eye=cam?.position
     this.crowd.draw(seen)
     this.gondola.draw(seen)
     if(!this.root.visible)return
     const {frames,bars}=this,look=frames.geometry.attributes.look,ball=this.ball
     let k=0
+    for(const m of this.people)m.count=0
+    let budget=[3,9,15][this.crowd.level]
     ball.radius=3.6
     for(const [i,ch] of this.chairs.entries()){
       this.riderAt[i]=-1
@@ -534,8 +541,18 @@ export class Chairlift{
       bars.setMatrixAt(k,ch.bar)
       // The chair the player rides keeps its frame and bar but not its passengers.
       look.setXYZW(k,ch.look[0],ch.look[1],ch.look[2],this.seats[i].shown?ch.mask:0)
+      if(this.seats[i].shown)for(let j=0;j<3;j++){
+        if(!(ch.mask&(1<<j)))continue
+        const near=budget>0&&cam&&cam.position.distanceTo(ch.at)<[15,32,48][this.crowd.level]
+        if(near)budget--
+        const id=i*3+j,l=this.seatLook
+        l[0]=(ch.look[0]+j*3)%10;l[1]=(ch.look[1]+id)%10;l[2]=12+(id%4)
+        const m=this.seatMatrix.makeTranslation([-.72,.06,.77][j],-2.45,0).premultiply(ch.frame)
+        person(this.people[near?1:0],m,l,this.crowd.time*(1.85+.08*j)+id*2.45,0,0,0)
+      }
       this.riderAt[i]=k++
     }
+    flush(this.people)
     for(const m of [frames,bars])m.instanceMatrix.needsUpdate=true
     frames.count=bars.count=k
     look.needsUpdate=true

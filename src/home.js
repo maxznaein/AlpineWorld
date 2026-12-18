@@ -257,7 +257,7 @@ function watchPads(){
     const was=held
     held=now
     // Only a fresh press counts, and only on the bare home screen.
-    if(document.body.dataset.screen!=='menu'||document.querySelector('#pop')?.childElementCount||!track())return
+    if(document.getElementById('pair')||document.body.dataset.screen!=='menu'||document.querySelector('#pop')?.childElementCount||!track())return
     if(now.left&&!was.left)go('prev','main')
     else if(now.right&&!was.right)go('next','main')
     else if(now.play&&!was.play)mainOf(at??0)?.click()

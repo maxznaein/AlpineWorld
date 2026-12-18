@@ -139,13 +139,13 @@ test('netting catches softly and holds; only a very fast hit straight in is a fa
   const brush=drive({...net,a:Math.PI/2,hx:20,x:body-.1,d:40},20,0,{ticks:200})
   assert.ok(brush.falls.length===0&&brush.r.speed>15)
 })
-test('people only make the rider stumble',()=>{
+test('a slow brush with a person staggers, a hard hit crashes',()=>{
   for(const speed of [3,15,30]){
     const people=()=>[{x:-9,d:-66,s:1,i:3}]
     const {r,falls,events}=drive({kind:'pole',x:-9,d:-60,r:.06,h:1},speed,0,{people})
-    assert.equal(falls.length,0)
+    assert.equal(falls.length,speed>8?1:0)
     assert.deepEqual(events.filter(e=>e==='person'),['person'])
-    assert.ok(r.wobble>0&&r.speed<speed)
+    assert.ok((speed>8||r.wobble>0)&&r.speed<speed)
   }
 })
 test('the crowd query is the drawn crowd at that time and detail',()=>{

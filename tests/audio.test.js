@@ -258,3 +258,24 @@ test('muted during a run, unmuted on the menu: the ride\'s snow and wind do not 
   s.set(false);s.update(rider({speed:28}),true);s.set(true);s.update(rider({speed:28}),true)
   assert.ok(L().hiss.g.gain.value>.05)
 })
+
+test('helmet wind follows relative motion through a turn without changing ski speed',()=>{
+  const mix=(x,z,yaw=0)=>ride(rider({yaw}),{wind:{speed:10,x,z}})
+  const tail=mix(0,-1),cross=mix(1,0),head=mix(0,1)
+  assert.ok(tail.wind[0]<cross.wind[0]&&cross.wind[0]<head.wind[0])
+  assert.ok(tail.wind[1]<cross.wind[1]&&cross.wind[1]<head.wind[1])
+  assert.equal(mix(1,0,Math.PI/2).wind[0],tail.wind[0])
+  assert.deepEqual(tail.hiss,head.hiss)
+  assert.equal(ride(null,{action:false,wind:{x:0,z:1,speed:20}}).wind[0],.01)
+})
+test('crust crackles under pressure, quiets on a repeat line and stops in air',()=>{
+  const mix=o=>ride(rider({crust:1,slip:0,press:1,load:2.4,...o}),{temp:-15})
+  const dry=mix({})
+  assert.ok(dry.scrape[0]>mix({load:1,press:0}).scrape[0])
+  assert.ok(dry.scrape[0]>mix({packed:1}).scrape[0])
+  assert.ok(dry.carve[1]>mix({crust:0}).carve[1])
+  for(const o of [{wet:1},{speed:0},{contact:false}]){
+    assert.equal(mix(o).scrape[0],0)
+    assert.equal(mix(o).squeak[0],0)
+  }
+})

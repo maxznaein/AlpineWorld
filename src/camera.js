@@ -103,9 +103,16 @@ export function chase(s,r,c,aspect,dt){
     const trunks=c.solids?.view||c.trees
     if(trunks?.length){
       x+=glide(s,m,'dodge',dodge(trunks,x,-z,.9,s.trunks??=new Map()),12,dt)
+      // Limit sudden reversals in the avoidance spring. The final clearance
+      // pass can still move the camera further if solid geometry requires it.
+      if(dt>0&&m.lastX!=null){
+        const step=dt*34+abs(r.x-m.lastRider)
+        x=clamp(x,m.lastX-step,m.lastX+step)
+      }
       // and if a trunk still comes too close, step out of it there and then.
       x+=dodge(trunks,x,-z,.35,s.trunkSides??=new Map())
     }
+    m.lastX=x;m.lastRider=r.x
     const reach=hypot(r.x-x,r.d+z),floor=c.heightAt(x,-z)
     const h=(far?3.32:2.16)+k*.28
     const absorbed=c.moguls?r.bump*c.moguls.height*.74:0

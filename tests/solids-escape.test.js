@@ -20,17 +20,19 @@ const withDocument=f=>{
   try{return f()}finally{globalThis.document=had}
 }
 
-test('behind a net, pressing toward the piste at walking pace: the rider ducks under it and gets out',()=>{
+test('behind a net, pressing toward the piste at walking pace: nets stay solid and recovery resets uphill',()=>{
   const c=flat();c.solids=colliders(c,[{kind:'net',x:-8.68,d:30,hx:20,hz:.07,a:Math.PI/2,h:1.86}])
   const r={x:-9.2,d:30,y:0,yaw:Math.PI/2,speed:.45,down:0,wobble:0,collision:0,contact:true,touch:-1}
-  let ducked=false
+  let resets=0
   for(let i=0;i<120*20;i++){
     r.speed=.45;r.yaw=Math.PI/2
     r.x+=Math.sin(r.yaw)*r.speed/120
-    hitSolids(r,c,1/120,()=>{},()=>{})
-    ducked||=r.duck>0
+    hitSolids(r,c,1/120,e=>{if(e==='reposition')resets++},()=>{})
+    assert.ok(!r.duck&&!r.through)
+    assert.ok(!contact(c.solids[0],r.x,r.d,.399))
+    if(!resets)assert.ok(r.x<-8.68)
   }
-  assert.ok(ducked)
+  assert.equal(resets,1)
   assert.ok(r.x>-8.68+.4,`still behind the net at x ${r.x}`)
 })
 

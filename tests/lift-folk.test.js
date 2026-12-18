@@ -184,3 +184,8 @@ test('after dark the lifts are closed: no public, empty chairs and hangers; Bore
   assert.ok(seated>0)
   lift.dispose()
 })
+test('every resort paints its gondola cabins its own colour',async()=>{
+  const {liveries}=await import('../src/gondola-view.js')
+  for(const id of mountains.map(m=>m.id))assert.ok(liveries[id]?.length===2,`${id} has a gondola livery`)
+  assert.equal(new Set(mountains.map(m=>liveries[m.id].join())).size,mountains.length,'no two resorts share a livery')
+})

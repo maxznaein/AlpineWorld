@@ -1,4 +1,5 @@
 import './compat.js'
+import {exportGame,importGame} from './backup.js'
 import {Session,roomForm,lobby,standings,invitation,inviteCode} from './network.js'
 import {decodeState,startOffset} from './race-protocol.js'
 import {roles,checkpoint,liveTask,goal} from './resort.js'
@@ -38,9 +39,22 @@ import {touchy,keepGraphics,graphics,guardPage,askTilt} from './ios.js'
 import {store as boardStore,bestOf,keptMedal,addRun,jumpRun,askName,lineOf,keepGhosts} from './boards.js'
 import * as boardsView from './boards-view.js'
 
+import {seat,openPair} from './pair.js'
+window.alpineShell=document.querySelector('main').outerHTML
 const $=s=>document.querySelector(s)
 const view=$('#view'),pop=$('#pop'),loading=$('#loading'),canvas=$('#game'),notice=$('#toast')
-const player=loadPlayer(),prefs=player.prefs,project=new Project(),sound=new MountainSound(prefs.sound)
+const player=seat?.player??loadPlayer(),prefs=player.prefs,project=new Project(),sound=new MountainSound(prefs.sound)
+if(seat){
+  if(seat.i)player.board=!player.board
+  if(!prefs.auto)prefs.rung=prefs.quality==='eco'?4:2
+  Object.assign(prefs,{localSeat:seat.i+1,auto:true,quality:prefs.rung>=4?'eco':'medium',learn:false,ghost:false,tilt:false})
+  player.mode='free'
+}
+sound.volume=prefs.volume
+const meter=document.createElement('output')
+meter.id='meter'
+document.body.append(meter)
+let fpsSince=0,frames=0
 const tour=createTour(atlasPeaks,{getItem:key=>localStorage.getItem(key),setItem:(key,value)=>localStorage.setItem(key,value)})
 // Two stories on one engine. The Story button opens Fall Line; One winter at Vento is a link away.
 const books={saga:createSaga({getItem:key=>localStorage.getItem(key),setItem:(key,value)=>localStorage.setItem(key,value)}),vento:createCareer({getItem:key=>localStorage.getItem(key),setItem:(key,value)=>localStorage.setItem(key,value)})}
@@ -49,8 +63,8 @@ let career=books.saga
 const film=new Film()
 const thump=(name,value)=>sound.event(name,value)
 // Automatic graphics starts where it settled last time, or from a guess at the device.
-const autoRung=()=>firstRung({touch:touchy(),saved:prefs.rung})
-const governor=createGovernor(prefs.auto?{start:autoRung(),best:1}:{start:rungOf[prefs.quality],best:rungOf[prefs.quality]})
+const autoRung=()=>seat?(seat.player.prefs.rung>=4?4:2):firstRung({touch:touchy(),saved:prefs.rung})
+const governor=createGovernor(prefs.auto?{start:autoRung(),best:seat?autoRung():1}:{start:rungOf[prefs.quality],best:rungOf[prefs.quality]})
 const technique=createTechnique({getItem:key=>localStorage.getItem(key),setItem:(key,value)=>localStorage.setItem(key,value)})
 const pass=createPass({getItem:key=>localStorage.getItem(key),setItem:(key,value)=>localStorage.setItem(key,value)},mountains)
 let chapter=null,outcome=null,landings=0,liftNext='restart',leap=null
@@ -422,7 +436,8 @@ function medalOf(c,mode=player.mode){
   return old?keptMedal(cc,player.board,old,medal(cc,player.board,s.v)):medal(cc,player.board,s.v)
 }
 // What the three home slides show (ui.home) and the Records panel behind the top bar (home.js).
-const homeInfo=()=>({slide:slideAt(),open:freeSkiOpen(),online:!!window.ALPINE_WORKSPACE,room:read('room','')||read('resort',''),book:career.book.id,saga:books.saga.view(),vento:books.vento.view(),tour:tour.view(),pass:pass.view()})
+let localFree=false
+const homeInfo=()=>({slide:slideAt(),open:localFree||freeSkiOpen(),online:!!window.ALPINE_WORKSPACE,room:read('room','')||read('resort',''),book:career.book.id,saga:books.saga.view(),vento:books.vento.view(),tour:tour.view(),pass:pass.view()})
 function records(){
   const rows=bests()
   overlay(ui.modal('Records',recordsBody(rows,{...homeInfo(),skis:technique.view(false),snowboard:technique.view(true),roam:roam.totals()}),'settings'))
@@ -442,7 +457,7 @@ function keepGhost(key,trace){
   if(write('ghost.'+key,trace))write('ghosts',list)
 }
 let pace=null
-function save(){savePlayer(session?{...player,...soloSelection}:away?{...player,n:away[0],r:away[1],mode:away[2],day:away[3]}:player)}
+function save(){if(seat)return;savePlayer(session?{...player,...soloSelection}:away?{...player,n:away[0],r:away[1],mode:away[2],day:away[3]}:player)}
 async function menu(refresh=false){
   if(session)refresh=true
   leaveRoom()
@@ -501,9 +516,9 @@ function mapView(fresh=true){
   }
 }
 function gear(fresh=true){
-  if(fresh){setScreen('edit');world.view('edit')}
+  if(fresh){world.faceView=false;setScreen('edit');world.view('edit')}
   const offset=$('.palettes')?.scrollTop||0
-  view.innerHTML=ui.editor(player.board,look())
+  view.innerHTML=ui.editor(player.board,look(),world.faceView)
   $('.palettes').scrollTop=offset
   draggable($('#turn'),dx=>{world.angle+=dx*.016;redraw()})
   redraw()
@@ -563,6 +578,7 @@ function event(name,value){
   if(name==='bank')message('Deep snow','',.72)
   if(name==='jib')message('Clipped the '+value.name.toLowerCase(),'',.9)
   if(name==='work')message(value.text,value.level,value.seconds)
+  if(name==='reposition')message('Back on the piste · Clear of obstacles','',2)
   if(name==='tree')message('Tree!','bad',1.1)
   if(name==='trap')message('Speed trap   '+Math.round(value*3.6)+' km/h','good',1.6)
   if(name==='fall')message(rider.ice>.4?'Lost the edge on ice':'Down','bad',1.1)
@@ -573,6 +589,11 @@ function event(name,value){
   if(name==='style'&&leap&&rider){const said=leap.land(rider,value);if(said)message(said,'good',2.4)}
 }
 function end(){
+  if(seat){
+    seat.done=true
+    view.innerHTML='<div style="position:absolute;inset:40% 0;text-align:center;color:white;background:#112b40cc;padding:18px">Finished · '+rider.time.toFixed(1)+' s<br>Waiting for partner</div>'
+    return
+  }
   if(session){
     if(session.room.resort){
       session.finalWork=checkpoint(work)
@@ -655,6 +676,11 @@ function start(inStory=false){
   // A better picture is only tried between runs, never in the middle of one.
   if(prefs.auto&&governor.rest()!==world.rung)keepRung()
   rider=spawn(course,player.board)
+  if(seat){
+    seat.r=rider
+    rider.x=seat.i?1.2:-1.2
+    rider.y=rider.ground=course.heightAt(rider.x,0)
+  }
   const resort=session?.room?.resort
   if(session){
     rider.x=startOffset(session.room)
@@ -787,6 +813,14 @@ function refreshChoices(){
 }
 function action(str){
   const [key,a,b]=str.split(':')
+  if(key==='pair'){if(!$('#pair'))openPair(player);return}
+  if(seat&&['quit','back'].includes(key)){seat.exit();return}
+  if(!seat&&key==='export-game'){
+    try{save();exportGame()}catch{toast('Browser storage is unavailable.')}
+    return
+  }
+  if(!seat&&key==='import-game'){importGame(toast);return}
+  if(key==='snapshot'){takePhoto();return}
   if(key==='reload'){location.reload();return}
   if(busy)return
   if(roamAction(key,a))return
@@ -816,7 +850,7 @@ function action(str){
       }
       session?.send(key==='launch'?'start':key,{ready:!session.me().ready}).catch(e=>toast(e.message));break
     case 'slide':if(screen==='menu')slideTo(a,document.activeElement?.closest?.('[role=tab]')?'tab':document.activeElement?.closest?.('.slide')?'main':'');break
-    case 'free-open':openFreeSki();if(screen==='menu'){drawMenu();$('#slide-2 [data-main]')?.focus({preventScroll:true})}break
+    case 'free-open':localFree=true;openFreeSki();if(screen==='menu'){drawMenu();$('#slide-2 [data-main]')?.focus({preventScroll:true})}break
     case 'records':if(!session)records();break
     case 'boards':case 'bd':case 'name':case 'name-save':case 'name-skip':boardsView.act(key,a,b,{pop,dialogs,overlay,close,course,mode:player.mode,board:player.board});break
     case 'story':story();break
@@ -852,6 +886,7 @@ function action(str){
     case 'close':close();break
     case 'end-map':case 'map':leaveCareer();mapView();break
     case 'edit':gear();break
+    case 'portrait':world.faceView=!world.faceView;gear(false);break
     case 'quit':case 'back':leaveCareer();menu();break
     case 'sport':
       if(player.board!==!!+a){
@@ -883,7 +918,8 @@ function action(str){
     case 'cam':prefs.camera=a;syncSettings();save();refreshChoices();break
     case 'quality':
       prefs.auto=a==='auto'
-      if(prefs.auto)governor.set(autoRung(),1)
+      if(seat){prefs.quality=a;prefs.auto=true;governor.set(a==='eco'?4:2,a==='eco'?4:2)}
+      else if(prefs.auto)governor.set(autoRung(),1)
       else{prefs.quality=a;governor.set(rungOf[a],rungOf[a])}
       syncSettings();save();refreshChoices();break
   }
@@ -907,6 +943,12 @@ function hotkey(e){
   if(command){e.preventDefault();action(command)}
 }
 function frame(t){
+  if(document.getElementById('pair')){last=t;return}
+  meter.hidden=!prefs.fps||freeze
+  if(prefs.fps&&++frames&&t-fpsSince>=750){
+    meter.textContent=Math.round(frames*1000/(t-fpsSince))+' FPS'
+    frames=0;fpsSince=t
+  }
   governor.beat(t)
   if(graphics.lost)return
   sound.scene(world,screen)
@@ -920,6 +962,10 @@ function frame(t){
   dirty=false
   if(screen==='map'){
     relief.render($('#relief'),mapChoice[1])
+    return
+  }
+  if(seat?.done){
+    if(seat.other.done&&!seat.results){seat.results=true;view.firstElementChild.innerHTML='Both home · '+Math.max(seat.r.time,seat.other.r.time).toFixed(1)+' s'}
     return
   }
   if(ready()){
@@ -945,6 +991,7 @@ function frame(t){
     if(rider.ended)end()
   }
   if(session?.room?.starts&&screen==='ride'){world.guests(session, rider);raceLabels()}
+  if(seat&&rider&&seat.other.r)world.partner(seat.other,rider)
   world.frame(freeze?0:delta,rider,freeze)
   // Frames that come slowly cost picture, not smoothness.
   // The home screen is drawn every other frame on purpose, so its gaps count for less.
@@ -964,7 +1011,13 @@ async function boot(){
     if(control&&!control.disabled)action(control.dataset.do)
   })
   document.addEventListener('keydown',hotkey)
-  window.addEventListener('blur',pause)
+  if(!seat)window.addEventListener('blur',pause)
+  else for(const type of ['keydown','keyup'])window.addEventListener(type,seat.send,true)
+  document.addEventListener('input',e=>{
+    if(e.target.id!=='mixVolume')return
+    sound.volume=prefs.volume=e.target.value/100
+    sound.set(prefs.sound);save()
+  })
   document.addEventListener('visibilitychange',()=>{if(document.hidden)pause();resetClock()})
   keepGraphics(canvas,{lost:()=>{pause();toast('Restoring graphics…',9000)},back:()=>{world?.resize();resetClock();redraw();toast('Graphics restored',1200)},fail:()=>fail('The graphics device paused. Reload to continue.')})
   guardPage(document,{tilt:()=>prefs.tilt,off:tiltOff})
@@ -976,7 +1029,19 @@ async function boot(){
     syncSettings()
     await project.sync()
     await menu()
-    if(prefs.told)toast('Steering is manual now. Turn on Steering assist in Settings if you want help.'+(bests().some(r=>r.assist)?' Your earlier bests, medals and ghosts are kept with it on.':''),7000)
+    if(seat){
+      Object.assign(seat,{win:window,pause,release(){
+        runAbort?.abort()
+        sound.ctx?.close()
+        world.renderer.dispose()
+        world.renderer.forceContextLoss()
+      },start(){
+        seat.done=seat.results=false
+        start()
+      }})
+      seat.ready()
+    }
+    if(!seat&&prefs.told)toast('Steering is manual now. Turn on Steering assist in Settings if you want help.'+(bests().some(r=>r.assist)?' Your earlier bests, medals and ghosts are kept with it on.':''),7000)
     // An invite link opens the code box filled in. Joining is still a tap.
     if(window.ALPINE_WORKSPACE&&inviteCode()&&!busy)onlineForm(inviteCode())
     requestAnimationFrame(loop)
@@ -1016,3 +1081,25 @@ if(__TEST__)window.testGame={simulateStory(){
 // Scripted checks click through the story; testGame.film.held=false brings the scenes back.
 if(__TEST__){window.testGame.film=film;film.held=true}
 boot()
+
+// Re-render the frozen scene immediately before export. WebGL can discard
+// the framebuffer as soon as the frame is presented.
+function takePhoto(){
+  const cam=world.camera,base=cam.clone()
+  const tools=document.createElement('div')
+  tools.style='position:fixed;bottom:6%;left:50%;transform:translateX(-50%);display:flex;gap:8px;align-items:center;background:#102339ee;color:white;border-radius:24px;padding:12px;z-index:900'
+  tools.innerHTML='<label>Zoom <input aria-label="Photo zoom" type="range" min="1" max="3" step=".05" value="1"></label><a download="AlpineWorld.png" style="color:white">Save</a><button style="color:white">Close</button>'
+  pop.hidden=true;view.hidden=true
+  document.body.append(tools)
+  const draw=()=>{cam.zoom=+tools.querySelector('input').value;cam.updateProjectionMatrix();world.renderer.render(world.scene,cam)}
+  tools.oninput=draw
+  tools.querySelector('a').onclick=e=>{draw();e.currentTarget.href=canvas.toDataURL()}
+  function leave(){
+    document.removeEventListener('keydown',esc,true)
+    cam.copy(base);tools.remove();pop.hidden=false;view.hidden=false;redraw()
+  }
+  function esc(e){if(e.key==='Escape'){e.stopImmediatePropagation();leave()}}
+  tools.querySelector('button').onclick=leave
+  document.addEventListener('keydown',esc,true)
+  draw()
+}
