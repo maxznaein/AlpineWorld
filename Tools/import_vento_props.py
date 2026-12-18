@@ -93,4 +93,23 @@ for f in files:
     size = box.max - box.min
     unreal.log('VENTO_PROP_UE %s tris=%d size_cm=(%.0f, %.0f, %.0f) minz=%.1f slots=%s missing=%s' % (
         name, mesh.get_num_triangles(0), size.x, size.y, size.z, box.min.z, ','.join(slots), ','.join(missing) or '-'))
-unreal.log('VENTO_PROPS_OK meshes=%d materials=%d' % (len(files), len(materials)))
+
+# Trees have a low-poly *_LOD1.fbx: also attach it as LOD 1 of the full tree (the forest uses instanced trees).
+# The StaticMeshEditorSubsystem is None in a commandlet, so the older library is the fallback.
+sme = unreal.get_editor_subsystem(unreal.StaticMeshEditorSubsystem) or unreal.EditorStaticMeshLibrary
+lods = 0
+for f in files:
+    name = os.path.splitext(f)[0]
+    if not name.endswith('_LOD1'):
+        continue
+    base = unreal.load_asset(MESH_DIR + '/' + name[:-5])
+    try:
+        index = sme.import_lod(base, 1, os.path.join(SRC, f))
+    except Exception as err:  # report and keep going; the separate LOD1 mesh asset still exists
+        unreal.log_warning('VENTO_PROP_LOD %s failed: %s' % (name, str(err)[:160]))
+        continue
+    eal.save_asset(MESH_DIR + '/' + name[:-5])
+    lods += 1 if index == 1 else 0
+    unreal.log('VENTO_PROP_LOD %s -> %s lod_index=%d lods=%d lod1_tris=%d' % (
+        name, name[:-5], index, base.get_num_lods(), base.get_num_triangles(1) if base.get_num_lods() > 1 else -1))
+unreal.log('VENTO_PROPS_OK meshes=%d materials=%d lod1_attached=%d' % (len(files), len(materials), lods))

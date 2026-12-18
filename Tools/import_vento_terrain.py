@@ -41,11 +41,20 @@ def import_mesh(name):
         sm.set_editor_property(k, v)
     task = unreal.AssetImportTask()
     for k, v in (('filename', os.path.join(SRC, name + '.fbx')), ('destination_path', VENTO), ('destination_name', name),
-                 ('replace_existing', True), ('automated', True), ('save', True), ('options', ui)):
+                 ('replace_existing', True), ('automated', True), ('save', False), ('options', ui)):
         task.set_editor_property(k, v)
     tools.import_asset_tasks([task])
     mesh = unreal.load_asset(VENTO + '/' + name)
     assert mesh, name + ' import failed'
+    # Saving waited on the async distance-field build of this 844k-triangle mesh, and the PC reset twice there.
+    # No distance field for the terrain (scale 0 skips it); the strip and props keep theirs.
+    # The subsystem is None in a commandlet (its module is not loaded); the older library does the same job.
+    sme = unreal.get_editor_subsystem(unreal.StaticMeshEditorSubsystem) or unreal.EditorStaticMeshLibrary
+    bs =sme.get_lod_build_settings(mesh, 0)
+    for k, v in (('distance_field_resolution_scale', 0.0), ('generate_distance_field_as_if_two_sided', False),
+                 ('build_reversed_index_buffer', False)):
+        bs.set_editor_property(k, v)
+    sme.set_lod_build_settings(mesh, 0, bs)
     mesh.get_editor_property('body_setup').set_editor_property('collision_trace_flag', unreal.CollisionTraceFlag.CTF_USE_COMPLEX_AS_SIMPLE)
     eal.save_asset(VENTO + '/' + name)
     box = mesh.get_bounding_box()
