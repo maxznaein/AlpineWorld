@@ -914,13 +914,15 @@ function frame(t){
       dt=Math.min(delta,Math.max(0,-countdown))
     }
     accumulator+=dt
-    while(accumulator>=step&&!rider.ended){
+    while(accumulator>=step&&rider&&!rider.ended){
       if(work)work.tick(rider,course,runControls.input,step,prefs.assist,event,prefs)
       else tick(rider,course,runControls.input,step,prefs.assist,event,prefs)
       tally?.tick(rider)
       if(brief)cut(rider,course,brief,thump)
       accumulator-=step
     }
+    // Leaving the run from inside a step (quit right after Skip) drops the rider.
+    if(!rider)return
     if(rider.cut)view.classList.add('blackout')
     updateHUD()
     sound.wind=world.fx?.air;sound.temp=course.m.temp
