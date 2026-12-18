@@ -1,0 +1,8 @@
+C:\AlpineWorld\Unreal\Tools\make_vento_textures.py:76: DeprecationWarning: 'Material.use_nodes' is expected to be removed in Blender 6.0
+  self.mat.use_nodes=True
+Error   : EXCEPTION_ACCESS_VIOLATION
+Address : 0x00007FF94ED2C49D
+Module  : embree4.dll
+Thread  : 0000a950
+Blender 5.3.1 (hash 6dba84d904e6 built 2026-12-08 02:50:58)
+Writing: C:\Users\Max\AppData\Local\Temp\blender.crash.txt

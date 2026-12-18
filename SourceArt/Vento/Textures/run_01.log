@@ -1,0 +1,7 @@
+Traceback (most recent call last):
+  File "C:\AlpineWorld\Unreal\Tools\make_vento_textures.py", line 42, in <module>
+    raise RuntimeError('Could not enforce performance-core affinity FFFF')
+RuntimeError: Could not enforce performance-core affinity FFFF
+Blender 5.3.1 (hash 6dba84d904e6 built 2026-12-08 02:50:58)
+
+Blender quit
