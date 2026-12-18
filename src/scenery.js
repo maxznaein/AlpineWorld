@@ -7,9 +7,9 @@ import {Forest,plantings} from './forest.js'
 import {rocks} from './alpine.js'
 import {cable,dragLine} from './chairlift.js'
 import {people,fixed} from './people.js'
-import {keepClear,folkAt} from './folk.js'
+import {keepClear,folkAt,onHill} from './folk.js'
 import {colliders,shape,contact} from './solids.js'
-import {Signage,poleColor,poleTop,solidsOf} from './signage.js'
+import {Signage,poleColor,poleTop,solidsOf,arch} from './signage.js'
 import {gondolaClear} from './gondola.js'
 const {abs,min,max,cos,sin,round}=Math
 const posts='#ff451c',netRed='#e3261c',padYellow='#f4c417',navy='#122336',wood='#6c4232',snow='#edf3ff',slate='#495967',iron='#253647',glass='#283c4e',lamp='#ffcf80'
@@ -365,8 +365,17 @@ export function outward(keep,x,d,f,s){
 // A line of netting starts out at the deep-snow bank, as nets are hung
 // from the trees, so nobody rides in behind one from above. Its lower end
 // stays open: whoever jumps it can ride out at the bottom.
-function wrapped(c,run){
-  const d=run[0].d-12,x=c.center(d)+Math.sign(run[0].x-c.center(run[0].d))*(c.half(d)+3.95)
+// Where another line of netting on the same side already stands in the 12 m
+// above (the same bend netted on from the section before, a fence by a
+// bend), it carries on from that line's lowest post there instead: a
+// diagonal from the bank across that line would close a pocket, open
+// uphill and shut below, that a rider behind the netting cannot leave.
+function wrapped(c,run,others=[]){
+  const s=Math.sign(run[0].x-c.center(run[0].d))
+  let from=null
+  for(const o of others)if(o!==run)for(const p of o)if(p.d<run[0].d-.5&&p.d>=run[0].d-12&&Math.sign(p.x-c.center(p.d))===s&&!(from?.d>=p.d))from=p
+  if(from)return [{x:from.x,d:from.d,y:from.y},...run]
+  const d=run[0].d-12,x=c.center(d)+s*(c.half(d)+3.95)
   return [{x,d,y:c.heightAt(x,d)},...run]
 }
 // How far a chalet reaches across the run from its centre (3.5 by 3.45 m, turned .29).
@@ -382,8 +391,10 @@ function onPiste(c,o,s){
 // drift apart. One rng in the order the scenery always drew it.
 export function sceneryPlan(c,keep=keepClear(c)){
   const rng=random(c.seed),drag=dragLine(c),sections=[]
+  let before=[]
   for(let d=-28;d<c.length+230;d+=90){
-    const q={d,poles:[],lamps:[],net:null,bends:bendEdges(c,d,d+90).map(run=>wrapped(c,run)),rocks:[],gantry:false,chalets:[]}
+    const bends=bendEdges(c,d,d+90)
+    const q={d,poles:[],lamps:[],net:null,bends:[],rocks:[],gantry:false,chalets:[]}
     for(let i=0;i<5;i++){
       const u=d+18*i+4
       if(u<8||u>c.length-15)continue
@@ -393,6 +404,7 @@ export function sceneryPlan(c,keep=keepClear(c)){
       if(u<4)continue
       for(const s of [-1,1])q.lamps.push({x:c.center(u)+s*(c.half(u)+.54),d:u,s})
     }
+    let fence=null
     if(d>0&&d<c.length-80&&rng()<.69){
       const s=rng()>.42?1:-1
       const run=[]
@@ -400,8 +412,13 @@ export function sceneryPlan(c,keep=keepClear(c)){
         const u=d+3.3*i,x=c.center(u)+s*(c.half(u)+.68)
         run.push({x,d:u,y:c.heightAt(x,u)})
       }
-      q.net=wrapped(c,run).map(p=>({x:p.x,y:p.y,z:-p.d}))
+      fence=run
     }
+    // Each line starts at the bank or from a line above it (wrapped()).
+    const lines=[...before,...bends,...fence?[fence]:[]]
+    q.bends=bends.map(run=>wrapped(c,run,lines))
+    if(fence)q.net=wrapped(c,fence,lines).map(p=>({x:p.x,y:p.y,z:-p.d}))
+    before=lines.slice(before.length)
     for(let i=0;i<12;i++){
       const u=d+rng()*90,s=(i%2?1:-1),out=rng()
       if(u<5)continue
@@ -434,7 +451,8 @@ export function sceneryPlan(c,keep=keepClear(c)){
       let x=c.center(u)+s*(c.half(u)+1+chaletReach*scale)
       // Where the run bends under it, further out until no corner reaches the piste.
       for(let k=0;k<40&&onPiste(c,chaletBox(x,u,scale),s);k++)x+=s*.25
-      q.chalets.push({x,d:u,y:c.heightAt(x,u)-.2,scale})
+      // Not on a gondola station or up into the cabins passing over (gondola.js): corners and all.
+      if(!gondolaClear(c,x,u,6.5*scale,5*scale))q.chalets.push({x,d:u,y:c.heightAt(x,u)-.2,scale})
     }
     sections.push(q)
   }
@@ -474,9 +492,11 @@ export function propsOf(c,plan=sceneryPlan(c),trees=plantings(c,clearOf(c,plan))
   return out
 }
 // What the forest keeps out of: the bottom station and people (folk.js
-// keepClear) and every rigid prop of the plan.
+// keepClear), every rigid prop of the plan and the start arch, posts and
+// truss (signage.js), so no edge spruce grows through it.
 export function clearOf(c,plan,keep=keepClear(c)){
-  return {...keep,solids:standing(c,plan).filter(p=>p.kind!=='person'&&p.kind!=='pole').map(shape)}
+  const a=arch(c),gate=[...a.posts.map(p=>({kind:'sign',x:p.x,d:p.d,r:p.r,h:a.top-p.y})),{kind:'sign',x:a.x,d:a.d,hx:a.w,hz:.3,h:a.top-a.g}]
+  return {...keep,solids:standing(c,plan).filter(p=>p.kind!=='person'&&p.kind!=='pole').concat(gate).map(shape)}
 }
 function standing(c,plan){
   const out=[]
@@ -655,11 +675,24 @@ export class Lift{
     }
     this.sample=sample
     this.cross=cross
-    // Who is on the hill near d, at the clock and detail the crowd is drawn with (solids.js).
+    // Who is on the hill near d (solids.js), everyone whatever the detail
+    // (the crowd draws all those near the camera). The skiers and the walker
+    // go by the run clock the rider ticks with: the same people at the same
+    // run time on every device and every attempt; update() puts the drawn
+    // crowd on that clock. The drag-lift queue keeps to its hangers.
     this.course=c
-    c.people=this.people=(d0,d1)=>folkAt(c,this.t||0,d0,d1,this.chairs.crowd.level)
+    const crowd=this.chairs.crowd.plan
+    c.people=this.people=(d0,d1,run)=>{
+      const t=this.t||0
+      if(run==null)return folkAt(c,t,d0,d1,2,crowd.shift||0)
+      this.run=run
+      return folkAt(c,t,d0,d1,2,run+onHill-t)
+    }
   }
   update(t,d,air=t,scene=null){
+    // A tick since the last frame: the skiers on the piste are where the
+    // rider met them. Between runs they carry on from there.
+    if(this.run!==this.ran){this.ran=this.run;this.chairs.crowd.plan.shift=this.run+onHill-t}
     this.t=t
     this.chairs.update(t,d,air,scene)
     this.root.visible=d<100
