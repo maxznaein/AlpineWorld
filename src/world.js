@@ -6,6 +6,7 @@ import {Atmosphere,loadSceneAssets,clearOldRanges,SnowField} from './alpine.js'
 import {Scenery,Lift} from './scenery.js'
 import {SnowFX} from './powder.js'
 import {Rider} from './rider.js'
+import {towBar} from './stance.js'
 import {spawn} from './physics.js'
 import {ghostState} from './goals.js'
 import {rungs,rungOf} from './governor.js'
@@ -326,20 +327,25 @@ export class World {
       tow.v+=(-11.6*(tow.lag-rest)-1.7*tow.v+.6*Math.sin((d1-s)*2.1)*Math.sin(time*3.1))*h
       tow.lag+=tow.v*h
     }
-    drag.pull=this.liftDone?null:{i:this.liftSeat,lag:tow.lag}
-    const d=d1-s+tow.lag-.2,x=at(d)+drag.sheave,y=track(d),lean=pitch(d)
+    // As the spring takes up, the rider settles back behind the grip with the
+    // bar's pole leaning forward into one hand (chairlift.js DragLift); on a
+    // T-bar, to one side of its shank.
+    tow.t=(tow.t||0)+dt
+    const hold=smooth(0,.7,tow.t),beside=drag.kind==='tbar'?(this.liftSeat%2?-.36:.36)*hold:0
+    const d=d1-s+tow.lag+towBar.back*smooth(3,9,s),x=at(d)+drag.sheave+beside,y=track(d),lean=pitch(d)
+    drag.pull=this.liftDone?null:{i:this.liftSeat,lag:tow.lag,hold,figure:hero.root,x:beside}
     const r={...this.idle,d,x,y,ground:y,speed:2.4}
     this.field.update(d-150)
     this.scenery.update(d-150,false,this.wind,this.quality)
     this.sky.update(time,r,false)
-    this.lift.update(this.liftClock,d,this.wind)
     hero.root.visible=true
     const eyes=this.cameraMode==='eyes'
     hero.firstPerson(eyes)
     // Leaning back a touch against the pull, swaying with the rope.
     hero.root.position.set(x,y+.012+.025*Math.max(0,-tow.v),-d)
     hero.root.rotation.set(lean-.04-.05*tow.v,Math.PI+.05*sin(time*.7),.015*sin(time*1.3),'YXZ')
-    hero.pose(time,null,'menu')
+    hero.pose(time,{x:beside},'tow')
+    this.lift.update(this.liftClock,d,this.wind)
     cam.up.set(0,1,0)
     if(eyes){
       // Helmet view: up the track past the hanger, the ruts at your feet.

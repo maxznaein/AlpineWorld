@@ -1,7 +1,7 @@
 import * as T from 'three'
 import {vec,PI,TAU,Parts,group,put,loft,disposeTree} from './mesh.js'
 import {clamp,mix,smooth} from './trails.js'
-import {read,feet} from './stance.js'
+import {read,feet,towBar,towGrip} from './stance.js'
 
 export const colors={
   jacket:[['Ember','#ff5016'],['Glacier','#209cde'],['Patrol','#ee2440'],['Spruce','#037567'],['Citron','#c3ed19'],['Aubergine','#763ebc'],['Chalk','#eeeae7'],['Carbon','#243040']],
@@ -526,6 +526,8 @@ export class Rider {
   }
   pose(time,state=null,mode='menu'){
     const riding=mode==='ride', r=riding?state:null,board=this.board
+    // On a drag lift (`state` {x}: the pole that far across): sat back a little against the bar, one hand on its pole.
+    const tow=mode==='tow'?this.towing??={grip:vec(),hand:1}:null
     // The feet come from stance.js, the same numbers the tracks are laid from.
     const k=read(r,this.k,board)
     k.board=board
@@ -568,6 +570,7 @@ export class Rider {
     // chest and the hands, eased in by how far down the rider is.
     const fall=k.crash,down=fall?fall.on:0
     if(down)hips.lerp(t5.fromArray(fall.hip),down)
+    if(tow){hips.y-=.05;hips.z+=.06}
     const stanceYaw=mix(board?-1.37+.082*lean:lean*.238+transfer*.045-.5*skew,0,sit)
     const pelvisRight=hipLine.set(1,0,0).applyQuaternion(axisY(stanceYaw))
     const pelvisPitch=board?.014*transfer-.045*lean:-.048*lean
@@ -629,20 +632,26 @@ export class Rider {
     const shoulderCounter=board?-1.18+.20*lean-.132*transfer:.267*lean+.075*transfer
     const torsoAngle=mix(shoulderCounter+skew*(board?.57:.82)+(riding?.32*airborneTurn:board?.056+.057*quiet:-.077+.038*quiet)+.56*rev,0,sit)
     const bodyPitch=mix((board?.181:.161)+speed*(board?.18:.264)+tuck*(board?.18:.74)+.107*land+.097*brake+.07*hockey+.115*prepare+.044*mass+.116*air+.088*stroke*plant
-      -.15*toe+.06*heel+(board?.3:.36)*grab+wobble*(.11*shake-.17)-(board?.1:.3)*fallen,.04,sit)
+      -.15*toe+.06*heel+(board?.3:.36)*grab+wobble*(.11*shake-.17)-(board?.1:.3)*fallen,.04,sit)-(tow?.12:0)
     // Rotate around the fall line as well as the athlete's local waist.
     // This preserves a counter-rotated chest above the downhill ski.
     this.body.position.copy(hips)
     this.body.quaternion.setFromAxisAngle(axisZ,sideBend*(1-sit))
       .multiply(axisY(torsoAngle,bodyPitch))
     if(down)this.body.quaternion.slerp(fallBody.setFromAxisAngle(axisZ,fall.torso[1]).multiply(axisY(fall.torso[2],fall.torso[0])),down)
-    const watch=riding?-(r.gaze||0)-.11*transfer+.49*skew:.55+.15*sin(time*.69)
+    const watch=riding?-(r.gaze||0)-.11*transfer+.49*skew:tow?.1*sin(time*.41):.55+.15*sin(time*.69)
     const aim=board?(reversed<0?-1.18:.95)+watch*.57-.17*lean:mix(watch-.21*lean,1.04,rev)
     // The head stays level to look down the hill, and drops to spot a landing.
     this.head.rotation.set(bodyPitch*(.83+.18*tuck)-(riding?.067:.021)+.023*quiet-.3*anticipate,mode==='edit'?(board?.89:.11):clamp(mix(aim,board?.4:0,sit),-1.23,1.23),-.65*sideBend*(1-sit),'YXZ')
     if(down)this.head.rotation.x=mix(this.head.rotation.x,fall.head,down)
     const torsoRight=chestRight.set(1,0,0).applyQuaternion(this.body.quaternion)
     const torsoFront=chestFront.set(0,0,-1).applyQuaternion(this.body.quaternion)
+    if(tow){
+      // The hand whose shoulder is nearer the pole holds it; a skier's other hand carries both poles.
+      tow.grip.fromArray(towGrip(state?.x||0))
+      const reach=s=>t4.set(.19*s,.443,.011).applyQuaternion(this.body.quaternion).add(hips).distanceTo(tow.grip)
+      tow.hand=reach(1)<=reach(-1)?1:-1
+    }
     for(const part of this.parts){
       const {s,glove,pole,leg,arm,ankle,offset,bend,footRight}=part
       const hip=part.hip.copy(hips).add(offset)
@@ -715,6 +724,7 @@ export class Rider {
       }
       // Sat on a chair, the hands rest on the thighs.
       if(sit)palm.lerp(t4.set(.2*s,.1,-.3).add(hips),sit)
+      if(tow)palm.copy(s===tow.hand?tow.grip:t4.set(.3*s,.9+.012*breathe,-.16))
       palm.y=max(.072,palm.y)
       const delta=t4.copy(palm).sub(shoulder)
       // Short of full reach unless the hand is on a grab or on the snow, so the elbow always shows.
@@ -726,7 +736,8 @@ export class Rider {
       flex(arm,palm,elbow,shoulder,torsoRight)
       // The glove follows the forearm, with its grip turned along the pole.
       const grip=t4.copy(torsoFront)
-      if(pole){
+      if(tow&&s===tow.hand)grip.set(0,cos(towBar.tilt),-sin(towBar.tilt))
+      else if(pole){
         pole.position.copy(palm)
         const poleY=clamp((palm.y+.018)/1.20,.16,.997)
         const trail=Math.acos(poleY)
@@ -739,6 +750,12 @@ export class Rider {
       }
       const wrist=t1.copy(elbow).sub(palm).normalize(),across=t2.crossVectors(wrist,grip).normalize()
       glove.quaternion.setFromRotationMatrix(basis.makeBasis(across,wrist,t3.crossVectors(across,wrist)))
+    }
+    // The holding hand's ski pole goes into the other hand, beside its own.
+    if(tow&&!board){
+      const held=this.parts[tow.hand>0?1:0].pole,free=this.parts[tow.hand>0?0:1].pole
+      held.position.copy(free.position).addScaledVector(torsoFront,.02)
+      held.rotation.copy(free.rotation);held.rotation.y+=.1*tow.hand
     }
     this.fallen(r,fall,down)
   }
