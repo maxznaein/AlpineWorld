@@ -54,3 +54,20 @@ test('normal impact decides graze or crash for each fixed obstacle and for peopl
   }
  }
 })
+
+test('a save carries the 2.10 leaderboards, jump boards, the name and line-2 records',()=>{
+ const keys={'aw2.top.vento.5.race.0':'[{"v":70,"n":"Max"}]','aw2.jumps.vento.1':'[{"h":3.2,"n":"Max"}]','aw2.name':'"Max"',
+  'aw2.best.vento.1.race.0.0.19.100.100.100.100.100.100.l2':'64.5','aw2.best.vento.1.park.0.0.19.100.100.100.100.100.100.trick.l2':'3400'}
+ const from=new Map(Object.entries(keys)),to=new Map([['aw2.top.vento.5.race.0','[]'],['aw2.name','"Old"']])
+ const st=m=>({get length(){return m.size},key:i=>Array.from(m.keys())[i],getItem:k=>m.get(k)??null,setItem:(k,v)=>m.set(k,v),removeItem:k=>m.delete(k)})
+ const json=JSON.stringify(snapshot(st(from)))
+ assert.deepEqual(Object.keys(decode(json).data).sort(),Object.keys(keys).sort())
+ restore(st(to),json)
+ for(const [k,v] of Object.entries(keys))assert.equal(to.get(k),v,k)
+})
+
+import {readFileSync} from 'node:fs'
+test('a side-by-side seat keeps nothing on the device, the Highest Jump board included',()=>{
+ const main=readFileSync(new URL('../src/main.js',import.meta.url),'utf8')
+ assert.match(main,/leap=seat\|\|session\|\|/)
+})

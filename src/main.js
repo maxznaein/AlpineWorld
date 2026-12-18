@@ -703,8 +703,9 @@ function start(inStory=false){
   work=startLesson(brief,course,rider,player.board)||startWork(resort?workFor(session.me().role):brief?.work||duty,course,rider,resort?.seed)
   world.setWork(work)
   rider.quickup=work?.kind==='lesson'
-  // The biggest air of the run, for the Highest Jump board. Not in a cab or behind the sled.
-  leap=session||['groom','rescue'].includes(work?.kind)?null:jumpRun(boardStore,{c:course,board:player.board})
+  // The biggest air of the run, for the Highest Jump board. Not in a cab or behind the sled,
+  // and not in a side-by-side seat (that play keeps nothing on the device).
+  leap=seat||session||['groom','rescue'].includes(work?.kind)?null:jumpRun(boardStore,{c:course,board:player.board})
   const saved=prefs.ghost&&!session&&course.mode!=='park'&&course.mode!=='free'?read('ghost.'+recordKey(course,player.mode,player)):null
   pace=validTrace(saved)?{trace:saved,i:0,owed:penalty*Math.max(0,Math.round(((record(course)||0)-(saved.length-1)/10)/penalty))}:null
   world.setGhost(pace?.trace,player.board,look())
