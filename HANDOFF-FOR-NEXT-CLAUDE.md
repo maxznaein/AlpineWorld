@@ -28,7 +28,7 @@ Max's rules: implement, don't just plan. Report only verified facts. No spending
 4. **Tests and build (Web):**
    - Run 1 (CRLF checkout): 455 tests, 454 pass, 1 fail. The failure was the compat test, which expects `main.js` to start with an LF line. Fixed by switching the repo to LF.
    - Run 2 (LF): Node v24.20.0 crashed with a V8 internal fatal error ("Check failed … kFixedFrameSizeAboveFp", exit 0xC0000005) after 419 passes and 0 failures. This is an engine bug, not a test failure.
-   - Run 3 was still running when this file was committed; its result is unknown. Rerun `npm test` in `C:\AlpineWorld\Web`.
+   - Run 3: the same V8 fatal error, after 358 passes and 0 failures. It crashes at a different point each time, so it's a Node v24.20.0 engine crash, not one test. Next: install another Node 24 LTS patch, or run `node --test --test-isolation=none` on the test files in batches.
    - `npm run build` succeeds: `build/AlpineWorld.html` is 9,963,321 bytes, with 14 assets and 1245 KB of game code.
 
 ## In progress / not done
