@@ -150,6 +150,17 @@ export function makeCourse(mountain = 0, route = 0, patch = {}, mode = 'race', d
   for(let d=183+rng()*50; d<length-90; d+=202+rng()*95){
     rolls.push({d, x: (rng()-.5)*width*.85, size: (1.03+.21*k)*(.93+rng()*.34)*tuning.jumps/100*(downhill?1.3:1)})
   }
+  // A roll is a lip that takes the weight off the skis, as on the 2.9 runs,
+  // where the slope below always fell away faster than the lip rose (its
+  // steepest rise is .129 per metre of size): on a reshaped run's gentler
+  // stretches, and on a hump of its own, it is kept that low, so it does not
+  // throw a rider at 50 km/h. Jumps turned up past 100 (the studio, the
+  // resort's park line) ask for kickers, and get the full size.
+  if(own&&tuning.jumps<=100)for(const roll of rolls){
+    let g=1
+    for(let u=-14;u<=4;u+=3)g=Math.min(g,(middle(roll.d+u-3)-middle(roll.d+u+3))/6)
+    roll.size=Math.min(roll.size,Math.max(.3,(g-.07)/.129)*tuning.jumps/100*(downhill?1.3:1))
+  }
   if(moguls)rolls.length=0
   // Cross: sets of rollers to pump or double, between the banked turns.
   const waves = []

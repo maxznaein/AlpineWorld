@@ -46,7 +46,7 @@ export const levelFor=steep=>steep<=limits.green?'green':steep<=limits.blue?'blu
 //           ['ramp',u0,u1,k]       steepening steadily over the edge (a rollover)
 //  height   ['roll',u0,u1,λ,h]     rollers λ apart, h high
 //           ['bump',u,len,h]       one hump (a dam crest, a lip, a bridge)
-//           ['debris',u0,u1,h]     an uneven field of humps
+//           ['debris',u0,u1,h]     an uneven field of humps, 22-46 m long (no kicker among them)
 //  line     ['s',u0,waves,λ,amp]   S-bends; ['z',u0,u1,legs,deg,ease] zigzags
 //           ['x',u0,u1,dx,ease]    a traverse or dogleg; ['arc',u0,u1,dx] one sweep out and back
 //           ['bend',u0,u1,f]       the mountain's meander times f
@@ -71,13 +71,13 @@ const runs=[
   [{shape:'boulevard',level:'blue',g:.158,roll:.35,half:17,bend:.2,f:[['arc',.55,.95,34],['p',.78,.96,-.4]],sec:[[.05,'Lookout'],[.24,'The Mile'],[.78,'Sundown Flats']]},
    {shape:'rollers',level:'red',g:.27,roll:.45,half:10.5,bend:.8,f:[['roll',.3,.72,60,2.2],['cut',.06,.94,2.4,0]],sec:[[.1,'Cedar Gate'],[.2,'Old Giant'],[.32,'Roller Coaster']]},
    {shape:'bowl',level:'black',g:.33,roll:.5,half:11.5,bend:.7,f:[['bump',.19,34,1.8],['w',.24,.58,36,70],['p',.22,.46,.45],['rim',.2,.62,16,0],['w',.63,.71,7.5,40],['cut',.63,.71,5,0],['powder',.24,.58,.6]],sec:[[.19,'Cornice Lip'],[.3,'The Bowl'],[.62,'Den Exit']]},
-   {shape:'avalanche path',level:'itinerary',g:.385,roll:.45,half:10,bend:.1,f:[['w',.14,.5,7,50],['p',.12,.55,.28],['debris',.68,.88,1.4],['bend',.6,1,3]],sec:[[.08,'Start Zone'],[.3,'The Track'],[.68,'Debris Fan']]},
+   {shape:'avalanche path',level:'itinerary',g:.385,roll:.45,half:10,bend:.1,f:[['w',.14,.5,7,50],['p',.12,.55,.28],['debris',.68,.88,1],['bend',.6,1,3]],sec:[[.08,'Start Zone'],[.3,'The Track'],[.68,'Debris Fan']]},
    {shape:'creek road',level:'green',g:.141,roll:.03,half:10,bend:.4,f:[['s',.12,3,300,10],['drop',.08,.92,3.5,-1],['p',.48,.53,-.15]],sec:[[.1,'Split Rail'],[.48,'Trestle'],[.78,'Homestead']]}],
   // Asahi
   [{shape:'lane',level:'green',g:.143,roll:.03,half:13,bend:.5,f:[['s',.04,3,200,6]],sec:[[.1,'Lantern Bend'],[.4,'Birch Hall'],[.78,'Village Gate']]},
    {shape:'mounds',level:'blue',g:.165,roll:.5,half:15,bend:.8,f:[['roll',.12,.86,70,1.3],['rough',.12,.86,.12],['powder',.1,.9,.35]],sec:[[.1,'Monster Field'],[.45,'Rime Hut'],[.62,'Mounds']]},
    {shape:'doglegs',level:'black',g:.32,roll:.5,half:11.5,bend:.45,f:[['x',.21,.28,32,40],['p',.28,.37,.65],['p',.45,.55,-.5],['x',.65,.72,-32,40],['p',.72,.8,.6]],sec:[[.2,'First Dogleg'],[.45,'Steam Pool'],[.65,'Fox Turn']]},
-   {shape:'wind ridge',level:'itinerary',g:.37,roll:.55,half:10,bend:.55,f:[['w',.06,.4,6.5,50],['p',.1,.5,.2],['drop',.06,.6,12,1],['wall',.06,.6,4,-1],['crust',.06,.6,.8],['rough',.6,.92,.35],['w',.62,.92,12,50],['powder',.6,.92,.8]],sec:[[.08,'Wind Lip'],[.4,'Radar'],[.62,'Pillow Field']]},
+   {shape:'wind ridge',level:'itinerary',g:.37,roll:.55,half:10,bend:.55,f:[['w',.06,.4,6.5,50],['p',.1,.5,.2],['drop',.06,.6,12,1],['wall',.06,.6,4,-1],['crust',.06,.6,.8],['rough',.6,.92,.14],['w',.62,.92,12,50],['powder',.6,.92,.8]],sec:[[.08,'Wind Lip'],[.4,'Radar'],[.62,'Pillow Field']]},
    {shape:'snow corridor',level:'green',g:.143,roll:.03,half:10,bend:.5,f:[['cut',.28,.66,6,0],['s',.7,1,260,9]],sec:[[.28,'Snow Walls'],[.55,'Fire Ladder'],[.76,'Village Road']]}],
   // Lumière
   [{shape:'hummocks',level:'green',g:.136,roll:.03,half:16,bend:.7,f:[['roll',.14,.86,30,.42],['w',.2,.86,18,60]],sec:[[.08,'Pasture'],[.4,'Alpage'],[.6,'Dewdrop Rollers']]},
@@ -186,7 +186,7 @@ export function layers(n,r,length,o){
   // Heights: rollers, humps, debris. Whole waves, so each is zero at both ends.
   each('roll',([,u0,u1,l,h])=>{const a=at(u0),m=Math.floor((at(u1)-a)/l);for(let i=Math.ceil(a);i<=a+m*l;i++)lift[i]+=h*.5*(1-Math.cos((i-a)*2*Math.PI/l))})
   each('bump',([,u,len,h])=>{const a=at(u);for(let i=Math.ceil(a);i<=a+len;i++)lift[i]+=h*.5*(1-Math.cos((i-a)*2*Math.PI/len))})
-  each('debris',([,u0,u1,h])=>{let a=at(u0);while(a<at(u1)-20){const l=14+rng()*22,k=h*(.45+rng()*.75);for(let i=Math.ceil(a);i<=a+l;i++)lift[i]+=k*.5*(1-Math.cos((i-a)*2*Math.PI/l));a+=l+rng()*12}})
+  each('debris',([,u0,u1,h])=>{let a=at(u0);while(a<at(u1)-20){const l=22+rng()*24,k=h*(.45+rng()*.75);for(let i=Math.ceil(a);i<=a+l;i++)lift[i]+=k*.5*(1-Math.cos((i-a)*2*Math.PI/l));a+=l+rng()*12}})
   // The line across: slopes integrated (traverses, doglegs, zigzags) plus shapes.
   const slope=new Float64Array(N+1),X=new Float64Array(N+1),M=new Float64Array(N+1).fill(1)
   each('x',([,u0,u1,dx,ease=40])=>{
