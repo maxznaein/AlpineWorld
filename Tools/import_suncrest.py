@@ -44,8 +44,15 @@ for a in eas.get_all_level_actors():
     if a.get_actor_label() == 'Suncrest_Strip' or a.get_actor_label().startswith('Gate_'):
         eas.destroy_actor(a)
 
-strip = eas.spawn_actor_from_object(mesh, unreal.Vector(0, 0, 0))
-strip.set_actor_label('Suncrest_Strip')
+def spawn_mesh(static_mesh, loc, label):
+    # UE 5.9: spawn_actor_from_object returns None in a commandlet, so spawn the class and assign the mesh.
+    a = eas.spawn_actor_from_class(unreal.StaticMeshActor, loc)
+    assert a, 'spawn failed for ' + label
+    a.static_mesh_component.set_static_mesh(static_mesh)
+    a.set_actor_label(label)
+    return a
+
+strip = spawn_mesh(mesh, unreal.Vector(0, 0, 0), 'Suncrest_Strip')
 snow = unreal.load_asset(ROOT + '/Materials/M_Snow')
 strip.static_mesh_component.set_material(0, snow)
 
@@ -56,8 +63,7 @@ assert len(gates) == 15, '%d gates' % len(gates)
 for g in gates:
     x, y, z, half = (float(g[k]) for k in ('X', 'Y', 'Z', 'HalfWidth'))
     for side, dy in (('L', -half), ('R', half)):
-        p = eas.spawn_actor_from_object(pole, unreal.Vector(x, y + dy, z + 90))
-        p.set_actor_label('Gate_%s_%s' % (g['Name'], side))
+        p = spawn_mesh(pole, unreal.Vector(x, y + dy, z + 90), 'Gate_%s_%s' % (g['Name'], side))
         p.set_actor_scale3d(unreal.Vector(0.05, 0.05, 1.8))
 
 assert les.save_current_level(), 'save failed'

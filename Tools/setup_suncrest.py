@@ -33,8 +33,13 @@ if not eal.does_asset_exist(ROOT + '/UI/WBP_RunHUD'):
 les = unreal.get_editor_subsystem(unreal.LevelEditorSubsystem)
 eas = unreal.get_editor_subsystem(unreal.EditorActorSubsystem)
 if eal.does_asset_exist(MAP):
-    eal.delete_asset(MAP)
-assert les.new_level(MAP), 'new_level failed'
+    # UE 5.9: delete_asset + new_level on the same path fails in a commandlet
+    # ("An asset already exists at this location"), so reuse the map and clear it.
+    assert les.load_level(MAP), 'load_level failed'
+    for a in eas.get_all_level_actors():
+        eas.destroy_actor(a)  # returns False for WorldSettings and other fixed actors
+else:
+    assert les.new_level(MAP), 'new_level failed'
 
 def spawn(cls, label, loc=(0, 0, 0), rot=(0, 0, 0)):
     a = eas.spawn_actor_from_class(cls, unreal.Vector(*loc), unreal.Rotator(*rot))
