@@ -15,6 +15,13 @@ Max's rules: implement, don't just plan. Report only verified facts. No spending
 - This is not an Unreal or project fault. Windows event log, last 30 days: 7 blue screens (0x1E, 0x3B ×2, 0xFC, 0xEF, 0x7E, 0x50; two of them today at 16:02 and 16:49, before the editor was ever opened), 9 unexpected resets, 3 × WHEA id 19 "Processor Core, internal parity error, APIC ID 32" (20 Nov, 29 Nov, 18 Dec). Today 38 application crashes, mostly 0xc0000005 in system processes (MsMpEng ×30, SearchIndexer ×4, dwm, TiWorker, powershell). The earlier Node V8 crashes fit the same pattern.
 - Hardware state: i7-14700K on microcode 0x129, ASUS ROG STRIX Z790-H GAMING WIFI BIOS 2503 (July 2024). RAM kit Corsair CMP32GX5M2B6000C30 (rated 6000 MHz) is running at 6200 MHz.
 - RAM use is not the cause: 13.3 GB of 31.7 GB used after boot, no process above 2 GB. `asus_framework` commits 4.4 GB but holds only about 0.2 GB in RAM.
+- Retests at 17:17–17:40, BIOS still unchanged (2503, microcode 0x129, RAM 6200 MHz), at Max's request:
+  - Editor with 5 shader workers and the APIC-32 core excluded: no PC reset, but `Assertion failed: Index>=0 && Index<NumBits` (BitArray.h, in ShaderCompilerCommon).
+  - The editor relaunched itself twice: `Assertion failed: IsLockedOnCurrentThread()` (AssetRegistry), then a hang: 3 ShaderCompileWorkers at 100% CPU for 15+ min on WorldGridMaterial shaders ("No shader compile worker state change in 900.02 seconds").
+  - Editor launched with `start /affinity FFF0000` (E-cores only; the affinity was not confirmed before it died): `EXCEPTION_ACCESS_VIOLATION` 4 s after shader compile started.
+  - Five launches, five different failures in unrelated subsystems: not a deterministic engine or project bug.
+  - Unreal-independent check (12 Python processes each re-hashing a fixed 1 GB block for 90 s): 2316 passes, 0 mismatches, but during it Windows logged another WHEA id 19 "Processor Core, internal parity error, APIC ID 32" (17:39:42), and MsMpEng and Razer Central crashed.
+  - The editor crash reporter restarts the editor with the same command line after a crash; check for a leftover UnrealEditor.exe before relaunching.
 - Fix (Max, in BIOS): update the BIOS to the current version (newer Intel microcode), load "Intel Default Settings", set RAM to the 6000 MHz XMP profile or lower. Then re-test. If WHEA id 19 on APIC ID 32 continues, the CPU is likely degraded (Intel warranty case).
 - Both headless scripts ran fine before this (short, light load). `git fsck` and `git lfs fsck` are clean on Unreal; `git fsck` is clean on Web.
 
