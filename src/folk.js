@@ -166,7 +166,7 @@ function ease(u,e=.12){
 // operator in the hut.
 export function folkPlan(c,closed=!!c.m.dark){
   const rng=random(c.seed*13+29),list=[],open=!closed&&openModes.includes(c.mode)
-  const top=24,bottom=c.length-18,span=bottom-top,{nodes}=cable(c),line=dragLine(c)
+  const top=24,bottom=c.length-18,span=bottom-top,{nodes,side}=cable(c),line=dragLine(c)
   if(open){
     // Singles, pairs and threes, each with their own turn size, rhythm and speed.
     for(let g=0;g<15;g++){
@@ -198,12 +198,13 @@ export function folkPlan(c,closed=!!c.m.dark){
         look:[jackets[Math.floor(rng()*10)],Math.floor(rng()*10),pantsOf[Math.floor(rng()*6)],rng()<.5?15:7],scale:1})
     }
   }
-  // Someone walking between the ticket hut and the queue with skis on the shoulder.
+  // Someone walking between the ticket hut and the queue with skis on the
+  // shoulder, outside the bottom station on the lift's side (lift-plan.js).
   const low=nodes.at(-1)
-  if(!closed)list.push({type:'stroll',pose:'walk',tier:1,a:[low.x+4.4,-low.z-2.7],b:[low.x+11.8,-low.z-2.7],v:1.1,look:[4,6,13,15],scale:1})
+  if(!closed)list.push({type:'stroll',pose:'walk',tier:1,a:[low.x+side*4.4,-low.z-2.7],b:[low.x+side*11.8,-low.z-2.7],v:1.1,look:[4,6,13,15],scale:1})
   // The chair's operator at the panel in the hut, watching the gates.
   const hut=operatorHut(c,low)
-  list.push({type:'stand',pose:'walk',tier:0,x:hut.x+.15,d:hut.d,y:hut.y,yaw:-PI/2,turn:0,look:[HIVIS,1,12,7],scale:1})
+  list.push({type:'stand',pose:'walk',tier:0,x:hut.x+side*.15,d:hut.d,y:hut.y,yaw:-side*PI/2,turn:0,look:[HIVIS,1,12,7],scale:1})
   if(line&&!closed){
     // Lifties at both ends of the drag lift, and the queue in its maze.
     const {d0,d1,at}=line
@@ -218,7 +219,10 @@ export function folkPlan(c,closed=!!c.m.dark){
 // maze, and the people standing at the piste side. Boxes are [x0,x1,d0,d1].
 // Always the daytime plan, so a run keeps the same rocks and trees at night.
 export function keepClear(c){
-  const low=cable(c).nodes.at(-1),{list,line}=folkPlan(c,false),boxes=[[low.x-3.5,low.x+14,-low.z-7.5,-low.z+4]]
+  const {nodes,side}=cable(c),low=nodes.at(-1),top=nodes[0],{list,line}=folkPlan(c,false),boxes=[side>0?[low.x-3.5,low.x+14,-low.z-7.5,-low.z+4]:[low.x-14,low.x+3.5,-low.z-7.5,-low.z+4]]
+  // The foot of every tower, and the top station's attendant beside it (scenery.js crowdSpots).
+  for(const p of nodes)boxes.push([p.x-1.2,p.x+1.2,-p.z-1.2,-p.z+1.2])
+  boxes.push([Math.min(top.x,top.x+side*5.6),Math.max(top.x,top.x+side*5.6),-top.z-3.6,-top.z+1.2])
   if(line){const x=line.at(line.d1);boxes.push([x-6,x+4,line.d1-2,line.d1+8])}
   return {boxes,spots:list.filter(a=>a.type==='stand'&&a.y==null).map(({x,d})=>({x,d}))}
 }

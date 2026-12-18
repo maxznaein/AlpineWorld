@@ -6,35 +6,24 @@ import {dragKind} from './lifts.js'
 import {towBar} from './stance.js'
 import {GondolaLift} from './gondola-view.js'
 import {Crowd,folkMaterials,folkMesh,passengers,keys,jackets,hash} from './folk.js'
+import {liftPlan,radius,sag} from './lift-plan.js'
 
 const blue='#1763d6',steel='#415768',dark='#1e2d3e',snow='#eef6ff',orange='#ed5421',zinc='#98a4ae',plate='#f4c417',black='#15181c',timber='#6c4232'
-const radius=2.32,arc=PI*radius
+const arc=PI*radius
 
 // Keep the actual carrier and the drawn cable on the same sagging spans.
 // Parameterise by arc length so steep spans don't speed the chairs up.
 // The rope sags more on the loaded side going up (people on the chairs)
-// than on the slack side coming down empty.
-export const sag={loaded:6.2,slack:4.9},speed=4.1
+// than on the slack side coming down empty (lift-plan.js sag).
+export {sag}
+export const speed=4.1
+// The line runs where lift-plan.js puts it for this run: its side, its
+// extent and its towers, already raised so both tracks clear the snow.
+// `side` is the side of the piste: the chairs come down on the outer track
+// and go up loaded on the one nearer the piste.
 export function cable(c){
-  const nodes=[]
-  for(let d=52;d<=388;d+=56){
-    const x=c.center(d)+c.half(d)+6.7
-    nodes.push(vec(x,c.heightAt(x,d)+13.8,-d))
-  }
-  // Survey both tracks on each span. A steep outside bank can be higher
-  // than either tower base, particularly with Studio bends at maximum.
-  for(let i=1;i<nodes.length;i++){
-    const a=nodes[i-1],b=nodes[i]
-    let rise=0
-    for(let j=0;j<=56;j++){
-      const t=j/56,v=a.clone().lerp(b,t)
-      for(const side of [-1,1]){
-        const floor=c.heightAt(v.x+side*radius,-v.z)
-        rise=Math.max(rise,floor+7.5+sag.loaded*t*(1-t)-v.y)
-      }
-    }
-    a.y+=rise;b.y+=rise
-  }
+  const plan=liftPlan(c),side=plan.side
+  const nodes=plan.nodes.map(p=>vec(p.x,p.y,-p.d))
   // One centre line per side, top to bottom, with its own sag.
   const span=k=>{
     const path=[nodes[0]],dist=[0]
@@ -56,31 +45,31 @@ export function cable(c){
     const a=P.path[lo-1],b=P.path[lo]
     return {a,b,point:a.clone().lerp(b,clamp((u-P.dist[lo-1])/(P.dist[lo]-P.dist[lo-1])))}
   }
-  // Down the slack side (+x), round the bottom wheel, up the loaded side (-x), round the top wheel.
+  // Down the slack side (outside), round the bottom wheel, up the loaded side (inside), round the top wheel.
   function sample(s){
     s=(s%total+total)%total
     if(s<length){
       const {a,b,point}=at(down,s)
-      point.x+=radius
+      point.x+=side*radius
       return {point,yaw:Math.atan2(b.x-a.x,b.z-a.z)}
     }
     if(s<length+arc){
       const p=(s-length)/radius,v=nodes.at(-1)
-      return {point:vec(v.x+radius*Math.cos(p),v.y,v.z-radius*Math.sin(p)),yaw:PI+p}
+      return {point:vec(v.x+side*radius*Math.cos(p),v.y,v.z-radius*Math.sin(p)),yaw:PI+side*p}
     }
     if(s<length+arc+back){
       const {a,b,point}=at(up,clamp(back-(s-length-arc),0,back))
-      point.x-=radius
+      point.x-=side*radius
       return {point,yaw:Math.atan2(a.x-b.x,a.z-b.z)}
     }
     const p=(s-length-arc-back)/radius,v=nodes[0]
-    return {point:vec(v.x-radius*Math.cos(p),v.y,v.z+radius*Math.sin(p)),yaw:p}
+    return {point:vec(v.x-side*radius*Math.cos(p),v.y,v.z+radius*Math.sin(p)),yaw:side*p}
   }
   // Where along the loop each chair runs over a tower's sheaves.
   const towers=[]
   for(let k=1;k<nodes.length-1;k++)towers.push(down.dist[k*16],length+arc+back-up.dist[k*16])
   towers.sort((a,b)=>a-b)
-  return {nodes,path:up.path,down,up,length,back,total,sample,towers}
+  return {nodes,path:up.path,down,up,length,back,total,sample,towers,side,plan}
 }
 
 // Chairs: the frame, the restraint bar with its footrest on a hinge, and the
@@ -349,10 +338,11 @@ export class Chairlift{
     // The gondola's top section, on the left of the upper run (gondola-view.js).
     this.gondola=new GondolaLift(parent,c)
     this.track=cable(c)
-    const {nodes,down,up,length,back,total,sample}=this.track
+    this.top=this.track.plan.from;this.bottom=this.track.plan.to
+    const {nodes,down,up,length,back,total,sample,side}=this.track
     const b=new Parts(),mat=new T.MeshLambertMaterial({vertexColors:true}),N=nodes.length
     // The spans are already finely sampled: one ring of four sides per sample is round enough for a rope.
-    for(const [P,s] of [[down.path,1],[up.path,-1]])b.add(new T.TubeGeometry(new T.CatmullRomCurve3(P.map(v=>vec(v.x+s*radius,v.y,v.z))),P.length-1,.038,4),steel)
+    for(const [P,s] of [[down.path,side],[up.path,-side]])b.add(new T.TubeGeometry(new T.CatmullRomCurve3(P.map(v=>vec(v.x+s*radius,v.y,v.z))),P.length-1,.038,4),steel)
     for(const base of [length,length+arc+back])b.line(steel,.038,...Array.from({length:13},(_,i)=>sample(base+i*arc/12).point))
     const wheel=new T.CylinderGeometry(.17,.17,.075,8).rotateZ(PI/2)
     for(const [index,p] of nodes.entries()){
@@ -363,7 +353,7 @@ export class Chairlift{
        .block(snow,x,y-.35,z,5.98,.085,.58)
        .block(orange,x,floor+1.6,z,1.12,2.1,1.1,.13)
        // Number plates on both faces, a ladder up the side and a railed catwalk along the crossarm.
-       .block(dark,x+.44,(floor+2.7+y-.6)/2,z,.05,y-.6-floor-2.7,.34)
+       .block(dark,x+.44*side,(floor+2.7+y-.6)/2,z,.05,y-.6-floor-2.7,.34)
        .block(steel,x,y+.42,z-.34,5.9,.05,.05).block(steel,x,y+.42,z+.34,5.9,.05,.05)
       for(const f of [-1,1]){
         b.block(plate,x-.2*f,floor+3.2,z+.44*f,.5,.4,.04)
@@ -374,7 +364,7 @@ export class Chairlift{
         b.block(steel,x+s*2.92,y-.08,z-.34,.05,.98,.05).block(steel,x+s*2.92,y-.08,z+.34,.05,.98,.05)
         if(station)continue
         // A train of four sheaves on a rocker under each rope, following the bend of the rope over the tower.
-        const P=s>0?down.path:up.path,k=index*16,o=vec(s*radius,0,0)
+        const P=s===side?down.path:up.path,k=index*16,o=vec(s*radius,0,0)
         const ahead=P[k+1].clone().add(o),behind=P[k-1].clone().add(o),here=P[k].clone().add(o)
         const ride=q=>{const e=q>0?ahead:behind;return here.clone().lerp(e,Math.abs(q)/here.distanceTo(e))}
         const pts=[-1.02,-.34,.34,1.02].map(q=>ride(q).add(vec(0,-.2,0)))
@@ -394,12 +384,12 @@ export class Chairlift{
       }
     }
     wheel.dispose()
-    // Loading gates at the head of the queue, and the operator's hut beside it.
-    const low=nodes.at(-1),G=(u,w)=>c.heightAt(low.x+u,-low.z+w)
+    // Loading gates at the head of the queue, and the operator's hut beside it, on the outside.
+    const low=nodes.at(-1),G=(u,w)=>c.heightAt(low.x+u,-low.z+w),gx=low.x+side*3.5
     for(const w of [-1.4,0,1.4]){
-      const g=G(3.5,w)
-      b.bar(zinc,.05,[low.x+3.5,g-.2,low.z-w],[low.x+3.5,g+1.05,low.z-w],.05,6).block(black,low.x+3.5,g+1.08,low.z-w,.11,.08,.11)
-      if(w)b.block(plate,low.x+3.5,g+.82,low.z-w*.75,.05,.07,.66)
+      const g=G(side*3.5,w)
+      b.bar(zinc,.05,[gx,g-.2,low.z-w],[gx,g+1.05,low.z-w],.05,6).block(black,gx,g+1.08,low.z-w,.11,.08,.11)
+      if(w)b.block(plate,gx,g+.82,low.z-w*.75,.05,.07,.66)
     }
     // Level floor at the high side of the bank, on a stone plinth down to the low side.
     const hut=operatorHut(c,low),h=new Parts(),base=hut.low-hut.y-.3
@@ -408,16 +398,17 @@ export class Chairlift{
     h.block(dark,0,2.05,0,2.3,.14,2.3).block(snow,0,2.25,0,2.35,.34,2.35,.14)
     // Its panel faces the gates; a red stop button the size of a hand.
     h.block('#3b3f46',-.62,1.08,0,.3,.22,.9).block('#d42a22',-.7,1.22,.2,.06,.04,.06)
-    b.add(h.geo(),null,hut.x,hut.y,-hut.d)
+    // Turned about to face the gates when the lift is on the left.
+    b.add(h.geo(),null,hut.x,hut.y,-hut.d,0,side>0?0:PI)
     // Safety signs where riders read them: bar down after loading, tips up
     // on the first tower, bar up before the top and unload at the top wheel.
     const sg=[],face=new T.PlaneGeometry(.8,.8)
     for(const [cell,index,y0] of [[0,N-2,-2.4],[1,N-3,-2.4],[2,1,-2.4],[3,0,-3.1]]){
       const p=nodes[index],g=face.clone(),uv=g.attributes.uv
       for(let i=0;i<uv.count;i++)uv.setX(i,(cell+uv.getX(i))/4)
-      g.rotateY(PI).translate(p.x-.3,p.y+y0,p.z-.4)
+      g.rotateY(PI).translate(p.x-.3*side,p.y+y0,p.z-.4)
       sg.push(g)
-      b.block(steel,p.x-.3,p.y+y0,p.z-.37,.84,.84,.04)
+      b.block(steel,p.x-.3*side,p.y+y0,p.z-.37,.84,.84,.04)
     }
     face.dispose()
     b.mesh(this.root,mat)
@@ -483,7 +474,8 @@ export class Chairlift{
     }
     this.crowd.update(time,d,towed,scene)
     this.gondola.update(time,d,air)
-    this.root.visible=d<427
+    // From well above the top station to just past the bottom one.
+    this.root.visible=d>this.top-400&&d<this.bottom+39
     if(this.root.visible){
       const {sample,total,length,towers}=this.track
       const c=this.course,n=this.count,o=this.o
@@ -567,6 +559,6 @@ class Seat{
 // The operator's hut stands beside the loading gates, clear of the queue
 // lane, the ticket hut and the chairs swinging round the bottom wheel.
 export function operatorHut(c,low=cable(c).nodes.at(-1)){
-  const x=low.x+6.4,d=-low.z-4.6,g=[[-1,-1],[-1,1],[1,-1],[1,1]].map(([u,w])=>c.heightAt(x+u,d+w))
+  const x=low.x+liftPlan(c).side*6.4,d=-low.z-4.6,g=[[-1,-1],[-1,1],[1,-1],[1,1]].map(([u,w])=>c.heightAt(x+u,d+w))
   return {x,d,y:Math.max(...g)-.15,low:Math.min(...g)}
 }

@@ -90,10 +90,10 @@ test('rocks and trees keep clear of the bottom station, the drag queue and the p
   const seg=(px,pd,ax,ad,bx,bd)=>{const vx=bx-ax,vd=bd-ad,t=Math.max(0,Math.min(1,((px-ax)*vx+(pd-ad)*vd)/(vx*vx+vd*vd)));return Math.hypot(px-ax-t*vx,pd-ad-t*vd)}
   await withDocument(()=>{
     for(let m=0;m<mountains.length;m++)for(let r=0;r<5;r++)for(const mode of r===m%5?['free','race']:['free']){
-      const c=makeCourse(m,r,{},mode),s=new Scenery(new T.Group(),c,assets()),low=cable(c).nodes.at(-1),hut=operatorHut(c,low)
+      const c=makeCourse(m,r,{},mode),s=new Scenery(new T.Group(),c,assets()),{nodes,side}=cable(c),low=nodes.at(-1),hut=operatorHut(c,low)
       const trees=s.forest.sections.flatMap(q=>q.trees),line=dragLine(c),maze=line&&dragMaze(c,line),at=`${m}/${r} ${mode}`
-      // The walker carries skis between the ticket hut and the queue; the gates stand at the head of it.
-      const walk=[low.x+4.4,-low.z-2.7,low.x+11.8,-low.z-2.7],gates=[-1.4,0,1.4].map(w=>[low.x+3.5,-low.z+w])
+      // The walker carries skis between the ticket hut and the queue; the gates stand at the head of it (outside, on the lift's side).
+      const walk=[low.x+side*4.4,-low.z-2.7,low.x+side*11.8,-low.z-2.7],gates=[-1.4,0,1.4].map(w=>[low.x+side*3.5,-low.z+w])
       for(const k of s.rocks){
         const f=1.8*k.r
         assert.ok(Math.hypot(k.x-hut.x,k.d-hut.d)>f+1.3,`${at}: a rock in the operator's hut`)
