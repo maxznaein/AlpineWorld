@@ -118,6 +118,9 @@ export function shots(name,v,r){
     }
     case 'bank':return [['thump',60,34,.24,.3,0],['burst','lowpass',520,.5,.18,.6,.01]]
     case 'fall':return [['thump',66,40,.22,.24,0],['thump',56,36,.15,.2,.17],['thump',50,32,.1,.2,.4],['burst','lowpass',900,.6,.14,.5,.02],['burst','lowpass',700,.6,.08,.6,.36]]
+    // Brushing the side of a rail or box, or glancing off its top (park.js):
+    // a knock on it, a metal rail ringing higher, and a soft thump.
+    case 'jib':return [['clip','knock',.16,v?.jib==='rail'?1.6:v?.jib==='tube'?1.3:1,0],['thump',80,45,.14,.16,0]]
     case 'tree':return [['clip','knock',.22,.8,0],['thump',110,60,.2,.18,0],['burst','bandpass',1900,.6,.07,.9,.06]]
     case 'style':{
       // Plain air outside the park already has its landing thump.

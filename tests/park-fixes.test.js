@@ -14,6 +14,7 @@ import {pilot,pilotSpeed,topAt,slopeAt} from '../src/park.js'
 import {ParkView,span} from '../src/park-view.js'
 import {targets,medal} from '../src/goals.js'
 import {jumpRun} from '../src/boards.js'
+import {shots} from '../src/audio-mix.js'
 const {PI,max,abs}=Math
 
 test('the park view builds on every park at the Studio extremes, and leaves nothing behind',()=>{
@@ -149,6 +150,24 @@ function onto(set,assist=false){
   }
   return {r,events,grind,styles:events.filter(([e])=>e==='style').map(([,v])=>v)}
 }
+// The knock against a feature used to be the deep-snow thump ('bank'); its
+// own 'jib' event had no sound at all. Both ways in are heard.
+test('brushing a rail or box, or glancing off its top, makes a sound',()=>{
+  const c=makeCourse(0,1,{},'park'),f=c.layout.features.find(f=>f.jib==='box')
+  const r=spawn(c,false),u=still(),heard=[]
+  const q=f.len/2,side=-1.2
+  r.d=f.d0+f.ed*q-f.ex*side;r.x=f.xa+f.ex*q+f.ed*side
+  r.y=r.ground=c.heightAt(r.x,r.d);r.yaw=f.dir+PI/2*.9;r.speed=3
+  for(let k=0;k<120;k++)tick(r,c,u,step,false,(e,v)=>{if(e==='jib')heard.push(shots(e,v,r))},{trickassist:true})
+  const off=onto({spin:PI+.7}).events.filter(([e])=>e==='jib').map(([e,v])=>shots(e,v,null))
+  assert.ok(heard.length&&off.length)
+  for(const list of [...heard,...off]){
+    assert.ok(list.length>=2&&list.some(s=>s[0]==='clip'))
+    for(const s of list)for(const x of s.slice(1))if(typeof x==='number')assert.ok(Number.isFinite(x)&&x>=0)
+  }
+  // A metal rail rings higher than a box.
+  assert.ok(shots('jib',{jib:'rail'})[0][3]>shots('jib',{jib:'box'})[0][3])
+})
 test('coming down onto a rail upside down or turned across it is a fall; a 180 onto it is ridden switch',()=>{
   // Upside down in a backflip: a fall, called once, and no slide.
   const flip=onto({axis:2,flip:PI,flipGoal:2*PI,picked:true})
