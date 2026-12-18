@@ -47,6 +47,16 @@ export function roomForm(c,code=''){
     </div>`,'online-sheet','quit')
 }
 
+// The co-op service only takes a pose as far down the run as the last one
+// (409 'lost' otherwise), but a rider on foot walks back up to a ski and
+// side-steps up off a net. Crewmates see the walker held where they got to;
+// a new shift or a second lap starts the floor again.
+export function onward(pose,floor,key){
+  if(floor?.key!==key)floor={key,d:pose[2]}
+  pose[2]=floor.d=Math.max(pose[2],floor.d)
+  return floor
+}
+
 export class Session{
   constructor(hooks){
     this.hooks=hooks
@@ -123,6 +133,7 @@ export class Session{
         const r=this.hooks.rider(),me=this.me()
         if(this.room.starts&&!this.room.waiting&&r&&this.remaining()<=0&&!me.result){
           const pose=encodeState(r)
+          if(this.room.resort)this.floor=onward(pose,this.floor,this.room.round+':'+(me.lap||0))
           // A co-op job that failed ends above the base. That is not a finish.
           const finish=r.ended&&(!this.room.resort||r.d>=this.room.course.length)?{top:r.top,air:r.maxAir}:null
           if(finish&&!this.room.resort)pose[0]=Math.max(pose[0],-this.remaining())
