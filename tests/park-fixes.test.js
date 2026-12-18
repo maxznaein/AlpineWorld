@@ -5,6 +5,8 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {readFileSync} from 'node:fs'
+import {Worker} from 'node:worker_threads'
+import {availableParallelism} from 'node:os'
 import {Scene} from 'three'
 import {makeCourse,mountains} from '../src/trails.js'
 import {spawn,step,still,tick} from '../src/physics.js'
@@ -212,3 +214,27 @@ test('park medals: plain 50-50s and straight airs never reach gold on any line, 
   }
   assert.ok(silver>=4,silver+' silver')
 })
+
+// Plain 50-50s chained close together score more than the plain estimate
+// without the combo (Tasman's Tussock at Studio pitch 80-85 gave the plain
+// pilot gold). Every park, every route, at the Studio tunings that bunch
+// the features or slow the rider, on skis and on a board: the plain pilot
+// down the large line never reaches gold. Ridden on a few threads.
+test('park medals: the plain pilot reaches gold on no park at any Studio tuning',async()=>{
+  const tunings=[{pitch:80},{pitch:85},{pitch:90},{jumps:150},{jumps:120},{pitch:85,jumps:150},{bends:50},{bends:150}]
+  const jobs=[]
+  for(let n=0;n<mountains.length;n++)for(let i=0;i<mountains[n].all.length;i++)for(const t of tunings)for(const b of [false,true])jobs.push([n,i,t,b])
+  assert.equal(jobs.length,1008)
+  const K=Math.max(2,Math.min(8,availableParallelism()))
+  const rides=(await Promise.all(Array.from({length:K},(_,k)=>new Promise((ok,no)=>{
+    const w=new Worker(new URL('./park-plain-worker.mjs',import.meta.url),{workerData:{jobs:jobs.filter((_,j)=>j%K===k),line:2}})
+    w.once('message',ok);w.once('error',no)
+  })))).flat()
+  assert.equal(rides.length,jobs.length)
+  const gold=rides.filter(([,,,,v,T])=>v>=T[0]).map(([n,i,t,b,v,T])=>`${n}-${i} ${JSON.stringify(t)} ${b?'board':'skis'} ${v} against ${T}`)
+  assert.deepEqual(gold,[])
+  // The case found: plain is no better than silver there now.
+  const tussock=rides.filter(([n,i,t])=>n===6&&i===0&&t.pitch<=85)
+  assert.ok(tussock.length===6&&tussock.every(([,,,,v,T])=>v<T[0]&&v>=T[1]),JSON.stringify(tussock))
+})
+
