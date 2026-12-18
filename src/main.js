@@ -951,7 +951,7 @@ async function boot(){
     syncSettings()
     await project.sync()
     await menu()
-    if(prefs.told)toast('Steering is manual now. Turn on Steering assist in Settings if you want help.',5200)
+    if(prefs.told)toast('Steering is manual now. Turn on Steering assist in Settings if you want help.'+(bests().some(r=>r.assist)?' Your earlier bests, medals and ghosts are kept with it on.':''),7000)
     // An invite link opens the code box filled in. Joining is still a tap.
     if(window.ALPINE_WORKSPACE&&inviteCode()&&!busy)onlineForm(inviteCode())
     requestAnimationFrame(loop)

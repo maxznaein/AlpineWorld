@@ -87,6 +87,9 @@ export class RescueRun{
       emit(name,value)
     }
     d.steer=(u.steer||0)*.72;d.brake=!!u.brake
+    // Tuck stays off with the sled, but steering by hand nothing else gets a
+    // stopped rider going: below walking pace it is poling (physics.js).
+    d.tuck=!assist&&!o?.classic&&!!u.tuck&&r.speed<4.5
     u.jump=false
     tick(r,c,d,dt,assist,hear,o)
     if(r.speed<speed)r.speed=speed+(r.speed-speed)*.6

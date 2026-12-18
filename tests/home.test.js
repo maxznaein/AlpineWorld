@@ -106,7 +106,9 @@ test('records are read back from the keys a run saves them under',()=>{
   assert.equal(rows[0].board,true)
   assert.equal(rows[0].assist,false)
   assert.equal(rows[0].stock,true)
-  assert.match(bestNote(rows[0]),/Snowboard · No assist/)
+  // Manual is the default from 2.9: the assisted record is the marked one.
+  assert.equal(bestNote(rows[0]),'Time trial · Snowboard')
+  assert.match(bestNote(rows[1]),/Skis · Steering assist/)
   assert.equal(rows[1].day,'1-2')
   assert.equal(bestText({mode:'park',value:1234.4}),'1,234 pts')
   assert.deepEqual(bests(broken),[])

@@ -16,6 +16,7 @@
 //   strap   board: the back binding has to be done up again
 // o.quickup (the Quick recovery setting) or r.quickup (set for lessons)
 // stands the rider up and brings the gear back without input.
+import {contact,body as person} from './solids.js'
 const {abs,sin,cos,atan,atan2,hypot,max,min,PI,floor,ceil}=Math
 const TAU=2*PI
 const clamp=(v,a=0,b=1)=>v<a?a:v>b?b:v
@@ -104,8 +105,9 @@ function lie(g,c){
   g.bank=atan((c.heightAt(g.x+cx*.3,g.d-sx*.3)-c.heightAt(g.x-cx*.3,g.d+sx*.3))/.6)
 }
 // Where the game can still reach: inside the run, short of the finish,
-// and not further than a short walk from the rider.
-function keep(g,r,c){
+// not further than a short walk from the rider, and on a straight walk
+// from `from` (the rider, or the ski fetched first) that nothing solid is in.
+function keep(g,r,c,from=r){
   const dx=g.x-r.x,dd=g.d-r.d,far=hypot(dx,dd)
   if(far>values.reach){g.x=r.x+dx*values.reach/far;g.d=r.d+dd*values.reach/far}
   g.d=clamp(g.d,1,c.length-4)
@@ -117,7 +119,40 @@ function keep(g,r,c){
     const k=hypot(g.x-t.x,g.d-t.d)
     if(k<t.r+.7){const a=k>.01?atan2(g.x-t.x,g.d-t.d):PI/2;g.x=t.x+sin(a)*(t.r+.7);g.d=t.d+cos(a)*(t.r+.7)}
   }
+  clear(g,c,from)
   g.v=0
+}
+// The walk goes straight to the ski, so a ski that went under a net, behind
+// a chalet or a cannon or into the forest edge is left where that line
+// meets it, on the near side. A pole only bends and a person steps aside.
+const firm=o=>o.kind!=='pole'&&o.kind!=='person'
+function into(c,x,d){
+  let most=0
+  for(const t of c.trees||[])if(abs(t.d-d)<t.r+1)most=max(most,t.r+.4-hypot(x-t.x,d-t.d))
+  for(const o of c.solids||[])if(abs(o.d-d)<o.R+1&&firm(o))most=max(most,contact(o,x,d,person+.05)?.pen||0)
+  return most
+}
+function clear(g,c,from){
+  const dx=g.x-from.x,dd=g.d-from.d,n=ceil(hypot(dx,dd)/.2)
+  // Already up against something (a net the rider slid into): only going
+  // further into it counts.
+  const start=into(c,from.x,from.d)
+  let u=0
+  for(let i=1;i<=n;i++){
+    if(into(c,from.x+dx*i/n,from.d+dd*i/n)>(start?start+.05:0))break
+    u=i/n
+  }
+  g.x=from.x+dx*u;g.d=from.d+dd*u
+}
+// Every loose ski within reach; the second one from where the first is,
+// and that is the one the walk goes to first.
+function settle(s,r,c){
+  const off=loose(s)
+  for(const g of off)keep(g,r,c),lie(g,c)
+  if(off.length<2)return
+  const [a,b]=hypot(off[0].x-r.x,off[0].d-r.d)<=hypot(off[1].x-r.x,off[1].d-r.d)?off:[off[1],off[0]]
+  keep(b,r,c,a);lie(b,c)
+  s.target=s.gear.indexOf(a)
 }
 function go(s,phase){s.phase=phase;s.t=0;s.press=0}
 function say(s,emit,text){s.said=s.age;emit('prompt',text)}
@@ -145,7 +180,7 @@ export function step(r,c,u,dt,emit=()=>{},o=null,manual=false){
     g.x+=sin(g.dir)*g.v*dt;g.d+=cos(g.dir)*g.v*dt
     g.yaw+=g.spin*dt*clamp(v0/6)
     lie(g,c)
-    if(!g.v||!moving(s))keep(g,r,c),lie(g,c)
+    if(!g.v||!moving(s)){const t=s.gear[s.target];keep(g,r,c,t&&t!==g&&!t.on?t:r);lie(g,c)}
   }
   switch(s.phase){
     case 'fall':
@@ -165,7 +200,7 @@ export function step(r,c,u,dt,emit=()=>{},o=null,manual=false){
       if(s.stopped){
         if(s.kind==='tumble')s.roll=s.rest
         s.yaw=r.yaw
-        for(const g of s.gear)if(!g.on)keep(g,r,c),lie(g,c)
+        settle(s,r,c)
         go(s,'rest')
         if(!quick)say(s,emit,'Get up: press any control')
       }
@@ -191,9 +226,14 @@ export function step(r,c,u,dt,emit=()=>{},o=null,manual=false){
     case 'walk':{
       const off=loose(s)
       if(!off.length){go(s,'turn');break}
-      let g=off[0],best=1e9
-      for(const o of off){const k=hypot(o.x-r.x,o.d-r.d);if(k<best){best=k;g=o}}
-      s.target=s.gear.indexOf(g)
+      // One ski at a time: the nearest, or the one settle() said to fetch first.
+      let g=s.gear[s.target]
+      if(!g||g.on){
+        let near=1e9
+        for(const o of off){const k=hypot(o.x-r.x,o.d-r.d);if(k<near){near=k;g=o}}
+        s.target=s.gear.indexOf(g);s.walked=0
+      }
+      const best=hypot(g.x-r.x,g.d-r.d)
       // However it went, a long way on foot ends at the ski.
       if(best<.32||s.walked>3*values.reach+6){go(s,'clickin');say(s,emit,'Click in');break}
       if(quick||active){
