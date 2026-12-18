@@ -146,10 +146,18 @@ export function species(c,r,q,row,e){
 function scatter(c,d0,line,keep){
   const density=c.m.forest*(c.tuning.trees/100)
   const rng=random(Math.floor(c.seed*620+d0*53))
-  const result=[],drag=dragLine(c)
+  const result=[],drag=dragLine(c),nodes=line?.nodes,side=line?.side,top=nodes?-nodes[0].z:0,foot=nodes?-nodes.at(-1).z:0
+  // How far out from the piste edge the cable runs at d, from tower to tower.
+  const out=d=>{
+    let i=1
+    while(i<nodes.length-1&&-nodes[i].z<d)i++
+    const a=nodes[i-1],b=nodes[i],t=clamp((d+a.z)/(a.z-b.z))
+    return side*(mix(a.x,b.x,t)-c.center(d))-c.half(d)
+  }
   function tree(d,dx,h,tx,glow,near,planted=false){
-    // Keep a break in the forest for the moving cable and its carriers.
-    if(d>44&&d<396&&dx>c.half(d)+.5&&dx<c.half(d)+13.4)return
+    // Keep a break in the forest for the moving cable and its carriers, on
+    // the lift's side of the run (lift-plan.js), from station to station.
+    if(nodes&&d>top-8&&d<foot+8&&side*dx>c.half(d)+.5&&side*dx<c.half(d)+out(d)+6.7)return
     if(drag&&d>drag.d0-5&&d<drag.d1+5&&Math.abs(c.center(d)+dx-drag.at(d))<5.5)return
     const x=c.center(d)+dx
     // A high centre of gravity allows slender trees to bend slightly.
@@ -172,8 +180,7 @@ function scatter(c,d0,line,keep){
     // The carriers hang from straight spans between towers, so on a tight
     // bend the cable cuts the corner. Measure each crown against the real
     // span and both chair tracks, not against the curved piste edge.
-    if(line&&d>30&&d<410){
-      const nodes=line.nodes
+    if(nodes&&d>top-22&&d<foot+22){
       let i=1
       while(i<nodes.length-1&&-nodes[i].z<d)i++
       const a=nodes[i-1],b=nodes[i],t=clamp((d+a.z)/(a.z-b.z))

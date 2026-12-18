@@ -212,14 +212,17 @@ const pants=['#1c2230','#2f3a2c','#3b3f46','#121212','#4b3a2a'],helmets=['#f4f4f
 // Static resort life kept clear of the piste: a lift queue with an attendant at
 // the loading terminal, one at the top terminal, and spectators past the finish.
 export function crowdSpots(c){
-  const rng=random(c.seed*7+3),{nodes}=cable(c),spots=[]
+  // The queue, the attendants and the ticket hut stand outside the lift's
+  // stations, on whichever side of the run it is (lift-plan.js `side`):
+  // mirrored across, turned the other way about.
+  const rng=random(c.seed*7+3),{nodes,side}=cable(c),spots=[]
   const low=nodes.at(-1),top=nodes[0]
   for(let i=0;i<7;i++){
     const kind=['queue','queue','board','queue','carry','queue','board'][(i+Math.floor(rng()*3))%7]
-    spots.push({kind,x:low.x+4.8+i*1.15+rng()*.25,d:-low.z+(rng()-.5)*.7+(i%2)*.45,ry:-PI/2+(rng()-.5)*.5})
+    spots.push({kind,x:low.x+side*(4.8+i*1.15+rng()*.25),d:-low.z+(rng()-.5)*.7+(i%2)*.45,ry:side*(-PI/2+(rng()-.5)*.5)})
   }
-  spots.push({kind:'attendant',x:low.x+4.2,d:-low.z+2.6,ry:-PI*.8})
-  spots.push({kind:'attendant',x:top.x+4.4,d:-top.z-2.4,ry:-PI*.3})
+  spots.push({kind:'attendant',x:low.x+side*4.2,d:-low.z+2.6,ry:-side*PI*.8})
+  spots.push({kind:'attendant',x:top.x+side*4.4,d:-top.z-2.4,ry:-side*PI*.3})
   for(let i=0;i<5;i++){
     const s=i%2?1:-1,d=c.length+5+i*2.2+rng()
     spots.push({kind:['queue','carry','board'][i%3],x:c.center(d)+s*(c.half(d)+3+rng()*2),d,ry:s*PI/2+(rng()-.5)*.8})
@@ -241,7 +244,7 @@ export function crowdSpots(c){
     spots.push({kind:['carry','queue','board','queue','carry'][i],x:kx-ks*2.6*Math.cos(a),d:kd+2.6*Math.sin(a),ry:-ks*PI/2-a,s:.62,jacket:['#f0b323','#33c1d6','#ff7a00'][i%3]})
   }
   // Ticket hut at the end of the lift queue, and a bench facing the finish.
-  const hut={x:low.x+3.2,d:-low.z-5.5,ry:-PI/2}
+  const hut={x:low.x+side*3.2,d:-low.z-5.5,ry:-side*PI/2}
   const bd=c.length+10.5,bench={x:c.center(bd)+c.half(bd)+8.5,d:bd,ry:-PI/2}
   // Trail board at the start, on the side away from the lift line.
   const sd=19,ss=low.x>c.center(sd)?-1:1
@@ -303,11 +306,11 @@ function crowd(at,c){
    .block('#d42a22',0,1.98,1.22,2.2,.06,.55,0,-.35)
   at(hut.d).add(h.geo(),null,hut.x,Math.min(...[[-1.3,-1],[-1.3,1],[1.3,-1],[1.3,1]].map(([u,v])=>c.heightAt(hut.x+u,hut.d+v))),-hut.d,0,hut.ry)
   // Blue fabric lane dividers funnel the lift queue, as at any busy base station.
-  const low=cable(c).nodes.at(-1),blue='#1763d6'
+  const {nodes,side:lift}=cable(c),low=nodes.at(-1),blue='#1763d6'
   for(const side of [-1,1])for(let k=0;k<4;k++){
-    const x=low.x+4.4+k*2.3,d=-low.z+.2+side*1.5,y=c.heightAt(x,d),y1=c.heightAt(x+1.5,d)
-    at(d).block(blue,x,y+.5,-d,.05,1.2,.05).block(blue,x+1.5,y1+.5,-d,.05,1.2,.05)
-     .block(blue,x+.75,(y+y1)/2+.72,-d,1.5,.5,.03,0,0,0,Math.atan((y1-y)/1.5))
+    const x=low.x+lift*(4.4+k*2.3),x1=x+lift*1.5,d=-low.z+.2+side*1.5,y=c.heightAt(x,d),y1=c.heightAt(x1,d)
+    at(d).block(blue,x,y+.5,-d,.05,1.2,.05).block(blue,x1,y1+.5,-d,.05,1.2,.05)
+     .block(blue,(x+x1)/2,(y+y1)/2+.72,-d,1.5,.5,.03,0,0,0,lift*Math.atan((y1-y)/1.5))
   }
   const e=new Parts()
   for(const x of [-.8,.8])e.block(iron,x,.22,0,.07,.44,.42).block(iron,x,.62,-.2,.07,.5,.06)
@@ -378,6 +381,16 @@ function wrapped(c,run,others=[]){
   if(from)return [{x:from.x,d:from.d,y:from.y},...run]
   const d=run[0].d-12,x=c.center(d)+s*(c.half(d)+3.95)
   return [{x,d,y:c.heightAt(x,d)},...run]
+}
+// Whether a footprint of radius r at (x, d) reaches the chairlift's line,
+// its two chair tracks or its stations (bullwheel, housing and the queue side).
+export function underLift(c,x,d,r){
+  const {nodes,side}=cable(c),top=-nodes[0].z,foot=-nodes.at(-1).z
+  if(d<top-6-r||d>foot+8+r)return false
+  let i=1
+  while(i<nodes.length-1&&-nodes[i].z<d)i++
+  const a=nodes[i-1],b=nodes[i],t=clamp((d+a.z)/(a.z-b.z)),u=side*(x-(a.x+(b.x-a.x)*t))
+  return u>-r-4&&u<r+(d>foot-8?15:4.5)
 }
 // How far a chalet reaches across the run from its centre (3.5 by 3.45 m, turned .29).
 const chaletReach=3.5*cos(.29)+3.45*sin(.29)
@@ -453,7 +466,8 @@ export function sceneryPlan(c,keep=keepClear(c)){
       // Where the run bends under it, further out until no corner reaches the piste.
       for(let k=0;k<40&&onPiste(c,chaletBox(x,u,scale),s);k++)x+=s*.25
       // Not on a gondola station or up into the cabins passing over (gondola.js): corners and all.
-      if(!gondolaClear(c,x,u,6.5*scale,5*scale))q.chalets.push({x,d:u,y:c.heightAt(x,u)-.2,scale})
+      // Nor under the chairlift (lift-plan.js), its stations or its chairs.
+      if(!gondolaClear(c,x,u,6.5*scale,5*scale)&&!underLift(c,x,u,chaletReach*scale+1))q.chalets.push({x,d:u,y:c.heightAt(x,u)-.2,scale})
     }
     sections.push(q)
   }

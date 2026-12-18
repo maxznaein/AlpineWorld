@@ -119,7 +119,8 @@ test('chairs: bar up through the stations and down on the line; up full, down em
     for(let s=0;s<total;s+=.5){
       const {point:p}=tr.sample(s)
       if(Math.abs(p.x-hut.x)<2.8&&Math.abs(-p.z-hut.d)<2.8)assert.ok(p.y-2.7>roof,`${n}/${r} chair through the hut`)
-      for(const w of [-1.4,0,1.4])if(Math.abs(p.x-low.x-3.5)<1.5&&Math.abs(-p.z+low.z-w)<.8)assert.ok(p.y-2.7>c.heightAt(low.x+3.5,-low.z+w)+1.1)
+      const gx=low.x+tr.side*3.5
+      for(const w of [-1.4,0,1.4])if(Math.abs(p.x-gx)<1.5&&Math.abs(-p.z+low.z-w)<.8)assert.ok(p.y-2.7>c.heightAt(gx,-low.z+w)+1.1)
     }
   }
 })
@@ -163,11 +164,12 @@ test('after dark the lifts are closed: no public, empty chairs and hangers; Bore
     const plan=folkPlan(c)
     assert.deepEqual(plan.list.map(a=>a.type),['stand'],`${n}/${r} only the operator stays`)
     assert.equal(plan.list[0].y,operatorHut(c).y)
-    const lift=new Chairlift(new T.Group(),c)
+    // Beside the chairlift's middle, wherever this run has it (lift-plan.js).
+    const lift=new Chairlift(new T.Group(),c),mid=(lift.top+lift.bottom)/2
     for(let t=0;t<600;t+=7.3){
       lift.update(t,day.length-120)
       assert.equal(lift.towed.length,0,'nobody on the drag lift')
-      lift.update(t,200)
+      lift.update(t,mid)
       assert.ok(lift.chairs.every(ch=>ch.mask===0),'nobody on the chairs')
     }
     lift.dispose()
@@ -176,9 +178,9 @@ test('after dark the lifts are closed: no public, empty chairs and hangers; Bore
   const boreal=makeCourse(5,0,{},'free')
   assert.equal(boreal.m.weather,5)
   assert.ok(folkPlan(boreal).list.some(a=>a.type==='cruise')&&folkPlan(boreal).list.some(a=>a.type==='queue'))
-  const lift=new Chairlift(new T.Group(),boreal)
+  const lift=new Chairlift(new T.Group(),boreal),mid=(lift.top+lift.bottom)/2
   let seated=0
-  for(let t=0;t<300;t+=7.3){lift.update(t,200);seated+=lift.chairs.filter(ch=>ch.mask).length}
+  for(let t=0;t<300;t+=7.3){lift.update(t,mid);seated+=lift.chairs.filter(ch=>ch.mask).length}
   assert.ok(seated>0)
   lift.dispose()
 })
