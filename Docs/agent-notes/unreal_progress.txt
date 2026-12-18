@@ -1,0 +1,13 @@
+2026-12-18T19:37:38+00:00 Step 6 DONE VENTO_HDRI_OK. Step 7: re-render -game with scanned materials (heavy shader+texture compile; reset risk)
+Step 7 DONE: scanned-material render -> Saved/Screenshots/WindowsEditor/Vento_scanned_{1,2,3}_*.png (HighresScreenshot00003-5).
+Step 8 next: target_piste_to_base shot (target_suncrest_piste.webp), sun pitch -15 front-left, run render again.
+PLAN (later, no runs yet) for target_dusk_snowfall.webp: second lighting setup - sun just below horizon (pitch ~+2..-3 deg), SkyAtmosphere dusk (violet/pink), dimmer sky light, warm point/spot lights in chalet windows, lanterns and piste lights, Niagara snowfall around the camera, chairlift orange tower base + orange netting, snow-laden spruces.
+2026-12-18T19:45:12+00:00 Step 8: running target_piste_to_base render
+2026-12-18T19:48:41+00:00 Step 8 DONE: target shot -> Saved/Screenshots/WindowsEditor/Vento_scanned_4_target_piste_to_base.png. All steps done; reporting to lead.
+2026-12-18T19:50:15+00:00 PASS 2 started: piste MI_Groomed, cables, backdrop, fog/exposure, tree LOD1, re-render
+2026-12-18T19:52:20 PASS2: running import_vento_backdrop.py then set_vento_tree_lods.py
+2026-12-18T19:53:00+00:00 PASS2 PAUSED for BIOS update (no Unreal running).
+ DONE: Tools/import_vento_backdrop.py ran -> VENTO_BACKDROP_OK tris=142200 min=(-845000,-900000,-52499) max=(955000,900000,198515) actor=Vento_Backdrop (M_VentoTerrain, no collision, no DF, z -10).
+ TRIED: Tools/set_vento_tree_lods.py -> import_lod failed again and set_lods reduction produced no LOD (lods=1 for all 4 trees). Next idea: run it via UnrealEditor-Cmd -ExecutePythonScript=... -nullrhi (full editor, StaticMeshEditorSubsystem present), or set source-model LOD reduction settings directly.
+ NEXT (not started): (1) M_VentoPiste: groomed scanned snow + corduroy from strip UVs (U across 0..1 = 23.4 m, V along 1..0 = 1020 m; texture stripes run along V), edge blend + dithered opacity over last ~1 m of each edge; assign to Suncrest_Strip. (2) place_vento_resort.py: rope HISM (Engine Cylinder, 5 cm, rotator pitch=theta-90 yaw=psi), parabolic sag 3% of span, cabins hung from rope z, clearance >=4 m checked only 60 m+ from each station end. (3) Look: add unbound PostProcessVolume with manual exposure; HeightFog density 0.01 -> ~0.002, start 50 m, blue inscattering. (4) Re-render 4 shots (keep old Vento_* copies).
+ After reboot: git -C C:/AlpineWorld/Unreal status + git fsck first.

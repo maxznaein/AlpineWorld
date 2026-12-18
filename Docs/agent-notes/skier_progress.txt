@@ -1,0 +1,26 @@
+Fri Dec 18 19:41:55 GMTST 2026 start skier task
+Fri Dec 18 19:42:13 GMTST 2026 target viewed; UnrealEditor-Cmd running (pid 43332) -> cannot export mannequin via Unreal
+Fri Dec 18 19:44:20 GMTST 2026 coordinator: also design for fall/recover/rise (ref target_npc_crowd_fall_recover.webp); add if time
+Fri Dec 18 19:45:11 GMTST 2026 launching mannequin export (no other Unreal running)
+Fri Dec 18 19:45:20 GMTST 2026 mannequin export finished
+Fri Dec 18 19:48:51 GMTST 2026 export_mannequin.py written; waiting for other Unreal render to end; now writing make_vento_skier.py
+Fri Dec 18 19:51:32 GMTST 2026 Manny exported OK (88 bones, 92k tris, faces -Y, left=+X, armature obj named root). Writing make_vento_skier.py. NOTE: pin every blender run with affinity
+=== PAUSED for BIOS update (coordinator request) ===
+DONE:
+- Tools/export_mannequin.py written and RUN (scratch project scratchpad/MannExport with copy of template Mannequins; ran only after other Unreal exited).
+  Output: SourceArt/Vento/Skier/Source/SKM_Manny_Simple.fbx (+ MM_Idle.fbx). Log: VENTO_MANNY_EXPORT_OK.
+- Inspected in Blender: armature object 'root' (root bone = object) under empty scale 0.01; 88 bones; body 92,178 tris, 46k verts, 2 mats, 8 loose parts.
+  Faces -Y, left = +X. pelvis z .959, thigh .935, calf .503, foot .082, hand_l (.478,-.157,1.045), head top 1.805.
+- Tools/make_vento_skier.py PARTIAL: header/constants, utils (taubin smoothing, family weights, decimate, world-scaled smart UV,
+  vertex-colour cavity), numpy texture generator (nylon/twill/knit/leather/grain/webbing normals + ski topsheet), materials, Rig import class.
+  Not yet run.
+NEXT:
+1. Append garment builders: region cut from body by bone-family weights -> taubin smooth -> normal offset -> quilting/fold displacement
+   -> decimate (jacket 17k, pants 9k, boots 4.2k, gloves 6k, gaiter 2.2k) -> hem rim -> UV -> material. Collar/hood roll, buckles.
+2. Helmet (ellipsoid cut at eye_z), goggles (orange mirror lens) + strap; backpack (bevelled box fitted by BVH) + shoulder/chest straps;
+   skis 1.70 m sidecut (tip .125/waist .072/tail .108), bindings; poles 1.25 m with basket, built in hand rest frame (grip axis = index->pinky).
+3. Weights: garments keep body weights; rigid parts assigned; join -> SK_VentoSkier; delete body.
+4. Pose solver: M_b = M_parent @ inv(Rest_parent) @ T(h) D T(-h) @ Rest_b; 2-bone IK legs (ankle from ski contact) and arms; abs hand rot for poles;
+   ik_* bones follow. Actions: CarveLeft/Right (36f), Tuck (30f), Idle (60f), then Fall/Recover/Rise if time. Export FBX + LOD1 (25%).
+5. Render mode: snowy_hillside HDRI, sun front-left, sloped corduroy plane, camera behind; composite with target via system python PIL; 3+ iterations.
+6. Tools/import_vento_skier.py (not written yet). Pin every Blender run: cmd /c start "" /affinity FFFF /wait /b ...

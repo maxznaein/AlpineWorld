@@ -2,6 +2,25 @@
 
 Max's rules: implement, don't just plan. Report only verified facts. No spending, accounts or downloads over 1 GB without the size and Max's OK. Never push to main. Ask before any push. End each round with: What changed / How I test / Not done / Single next step.
 
+## START HERE: state at 18 Dec 2026 ~20:10 (newest; overrides older sections below)
+
+**Goal (Max's words):** photoreal, "spot on" match to his concept art, every resort and run looking different, in Unreal (not only Blender). Targets: `SourceArt/Vento/Reference/*.webp` (10 images: gondola queue, suncrest piste, dusk snowfall, night grooming, rescue, co-op resort, Olympics finish, crowd + fall/recover/rise, other resorts Asahi/Boreal/Cóndor/Arolla = "spot on", first lesson + podium). Platforms: PC, VR, phones, iPads (not consoles).
+
+**Hardware / BIOS:** PC hard-resets under heavy load (i7-14700K Vmin-shift; WHEA on E-cores). BIOS was still 2503 (Aug 2024). The USB stick (D:) now has ASUS BIOS **3301** (2026-11-04, SHA256 verified against ASUS: 3468C334…AC83) as `ROG-STRIX-Z790-H-GAMING-WIFI-ASUS-3301.CAP` and `SZ790H.CAP` (FlashBack name). The stick's old contents (Windows installer, BotChat, Dottie backup) were moved to `C:\Users\Max\USB-stick-backup-2026-12-18`. Max is flashing via EZ Flash 3, then F5 defaults, Intel Default Settings, RAM XMP 6000. **First thing next session: verify** with `Get-CimInstance Win32_BIOS` (expect 3301) and microcode (expect 0x12F or newer), then test the editor GUI carefully. If resets continue: Intel 5-year extended warranty / RMA.
+Until verified, pin every heavy job to P-cores: `cmd /c start "" /affinity FFFF /wait /b <exe> ...` (Unreal launcher with -corelimit=8 and no distance fields: `Docs/agent-notes/run_ue.cmd`).
+
+**Done (local commits in this repo, none pushed):** 4af7aa8, 0c94ca3, d0d0af2, 7685dbd, d464f0c, d529b9d, f0292c8.
+- Unreal L_Suncrest: SM_VentoMountain (v1) + SM_VentoBackdrop ring, 15 props, base station, groomers, 6 towers + 7 cabins, 68 safety-net sections, 23,636 instanced trees (`Tools/place_vento_resort.py`, `vento_trees.csv`), HDRI sky light, scanned materials (`Tools/import_vento_scanned.py`: M_VentoPBR + 10 MI_*, scanned M_VentoTerrain). Real Unreal renders work headless: `-game -RenderOffscreen "-ExecCmds=py Tools/render_vento_shots.py"` -> `Saved/Screenshots/WindowsEditor/Vento_scanned_*.png`. Max called them "shocking": no far peaks (backdrop now imported, not yet rendered), flat white piste, cabins float (no cables), blown-out haze, trees have no LOD1 (import_lod/set_lods fail under -run=pythonscript; try -ExecutePythonScript).
+- Scanned CC0 assets (Poly Haven, 874 MB, NOT in git): `SourceArt/Vento/Scanned` + SOURCES.txt; re-download with `Tools/get_polyhaven.ps1`.
+- Textures by Codex **GPT-6.3 Astra (medium)**: `Tools/make_vento_textures.py`, contact sheet `SourceArt/Vento/Textures/vento_textures_contact_sheet.png`. IMPORTANT: 6.3 Astra only works through the Codex desktop app's engine: `"C:\Program Files\WindowsApps\OpenAI.Codex_26.1215.2850.0_x64__2p2nqsd0c76g0\app\resources\codex.exe" exec -m gpt-6.3-astra -c model_reasoning_effort=medium -C C:\AlpineWorld\Unreal ...` (the older CLI in AppData\Local\Programs is refused). Codex texture session id 01a28a89-b696-7a73-baa9-bf223b860dc2.
+- Mountain v2 + backdrop (`Tools/make_vento_mountain_v2.py`): 14 varied backdrop massifs; target-camera side-by-side still far off (too dark, tabletop massif in view, streaky forest). Notes: `Docs/agent-notes/mountain_v2_notes.txt`.
+- Gondola station hero (`Tools/make_vento_station.py`, `SourceArt/Vento/Station/`, 8 assets + LOD1): layout matches the target, quality does not (block people, grey mountains, flat light). Notes: `Docs/agent-notes/station_progress.md`.
+- Skier: mannequin exported (`Tools/export_mannequin.py`, `SourceArt/Vento/Skier/Source`), `Tools/make_vento_skier.py` partial. Notes: `Docs/agent-notes/skier_progress.txt`.
+- Docs: `Docs/RESORT-ART-BIBLE.md` (9 resorts, distinct mountains/gondolas/lifts/light), `Docs/PLAYTEST-2.10.md` and `Docs/FEATURE-PLAN.md` (may be partial: check for unfinished sections; must cover phone with music/speaker/camera, public lobbies with strict child safety + human moderation, harder story curve, Christmas/Halloween events, post-story hotel management, more maps).
+- Web repo: 2.10 merged locally (+ job18 test fix 0d81625). Max's AlpineWorld-main.zip is identical to origin/main 2.10.
+
+**Next steps, in order:** (1) verify BIOS; (2) if the editor opens stably: Quixel Megascans/Fab + MetaHumans (people), live Lumen tuning, real screenshots; (3) Unreal pass 2 from `Docs/agent-notes/unreal_progress.txt` (piste material, cables, exposure/fog, re-render, then swap to mountain v2); (4) finish mountain v2, station, skier from their notes; (5) finish PLAYTEST/FEATURE-PLAN; (6) per-resort work per the art bible. Open questions for Max: per-resort station architecture? retro Kestrel/Cairn?
+
 ## Machine (verified on the PC, 18 Dec 2026)
 - Intel Core i7-14700K (20 cores / 28 threads), 31.7 GB RAM, NVIDIA GeForce RTX 4070 Ti SUPER 16376 MiB, driver 621.01, C: 352 GB free.
 - git 2.54.0, git-lfs 3.7.1, Node v24.20.0, Python 3.14.7.

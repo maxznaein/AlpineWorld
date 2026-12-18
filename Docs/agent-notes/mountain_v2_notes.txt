@@ -1,0 +1,21 @@
+v2 notes. v1 log: ../mountain_run/r7/log.txt. beginner_shelf v1 centre z = -200.11 m (pin). v1 tris 844440 grid 1136x373.
+Plan: write make_vento_mountain_v2.py; runs in run_N dirs here.
+19:14 PC reset (coordinator). After reset: v2 script was still identical copy of v1. Now writing full v2 (EEVEE previews, buttress bands, spire clusters, serrated crest, backdrop, shoulders 1.5->12 m).
+y grid: ratio 1.05, uphill spacing 4.4 in y 330..790, 7 else, 8.5 beyond 840; valley 9.0 -> est ~872k tris.
+run_1 ok (18 s, EEVEE works). run_2: pad radius 4, massif tweaks, haze 11 km, all previews.
+run_1 ok (18 s, EEVEE works). run_2: pad radius 4, massif tweaks, haze 11 km, all previews.
+run_2 ok. run_3: linear rock colours, joint modulation, backdrop lower + blockier towers, warmer sun
+run_3 ok. Edits for run_4: sharper backdrop, two-tier massifs, crest varied. NEW DIRECTION (coordinator): Cycles CPU + HDRI horn-koppe_snow_4k + sun, scanned textures in SourceArt/Vento/Scanned (wait SOURCES.txt), triplanar rock by R mask.
+Cycles preview block spliced. run_4 = test start at 50%/16spp.
+run_5: full Cycles previews with HDRI (scans complete 19:27)
+run_5 ok (Cycles ~3 min). run_6: darker trees, desaturated rock, far forest speckle, backdrop inner-row masks
+run_6 ok. run_7: HDRI rotation fix (was 180 off), lamp elevation = HDRI sun el, softer far speckle
+run_7 DONE, final. Reported.
+post-report: coordinator target_suncrest_piste. prep_fir run (fir c -> prep\fir_c.blend)
+run_8: cards+hero firs, varied backdrop features, sun ahead-left 17deg, target view + side-by-side
+== STATE before BIOS-update shutdown (after run_8) ==
+run_8 OK (356 s, no crash): checks/pads/gondola unchanged; main 873950 tris, backdrop 142200. Outputs: v2 FBX, backdrop FBX, 6 previews incl. vento_mountain_v2_preview_target.png, side-by-side run_8\side_by_side_target.png.
+Script now has: tree cards (Textures\T_*Card_*), 30 scanned firs near target cam via env VENTO_HERO_BLEND=prep\fir_c.blend, varied backdrop features (BD_FEATURES: towers/table/horn/ridge, own seeds, warmth attr), sun ahead-left 17deg, HDRI sun clamped in memory, haze 5500 m, crisp corduroy bump, target view + VENTO_SIDE_BY_SIDE.
+Side-by-side problems seen (run_8 target): whole frame too dark/blue (exposure/sun too weak vs HDRI clamp; raise sun energy ~8-10, exposure +0.3);
+ big flat-topped table massif dominates upper-left; near valley-side forest reads as vertical white-streaked wall (card trees on steep slope, white snow tint in conifer card texture); no golden larches near camera; base station/gondola not modelled (out of scope).
+NEXT: brighten (sun energy, exposure), shrink/push back the table near target view, check overview, then final run_9 + report. Runs so far: 8 main + 2 prep + 1 unpinned 1-second texture probe.
