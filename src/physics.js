@@ -353,7 +353,7 @@ export function tick(r,c,u,dt,assist=true,emit=()=>{},o=null){
     // Spins, flips and corks are for the park and the park line (tricks.js).
     // Without Trick assist (o.trickassist false) the rider turns the spin
     // and the flip themselves; with it, or for a scripted rider, they finish.
-    if(tricks.freestyle(c))tricks.air(r,u,dt,tap,c,!(o?.trickassist??true))
+    if(tricks.freestyle(c))tricks.air(r,u,dt,tap,c,!(o?.trickassist??true),c.layout?park.height(r,c):r.jump)
     else r.peak=max(r.peak||0,r.jump)
     r.maxAir=max(r.maxAir,r.air)
     // Hold the tuck in the air to reach down for the board or a ski. The
@@ -370,10 +370,11 @@ export function tick(r,c,u,dt,assist=true,emit=()=>{},o=null){
         if(r.land>.72)r.wobble=max(r.wobble,r.land)
         // Named, graded and scored in tricks.js. A fall is a tumble as it
         // always was; a sketchy landing costs speed and a stagger.
+        // A plain drop off a rail or box is not a jump: no style (tricks.js).
         const style=tricks.land(r,c,board)
-        if(style.landing==='fall'){r.speed*=.62;r.land=1;tumble(r,Math.sign(r.spin-Math.PI*Math.round(r.spin/Math.PI))||1,emit,{kind:'land',speed:r.speed/.62})}
-        else if(style.landing==='sketchy'){r.speed*=tricks.freestyle(c)?.86:.95;r.wobble=max(r.wobble,.85)}
-        emit('style',style)
+        if(style?.landing==='fall'){r.speed*=.62;r.land=1;tumble(r,Math.sign(r.spin-Math.PI*Math.round(r.spin/Math.PI))||1,emit,{kind:'land',speed:r.speed/.62})}
+        else if(style?.landing==='sketchy'){r.speed*=tricks.freestyle(c)?.86:.95;r.wobble=max(r.wobble,.85)}
+        if(style)emit('style',style)
       }
       r.grab=0
       r.flip=0;r.flipVelocity=0;r.axis=0

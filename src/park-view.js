@@ -99,7 +99,9 @@ function pipe(chunk,c,P){
   const step=4
   for(const side of [-1,1]){
     for(let d=P.d0;d<P.d1;d+=step){
-      const list=chunk(d)
+      // A stretch is asked for only where a slab goes in it: the exit's
+      // taper adds none, and an empty stretch has nothing to merge.
+      const list={add:(...a)=>chunk(d).add(...a)}
       const e=min(P.d1,d+step),dep0=P.depth(d),dep1=P.depth(e)
       const at=(dd,u)=>[c.center(dd)+u,P.base(dd),-dd]
       const u=side*P.lip
@@ -177,15 +179,16 @@ export class ParkView{
     this.map=typeof document!=='undefined'?canvasTexture(W,H,paint):null
     this.mat=new T.MeshStandardMaterial({vertexColors:true,roughness:.55,metalness:.15,map:this.map})
     this.chunks=[...parts].sort((a,b)=>a[0]-b[0]).map(([k,list])=>{
-      // Everything but the painted faces reads the texture's white.
-      let g=list.geo()
-      g.setAttribute('uv',new T.Float32BufferAttribute(new Float32Array(g.attributes.position.count*2).map((_,i)=>white[i%2]),2))
-      if(faces.has(k)){
-        const painted=mergeAll(faces.get(k))
-        g=mergeGeometries([g,painted],false)
-      }
+      // Everything but the painted faces reads the texture's white. A
+      // stretch with nothing in it is left out (mergeGeometries([]) throws,
+      // and a throw here stops the whole mountain loading).
+      const painted=faces.get(k)?.length?mergeAll(faces.get(k)):null
+      if(!list.parts.length&&!painted)return null
+      let g=list.parts.length?list.geo():null
+      if(g)g.setAttribute('uv',new T.Float32BufferAttribute(new Float32Array(g.attributes.position.count*2).map((_,i)=>white[i%2]),2))
+      if(painted)g=g?mergeGeometries([g,painted],false):painted
       return {from:k*span,to:(k+1)*span,mesh:put(this.root,g,this.mat)}
-    })
+    }).filter(Boolean)
     this.meshes=this.chunks.map(q=>q.mesh)
     this.sparks=new Sparks(this.root)
   }

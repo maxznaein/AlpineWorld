@@ -16,6 +16,7 @@
 //   ride(r,c,u,dt,...)  physics.js, instead of the snow, for a rider who is
 //                       on a feature (r.grind) or in the pipe (r.pipe).
 //   hold(r,c)           in the air off the pipe's lip (r.pipeAir).
+//   height(r,c)         how high an air is: over the pipe, from its coping.
 //   landed(r,c,fell)    back on the snow: into the pipe if that is where.
 //   pilot(c,r,line)     a scripted rider for each line (tests, co-op).
 //
@@ -231,8 +232,8 @@ export function layout(c,natural,{narrow=null}={}){
   // The boards at the entrance: one over each lane.
   const boards=lines.map((L,i)=>({line:i,id:L.id,name:L.name,color:L.color,d:entrance,x:c.center(entrance)+at(i,entrance)}))
   const P={lines,items,features,pipe,boards,thin,near,from,to,linesEnd,scale,
-    // Medals (goals.js): what a good run on the medium line is worth, in jumps.
-    jumps:0,
+    // Medals (goals.js), in jumps: set below.
+    jumps:0,plain:0,
     terrain(x,d,u,v,w,floor,y){
       if(d<from||d>to)return y
       if(d>=a)return pipeShape(pipe,d,u,v,w,y)
@@ -256,11 +257,16 @@ export function layout(c,natural,{narrow=null}={}){
       return y
     }
   }
-  // Medals count the medium line's features and kickers and the pipe as
-  // jumps (goals.js): plain 50-50s and straight airs down it earn about
-  // silver, gold wants slides, spins and grabs.
-  const M=features.filter(f=>f.line===1).length+items.filter(i=>i.line===1&&i.kind==='kicker').length
-  P.jumps=round(1.35*(M+3))
+  // Medals (goals.js: P.jumps at 330 points each for gold, the big kicker
+  // as two more). Measured on the line worth most, usually the large one:
+  // its 50-50s (the feature, its metres, the line's multiplier) and straight
+  // airs, the pipe's airs by its length, the big air. Gold is 1.4 times that,
+  // so on every line it wants slides, presses, spins or grabs; plain down the
+  // large line is about silver (tests/park-fixes.test.js rides both).
+  const plain=max(...lines.map((L,i)=>features.filter(f=>f.line===i).reduce((s,f)=>s+kinds[f.kind].points+tricks.grindValues.metre*f.len,0)*L.mult+
+    items.filter(it=>it.line===i&&it.kind==='kicker').length*100))+6*pipe.length+300
+  P.plain=round(plain)
+  P.jumps=max(1,round(1.4*plain/330)-(K?2:0))
   return P
 }
 const tmp={},inSnow={}
@@ -329,7 +335,15 @@ export function mount(r,c,u,emit,tumble,dt=1/120){
       // the ramp's lip (a little above it is close enough to land on).
       const fall=r.vy-r.speed*slopeAt(f,max(0,t))
       const on=r.contact?abs(dy)<.3:dy<.45&&dy>-.5&&fall<=.3
-      if(on){lock(r,c,f,o,head,u,emit);return true}
+      if(on){
+        // From the air it has to be come down on the right way up and
+        // turned along it (tricks.js grades it as a landing): badly turned
+        // or upside down is a fall, a little off glances off its side.
+        const how=r.contact?'clean':tricks.arrival(r)
+        if(how==='fall')return bail(r,c,f,o,emit,tumble),false
+        if(how==='sketchy')return glance(r,f,o,emit),false
+        lock(r,c,f,o,head,u,emit);return true
+      }
     }
     // Into its side below the top: pushed off, or a fall when fast.
     side(r,c,f,o,dy,emit,tumble)
@@ -347,16 +361,44 @@ function side(r,c,f,o,dy,emit,tumble){
   r.d-=(f.w+.3-abs(e))*s*f.ex
   if(r.collision>0)return
   r.collision=.8
-  emit('bank')
+  // Its own word, not the piste edge's deep snow (main.js).
+  emit('jib',f)
   if(abs(into)>4.5){
     const speed=r.speed
     r.speed*=.4
     tumble(r,s,emit,{kind:'solid',speed,dir:'side'})
   }else{r.wobble=1;r.speed*=.7;r.yaw=f.dir+s*.12}
 }
+// Pushed off to the side of a feature's top line, in the direction it leans.
+function aside(r,f,s,by){r.x+=s*by*f.ed;r.d-=s*by*f.ex}
+// Come down a little off: it glances off the top with a stagger and the
+// rider flies on past it to the snow, where the trick is landed or not.
+function glance(r,f,o,emit){
+  const s=Math.sign(o.e)||1
+  aside(r,f,s,f.w+.3-abs(o.e))
+  r.lastFeature=f.fi;r.lastAt=r.time
+  r.wobble=1;r.speed*=.8
+  emit('jib',f)
+}
+// Come down on it upside down or turned across: the landing is a fall,
+// called as one (tricks.land), and the rider goes down beside it. The drop
+// to the snow after it is not another landing (r.dropped).
+function bail(r,c,f,o,emit,tumble){
+  const s=Math.sign(r.spin-PI*round(r.spin/PI))||Math.sign(o.e)||1
+  aside(r,f,Math.sign(o.e)||s,f.w+.45-abs(o.e))
+  r.lastFeature=f.fi;r.lastAt=r.time
+  emit('land',r.air)
+  const style=tricks.land(r,c,!!r.board)
+  r.speed*=.62;r.land=1
+  tumble(r,s,emit,{kind:'land',speed:r.speed/.62,dir:'side'})
+  r.dropped=true
+  if(style)emit('style',style)
+}
 function lock(r,c,f,o,head,u,emit){
   const steer=u.steer||0,air=!r.contact&&r.air>.12
   if(air)emit('land',r.air)
+  // A half-turn onto it is ridden switch, as a landing would be.
+  if(!r.contact&&round(r.spin/PI)%2)r.switch=!r.switch
   r.grind={fi:f.fi,q:max(0,o.q),t:max(0,o.q/f.len),off:o.e,at:r.time,armed:false,
     // A lean to start with: off the line, or not lined up with it.
     bal:clamp(o.e/f.lock*.5+head*.75,-.85,.85),worst:0,
@@ -436,6 +478,8 @@ function off(r,c,how,emit,tumble,o){
   r.vy=vy+(how==='pop'?3.4:how==='slip'?.4:0)
   r.spin=0;r.spinVelocity=0;r.grabTime=0
   tricks.takeoff(r)
+  // Off the end or side, the way down is a drop, not a jump (tricks.land).
+  r.dropped=how!=='pop'
   r.fromSwitch=g.switch
   const high=r.y-c.heightAt(r.x,r.d)
   const falls=how==='slip'&&(high>1||r.crash)
@@ -536,6 +580,15 @@ export function hold(r,c){
   if(!P||!a)return
   r.x=c.center(r.d)+a.side*(P.lip-.45*smooth(0,.45,r.air))
   r.yaw=c.direction(r.d)
+}
+// How high a rider in the air is, for the jump's peak (tricks.js, the
+// Highest Jump board, the amplitude bonus). Over the halfpipe it counts from
+// the coping, as riders measure a pipe air, never from the transition or the
+// floor below: an air out of the pipe, or one dropped in from the deck.
+export function height(r,c){
+  const P=c.layout?.pipe
+  if(!P||r.d<P.d0||r.d>P.d1||abs(r.x-c.center(r.d))>P.edge)return r.jump
+  return r.y-max(r.ground,P.base(r.d))
 }
 // How hard a landing back on the wall is: only the part across the snow.
 export function impact(r,c){

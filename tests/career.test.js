@@ -18,7 +18,7 @@ function ride(item,board){
   let landings=0
   for(let i=0;i<60000&&!r.ended;i++){
     tick(r,c,{steer:pilot(c,r)??0,jump:c.mode==='park'&&r.contact&&r.launch>0,brake:!!limit&&r.speed*3.6>limit-12},step,true,
-      (name,v)=>{if(name==='style'&&v.clean)landings++})
+      (name,v)=>{if(name==='style'&&v.clean&&!v.grind)landings++})
   }
   const value=c.mode==='park'?r.points:r.result
   return {finished:r.ended,misses:r.index-r.passes,hits:r.hits,falls:r.falls,top:r.top,trap:r.trapSpeed,points:r.points,landings,medal:medal(c,board,value)}
