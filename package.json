@@ -1,6 +1,6 @@
 {
   "name": "alpineworld",
-  "version": "2.8.0",
+  "version": "2.9.0",
   "description": "A downhill skiing and snowboarding game",
   "scripts": {
     "test": "node --test --test-isolation=none tests/*.test.js",
