@@ -1,0 +1,13 @@
+CREATE TABLE IF NOT EXISTS studio_fields (
+  course TEXT NOT NULL,
+  field TEXT NOT NULL,
+  value INTEGER NOT NULL,
+  revision INTEGER NOT NULL,
+  PRIMARY KEY(course,field)
+);
+CREATE TABLE IF NOT EXISTS studio_tasks (
+  id TEXT PRIMARY KEY NOT NULL,
+  label TEXT NOT NULL,
+  done INTEGER NOT NULL DEFAULT 0,
+  revision INTEGER NOT NULL DEFAULT 1
+);
