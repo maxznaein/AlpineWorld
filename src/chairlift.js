@@ -504,6 +504,7 @@ export class Chairlift{
   draw(cam){
     const seen=cam?this.frustum.setFromProjectionMatrix(this.pv.multiplyMatrices(cam.projectionMatrix,cam.matrixWorldInverse)):null
     this.crowd.draw(seen)
+    this.gondola.draw(seen)
     if(!this.root.visible)return
     const {frames,bars}=this,look=frames.geometry.attributes.look,ball=this.ball
     let k=0
