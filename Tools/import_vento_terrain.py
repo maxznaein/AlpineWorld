@@ -1,6 +1,7 @@
-"""Imports the two Vento terrain meshes built in Blender and places them in L_Suncrest:
-- SM_SuncrestHeightfield.fbx (make_suncrest_heightfield.py): the game's real Suncrest heightmap, 141.75 m either side of the piste.
-- SM_VentoTerrain.fbx (make_vento_terrain.py): the far-field ring that starts at the heightfield's border.
+"""Imports the Vento mountain built in Blender and places it in L_Suncrest:
+- SM_VentoMountain.fbx (make_vento_mountain.py): one continuous mesh, the game's heightmap on and beside the piste
+  blended into a designed mountainside, with flat pads for the stations. It replaces the older heightfield + ring
+  pair (make_suncrest_heightfield.py, make_vento_terrain.py), whose actors this script removes.
 Run setup_suncrest.py and import_suncrest.py first, then headless:
 UnrealEditor-Cmd.exe AlpineWorld.uproject -run=pythonscript -script=Tools/import_vento_terrain.py -unattended
 Safe to re-run: meshes, material and actors are replaced."""
@@ -13,10 +14,11 @@ SRC = os.path.normpath(os.path.join(unreal.Paths.project_dir(), 'SourceArt', 'Ve
 # The heightfield matches the strip to about 1 cm and rises up to 7 cm above its edge lip, so both terrain
 # meshes are placed this far down: the strip (SM_Suncrest) stays the surface that is ridden and seen.
 TERRAIN_DROP_CM = 10.0
-HEIGHTFIELD_TRIS = 508032                     # 1008 x 252 quads
-HEIGHTFIELD_X = (-5400.0, 108000.0)
-HEIGHTFIELD_HALF_Y = 14175.0
-MESHES = (('SM_SuncrestHeightfield', 'Suncrest_Heightfield'), ('SM_VentoTerrain', 'Vento_Terrain'))
+MOUNTAIN_TRIS = 844440                        # make_vento_mountain.py: 422,220 quads
+MOUNTAIN_X = (-60000.0, 170000.0)
+# SM_VentoMountain (make_vento_mountain.py) is one continuous mesh that replaces the heightfield + ring pair.
+MESHES = (('SM_VentoMountain', 'Vento_Mountain'),)
+OLD_LABELS = ('Suncrest_Heightfield', 'Vento_Terrain')
 eal = unreal.EditorAssetLibrary
 mel = unreal.MaterialEditingLibrary
 les = unreal.get_editor_subsystem(unreal.LevelEditorSubsystem)
@@ -53,17 +55,14 @@ def import_mesh(name):
 
 
 meshes = {name: import_mesh(name) for name, _ in MESHES}
-hf, hb = meshes['SM_SuncrestHeightfield']
-ring, rb = meshes['SM_VentoTerrain']
-assert hf.get_num_triangles(0) == HEIGHTFIELD_TRIS, 'heightfield has %d triangles' % hf.get_num_triangles(0)
-assert abs(hb.min.x - HEIGHTFIELD_X[0]) < 1 and abs(hb.max.x - HEIGHTFIELD_X[1]) < 1, 'heightfield X range is wrong'
-assert abs(hb.min.y + HEIGHTFIELD_HALF_Y) < 1 and abs(hb.max.y - HEIGHTFIELD_HALF_Y) < 1, 'heightfield Y range is wrong'
-assert rb.min.x < hb.min.x and rb.max.x > hb.max.x and rb.min.y < hb.min.y and rb.max.y > hb.max.y, 'ring does not surround the heightfield'
+mountain, hb = meshes['SM_VentoMountain']
+assert mountain.get_num_triangles(0) == MOUNTAIN_TRIS, 'mountain has %d triangles' % mountain.get_num_triangles(0)
+assert abs(hb.min.x - MOUNTAIN_X[0]) < 1 and abs(hb.max.x - MOUNTAIN_X[1]) < 1, 'mountain X range is wrong'
 
 strip = unreal.load_asset(VENTO + '/Suncrest/SM_Suncrest')
 assert strip, 'SM_Suncrest missing; run import_suncrest.py first'
 sb = strip.get_bounding_box()
-assert hb.min.x < sb.min.x and hb.max.x > sb.max.x and hb.min.y < sb.min.y and hb.max.y > sb.max.y, 'heightfield does not contain the strip'
+assert hb.min.x < sb.min.x and hb.max.x > sb.max.x and hb.min.y < sb.min.y and hb.max.y > sb.max.y, 'mountain does not contain the strip'
 
 # M_VentoTerrain: flat colours blended by the vertex colour mask (R rock, G tree zone, B groomed piste).
 # Textures come in a later step.
@@ -111,7 +110,7 @@ except RuntimeError as err:
 eal.save_asset(MAT)
 
 assert les.load_level(MAP), 'load L_Suncrest failed; run setup_suncrest.py first'
-labels_to_replace = {label for _, label in MESHES}
+labels_to_replace = {label for _, label in MESHES} | set(OLD_LABELS)
 for a in eas.get_all_level_actors():
     if a.get_actor_label() in labels_to_replace:
         eas.destroy_actor(a)
@@ -123,6 +122,6 @@ for name, label in MESHES:
     actor.set_actor_label(label)
 assert les.save_current_level(), 'save failed'
 labels = [a.get_actor_label() for a in eas.get_all_level_actors()]
-unreal.log('VENTO_TERRAIN_OK actors=%d strip=%s heightfield=%s ring=%s gates=%d drop_cm=%.0f' % (
-    len(labels), 'Suncrest_Strip' in labels, 'Suncrest_Heightfield' in labels, 'Vento_Terrain' in labels,
+unreal.log('VENTO_TERRAIN_OK actors=%d strip=%s mountain=%s old_terrain_left=%s gates=%d drop_cm=%.0f' % (
+    len(labels), 'Suncrest_Strip' in labels, 'Vento_Mountain' in labels, any(l in labels for l in OLD_LABELS),
     sum(1 for n in labels if n.startswith('Gate_')), TERRAIN_DROP_CM))
