@@ -241,12 +241,17 @@ export function sceneZones(lay){
 const inside=(zones,x,d)=>zones.some(z=>Math.hypot(x-z.x,d-z.d)<z.r)
 // A person's place at time t: {x, d, yaw (0 faces uphill +z... see below), roll, show}.
 // Yaw follows three.js: 0 faces +z (uphill), PI faces downhill.
+// The skiers on the piste and the walker keep the crowd's own clock, the
+// plan's `shift` on (scenery.js Lift sets it on the drawn crowd's plan so
+// that, while a run is on, they go by the run clock, as the rider meets
+// them). The drag-lift queue keeps to the hangers' clock.
 export function place(plan,a,t,c,o={}){
   o.show=true;o.roll=0;o.s=a.scale||1;o.y=undefined
+  if(a.type==='cruise'||a.type==='stroll')t+=plan.shift||0
   if(a.type==='cruise'){
     const top=24,span=c.length-18-top,rv=a.ride/a.v,cycle=rv+a.rest,n=Math.floor(t/cycle),r=t-n*cycle
-    const u=Math.min(1,r/rv),go=a.ride*ease(u)
-    const s=((a.d0+n*a.ride+go-a.back)%span+span)%span,d=top+s
+    const u=Math.min(1,r/rv)
+    const s=along(a,t,span),d=top+s
     // Off to the side for the stop, back into the turns after it.
     const k=r>=rv?1:Math.max(smooth(1-.2,1,u),1-smooth(0,.2,u))
     const at=q=>{
@@ -287,21 +292,49 @@ export function place(plan,a,t,c,o={}){
   }
   return o
 }
-// Everyone the crowd would draw at detail `level` who is between d0 and d1
-// at time t: [{x, d, s, i}]. The same plan and place() as Crowd, kept per
-// course, for the rider to bump into (solids.js).
+// How far down from the top of the cruising band a skier is at time t:
+// a few sums, so anyone far off is passed over before place().
+function along(a,t,span){
+  const rv=a.ride/a.v,cycle=rv+a.rest,n=Math.floor(t/cycle),u=Math.min(1,(t-n*cycle)/rv)
+  return ((a.d0+n*a.ride+a.ride*ease(u)-a.back)%span+span)%span
+}
+// Whether a person can be anywhere near d0..d1 (m metres either side) at
+// time t without placing them: a skier by along(), the queue and the
+// walker by the stretch of hill they keep to.
+function nearby(plan,a,t,c,d0,d1,m){
+  if(a.type==='cruise'){const d=24+along(a,t+(plan.shift||0),c.length-42);return d>=d0-m&&d<=d1+m}
+  if(a.type==='stand')return a.d>=d0-m&&a.d<=d1+m
+  const [lo,hi]=a.range??=a.type==='stroll'?[Math.min(a.a[1],a.b[1]),Math.max(a.a[1],a.b[1])]:
+    plan.maze?plan.maze.path.reduce(([l,h],p)=>[Math.min(l,p[1]),Math.max(h,p[1])],[Infinity,-Infinity]):[-Infinity,Infinity]
+  return hi>=d0-m&&lo<=d1+m
+}
+// Everyone on the hill between d0 and d1 at time t, at detail `level`
+// (2: everyone), the skiers and the walker `shift` s on (place()): [{x, d,
+// s, i}]. The same plan and place() as Crowd, kept per course, for the
+// rider to bump into (solids.js). Crowd draws everyone this near the
+// camera at every detail, so what can be hit is the same on every device
+// and always drawn.
 const plans=new WeakMap(),spot={},found=[]
-export function folkAt(c,t,d0,d1,level=2){
+export function folkAt(c,t,d0,d1,level=2,shift=0){
   let plan=plans.get(c)
   if(!plan)plans.set(c,plan=folkPlan(c))
+  plan.shift=shift
   found.length=0
-  plan.list.forEach((a,i)=>{
-    if(a.tier>level||a.type==='stand'&&(a.d<d0-1||a.d>d1+1))return
+  const list=plan.list
+  for(let i=0;i<list.length;i++){
+    const a=list[i]
+    if(a.tier>level||!nearby(plan,a,t,c,d0,d1,1))continue
     const q=place(plan,a,t,c,spot)
     if(q.show&&q.d>=d0&&q.d<=d1)found.push({x:q.x,d:q.d,s:q.s,i})
-  })
+  }
   return found
 }
+// Where the skiers' clock stands as a run starts: well into the day, so the
+// groups are spread through their rides, not all pushing off together.
+export const onHill=600
+// Within this many metres of the camera everyone is drawn, whatever the
+// detail (the cap still holds): anyone the rider can run into is seen.
+export const close=40
 // Distance q back along a polyline of [x,d] points from its first point.
 export function walk(path,q){
   for(let i=1;i<path.length;i++){
@@ -348,7 +381,7 @@ export class Crowd{
     near.length=0
     let i=0
     for(const a of list){
-      if(a.tier>level)continue
+      if(a.tier>level&&!nearby(this.plan,a,t,c,d,d,close))continue
       const q=place(this.plan,a,t,c,this.spot[i++]??={})
       if(!q.show)continue
       if(zones&&a.type==='cruise'&&inside(zones,q.x,q.d))continue
