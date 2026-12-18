@@ -272,7 +272,8 @@ export function settings(p,skill=null,picture=''){
     ${group('Play',`${toggle('learn','school','Learn technique as you ride')}
     <p>${p.learn?(skill?`You ride with what you have learned: ${skill}. Practice brings the next stage.`:'You start in a snowplough and practice brings parallel turns, then carving.'):'Everything is open: full carving from the first run.'}</p>
     ${toggle('ghost','timer','Race the ghost of your best run')}
-    ${toggle('scenes','play','Cut scenes')}`)}
+    ${toggle('scenes','play','Cut scenes')}
+    ${toggle('trickassist','jump','Trick assist')}<p>${p.trickassist?'Spins and flips finish by themselves on a landable turn, and you stay balanced on rails unless you steer off.':'You turn every spin and flip and stop it yourself, and keep your balance on rails by steering against the lean.'}</p>`)}
     ${group('Controls',`${toggle('controls','drag','Touch controls')}
     ${toggle('skis','skis','Two ski columns: a ball for each ski')}
     ${toggle('lefty','rotate','Left-handed controls')}

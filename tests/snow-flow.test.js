@@ -123,7 +123,8 @@ test('the height grid answers for the mountain cheaply and closely',()=>{
     assert.ok(Math.abs(at(3,200)-c.heightAt(3,200))<1e-4,'exact on a post')
     let worst=0,n=0
     for(let d=180;d<260;d+=.37)for(let x=-6;x<6;x+=.41){n++;worst=Math.max(worst,Math.abs(at(c.center(d)+x,d)-c.heightAt(c.center(d)+x,d)))}
-    assert.ok(worst<(c.moguls?.09:.04),c.mode+' is within '+worst.toFixed(3)+' m')
+    // The park's ramps, decks and kickers (park.js) have sharper sides than any mogul.
+    assert.ok(worst<(c.moguls?.09:c.layout?.26:.04),c.mode+' is within '+worst.toFixed(3)+' m')
     const first=calls
     for(let d=200;d<206;d+=.01)at(c.center(d)+1,d)
     assert.ok(calls-first<80&&first<n,'only new posts are worked out')

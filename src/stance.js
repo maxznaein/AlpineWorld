@@ -77,7 +77,23 @@ export function read(r,k={},board=r?.board){
   k.skew=(r?.skid||0)*k.reversed
   k.spinning=clamp((r?.spinVelocity||0)/7.4,-1,1)
   k.spin=(k.reversed<0?PI:0)+(r?.spin||0)-(r?.skid||0)
+  // Turned across a rail for a slide (park.js), the whole figure comes round.
+  k.spin+=r?.slide||0
+  k.rail=0;k.railLean=0;k.railPress=0
+  if(r?.grind)rail(k,r)
   return k
+}
+// On a rail, a box, a jib or the wall (park.js): stood on it with the skis
+// or the board flat, knees soft, leaning with the balance (steer saves it),
+// the weight on the tips or the tails for a press. Not in the air, though
+// the snow may be a metre below.
+function rail(k,r){
+  const g=r.grind
+  k.air=0;k.brake=0;k.plough=0;k.skew=0;k.stroke=0;k.prepare=0
+  k.edge=0
+  k.lean=clamp(g.bal*.55,-.55,.55)*k.reversed
+  k.mass=abs(k.lean)
+  k.rail=1;k.railLean=g.bal;k.railPress=g.press||0
 }
 
 // Towed up a drag lift (world.js dragFrame, chairlift.js DragLift): a
@@ -106,7 +122,7 @@ export function feet(k,f={base:[foot(),foot()],board:foot()}){
     const set=max(brake,plough)
     const roll=-(.578*edge*deep+skew*(.4*set*(1-.6*min(1,abs(edge)))-.361*(1-set))*(1-fallen))*(1-air)*(1-sit)
     // On a chair the board hangs across in front, toe edge dropping.
-    b.rx=air*(.091*sin(k.elapsed*4.3)-.085)-(grabKind===3?.34:grabKind===0?-.1:.08)*grab
+    b.rx=air*(.091*sin(k.elapsed*4.3)-.085)-(grabKind===3?.34:grabKind===0?-.1:.08)*grab-.2*(k.railPress||0)
     b.ry=PI/2*sit
     b.rz=roll+(grabKind===2?.3:grabKind<2?-.24:0)*grab-.35*sit
     b.x=0
@@ -135,10 +151,11 @@ export function feet(k,f={base:[foot(),foot()],board:foot()}){
     const fold=grabKind===2&&s>0?grab:0
     const tips=grabKind===3?-.42*grab:0
     // Inside boot leads; poling slides the feet a little.
-    p.rx=air*(s*.079+.073)+tips+.3*fold
+    p.rx=air*(s*.079+.073)+tips+.3*fold-.18*(k.railPress||0)
     p.ry=s*wedge*.18-edge*.021+s*stroke*plant*.047+s*air*.084-s*cross+.5*fold
     p.rz=amount-.35*fold
-    p.x=s*spread-.1*fold
+    // On a rail the skis come together over it.
+    p.x=s*(k.rail?.058:spread)-.1*fold
     p.y=.049*abs(sin(amount))+.031*air*(1+s)+.15*grab+.1*fold
     p.z=s*(.022-.109*lean+.031*air+.056*stroke*plant)+.12*fold
     if(k.walk){

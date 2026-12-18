@@ -33,8 +33,9 @@ export const medalNames=['Gold','Silver','Bronze']
 export function targets(c,board){
   if(c.mode==='free')return null
   if(c.mode==='park'){
-    // The big kicker at the end counts as two jumps.
-    const jumps=c.rolls.length+(c.kicker?2:0)
+    // The big kicker at the end counts as two jumps; the terrain park
+    // (park.js) says what its lines and pipe are worth.
+    const jumps=(c.layout?.jumps??c.rolls.length)+(c.kicker?2:0)
     return [jumps*330,jumps*200,jumps*100]
   }
   const t=par(c,board)

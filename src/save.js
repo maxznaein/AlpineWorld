@@ -17,6 +17,7 @@ export function loadPrefs(){
   const s=read('settings',{}),def={
     quality:'high',camera:'follow',sound:true,controls:true,snow:true,assist:false,ghost:true,learn:true,auto:true,lefty:false,tilt:false,skis:false,
     calm:matchMedia('(prefers-reduced-motion: reduce)').matches,
+    trickassist:false,
     // Split from the assist in 2.9: no bank or ice falls, lenient lift
     // boarding, and quick recovery after a fall (crash.js).
     gentle:true,boardhelp:true,quickup:false,v29:true

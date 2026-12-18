@@ -644,6 +644,7 @@ export class Rider {
     // The head stays level to look down the hill, and drops to spot a landing.
     this.head.rotation.set(bodyPitch*(.83+.18*tuck)-(riding?.067:.021)+.023*quiet-.3*anticipate,mode==='edit'?(board?.89:.11):clamp(mix(aim,board?.4:0,sit),-1.23,1.23),-.65*sideBend*(1-sit),'YXZ')
     if(down)this.head.rotation.x=mix(this.head.rotation.x,fall.head,down)
+    const railed=this.follow('rail',k.rail||0,12)
     const torsoRight=chestRight.set(1,0,0).applyQuaternion(this.body.quaternion)
     const torsoFront=chestFront.set(0,0,-1).applyQuaternion(this.body.quaternion)
     if(tow){
@@ -686,6 +687,9 @@ export class Rider {
       if(airborneTurn){
         palm.lerp(t4.set(.19*s,.32,-.34).add(hips),abs(airborneTurn)*.86)
       }
+      // On a rail (park.js, stance.js rail): arms out to the sides for
+      // balance, the hand on the side of the lean higher.
+      if(railed){palm.addScaledVector(torsoRight,s*.24*railed);palm.y+=railed*(.16+.18*clamp(s*k.railLean*k.reversed,-1,1))}
       // Saving a stumble: both arms fly out and circle against the fall.
       if(wobble){
         palm.addScaledVector(torsoRight,s*.2*wobble)
