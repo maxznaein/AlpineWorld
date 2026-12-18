@@ -90,7 +90,7 @@ export function bests(storage=store){
     const tuning=Object.fromEntries(tuned.map((k,i)=>[k,numbers[i]]))
     // A piste somebody changed in the studio is a different piste.
     const stock=tuned.every(k=>tuning[k]===(k==='powder'?mountains[n].snow:100))
-    rows.push({key,n,route,mode,board:p[3]==='1',assist:p[4]!=='0',tuning,day,stock,value,name:mountains[n].all[route][0],line:+(key.match(/\.l(\d+)$/)?.[1]||1)})
+    rows.push({key,n,route,mode,board:p[3]==='1',assist:p[4]!=='0',tuning,day,stock,value,name:mountains[n].all[route][0],line:+(key.match(/\.l(\d+)$/)?.[1]||1),trick:/\.trick\.l\d+$/.test(key)})
   }
   const order=Object.keys(modes)
   return rows.sort((a,b)=>a.n-b.n||a.route-b.route||order.indexOf(a.mode)-order.indexOf(b.mode)||a.board-b.board||b.assist-a.assist||a.day.localeCompare(b.day))
@@ -100,7 +100,7 @@ export const bestText=row=>row.mode==='park'?Math.round(row.value).toLocaleStrin
 // manual by default from 2.9, so it is the assisted record that is marked.
 export function bestNote(row){
   const d=parseDay(row.day)
-  return [modes[row.mode],row.board?'Snowboard':'Skis',row.assist?'Steering assist':'',d?hours[d.hour].clock+' '+skies[d.sky].label.toLowerCase():'',row.stock?'':'Studio piste',(row.line||1)<lineNow()?earlierLine:''].filter(Boolean).join(' · ')
+  return [modes[row.mode],row.board?'Snowboard':'Skis',row.assist?'Steering assist':'',row.trick?'Trick assist':'',d?hours[d.hour].clock+' '+skies[d.sky].label.toLowerCase():'',row.stock?'':'Studio piste',(row.line||1)<lineNow()?earlierLine:''].filter(Boolean).join(' · ')
 }
 // The medal a record is worth. The targets come from a reference run down
 // that exact piste, which takes a moment the first time: see fillMedals.

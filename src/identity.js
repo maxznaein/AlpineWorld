@@ -6,6 +6,7 @@
 // Pure and three-free. trails.js composes these layers into the course; they
 // have their own seeded noise and never touch the course's random sequence,
 // so the gates (and so what the online service checks) stay as they were.
+import {modes} from './config.js'
 
 // The signature lives between `from` and the zone's end: clear of the start
 // bench, the arch, the trail board and the summit gondola above, and of the
@@ -160,6 +161,31 @@ export const runOf=(n,r)=>r<5?runs[n]?.[r]:more[n]?.[r-5]
 export function levelOf(n,r){
   const run=runOf(n,r),level=run?run.level:['blue','red','black','itinerary','green'][r]??'black',l=levels[level]
   return {level,itinerary:level==='itinerary',color:l.color,paint:l.paint,label:l.label,index:l.index,steep:level==='itinerary'?'Steep':''}
+}
+// The colour shown in the run itself (poles, arch, plates, trail board, run
+// card, HUD dot): the one the course being ridden earns (trails.js c.level,
+// measured on it with its mode and Studio tuning), and a plain word when that
+// is not the run's own, which the lists and maps keep showing. The Snow park
+// is signed as a park: its lines carry their own S, M and L (park.js).
+export const parkSign={label:'Snow park',color:'#b660e6',paint:'#8a3cc2',index:0}
+export function levelOn(c){
+  const own=levelOf(c.mountain,c.route)
+  if(c.mode==='park')return {...parkSign,level:'park',itinerary:false,own:own.level,note:''}
+  const level=c.level??own.level,l=levels[level],order=['green','blue','red','black']
+  const tuned=c.tuning&&(c.tuning.pitch!==100||c.tuning.bends!==100)
+  const note=level===own.level||own.itinerary?'':`${tuned?'Studio piste':modes[c.mode]+' line'}: ${order.indexOf(level)>order.indexOf(own.level)?'steeper':'gentler'} than the run's usual ${own.level}`
+  return {level,itinerary:level==='itinerary',color:l.color,paint:l.paint,label:l.label,index:l.index,own:own.level,note}
+}
+// A run as it was up to 2.9 (line 1): none of its own shape. trails.js builds
+// it only for the medal a best set then keeps (boards.js keptMedal).
+export const asBefore=(n,r)=>({run:runOf(n,r),sections:[],from,to:from,meander:()=>1,line:()=>0,width:null,weight:()=>0,lift:()=>0,walls:null,cuts:null,rims:null,drops:null,beat:null,tilt:null,rough:null,ice:null,crust:null,powder:null})
+// In the Snow park the sections are the park's own parts, where park.js laid
+// them: the S, M and L lines from their boards, the halfpipe, the big air.
+export function parkSections(p,kicker){
+  if(!p)return []
+  const out=[{d:Math.round(p.boards[0]?.d??p.from),name:'Park lines'},{d:Math.round(p.pipe.a),name:'Halfpipe'}]
+  if(kicker)out.push({d:Math.round(p.pipe.b),name:'Big Air'})
+  return out
 }
 
 // Catmull-Rom through samples a metre apart; past either end, the end value.

@@ -8,7 +8,7 @@
 import {mountains,makeCourse} from './trails.js'
 import {modes} from './config.js'
 import {parseDay,hours,skies} from './day.js'
-import {medal} from './goals.js'
+import {medal,targets} from './goals.js'
 import {lineOf,recordKey} from './save.js'
 import {modes29,par29,jumps29} from './boards-29.js'
 
@@ -57,6 +57,7 @@ const stockOf=(n,tuning)=>Object.entries(tuning||{}).every(([k,v])=>v===(k==='po
 // Which best a piste shows, in this order: this line with the player's own
 // steering setting, this line with steering assist (2.8's default), then the
 // same two from the earlier line. `get` reads a save.js key (main.js read).
+// In the park, Trick assist picks its own bests (save.js recordKey): `trick`.
 export function bestOf(c,mode,player,get){
   const own=!!player.prefs.assist,old=lineOf(c)>1?{...c,line:1}:null
   const at=(course,assist)=>{
@@ -66,50 +67,71 @@ export function bestOf(c,mode,player,get){
   const tries=[[c,own],...own?[]:[[c,true]],...old?[[old,own],...own?[]:[[old,true]]]:[]]
   for(const [course,assist] of tries){
     const v=at(course,assist)
-    if(v)return {v,assist:assist&&!own,earlier:course===old}
+    if(v)return {v,assist:assist&&!own,earlier:course===old,...mode==='park'&&course!==old&&lineOf(course)>1&&player.prefs.trickassist?{trick:true}:{}}
   }
   return {v:0,assist:false,earlier:false}
 }
-// The medal a best set on the earlier line keeps: what the 2.9 references
-// gave it (boards-29.js), or what it is worth now if that is better. A
-// studio piste or a snow report had no reference of its own, so the plain
-// piste's stands in for it. `c` is the course of that mode.
+// The medal a best set on the earlier line keeps: what it won there, or what
+// it is worth now if that is better. A plain piste's 2.9 references are
+// frozen (boards-29.js). A studio piste or a snow report had its own: the
+// reference rider down that exact piste as 2.9 built it, which trails.js
+// still builds (line 1), so it is ridden once (goals.js par, a moment the
+// first time). `c` is the course of that mode, or any object with `mountain`
+// (or `m`), `route`, `mode` and, if not plain, `tuning` and `dayKey`.
 const better=(a,b)=>a<0?b:b<0?a:Math.min(a,b)
+const before=new Map()
+function targets29(c,board){
+  const n=c.mountain??mountains.indexOf(c.m),id=mountains[n]?.id,mode=c.mode,day=(c.dayKey||'').replace(/n$/,'')
+  if(!id)return null
+  if(stockOf(n,c.tuning)&&!day){
+    if(mode==='park'){const j=jumps29[id][c.route];return j?[j*330,j*200,j*100]:null}
+    const i=modes29.indexOf(mode),p=i<0?0:par29[id][c.route]?.[i*2+(board?1:0)]
+    return p?[p*.965,p*1.05,p*1.18]:null
+  }
+  if(mode==='free'||!mountains[n].runs[c.route])return null
+  const key=[n,c.route,mode,+board,...Object.values(c.tuning||{}),day].join('.')
+  if(!before.has(key)){
+    // Its own seed for goals.js's cache, which would otherwise take it for today's piste.
+    const old=makeCourse(n,c.route,c.tuning||{},mode,parseDay(day),1)
+    before.set(key,targets({...old,seed:'line1.'+old.seed},board))
+  }
+  return before.get(key)
+}
 export function keptMedal(c,board,value,now=medal(c,board,value)){
-  const id=c.m.id,mode=c.mode
-  let t=null
-  if(mode==='park'){const j=jumps29[id]?.[c.route];t=j?[j*330,j*200,j*100]:null}
-  else{const i=modes29.indexOf(mode),p=i<0?0:par29[id]?.[c.route]?.[i*2+(board?1:0)];t=p?[p*.965,p*1.05,p*1.18]:null}
-  const was=t&&value>0?t.findIndex(g=>mode==='park'?value>=g:value<=g):-1
+  const t=value>0?targets29(c,board):null
+  const was=t?t.findIndex(g=>c.mode==='park'?value>=g:value<=g):-1
   return better(was,now)
 }
 
 // Every best key save.js writes, read back:
-// aw2.best.<mountain>.<route>.<mode>.<board>.<assist>.<7 tuning values>[.day<key>][.l<line>]
+// aw2.best.<mountain>.<route>.<mode>.<board>.<assist>.<7 tuning values>[.day<key>][.trick][.l<line>]
+// (.trick: park points with Trick assist, line 2 on)
 export function parseBest(key){
   if(typeof key!=='string'||!key.startsWith('aw2.best.'))return null
   const p=key.slice(9).split('.'),n=mountains.findIndex(m=>m.id===p[0]),route=+p[1],mode=p[2]
   if(n<0||!mountains[n].all[route]||!Object.hasOwn(modes,mode)||!/^[01]$/.test(p[3]||'')||!/^[01]$/.test(p[4]||''))return null
   const tuning=p.slice(5,12).map(Number)
   if(tuning.length<7||tuning.some(v=>!Number.isFinite(v)))return null
-  let rest=p.slice(12),day='',l=1
+  let rest=p.slice(12),day='',l=1,trick=false
   if(/^day/.test(rest[0]||'')){day=rest[0].slice(3);rest=rest.slice(1)}
+  if(rest[0]==='trick'){trick=true;rest=rest.slice(1)}
   if(/^l\d+$/.test(rest[0]||'')){l=+rest[0].slice(1);rest=rest.slice(1)}
-  if(rest.length)return null
-  return {n,route,mode,board:p[3]==='1',assist:p[4]==='1',day,line:l,stock:tuning.every((v,i)=>v===(i===0?mountains[n].snow:100))}
+  if(rest.length||trick&&(mode!=='park'||l<2))return null
+  return {n,route,mode,board:p[3]==='1',assist:p[4]==='1',...trick?{trick}:{},day,line:l,stock:tuning.every((v,i)=>v===(i===0?mountains[n].snow:100))}
 }
 
 // The top ten of one piste in one discipline on one sport. Kept under
 // aw2.top.<mountain>.<route>.<mode>.<board>; each entry is the value (time
 // or points), the name, the date, steering assist, the line, the snow
-// report and the medal won. Bests from before the boards were made join
-// from their own keys, which are only read.
+// report, the medal won and, in the park, Trick assist (k, only when on).
+// Bests from before the boards were made join from their own keys, which
+// are only read.
 export const topKey=(n,route,mode,board)=>`aw2.top.${mountains[n].id}.${route}.${mode}.${+board}`
 const okEntry=e=>!!e&&typeof e==='object'&&typeof e.v==='number'&&e.v>0&&Number.isFinite(e.v)
 const order=mode=>mode==='park'?(a,b)=>b.v-a.v||(a.t||'').localeCompare(b.t||''):(a,b)=>a.v-b.v||(a.t||'').localeCompare(b.t||'')
 function stored(s,n,route,mode,board){
   const list=json(s,topKey(n,route,mode,board))
-  return Array.isArray(list)?list.filter(okEntry).map(e=>({v:e.v,n:typeof e.n==='string'?cleanName(e.n):'',t:typeof e.t==='string'?e.t:'',a:!!e.a,l:Number.isInteger(e.l)&&e.l>0?e.l:1,d:typeof e.d==='string'?e.d:'',m:Number.isInteger(e.m)?e.m:-1})):[]
+  return Array.isArray(list)?list.filter(okEntry).map(e=>({v:e.v,n:typeof e.n==='string'?cleanName(e.n):'',t:typeof e.t==='string'?e.t:'',a:!!e.a,l:Number.isInteger(e.l)&&e.l>0?e.l:1,d:typeof e.d==='string'?e.d:'',m:Number.isInteger(e.m)?e.m:-1,...e.k===true?{k:true}:{}})):[]
 }
 // Ten a line, best first.
 function trim(list,mode){
@@ -124,9 +146,9 @@ function ranked(list,mode){
 // A finished run goes on the board if it makes the top ten of its line.
 // Returns its place, or 0 when it did not make it (or the piste was tuned
 // in the studio, which makes it another piste).
-export function addRun(s,{c,mode,board:b,assist,value,medal:m=-1,date=today(),name=nameOf(s)}){
+export function addRun(s,{c,mode,board:b,assist,trick=false,value,medal:m=-1,date=today(),name=nameOf(s)}){
   if(!(value>0)||!Number.isFinite(value)||!stockOf(c.mountain,c.tuning))return 0
-  const n=c.mountain,entry={v:value,n:name||'',t:date,a:!!assist,l:lineOf(c),d:c.dayKey||'',m}
+  const n=c.mountain,entry={v:value,n:name||'',t:date,a:!!assist,l:lineOf(c),d:c.dayKey||'',m,...mode==='park'&&trick?{k:true}:{}}
   const list=trim([...stored(s,n,c.route,mode,b),entry],mode)
   if(!list.includes(entry)||!put(s,topKey(n,c.route,mode,b),list))return 0
   // Its place among everything the board shows for its line, older bests included.
@@ -142,8 +164,8 @@ export function board(s,{n,route,mode,board:b},line=lineNow()){
     const v=json(s,key)
     if(!(typeof v==='number'&&v>0))continue
     // The same run is often on the board already, written there as it was set.
-    if(own.some(e=>e.v===v&&e.a===p.assist&&e.l===p.line&&e.d===p.day))continue
-    all.push({v,n:'',t:'',a:p.assist,l:p.line,d:p.day,m:-1,old:true})
+    if(own.some(e=>e.v===v&&e.a===p.assist&&!!e.k===!!p.trick&&e.l===p.line&&e.d===p.day))continue
+    all.push({v,n:'',t:'',a:p.assist,l:p.line,d:p.day,m:-1,old:true,...p.trick?{k:true}:{}})
   }
   const part=f=>ranked(all.filter(f),mode).slice(0,top)
   return {line,now:part(e=>e.l>=line),earlier:part(e=>e.l<line)}

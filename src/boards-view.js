@@ -25,10 +25,10 @@ const state={tab:'runs',n:0,route:0,mode:'race',board:false,scope:'peak',editing
 
 // A row: the place, the name, what sets it apart, the medal and the time.
 function runRow(e,mode,s){
-  const note=[e.t?dateText(e.t):e.old?'Before the boards':'',e.a?'Steering assist':'',dayNote(e.d)].filter(Boolean).join(' · ')
-  const medal=e.m>=0?e.m:e.old&&mode!=='free'?keptMedal({m:mountains[state.n],mode,route:state.route},state.board,e.v,-1):-1
+  const note=[e.t?dateText(e.t):e.old?'Before the boards':'',e.a?'Steering assist':'',e.k?'Trick assist':'',dayNote(e.d)].filter(Boolean).join(' · ')
+  const medal=e.m>=0?e.m:e.old&&mode!=='free'?keptMedal({mountain:state.n,mode,route:state.route,dayKey:e.d},state.board,e.v,-1):-1
   const value=valueText(mode,e.v,elapsedText)
-  return `<li class="bd-row${e.a?' assist':''}" aria-label="${place(e.rank)}. ${esc(who(e,s))}, ${value}${medal>=0?', '+medalNames[medal]+' medal':''}${note?'. '+note:''}"><b class="bd-rank" aria-hidden="true">${e.rank}</b><span aria-hidden="true"><b>${esc(who(e,s))}</b><small>${note}</small></span><em aria-hidden="true">${medalMark(medal)}</em><strong aria-hidden="true">${value}</strong></li>`
+  return `<li class="bd-row${e.a||e.k?' assist':''}" aria-label="${place(e.rank)}. ${esc(who(e,s))}, ${value}${medal>=0?', '+medalNames[medal]+' medal':''}${note?'. '+note:''}"><b class="bd-rank" aria-hidden="true">${e.rank}</b><span aria-hidden="true"><b>${esc(who(e,s))}</b><small>${note}</small></span><em aria-hidden="true">${medalMark(medal)}</em><strong aria-hidden="true">${value}</strong></li>`
 }
 function jumpRow(e,s){
   const m=mountains[e.mountain],where=[state.scope==='all'?m.name:'',m.all[e.r][0],modes[e.o]].filter(Boolean).join(' · ')

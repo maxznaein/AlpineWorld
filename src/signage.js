@@ -1,18 +1,19 @@
 import * as T from 'three'
 import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js'
 import {canvasTexture,put,TAU} from './mesh.js'
-import {levelOf} from './identity.js'
+import {levelOn} from './identity.js'
 // What tells a rider which run they are on: an arch over the start, poles in
 // the run's colour with a numbered plate about every 100 m, and a title card
 // on screen as the run begins. Everything in 3D is one mesh and one texture
 // per course (an atlas painted on a canvas), disposed with the scenery.
 
-// European marking: the pole itself carries the grade (identity.js levelOf,
-// measured from the run's steepness), and looking downhill the right-hand
+// European marking: the pole itself carries the grade (identity.js levelOn,
+// measured on the course being ridden, its mode and Studio tuning included;
+// the Snow park is signed as a park), and looking downhill the right-hand
 // pole has an orange top. Itineraries are yellow-orange with a black top, so
 // the two edges still read apart.
 export const paint=['#1f5fd1','#d42a22','#16181c','#e8a417','#1e8f4d']
-const grade=c=>levelOf(c.mountain,c.route)
+const grade=c=>levelOn(c)
 export const poleColor=c=>grade(c).paint
 export const poleTop=c=>grade(c).itinerary?'#16181c':'#ff451c'
 const navy='#0d2c4f',wood='#6c4232',iron='#3a4a5a',slate='#495967',snow='#edf3ff',white='#f4f7fb'
@@ -148,9 +149,10 @@ export class Signage{
 // The title card that opens a run: number, name, grade colour and mountain.
 // It is drawn for the eye only (CSS plays it in and out, still when calm);
 // screen readers hear the same through #notify, which is role=status.
-export const cardText=c=>`Run ${c.route+1}, ${c.name}. ${c.m.name}, ${grade(c).label}.`
+// Where the course is graded apart from the run's own colour, it says why.
+export const cardText=c=>`Run ${c.route+1}, ${c.name}. ${c.m.name}, ${grade(c).label}.${grade(c).note?' '+grade(c).note+'.':''}`
 export function runCard(c,prefs={}){
-  return `<div class="run-card${prefs.calm?' calm':''}" aria-hidden="true" style="--paint:${grade(c).color}${grade(c).itinerary?';--ink:#152035':''}"><b>${c.route+1}</b><p><strong>${c.name}</strong><small>${c.m.name} · ${grade(c).label}</small></p></div>`
+  return `<div class="run-card${prefs.calm?' calm':''}" aria-hidden="true" style="--paint:${grade(c).color}${grade(c).itinerary?';--ink:#152035':''}"><b>${c.route+1}</b><p><strong>${c.name}</strong><small>${c.m.name} · ${grade(c).label}</small>${grade(c).note?`<small>${grade(c).note}</small>`:''}</p></div>`
 }
 // Called once the HUD is up: the run is announced without showing a toast.
 // A moment later, so the live region is in place before its text changes.
