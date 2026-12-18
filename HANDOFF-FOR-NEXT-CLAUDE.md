@@ -1,32 +1,53 @@
-# AlpineWorld — paste this into the next Claude Code session
+# AlpineWorld: handoff for the next Claude session (PC, 18 Dec 2026)
 
-You are continuing Max's AlpineWorld ski game on his Windows laptop. Implement, don't just plan. Report only verified facts. No spending, accounts or downloads >1 GB without sizes and Max's OK. Never push or send without Max's OK.
+Max's rules: implement, don't just plan. Report only verified facts. No spending, accounts or downloads over 1 GB without the size and Max's OK. Never push to main. Ask before any push. End each round with: What changed / How I test / Not done / Single next step.
 
-## Goal
-Bring the game toward the Codex "TARGET PREVIEW · NOT A SCREENSHOT" images (Codex app chat "Continue AlpineWorld Unreal Build", Jobs 12–20). They are AI concept art, so after every visual step take a real screenshot and compare it side by side. Main target is Unreal; the web game continues in parallel. Later: lower-quality profiles for phone, iPad and VR.
+## Machine (verified on the PC, 18 Dec 2026)
+- Intel Core i7-14700K (20 cores / 28 threads), 31.7 GB RAM, NVIDIA GeForce RTX 4070 Ti SUPER 16376 MiB, driver 621.01, C: 352 GB free.
+- git 2.54.0, git-lfs 3.7.1, Node v24.20.0, Python 3.14.7.
+- Visual Studio Build Tools 2026 with MSVC 14.51.36231, but no C++ workload registered. The project is Blueprint-only (no Source folder), so this doesn't block anything yet.
+- **Unreal Engine: NOT installed.** `C:\Program Files\Epic Games\UE_5.4` is an empty 25 MB stub; the Epic Games Launcher is not installed. Max is installing the launcher and UE 5.9 himself. He's also installing Blender, to be used alongside UE 5.9.
+- Git identity is set per repo (Max). `C:\AlpineWorld\Web` uses `core.autocrlf=false`, because a test needs LF line endings.
 
-## Machine (verified 18 Dec 2026)
-Ryzen 5 4500U 6C/6T, 31.3 GiB RAM, AMD Radeon integrated with 512 MiB VRAM, C: about 28 GiB free before the project.
-UE 5.9.0 at C:\Users\Maxna\Epic Games\UE_5.9. Blender 5.3. VS Build Tools 2022 + 2026 (VCTools only). git 2.56 + git-lfs 3.8.1. Node 26 (project docs ask for 24). Python 3.13 with numpy and Pillow.
-Max also has a 4070 Ti Super PC, which is better for Lumen/Nanite and the photoreal target.
+## Folders (laptop path → PC path)
+- `C:\Users\Maxna\AlpineWorldUnreal\AlpineWorld` → `C:\AlpineWorld\Unreal` (branch `claude-code/unreal-project`)
+- `C:\Users\Maxna\AlpineWorldWeb\gh-branch` → `C:\AlpineWorld\Web` (branch `claude-code/snow06-2.10`)
+- `...\Kit\AlpineWorld-Kit` → `C:\AlpineWorld\Kit\AlpineWorld-Kit` (extracted from Downloads\AlpineWorld-Kit.zip, 4,392,123 bytes)
+- Job18 extracted to `C:\AlpineWorld\Job18` (from Downloads\Snow-Job18.zip, 13,984,785 bytes)
+- `C:\AlpineWorld\_job18wt` is a temporary git worktree used for the merge. It can be removed with `git -C C:\AlpineWorld\Web worktree remove --force C:\AlpineWorld\_job18wt`.
+- The laptop-only `Kit\UE5-Kit-Snow06` (heightmap PNGs) is NOT on this PC.
 
-## Unreal: C:\Users\Maxna\AlpineWorldUnreal\AlpineWorld\AlpineWorld.uproject (git, main, no remote)
-- 17fddb9 foundation: Blank BP, no starter content, ray tracing off, Desktop/Scalable, laptop profile in Config/DefaultEngine.ini (shadows low, textures medium, 75% res, 60 fps cap, Lumen and VSM off).
-- b588c4d Suncrest shell: /Game/AlpineWorld/Mountains/Vento/Suncrest/L_Suncrest (sun, sky atmosphere, sky light, height fog, PlayerStart), M_Snow, empty WBP_RunHUD. Built by Tools/setup_suncrest.py.
-  Run headless with: UnrealEditor-Cmd.exe <uproject> -run=pythonscript -script=<py> -AllowCommandletRendering -unattended
-- Next steps: Tools/SUNCREST-NEXT-STEPS.md (heightmap landscape + SM_Suncrest.fbx import, 102000 cm check, complex collision, 15 gates).
-- Terrain data verified: C:\Users\Maxna\AlpineWorldUnreal\Kit\UE5-Kit-Snow06 (verify.py: 1021 centreline points, max error 0.0255 m; end 1020 m downhill, -228.27 m).
+## Done
+1. **Unreal config, commit `98ab595`** (UNTESTED, no engine yet). PC defaults in `Config/DefaultEngine.ini`: Lumen GI and reflections, mesh distance fields, virtual shadow maps, 100% resolution. Ray tracing stays off. The laptop `[ConsoleVariables]` block was removed. `Config/DefaultScalability.ini` pins Lumen off at GI/Reflection tiers 0–1 and VSM off at Shadow tier 0. On the laptop: Engine Scalability → Shadows Low, rest Medium, screen percentage 75 (saved per machine). Once the engine is installed, read its `BaseScalability.ini` and delete any pin that repeats an engine default.
+2. **Kit checks:** `python -I Verify.py` passes (centreline 1059.61 m, 45 runs, gates at the expected X positions, 523 dialogue lines, 49 Fall Line entries, audio headers). `Gates.csv` = 15 gates (G1–G15, half-width 585 cm).
+3. **Job18 merge, Web commit `bcfb7ec`** (LOCAL ONLY, not pushed). Job18 is based on `8b4af9d`. It was committed on that base in the worktree, then cherry-picked onto `0a24e7d` (2.10.0). Snow-06 already carried a newer version of the same co-op/crowd work, so 8 files conflicted. Resolution:
+   - Kept Snow-06: `package.json` (2.10.0), lockfile, `pair.js`, `ui.js`, crowd-rig figures in `folk.js`, seat prefs + export/import + seat release in `main.js`, fleece bone in `rider.js`.
+   - Took Job18: save-failure toast in `main.js`, NPC keep-near hysteresis in `folk.js`, low-detail head segments 12 in `rider.js`, rider detail 1 on the Light rung in `world.js`.
+   - Also merged cleanly: `camera.js` trunk clamp, `save.js`, `network.js`, `tests/job18.test.js`, `tools/ue-export.mjs`.
+   - Left out: deleting `AlpineWorld-Transfer.zip` (the Job18 zip simply didn't include it).
+4. **Tests and build (Web):**
+   - Run 1 (CRLF checkout): 455 tests, 454 pass, 1 fail. The failure was the compat test, which expects `main.js` to start with an LF line. Fixed by switching the repo to LF.
+   - Run 2 (LF): Node v24.20.0 crashed with a V8 internal fatal error ("Check failed … kFixedFrameSizeAboveFp", exit 0xC0000005) after 419 passes and 0 failures. This is an engine bug, not a test failure.
+   - Run 3 was still running when this file was committed; its result is unknown. Rerun `npm test` in `C:\AlpineWorld\Web`.
+   - `npm run build` succeeds: `build/AlpineWorld.html` is 9,963,321 bytes, with 14 assets and 1245 KB of game code.
 
-## Web: C:\Users\Maxna\AlpineWorldWeb\AlpineWorld-Web (git, main)
-- df9c68c Snow-Final 2.9.0 → cd15d54 Snow-06 (crowd rig, save export, snow audio, UE5-Kit) → aa9d2c4 2.10.0 (height fog, per-resort gondola liveries). npm test: 451/451 pass. Build: Source/build/AlpineWorld.html.
-- Zip: C:\Users\Maxna\AlpineWorldWeb\AlpineWorld-Snow-2.10.0-on06.zip
-- The same three commits sit on top of GitHub's claude/mountain-detail (8b4af9d) in the worktree C:\Users\Maxna\AlpineWorldWeb\gh-branch, branch claude-code/snow06-2.10. NOT pushed; ask Max first. Remote: https://github.com/maxznaein/AlpineWorld (main = uploaded zips only).
-- Snow-05 ⊂ Snow-06. Snow-Final lacks the crowd rig. Use 06 as the base.
+## In progress / not done
+- **Tests:** "all must pass" is NOT yet proven while the V8 crash recurs. If it does, try Node 24 LTS from nodejs.org, or run the test files in batches.
+- **UE 5.9 install (Max).** After that: open `AlpineWorld.uproject` and confirm the message log shows 0 errors. In `L_Suncrest`, run `stat unit` and `stat fps` and take a screenshot.
+- **FBX import:** import `SM_Suncrest.fbx` (scale 1, no auto collision, no auto materials) into `/Game/AlpineWorld/Mountains/Vento/Suncrest`.
+  - Check: X extent ≈ 102000 cm, end height ≈ -22828 cm, Collision = complex as simple.
+  - Spawn the 15 gates from `Gates.csv` (X downhill, Y = web lateral, Blender Y negated).
+  - Read the kit's START-HERE.md step 4 and `Tools/SUNCREST-NEXT-STEPS.md` section B.
+- **Blender:** when installed, check the FBX first with the kit's `fbx.py` logic. Re-importing must give X dimension 1020 m and 32640 polygons. Run Blender headless in a fresh working directory.
+- **Art target** (Codex "TARGET PREVIEW" concept art): not started. Ask Max before any CC0 texture downloads and tell him the sizes.
+- **Web branch:** commit `bcfb7ec` is not pushed. Ask Max.
 
-## Waiting on Max
-- Snow-Job18.zip (13.98 MB) and AlpineWorld-Kit.zip (4.39 MB): Codex app → chat "Continue AlpineWorld Unreal Build" → Main deliverables. Max downloads them to Downloads.
-  Then: unzip Job18 to its own folder, diff it against the web repo (both branch from 2.9.0), merge as its own commit, run npm test (~13 min).
-  Extract the Kit to AlpineWorldUnreal\Kit\AlpineWorld-Kit, import SM_Suncrest.fbx (scale 1) into the Suncrest folder, check about 102000 cm in X, complex-as-simple collision, Gates.csv = 15 gates.
+## Exact next step
+When `C:\Program Files\Epic Games\UE_5.9` exists:
+1. Open `C:\AlpineWorld\Unreal\AlpineWorld.uproject` in UE 5.9.
+2. Confirm 0 errors and that Lumen/VSM are active (`r.DynamicGlobalIlluminationMethod` = 1, `r.Shadow.Virtual.Enable` = 1).
+3. Measure `stat unit` in `L_Suncrest` and take a screenshot.
+4. Then do the SM_Suncrest.fbx import.
 
 ## Story facts (do not change)
 45 runs; resort IDs vento/arolla/kestrel/asahi/lumiere/boreal/tasman/cairn/condor. Suncrest (Vento): 1045 m shown, 1059.61346 m surface, 228.28046 m drop, 15 gates. Fall Line: 49 entries / 523 dialogue lines. Dad Ivo Rainer, Mum Giulia Demetz, Coach Lena Brandt, Olympic mountain Lumière, run Aiguille.
