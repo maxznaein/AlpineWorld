@@ -13,6 +13,7 @@ import {logKey} from './roam.js'
 import {sagaKey,firstLessonPassed} from './saga.js'
 import {vento} from './career.js'
 import {icon} from './icons.js'
+import {lineNow,keptMedal,earlierLine} from './boards.js'
 
 export const slideNames=['Story','Co-op','Free ski']
 // '1' once the first ski lesson of the story has been finished. The story
@@ -74,7 +75,7 @@ export function keepSlide(i,storage=store){
 export const stepSlide=(at,to)=>to==='prev'?Math.max(0,at-1):to==='next'?Math.min(slideNames.length-1,at+1):slot(+to)
 
 // Personal bests, read back from the keys save.js writes them under:
-// aw2.best.<mountain>.<route>.<mode>.<board>.<assist>.<seven tuning values>[.day<hour>-<sky>]
+// aw2.best.<mountain>.<route>.<mode>.<board>.<assist>.<seven tuning values>[.day<hour>-<sky>][.l<line>]
 const tuned=Object.keys(fields)
 export function bests(storage=store){
   const rows=[]
@@ -88,7 +89,7 @@ export function bests(storage=store){
     const tuning=Object.fromEntries(tuned.map((k,i)=>[k,numbers[i]]))
     // A piste somebody changed in the studio is a different piste.
     const stock=tuned.every(k=>tuning[k]===(k==='powder'?mountains[n].snow:100))
-    rows.push({key,n,route,mode,board:p[3]==='1',assist:p[4]!=='0',tuning,day,stock,value,name:mountains[n].runs[route][0]})
+    rows.push({key,n,route,mode,board:p[3]==='1',assist:p[4]!=='0',tuning,day,stock,value,name:mountains[n].runs[route][0],line:+(key.match(/\.l(\d+)$/)?.[1]||1)})
   }
   const order=Object.keys(modes)
   return rows.sort((a,b)=>a.n-b.n||a.route-b.route||order.indexOf(a.mode)-order.indexOf(b.mode)||a.board-b.board||b.assist-a.assist||a.day.localeCompare(b.day))
@@ -98,14 +99,16 @@ export const bestText=row=>row.mode==='park'?Math.round(row.value).toLocaleStrin
 // manual by default from 2.9, so it is the assisted record that is marked.
 export function bestNote(row){
   const d=parseDay(row.day)
-  return [modes[row.mode],row.board?'Snowboard':'Skis',row.assist?'Steering assist':'',d?hours[d.hour].clock+' '+skies[d.sky].label.toLowerCase():'',row.stock?'':'Studio piste'].filter(Boolean).join(' · ')
+  return [modes[row.mode],row.board?'Snowboard':'Skis',row.assist?'Steering assist':'',d?hours[d.hour].clock+' '+skies[d.sky].label.toLowerCase():'',row.stock?'':'Studio piste',(row.line||1)<lineNow()?earlierLine:''].filter(Boolean).join(' · ')
 }
 // The medal a record is worth. The targets come from a reference run down
 // that exact piste, which takes a moment the first time: see fillMedals.
 const medalCache=new Map()
 export function medalFor(row){
   const id=row.key+'='+row.value
-  if(!medalCache.has(id))medalCache.set(id,medal(makeCourse(row.n,row.route,row.tuning,row.mode,parseDay(row.day)),row.board,row.value))
+  // One set on the earlier line of the runs keeps the medal it won there (boards.js).
+  const c=()=>makeCourse(row.n,row.route,row.tuning,row.mode,parseDay(row.day))
+  if(!medalCache.has(id))medalCache.set(id,(row.line||1)<lineNow()?keptMedal(c(),row.board,row.value):medal(c(),row.board,row.value))
   return medalCache.get(id)
 }
 

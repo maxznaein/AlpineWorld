@@ -54,4 +54,8 @@ export function loadPlayer(){
 export function savePlayer({n,r,mode,board,day,looks,prefs}){
   return write('player',{n,r,mode,board,day:day||''})&&write('settings',prefs)&&write('skier',looks[0])&&write('board',looks[1])
 }
-export const recordKey=(c,mode,player)=>['best',c.m.id,c.route,mode,+player.board,+player.prefs.assist,...Object.values(c.tuning),...(c.dayKey?['day'+c.dayKey]:[])].join('.')
+// Which shape of a run a course is: 1 for the lines up to 2.9, 2 once the
+// runs were reshaped (trails.js sets c.line). Bests on a later line get
+// their own key, ending .l2, so the ones from before are never written again.
+export const lineOf=c=>Number.isInteger(c?.line)&&c.line>=2?c.line:1
+export const recordKey=(c,mode,player)=>['best',c.m.id,c.route,mode,+player.board,+player.prefs.assist,...Object.values(c.tuning),...(c.dayKey?['day'+c.dayKey]:[]),...(lineOf(c)>1?['l'+lineOf(c)]:[])].join('.')
