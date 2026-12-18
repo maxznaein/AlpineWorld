@@ -1,6 +1,7 @@
 import {colors,defaultSkier,defaultBoard} from './rider.js'
-import {modes,peakCount,routeCount} from './config.js'
+import {modes,peakCount} from './config.js'
 import {parseDay} from './day.js'
+import {runCount} from './trails.js'
 export const read=(key,backup=null)=>{
   try{return JSON.parse(localStorage.getItem('aw2.'+key))??backup}catch{return backup}
 }
@@ -42,10 +43,12 @@ export function loadPrefs(){
 }
 export function loadPlayer(){
   const data=read('player',{})
+  const n=Number.isInteger(data.n)&&data.n>=0&&data.n<peakCount?data.n:0
   return {
     board:!!data.board,
-    n:Number.isInteger(data.n)&&data.n>=0&&data.n<peakCount?data.n:0,
-    r:Number.isInteger(data.r)&&data.r>=0&&data.r<routeCount?data.r:0,
+    n,
+    // Routes 5 and 6 are solo runs (trails.js `more`): kept, though not in config's routeCount.
+    r:Number.isInteger(data.r)&&data.r>=0&&data.r<runCount(n)?data.r:0,
     mode:Object.hasOwn(modes,data.mode)?data.mode:'race',
     // The chosen hour and sky, or '' for each mountain's own conditions.
     day:parseDay(data.day)?data.day:'',

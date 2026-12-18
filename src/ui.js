@@ -1,5 +1,5 @@
 import {icon,logo} from './icons.js'
-import {mountains,atlasPeaks,timed} from './trails.js'
+import {mountains,atlasPeaks,timed,soloRun} from './trails.js'
 import {levelOf} from './identity.js'
 import {medalNames} from './goals.js'
 import {colors} from './rider.js'
@@ -138,7 +138,7 @@ export function maps(relief,r,mode,bestOf,medalOf=()=>-1){
       </div>
       <div class="course-list scroll" role="group" aria-label="Pistes on ${m.name}">
         ${all.map(c=>`<button data-do="route:${c.route}" aria-pressed="${c.route===r}" class="course">
-          ${dot(c.route,c.mountain)}<span><b>${c.name}</b><small>${levelOf(c.mountain,c.route).label} · ${dist(c)} · ↓ ${c.drop} m</small></span>
+          ${dot(c.route,c.mountain)}<span><b>${c.name}</b><small>${levelOf(c.mountain,c.route).label} · ${dist(c)} · ↓ ${c.drop} m${soloRun(c.route)?' · Solo run':''}</small></span>
           ${bestOf(c,mode)?'<small class="pb">'+medalTag(medalOf(c,mode))+bestOf(c,mode)+'</small>':''}${c.route===r?icon('check',18):''}
         </button>`).join('')}
       </div>

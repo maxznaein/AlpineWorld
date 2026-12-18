@@ -1,7 +1,7 @@
 import {gearFor,encodeState,decodeState,ranking,protocol,roomCode,pulseMs,validCode} from './race-protocol.js'
 import {modal,button} from './ui.js'
 import {modes} from './config.js'
-import {mountains} from './trails.js'
+import {mountains,soloRun} from './trails.js'
 import {elapsedText} from './physics.js'
 
 export async function post(path,data){
@@ -40,10 +40,10 @@ export function roomForm(c,code=''){
     <div class="postcard online-photo"><img alt="" data-photo="${c.m.id}.webp">
       <div><small>${c.m.name} · ${c.tuning.powder} cm fresh</small><h3>${c.name}</h3></div>
     </div>
-    ${button('host-resort','peak','Create co-op resort','primary')}
+    ${soloRun(c.route)?`<p class="s-note solo-note" role="note"><b>Solo run.</b> ${c.name} is ridden alone. Rooms and the co-op resort use the first five pistes of each mountain: pick one of those in Free ski to host. You can still join a friend’s room.</p>`:`${button('host-resort','peak','Create co-op resort','primary')}
     <small>Choose jobs, open pistes and improve a shared resort. Keep your code to return for the next shift.</small>
     ${button('host','flag','Create race room','glass')}
-    <small>${modes[c.mode]} · Race together on the selected piste.</small>
+    <small>${modes[c.mode]} · Race together on the selected piste.</small>`}
     </div>`,'online-sheet','quit')
 }
 
@@ -67,8 +67,10 @@ export class Session{
   async connect(code,alias,player,c,cooperative=false){
     this.path=cooperative?'resort':'room'
     if(code!==null&&!validCode(roomCode(code)))throw Object.assign(new Error('Enter a valid six-character code.'),{tag:'invalid'})
+    // The service knows routes 0-4 only. A host must pick one; a guest rides the host's piste.
+    if(code===null&&soloRun(c.route))throw Object.assign(new Error(c.name+' is a solo run. Pick one of the first five pistes to host.'),{tag:'solo'})
     await this.send(code===null?'create':'join',{code:roomCode(code),alias,gear:gearFor(player),
-      course:{n:c.mountain,r:c.route,mode:c.mode,tuning:c.tuning}})
+      course:{n:c.mountain,r:soloRun(c.route)?0:c.route,mode:c.mode,tuning:c.tuning}})
   }
   send(op,extra={}){
     const request=this.pending.then(async()=>{

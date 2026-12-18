@@ -12,13 +12,16 @@ const {sin,cos,abs,pow,max,min,hypot,exp,PI}=Math
 // is the viewer's left. Bends are drawn larger than life, by the same factor
 // for every run of a mountain where it can (so a straight run looks straight
 // beside a winding one), and never so large that a line strays more than
-// 0.38 of the way to its neighbour's lane.
+// 0.36 of the way to its neighbour's lane. Seven lanes, gentlest on the left:
+// the home run, the nursery, the new blue (route 5), the first red, the new
+// red (route 6), the black and the itinerary.
 export const fan=t=>1+1.3*smooth(0,.3,t)
-export const laneOf=r=>r===4?-2.6:r-1.5
+const gap=1.05,lanes=[-2.1,0,2.1,3.15,-3.15,-1.05,1.05]
+export const laneOf=r=>lanes[r]??0
 export function mapLine(course,longest,n=148,boost=4){
   const units=(7.5+2.77*course.distance/longest)/course.length,pts=[]
   let k=boost*units
-  for(let i=1;i<=n;i++){const t=i/n,c=abs(course.center(t*course.length));if(c>1e-6)k=min(k,.38*fan(t)/c)}
+  for(let i=1;i<=n;i++){const t=i/n,c=abs(course.center(t*course.length));if(c>1e-6)k=min(k,.36*gap*fan(t)/c)}
   for(let i=0;i<=n;i++){
     const t=i/n
     pts.push({x:laneOf(course.route)*fan(t)-course.center(t*course.length)*k,z:-4.84+t*(7.5+2.77*course.distance/longest)})
@@ -43,7 +46,7 @@ export class Relief{
     if(this.terrain)this.dispose()
     this.n=n
     const g=this.terrain=group(this.scene)
-    this.courses=mountains[n].runs.map((_,r)=>makeCourse(n,r,settings[n+'-'+r]))
+    this.courses=mountains[n].all.map((_,r)=>makeCourse(n,r,settings[n+'-'+r]))
     const longest=max(...this.courses.map(c=>c.distance))
     const rand=random(this.courses[0].seed+49)
     const phase=rand()*6
@@ -97,7 +100,8 @@ export class Relief{
       const dot=put(g,new T.SphereGeometry(.155,16,12),line.material)
       dot.position.copy(track[148])
       this.lines.push(line)
-      spots.push(track[[88,57,96,72][r]??80].clone())
+      // Labels alternate high and low from lane to lane, so neighbours never cover each other.
+      spots.push(track[[100,104,114,56,52,58,46][r]??80].clone())
       const base=track[148]
       const building=new Parts()
       for(let j=0;j<3;j++){
@@ -131,7 +135,8 @@ export class Relief{
     if(!this.terrain||!el)return
     const cam=this.cam,w=this.renderer.domElement.clientWidth,h=this.renderer.domElement.clientHeight
     const rect=el.getBoundingClientRect()
-    const s=12.35/Math.max(.1,Math.min(rect.width,rect.height)) / this.scale
+    // Wide enough for seven lanes and their labels (12.35 when there were five).
+    const s=14/Math.max(.1,Math.min(rect.width,rect.height)) / this.scale
     cam.left=-(rect.left+rect.width*.5)*s
     cam.right=cam.left+w*s
     cam.top=(rect.top+rect.height*.5)*s

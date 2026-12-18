@@ -292,7 +292,7 @@ function roamTop(n=roam.view().n){
   closeAll()
   setScreen('finish')
   view.innerHTML=''
-  overlay(ui.roamBoard(roam.view(),mountains[n].runs.map((_,r)=>makeCourse(n,r,project.get(n,r),'free',day))))
+  overlay(ui.roamBoard(roam.view(),mountains[n].all.map((_,r)=>makeCourse(n,r,project.get(n,r),'free',day))))
   // Turning to the next mountain is a page of the same board, not a new panel.
   if(turning)for(const e of pop.querySelectorAll('.shade,.modal'))e.style.animation='none'
   roamFocus(focus?.startsWith('roam-peak')?'[data-do="'+focus+'"]':'.course')
@@ -326,7 +326,7 @@ function roamAction(key,a){
     case 'roam-lift':roamLift(a);return true
     case 'roam-top':if(screen==='lift')roamTop();return true
     case 'roam-peak':if(pop.querySelector('.roam-board'))roamTop((roamPeak+mountains.length+(+a||0))%mountains.length);return true
-    case 'roam-run':if(mountains[roamPeak].runs[+a]&&pop.querySelector('.roam-board')){roam.go(roamPeak);roamRun(+a)}return true
+    case 'roam-run':if(mountains[roamPeak].all[+a]&&pop.querySelector('.roam-board')){roam.go(roamPeak);roamRun(+a)}return true
     case 'roam-end':case 'quit':case 'back':roamDone();return true
     case 'start':case 'restart':if(screen==='ride'){start();roamHud()}return true
     case 'close':if(screen==='finish'&&dialogs.length<2){roamDone();return true}return false

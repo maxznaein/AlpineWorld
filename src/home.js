@@ -84,13 +84,13 @@ export function bests(storage=store){
     if(!key.startsWith('aw2.best.'))continue
     const p=key.slice(9).split('.'),value=json(storage,key)
     const n=mountains.findIndex(m=>m.id===p[0]),route=+p[1],mode=p[2]
-    if(n<0||!mountains[n].runs[route]||!Object.hasOwn(modes,mode)||!(typeof value==='number'&&value>0))continue
+    if(n<0||!mountains[n].all[route]||!Object.hasOwn(modes,mode)||!(typeof value==='number'&&value>0))continue
     const numbers=p.slice(5,5+tuned.length).map(Number),day=/^day[0-4]-[0-4]$/.test(p[5+tuned.length]||'')?p[5+tuned.length].slice(3):''
     if(numbers.length<tuned.length||numbers.some(v=>!Number.isFinite(v)))continue
     const tuning=Object.fromEntries(tuned.map((k,i)=>[k,numbers[i]]))
     // A piste somebody changed in the studio is a different piste.
     const stock=tuned.every(k=>tuning[k]===(k==='powder'?mountains[n].snow:100))
-    rows.push({key,n,route,mode,board:p[3]==='1',assist:p[4]!=='0',tuning,day,stock,value,name:mountains[n].runs[route][0],line:+(key.match(/\.l(\d+)$/)?.[1]||1)})
+    rows.push({key,n,route,mode,board:p[3]==='1',assist:p[4]!=='0',tuning,day,stock,value,name:mountains[n].all[route][0],line:+(key.match(/\.l(\d+)$/)?.[1]||1)})
   }
   const order=Object.keys(modes)
   return rows.sort((a,b)=>a.n-b.n||a.route-b.route||order.indexOf(a.mode)-order.indexOf(b.mode)||a.board-b.board||b.assist-a.assist||a.day.localeCompare(b.day))
@@ -124,7 +124,7 @@ export function recordsBody(rows,v){
   const book=(b,unit)=>b.item.type==='end'||b.item.type==='vote'?'Finished':b.step||b.stage==='debrief'?`${b.done} of ${b.jobs} ${unit}`:'Not started'
   const stage=t=>`${t.name}${t.next?' · '+number(t.next.left)+' practice to '+t.next.name.toLowerCase():''}`
   return `<div class="scroll records">
-    <div class="metrics">${tile('timer',rows.length,rows.length===1?'Best':'Bests')}${tile('route',pistes+' / '+mountains.length*5,'Pistes ridden')}${tile('medal','<span id="rec-medals">…</span>','Medals')}${tile('jump',number(v.pass.total),'Lifts ridden')}</div>
+    <div class="metrics">${tile('timer',rows.length,rows.length===1?'Best':'Bests')}${tile('route',pistes+' / '+mountains.reduce((t,m)=>t+m.all.length,0),'Pistes ridden')}${tile('medal','<span id="rec-medals">…</span>','Medals')}${tile('jump',number(v.pass.total),'Lifts ridden')}</div>
     <h3>Progress</h3>
     ${line('book','Fall Line',book(v.saga,'runs'))}
     ${line('jobs','One winter at Vento',book(v.vento,'jobs'))}

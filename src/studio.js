@@ -3,6 +3,7 @@ import {courseKey,fields,settingsFor} from './config.js'
 import {icon} from './icons.js'
 import {modal} from './ui.js'
 import {post} from './network.js'
+import {soloRun} from './trails.js'
 
 export class Project{
   constructor(){
@@ -12,12 +13,13 @@ export class Project{
   get(n,r){return this.values[courseKey(n,r)]}
   open(parent,c,exit,toast){
     const draft=settingsFor(c.m,c.tuning),course=courseKey(c.mountain,c.route)
-    const shared=!!window.ALPINE_WORKSPACE
+    // The team's values are kept by the online service, which knows routes 0-4: a solo run is tuned on this device.
+    const shared=!!window.ALPINE_WORKSPACE&&!soloRun(c.route)
     const sliders=Object.entries(fields).map(([k,f])=>`
       <label>${f.label} <output>${draft[k]}${f.unit}</output>
         <input type="range" min="${f.min}" max="${f.max}" step="${f.step}" value="${draft[k]}" name="${k}">
       </label>${shared?`<button class="glass publish" data-field="${k}" disabled>Share ${f.label.toLowerCase()}</button>`:''}`).join('')
-    parent.innerHTML=modal('Studio',`<p class="sub">${c.m.name} · ${c.name} · ${shared?'Workspace':'On this device'}</p>
+    parent.innerHTML=modal('Studio',`<p class="sub">${c.m.name} · ${c.name} · ${shared?'Workspace':window.ALPINE_WORKSPACE?'Solo run · on this device':'On this device'}</p>
       <div class="scroll tweak">${shared?`<div class="team">
         <p id="team-state" role="status">Loading team settings…</p>
         <button class="glass" id="reload-team">Refresh shared values</button>
