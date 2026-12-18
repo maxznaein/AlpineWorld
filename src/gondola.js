@@ -27,6 +27,9 @@ export const floor=3.38,clear=8,forest=14,tallest=40
 // The top bullwheel, metres down the run; the summit gondola's end tower (scenery.js Lift) to keep away from.
 export const top=78
 const summit={x:-69,d:87}
+// The summit gondola's two ropes (scenery.js Lift): from its tower, middle(87)+21 high, to (51, 20.25) at d=-7,
+// sagging 5.41 m, 2.76 m either side; its cabins hang 3.4 m under them.
+const sky={x:51,d:-7,y:20.25,sag:5.41,gap:2.76,cx:.618,cd:.786,cabin:3.4}
 // A station's footprint, from its wheel toward the line (u) and across (l).
 const foot={u0:-wheel-3,u1:mouth+2,l:gauge/2+3.5},cut=36,rise=.3
 
@@ -43,11 +46,24 @@ export function gondolaPlan(center,half,terrain){
     const ox=(M.x-T.x)/length,od=(M.d-T.d)/length
     return {T,M,ox,od,nx:od,nd:-ox,at:(s,l=0)=>({x:T.x+ox*s+od*l,d:T.d+od*s-ox*l})}
   }
-  const room=(f,s0,dir)=>{
+  // The summit gondola's cabins pass over a station roof with room to spare, or not over it at all.
+  const high=terrain(center(summit.d),summit.d)+21
+  const overhead=(p,roof)=>{
     let v=1e9
+    for(const g of [-sky.gap,sky.gap]){
+      const ax=summit.x+g*sky.cx,ad=summit.d+g*sky.cd,ex=sky.x-summit.x,ed=sky.d-summit.d
+      const t=clamp(((p.x-ax)*ex+(p.d-ad)*ed)/(ex*ex+ed*ed))
+      if(Math.hypot(ax+ex*t-p.x,ad+ed*t-p.d)>8)continue
+      v=min(v,high+(sky.y-high)*t-sky.sag*sin(PI*t)-sky.cabin-roof-2.5)
+    }
+    return v
+  }
+  const room=(f,s0,dir)=>{
+    let v=1e9,y=-1e9
+    for(let u=mouth-2;u<=mouth+3;u+=1)for(const l of [-gauge/2-1,-gauge/2+1,gauge/2-1,gauge/2+1]){const p=f.at(s0+dir*u,l);y=max(y,terrain(p.x,p.d))}
     for(let u=foot.u0;u<=foot.u1;u+=1.5)for(const l of [-foot.l,0,foot.l]){
       const p=f.at(s0+dir*u,l)
-      v=min(v,off(p)-reach-1,Math.hypot(p.x-summit.x,p.d-summit.d)-5)
+      v=min(v,off(p)-reach-1,52-off(p),Math.hypot(p.x-summit.x,p.d-summit.d)-5,overhead(p,y+.3+hang+2.65))
     }
     return v
   }
@@ -56,7 +72,8 @@ export function gondolaPlan(center,half,terrain){
     for(let j=0;j<=10;j++){
       const s=s0+(j%2?1:-1)*Math.ceil(j/2)*4
       if(s<mouth+20||s>length-mouth-20)continue
-      if([-gauge/2-1,0,gauge/2+1].every(l=>[-2,2].every(e=>off(f.at(s+e,l))>reach+1)))return s
+      // Its foot stays on the snow mesh too, which ends 56.8 m off the piste (alpine.js snowChunk).
+      if([-gauge/2-1,0,gauge/2+1].every(l=>[-2,2].every(e=>off(f.at(s+e,l))>reach+1))&&off(f.at(s))<54)return s
     }
     return null
   }
@@ -98,6 +115,23 @@ export function gondolaPlan(center,half,terrain){
     return y
   }
   return {...f,towers,pads,lay}
+}
+
+// The snow mesh is a few metres coarse this far off the piste (alpine.js
+// snowChunk), so it adds columns where the pads and the tower feet are
+// laid: `ks` across row d from `x(d)`, in the rows `from`..`to`.
+export function padSeams(f){
+  const axis=d=>f.T.x+f.ox*(d-f.T.d)/f.od,across=l=>l.map(v=>v/f.od),out=[]
+  // The deck and its cutting are level across to |l| 6.5 and 5, then fall off over five metres.
+  const pad=across([-11.5,-9,-7.5,-6.5,-5,5,6.5,7.5,9,11.5])
+  for(const p of f.pads){
+    let a=1e9,b=-1e9
+    for(const u of [foot.u0-5,foot.u1+cut+5])for(const l of [-11.5,11.5]){const q=f.at(p.s+p.dir*u,l);a=min(a,q.d);b=max(b,q.d)}
+    out.push({from:a-.5,to:b+.5,x:axis,ks:pad})
+  }
+  // Under the line, for the tower feet (1.9 m square).
+  out.push({from:f.T.d-3,to:f.M.d+3,x:axis,ks:across([-1,0,1])})
+  return out
 }
 
 const lines=new WeakMap()
