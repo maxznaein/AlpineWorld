@@ -36,7 +36,9 @@ test('with no day chosen a mountain keeps its own conditions',()=>{
   assert.equal(c.m.light,undefined)
   const player={board:false,prefs:{assist:true}}
   assert.ok(!recordKey(c,'race',player).includes('day'))
-  assert.ok(recordKey(makeCourse(0,1,{},'race',day(3,'clear')),'race',player).endsWith('.day3-0'))
+  // The day comes before the line (the runs are reshaped: line 2, see save.js lineOf).
+  assert.ok(recordKey(makeCourse(0,1,{},'race',day(3,'clear')),'race',player).endsWith('.day3-0.l2'))
+  assert.ok(recordKey({...makeCourse(0,1,{},'race',day(3,'clear')),line:1},'race',player).endsWith('.day3-0'))
 })
 test('day keys round trip and bad ones are refused',()=>{
   for(let h=0;h<hours.length;h++)for(let s=0;s<skies.length;s++)assert.deepEqual(parseDay(dayKey({hour:h,sky:s})),{hour:h,sky:s})
