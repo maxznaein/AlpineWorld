@@ -53,6 +53,17 @@ export function loadPlayer(){
   }
 }
 export function savePlayer({n,r,mode,board,day,looks,prefs}){
-  return write('player',{n,r,mode,board,day:day||''})&&write('settings',prefs)&&write('skier',looks[0])&&write('board',looks[1])
+  // Retain unknown fields from other versions. Skip identical writes.
+  let ok=true
+  for(const [key,value] of [['player',{n,r,mode,board,day:day||''}],['settings',prefs],['skier',looks[0]],['board',looks[1]]]){
+    try{
+      const name='aw2.'+key,raw=localStorage.getItem(name)
+      const old=raw===null?{}:JSON.parse(raw)
+      if(!old||typeof old!=='object'||Array.isArray(old)){ok=false;continue}
+      const next=JSON.stringify({...old,...value})
+      if(raw!==next)localStorage.setItem(name,next)
+    }catch{ok=false}
+  }
+  return ok
 }
 export const recordKey=(c,mode,player)=>['best',c.m.id,c.route,mode,+player.board,+player.prefs.assist,...Object.values(c.tuning),...(c.dayKey?['day'+c.dayKey]:[])].join('.')

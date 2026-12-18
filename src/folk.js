@@ -334,6 +334,7 @@ export class Crowd{
     this.c=c
     this.plan=folkPlan(c)
     this.time=0
+    this.keepNear=new WeakSet()
     this.meshes=Array.from({length:6},(_,i)=>batch(this.root,i%3,i>=3,caps[2][i%3],palette))
     this.o=new T.Object3D()
     this.ball=new T.Sphere(undefined,2.5)
@@ -357,16 +358,23 @@ export class Crowd{
     const zones=this.zones
     near.length=0
     let i=0
-    for(const a of list){
-      if(a.tier>level&&!nearby(this.plan,a,t,c,d,d,close))continue
+    for(let idx=0;idx<list.length;idx++){
+      const a=list[idx]
+      if(a.tier>level){
+        if(!nearby(this.plan,a,t,c,d,d,this.keepNear.has(a)?close+10:close)){
+          this.keepNear.delete(a)
+          continue
+        }
+        this.keepNear.add(a)
+      }
       const q=place(this.plan,a,t,c,this.spot[i++]??={})
       if(!q.show)continue
       if(zones&&a.type==='cruise'&&inside(zones,q.x,q.d))continue
       // Further behind the viewer counts more than ahead: the camera looks downhill.
       const k=q.d>=d?q.d-d:(d-q.d)*1.6
       if(k>260)continue
-      q.phase=t*(a.type==='stroll'?4.48:a.type==='cruise'?2.42:1.62)+(a.lag!=null?-2.42*a.lag:list.indexOf(a)*4.13)
-      q.build=a.type==='cruise'||a.type==='queue'||a.type==='stroll'?Math.sin(list.indexOf(a)*78.233+4):0
+      q.phase=t*(a.type==='stroll'?4.48:a.type==='cruise'?2.42:1.62)+(a.lag!=null?-2.42*a.lag:idx*4.13)
+      q.build=a.type==='cruise'||a.type==='queue'||a.type==='stroll'?Math.sin(idx*78.233+4):0
       q.k=k;q.pose=a.pose;q.look=a.look
       near.push(q)
     }

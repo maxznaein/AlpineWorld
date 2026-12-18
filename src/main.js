@@ -452,7 +452,11 @@ function keepGhost(key,trace){
   if(write('ghost.'+key,trace))write('ghosts',list)
 }
 let pace=null
-function save(){if(seat)return;savePlayer(session?{...player,...soloSelection}:away?{...player,n:away[0],r:away[1],mode:away[2],day:away[3]}:player)}
+let saveWarned=false
+function save(){if(seat)return;const stored=savePlayer(session?{...player,...soloSelection}:away?{...player,n:away[0],r:away[1],mode:away[2],day:away[3]}:player)
+  if(!stored&&!saveWarned)toast('Settings or outfit could not be saved on this device.',4500)
+  saveWarned=!stored
+}
 async function menu(refresh=false){
   if(session)refresh=true
   leaveRoom()
@@ -1006,7 +1010,14 @@ async function boot(){
   document.addEventListener('visibilitychange',()=>{if(document.hidden)pause();resetClock()})
   keepGraphics(canvas,{lost:()=>{pause();toast('Restoring graphics…',9000)},back:()=>{world?.resize();resetClock();redraw();toast('Graphics restored',1200)},fail:()=>fail('The graphics device paused. Reload to continue.')})
   guardPage(document,{tilt:()=>prefs.tilt,off:tiltOff})
-  window.addEventListener('resize',()=>{world?.resize();redraw()})
+  let pendingResize=false
+  const onResize=()=>{
+    if(pendingResize)return
+    pendingResize=true
+    requestAnimationFrame(()=>{pendingResize=false;world?.resize();redraw()})
+  }
+  window.addEventListener('resize',onResize)
+  window.visualViewport?.addEventListener('resize',onResize)
   document.fonts.ready.then(redraw)
   try{
     world=new World(canvas,{...prefs,rung:governor.rung})

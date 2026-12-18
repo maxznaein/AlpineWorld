@@ -43,6 +43,8 @@ export class World {
     const w=this.canvas.clientWidth||innerWidth,h=this.canvas.clientHeight||innerHeight
     const pixels=rungs[this.rung].pixels
     const ratio=Math.min(this.ratioLimit,window.devicePixelRatio||1,Math.sqrt(pixels/(w*h)))
+    if(w===this.width&&h===this.height&&ratio===this.lastRatio)return
+    this.lastRatio=ratio
     this.renderer.setPixelRatio(ratio)
     this.renderer.setSize(w,h,false)
     this.camera.aspect=w/h
@@ -167,14 +169,14 @@ export class World {
     }
     this.field?.setDetail?.(g.detail)
     this.fx?.setDetail?.(g.detail)
-    this.rider?.setDetail?.(this.mode==='edit'?2:g.detail)
+    this.rider?.setDetail?.(this.mode==='edit'?2:this.rung===3?1:g.detail)
     this.lift?.chairs?.setDetail?.(g.detail)
   }
   view(mode){
     if(mode!=='ride')this.setWork(null)
     this.fx?.reset()
     this.mode=mode
-    this.rider?.setDetail(mode==='edit'?2:rungs[this.rung].detail)
+    this.rider?.setDetail(mode==='edit'?2:this.rung===3?1:rungs[this.rung].detail)
     this.anim=0
     this.followAngle=0
     this.followPitch=0

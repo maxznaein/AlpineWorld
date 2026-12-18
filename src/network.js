@@ -96,7 +96,7 @@ export class Session{
         if(!room.players.some(p=>p.slot===slot&&p.active))this.samples.delete(slot)
       }
       for(const p of room.players){
-        if(!p.pose||p.slot===room.self)continue
+        if(!p.active||!p.pose||p.slot===room.self)continue
         let samples=this.samples.get(p.slot)||[]
         // A second job on the fast quad starts its clock again at the top.
         if(samples.lap!==(p.lap||0))samples=Object.assign([],{lap:p.lap||0})

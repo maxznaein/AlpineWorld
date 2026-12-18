@@ -105,6 +105,10 @@ export function chase(s,r,c,aspect,dt){
       }
       // and if a trunk still comes too close, step out of it there and then.
       x+=dodge(trunks,x,-z,.35,s.trunkSides??=new Map())
+      // Cap a discontinuous trunk correction before computing floor and aim.
+      if(m.lastTreeX!=null&&dt>0)x=clamp(x,m.lastTreeX-32*dt,m.lastTreeX+32*dt)
+      x+=dodge(trunks,x,-z,.16,s.clearSides??=new Map())
+      m.lastTreeX=x
     }
     m.lastX=x;m.lastRider=r.x
     const reach=hypot(r.x-x,r.d+z),floor=c.heightAt(x,-z)

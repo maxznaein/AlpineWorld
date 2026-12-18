@@ -263,7 +263,7 @@ function shield(w,h,z,n=16,jmax=4){
 const lensShape=fine=>shield(.103,.039,.109,fine?16:8,fine?4:2)
 function makeHead(b,c,fine) {
   const skin=c.skin,flush=tint(skin,.79)
-  const n=fine?20:10,helmet=c.helmet,bone=b.bone
+  const n=fine?20:12,helmet=c.helmet,bone=b.bone
   // A neck gaiter up to the jaw, then the face that shows under the goggles.
   b.on(bone,0).add(loft([[-.2,.05,.054,.04],[-.13,.055,.06,.022],[-.1,.061,.069,.006],[-.094,.05,.06,.004]],n),dark)
    .on(bone,.3).add(loft([[-.106,.04,.058,.002],[-.098,.052,.07,0],[-.086,.061,.082,-.004],[-.062,.071,.09,-.004],[-.036,.078,.094,-.002],[-.01,.083,.097,0],[.03,.085,.099,.002]],n),skin)
@@ -293,7 +293,7 @@ function makeHead(b,c,fine) {
   b.on(bone,1).add(dye(loft(shell,n,(v,i,a)=>{if(i<5)v.y+=cut[max(0,i-1)]*max(0,-sin(a));return v}),(col,x,y,z,k)=>col.set(k<n?black:helmet)),null)
   // Frame of the goggles and the strap round the back of the helmet.
   b.add(shield(.108,.046,.104,fine?16:8,fine?4:2),dark)
-  const m=fine?14:7,p=[],idx=[],a0=-.62,a1=PI+.62
+  const m=fine?14:9,p=[],idx=[],a0=-.62,a1=PI+.62
   for(let i=0;i<=m;i++){
     const a=mix(a0,a1,i/m)
     for(const y of [-.006,.031])p.push(.118*cos(a),y,.007+.134*sin(a))
