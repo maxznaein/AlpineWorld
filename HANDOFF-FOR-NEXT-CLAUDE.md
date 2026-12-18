@@ -30,6 +30,11 @@ Max's rules: implement, don't just plan. Report only verified facts. No spending
 - UE 5.9.0 install confirmed complete in the Epic Launcher (changelist 61469031).
 - `setup_suncrest.py` passes headless: `SUNCREST_SETUP_OK actors=HeightFog,SkyAtmosphere,SkyLight,Start_Suncrest,Sun`. 5.9 fix: reuse and clear the existing map instead of delete + `new_level`.
 - `import_suncrest.py` passes headless: `SUNCREST_FBX extentX=102000.0 tris=65280`, `SUNCREST_IMPORT_OK gates=15 poles=30`. 5.9 fix: `spawn_actor_from_class(StaticMeshActor)` + `set_static_mesh` instead of `spawn_actor_from_object`.
+- **Vento terrain, first pass (18 Dec, 17:55), headless only because the editor GUI resets the PC:**
+  - `Tools/make_vento_terrain.py` (Blender 5.3.1, headless, fresh working dir): `blender -b --factory-startup --python Tools\make_vento_terrain.py -- C:\AlpineWorld\Kit\AlpineWorld-Kit C:\AlpineWorld\Unreal\SourceArt\Vento`. Lofts terrain from the edges in the kit's `strip.json`. Output: `VENTO_TERRAIN verts=37881 quads=37200 rows=621 cols=61 max_edge_above_strip_m=-0.0306`, dims 1900.00 × 1580.66 × 702.15 m, X -400 → 1500 m. Vertex colour mask: R rock, G tree zone, B groomed shoulder. UV = world metres / 10.
+  - `Tools/import_vento_terrain.py` (UE headless, run after `import_suncrest.py`): `VENTO_TERRAIN_UE min=(-40000, -78814, -29108) max=(150000, 79252, 41107) tris=74400`, `VENTO_TERRAIN_OK actors=37 strip=True terrain=True gates=30`. Creates `M_VentoTerrain` (flat snow / dolomite / tree-zone colours blended by the mask). 5.9 note: `recompile_material` fails headless ("this editor has no renderer"); the material is saved uncompiled.
+  - `SourceArt/Vento/vento_terrain_blender_preview.png` is a Blender Workbench render, NOT an Unreal screenshot.
+  - Unverified: how the terrain and `M_VentoTerrain` look in Unreal (no screenshot possible yet), whether the vertex colours arrived as expected, collision traces. The shapes are procedural placeholders, not matched to the Codex target previews (those images are still missing).
 - NOT done: editor GUI check (0 errors, Lumen/VSM), `stat unit`/FPS, screenshot, all art. The Codex "TARGET PREVIEW" images were not found on this PC (not in C:\AlpineWorld, Downloads, Pictures or the open Codex chat); ask Max where they are.
 
 ## Folders (laptop path → PC path)
