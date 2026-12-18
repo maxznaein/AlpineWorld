@@ -4,7 +4,7 @@ import {makeWind,windOf} from './wind.js'
 import {conditions} from './day.js'
 import {gondolaPlan,top as liftTop,length as liftLength} from './gondola.js'
 import {layout as parkLayout} from './park.js'
-import {layers,bank,levelOf,lineVersion,runOf} from './identity.js'
+import {layers,bank,levelOf,lineVersion,runOf,asBefore,levelFor,steepness,parkSections} from './identity.js'
 export const clamp = (x, a = 0, b = 1) => Math.min(b, Math.max(a, x))
 export const mix = (a, b, k) => a + (b - a) * k
 export const damp = (a, b, rate, dt) => mix(a, b, -Math.expm1(-dt * rate))
@@ -51,7 +51,9 @@ export const mountains = [
 export const atlasPeaks = mountains.slice(0,6)
 export const timed = mode => mode==='race'||mode==='slalom'||mode==='downhill'
 
-export function makeCourse(mountain = 0, route = 0, patch = {}, mode = 'race', day = null) {
+// `version` 1 builds a run as it was up to 2.9 (no signature, the 2.9 park), only
+// to judge a best set there by the reference it had then (boards.js keptMedal).
+export function makeCourse(mountain = 0, route = 0, patch = {}, mode = 'race', day = null, version = lineVersion) {
   const tuning = settingsFor(mountains[mountain],patch)
   const m = {...mountains[mountain], snow:tuning.powder}, [name, length] = m.runs[route]
   const seed = m.seed + route * 123, rng = random(seed)
@@ -64,7 +66,7 @@ export function makeCourse(mountain = 0, route = 0, patch = {}, mode = 'race', d
   // keeps the line it was designed on.
   const wild = route===3, green = route===4, k = wild ? 2.55 : green ? -1 : route
   const downhill = mode==='downhill', cross = mode==='cross', park = mode==='park'
-  const own = park ? null : runOf(mountain, route), fall = (m.pitch + k * .065)*tuning.pitch/100*(downhill?1.13:1)
+  const earlier = version < 2, own = park || earlier ? null : runOf(mountain, route), fall = (m.pitch + k * .065)*tuning.pitch/100*(downhill?1.13:1)
   // Moguls are set where the run is steep enough to keep a rider moving through them.
   const grade = own ? Math.max(own.g*tuning.pitch/100*(downhill?1.13:1), mode==='bumps' ? fall : 0) : fall, width = (wild ? 11.2 : green ? 12.6 : 16 - route * 2.15)*(downhill?1.16:1)
   const amp = (13 + k * 3.25)*(green?2.1:1)*tuning.bends/100, freq = (.85 + .22 * rng()) / (76 - k * 5)
@@ -86,7 +88,7 @@ export function makeCourse(mountain = 0, route = 0, patch = {}, mode = 'race', d
   const swing = d => snake(d)*sin(d*pace+q)
   const breadth = d => width + (1.62*sin(.021*d+q) + 1.10*sin(d*.048+p))*smooth(10,80,d) + 4*smooth(length-80,length,d) - 4.3*(1-smooth(2,54,d))
   const swell = d => (2.1*sin(.030*d+q)+1.3*sin(.049*d+p)+.33*sin(.115*d+q))*smooth(4,52,d)
-  const id = layers(mountain, route, length, {mode, bends:tuning.bends/100, downhill, grade, snake:swing, base:{center:curl, half:breadth, roll:swell, grade:fall}})
+  const id = earlier ? asBefore(mountain, route) : layers(mountain, route, length, {mode, bends:tuning.bends/100, downhill, grade, snake:swing, base:{center:curl, half:breadth, roll:swell, grade:fall}})
   const {meander, line:across, width:wide, weight, lift:raise} = id
   const center = d => curl(d)*meander(d) + across(d) + swing(d)
   const direction = d => Math.atan((center(d+1)-center(d-1))*.5)
@@ -195,8 +197,9 @@ export function makeCourse(mountain = 0, route = 0, patch = {}, mode = 'race', d
   if(mode==='park'){
     rolls.length=0
     const lip=length-265
+    if(earlier)for(let d=118; d<(tuning.jumps>0?lip-200:length-75); d+=120+rng()*46)rolls.push({d,x:Math.sin(d*.075)*2.95,size:(2.45+k*.24)*(.92+rng()*.26)*tuning.jumps/100,park:true})
     if(tuning.jumps>0)kicker=kickerAt(lip,grade,middle)
-    parkPlan=parkLayout({seed,length,tuning,kicker,center,half,middle,grade},(x,d)=>terrain(x,d))
+    if(!earlier)parkPlan=parkLayout({seed,length,tuning,kicker,center,half,middle,grade},(x,d)=>terrain(x,d))
   }
   // The tow track of the beginner drag lift is groomed (towTrack below); it
   // lies wholly outside the band a rider can reach, so this is the snow
@@ -273,7 +276,7 @@ export function makeCourse(mountain = 0, route = 0, patch = {}, mode = 'race', d
   for(let d=54;d<length-36;d+=spacing+Math.round(rng()*jitter)){
     const bend=(i%2?1:-1)*(slalom?2.15+rng()*.8:downhill?3.4+rng()*3.2:4.2+k*1.08+rng()*2.6)
     // Inside the piste, however narrow the run is there.
-    const x=center(d)+Math.sign(bend)*min(abs(bend),max(1.6,half(d)-2.2))*smooth(48,125,d)
+    const x=center(d)+Math.sign(bend)*min(abs(bend),earlier?abs(bend):max(1.6,half(d)-2.2))*smooth(48,125,d)
     gates.push({d,x,index:i,half:(slalom?1.85:downhill?8.4:5.85-k*.95)*tuning.gates/100,red:i%2===1})
     i++
   }
@@ -291,8 +294,11 @@ export function makeCourse(mountain = 0, route = 0, patch = {}, mode = 'race', d
   // (records made on 2.9 are kept apart as the earlier line).
   const {level,itinerary}=levelOf(mountain,route)
   const identity={shape:id.run.shape,level,itinerary,from:id.from,to:id.to}
+  // `level` is the colour this course earns as built (its mode, Studio tuning),
+  // measured when first asked; identity.level is the run's own (identity.js levelOn).
+  let earned=null
   return {mountain, route, m, tuning, mode, seed, name, length, distance, grade, width, drop, center, direction, half, middle, heightAt, terrain, tow:line, towY:tow&&tow.y, get lift(){return plan()}, exposure, wind, surface, day:cond, dayKey:cond?cond.key:'', moguls, gates:timed(mode)?gates:[], rolls, waves, trees, lane, trap, wild, kicker, layout:parkPlan,
-    line:park?2:lineVersion, level, itinerary, sections:id.sections, identity}
+    line:earlier?1:park?2:lineVersion, get level(){return earned??=itinerary?'itinerary':levelFor(steepness(this).steep)}, itinerary, sections:park?parkSections(parkPlan,kicker):id.sections, identity}
 }
 // The big-air kicker as a height added to the run, by metres past the lip
 // (dz) and across (v from the middle, w the half width). Under it the run

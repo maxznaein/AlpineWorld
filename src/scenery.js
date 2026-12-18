@@ -10,7 +10,7 @@ import {people,fixed} from './people.js'
 import {keepClear,folkAt,onHill} from './folk.js'
 import {colliders,shape,contact} from './solids.js'
 import {Signage,poleColor,poleTop,solidsOf,arch} from './signage.js'
-import {levelOf} from './identity.js'
+import {levelOn} from './identity.js'
 import {gondolaClear} from './gondola.js'
 const {abs,min,max,cos,sin,round}=Math
 const posts='#ff451c',netRed='#e3261c',padYellow='#f4c417',navy='#122336',wood='#6c4232',snow='#edf3ff',slate='#495967',iron='#253647',glass='#283c4e',lamp='#ffcf80'
@@ -249,9 +249,9 @@ export function crowdSpots(c){
   return {spots,sign,hut,bench,palette:outfits[Math.floor(rng()*outfits.length)]}
 }
 // Run colours follow the European grading, measured from each run's own
-// steepness (identity.js levelOf): green, blue, red, black, and the orange of an itinerary.
+// steepness on the course ridden (identity.js levelOn): green, blue, red, black, the orange of an itinerary, or the park's.
 function trailSign(at,parent,c){
-  const {sign:{x,d,ry}}=crowdSpots(c),y=c.heightAt(x,d),{paint:col,label:grade}=levelOf(c.mountain,c.route),label=grade.toUpperCase(),b=at(d)
+  const {sign:{x,d,ry}}=crowdSpots(c),y=c.heightAt(x,d),{paint:col,label:grade}=levelOn(c),label=grade.toUpperCase(),b=at(d)
   // Turned toward the piste so riders read it on approach.
   const ax=Math.cos(ry),az=-Math.sin(ry)
   for(const s of [-1,1])b.bar(iron,.05,[x+s*.82*ax,y-.3,-d+s*.82*az],[x+s*.82*ax,y+2.35,-d+s*.82*az])

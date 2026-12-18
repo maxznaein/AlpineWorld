@@ -1,6 +1,6 @@
 import {icon,logo} from './icons.js'
 import {mountains,atlasPeaks,timed} from './trails.js'
-import {levelOf} from './identity.js'
+import {levelOf,levelOn} from './identity.js'
 import {medalNames} from './goals.js'
 import {colors} from './rider.js'
 import {modes} from './config.js'
@@ -26,7 +26,7 @@ const skies=m=>`<div class="conditions">
   <span title="Fresh snow">${icon('flake',19)}${m.snow} cm</span>
 </div>`
 const region=m=>`<div class="region"><i class="flag flag-${m.id}" aria-hidden="true"></i>${m.area}<b></b>${m.country}</div>`
-const dot=(r,n)=>{const l=levelOf(n,r);return `<i class="grade grade-${l.index}" style="--paint:${l.color}" title="${l.label}"></i>`}
+const dot=(r,n,c)=>{const l=c?levelOn(c):levelOf(n,r);return `<i class="grade grade-${l.index}" style="--paint:${l.color}" title="${l.label}"></i>`}
 const sport=b=>`<div class="sport switch" aria-label="Equipment" role="group">${['Skis','Snowboard'].map((k,i)=>button('sport:'+i,i?'board':'skis',k,i===+b?'selected':'',`aria-pressed="${i===+b}"`)).join('')}</div>`
 export const options=(entries,key,value)=>`<div class="switch">${Object.entries(entries).map(([k,v])=>button(key+':'+k,'',v,k===value?'selected':'',`aria-pressed="${k===value}"`)).join('')}</div>`
 const start=(txt='Start run')=>button('start','play',txt,'primary start')
@@ -152,7 +152,7 @@ export const hold=(key,i,name,extra='',label=name)=>`<button data-hold="${key}" 
 export function hud(c,b,prefs){
   return `<section id="surface" class="play page ${prefs.controls?'':'no-keys'}" aria-label="Downhill">
     <div class="timing">
-      <div class="hud-route">${dot(c.route,c.mountain)}${c.name}<span id="section"></span></div>
+      <div class="hud-route">${dot(c.route,c.mountain,c)}${c.name}<span id="section"></span></div>
       <div id="clock">${elapsedText(0)}</div>
       <div id="gates">${icon(timed(c.mode)?'gates':'peak',18)}<span id="counter"></span></div>
       <div id="delta" aria-label="Gap to your best run"></div>
