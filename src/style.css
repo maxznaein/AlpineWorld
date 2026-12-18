@@ -1034,6 +1034,67 @@ kbd{white-space:nowrap}
 @media (min-aspect-ratio:89/100) and (max-height:392px){
  .run-card{top:calc(var(--top) + 6.4em);max-width:calc(50vw - var(--left) - 130px)}
 }
+/* Leaderboards (boards-view.js): the board, sport and piste choosers, the ranked rows, the name box (also on the results card and from Settings). Solid like the other dialogs; every control at least 44 px. */
+.boards{width:min(100%,560px);height:min(100%,780px);gap:calc(var(--space) * .7)}
+.bd-top{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.bd-top .switch{height:46px}
+.bd-top .switch button,.bd-scope button{gap:.4em}
+.bd-body{flex:1;display:grid;grid-auto-rows:max-content;align-content:start;gap:.7em;margin:0 -6px;padding:0 6px}
+.bd-peak{display:flex;align-items:center;gap:10px}
+.bd-peak p{flex:1;display:flex;align-items:center;justify-content:center;gap:.45em;font-size:1.08em}
+.bd-peak .round{width:44px;height:44px;background:var(--soft);border-color:transparent}
+.bd-chips{display:flex;gap:6px;overflow-x:auto;overscroll-behavior-x:contain;scrollbar-width:none;touch-action:pan-x;padding:2px}
+.bd-chips::-webkit-scrollbar{display:none}
+.bd-chips button{flex:none;gap:.45em;min-height:44px;padding:0 .95em;border-radius:12px;background:var(--soft);color:#dbe6f1;font-size:.92em;white-space:nowrap}
+.bd-chips button.selected{background:#fff;color:#0b1a27}
+.bd-chips button.selected .grade{border-color:#0b1a27}
+.bd-chips button>span{display:flex;align-items:center;gap:.45em}
+.bd-scope{height:46px}
+.bd-body h3{display:flex;align-items:center;gap:.5em;margin-top:.35em}
+.bd-body h3 .icon{color:var(--accent)}
+.bd-list{list-style:none;margin:0;padding:0;display:grid}
+.bd-row{display:flex;align-items:center;gap:.75em;min-height:50px;padding:.4em .2em;border-bottom:1px solid #e6f1ff1a}
+.bd-row>span{display:grid;flex:1;min-width:0}
+.bd-row>span b{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.bd-row small{color:var(--pale);font-size:.8em}
+.bd-row strong{font-family:Stats;font-size:1.12em;white-space:nowrap}
+.bd-row em{display:flex;min-width:1em}
+.bd-rank{display:grid;place-items:center;flex:none;width:2em;height:2em;border-radius:50%;background:var(--soft);font-family:Stats;font-size:.95em}
+.bd-row:first-child .bd-rank{background:var(--accent);color:#0b1a27}
+.bd-earlier{color:var(--pale)}
+.bd-note,.bd-empty{color:var(--pale);font-size:.9em;line-height:1.45}
+.bd-earlier+.bd-note+.bd-list .bd-rank{background:transparent;box-shadow:inset 0 0 0 1.5px var(--hair);color:var(--pale)}
+.bd-foot{display:flex;align-items:center;justify-content:space-between;gap:10px;padding-top:.6em;border-top:1px solid var(--hair)}
+.bd-foot p{display:flex;align-items:center;gap:.5em;min-width:0}
+.bd-foot p span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.bd-foot p .icon{color:var(--accent);flex:none}
+.bd-foot .text-btn{padding:0 .8em;border-radius:12px;background:var(--soft)}
+.bd-foot.editing{display:grid;justify-content:stretch}
+.bd-foot.editing .text-btn{justify-self:start}
+.bd-small{margin-top:-.4em;color:var(--pale);text-align:center}
+.name-row{display:flex;gap:8px;align-items:stretch}
+.name-row input{flex:1 1 0;width:0;min-width:0;min-height:48px;color:#fff;background:#071c2e;border:1px solid #7793a7;border-radius:12px;padding:0 14px;font-size:16px;user-select:text;-webkit-user-select:text}
+.name-row .primary{flex:none;padding:0 1.1em;min-height:48px}
+.name-card{display:grid;min-width:0;gap:.6em;padding:.9em 1em;border-radius:var(--radius);background:rgba(219,252,69,.08);border:1px solid rgba(219,252,69,.42)}
+.name-card small{color:var(--pale)}
+.name-card .text-btn{justify-self:start;min-height:40px;margin:-.3em 0 -.3em -.2em}
+.name-card p[role=status]{display:flex;align-items:center;gap:.5em}
+.name-card .icon{color:var(--accent);flex:none}
+.name-dialog{width:min(100%,452px)}
+.bd-placed{margin:0;display:flex;align-items:center;gap:.5em;color:#e6eef6}
+.bd-placed .icon{color:var(--accent);flex:none}
+.prefs .set-group>[data-do=name]{margin:.6em 0 0;padding:0 .8em;border-radius:12px;background:var(--soft);max-width:100%}
+.prefs .set-group>[data-do=name] span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+@media (max-width:420px){
+ .bd-top{grid-template-columns:1fr}
+ .boards{padding:18px}
+}
+@media (min-aspect-ratio:89/100) and (max-height:565px){
+ .boards{height:100%}
+ .bd-top{grid-template-columns:1fr 1fr}
+ .bd-small{display:none}
+}
+
 /* Frosted glass is blurred again for every frame of a moving picture, and a tablet cannot afford it. None while riding or on a lift, on any device; none anywhere on a touch screen or once automatic graphics has stepped down (html.plain, set in main.js). A little more ink in the background does the same job. */
 .play .timing,.play .speed,.play .steer-pad,.play .held-key,.play .round,.play .glass,.play .switch,.gate,.lift-skip,.boarding,.boarding *{backdrop-filter:none;-webkit-backdrop-filter:none}
 :where(.play) .timing{background:#091f36de}

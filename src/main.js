@@ -34,6 +34,8 @@ import {startWork,debrief,afterDark,workFor,resumeWork} from './work.js'
 import {startLesson,moveOn,liftDone} from './lesson.js'
 import {trickCall} from './trick-view.js'
 import {touchy,keepGraphics,graphics,guardPage,askTilt} from './ios.js'
+import {store as boardStore,bestOf,keptMedal,addRun,jumpRun,askName,lineOf,keepGhosts} from './boards.js'
+import * as boardsView from './boards-view.js'
 
 const $=s=>document.querySelector(s)
 const view=$('#view'),pop=$('#pop'),loading=$('#loading'),canvas=$('#game'),notice=$('#toast')
@@ -50,7 +52,7 @@ const autoRung=()=>firstRung({touch:touchy(),saved:prefs.rung})
 const governor=createGovernor(prefs.auto?{start:autoRung(),best:1}:{start:rungOf[prefs.quality],best:rungOf[prefs.quality]})
 const technique=createTechnique({getItem:key=>localStorage.getItem(key),setItem:(key,value)=>localStorage.setItem(key,value)})
 const pass=createPass({getItem:key=>localStorage.getItem(key),setItem:(key,value)=>localStorage.setItem(key,value)},mountains)
-let chapter=null,outcome=null,landings=0,liftNext='restart'
+let chapter=null,outcome=null,landings=0,liftNext='restart',leap=null
 // The career borrows the mountain for one job at a time. The rider's own
 // piste map choice is put back when they leave the story.
 let job=null,working=false,away=null,brief=null,warned=false,ends=null
@@ -381,16 +383,12 @@ function record(c,mode=player.mode){
   return typeof v==='number'&&v>0?v:0
 }
 // What the home slide and the map show. Riding by hand with no time of its own
-// yet, the best set with steering assist (2.8's default) is shown, marked as such.
-function shown(c,mode=player.mode){
-  const v=record(c,mode)
-  if(v||player.prefs.assist)return {v,assist:false}
-  const w=read(recordKey(c,mode,{...player,prefs:{...player.prefs,assist:true}}))
-  return typeof w==='number'&&w>0?{v:w,assist:true}:{v:0,assist:false}
-}
+// yet, the best set with steering assist (2.8's default) is shown, marked as such;
+// with none on the runs' current line yet, the earlier line's, marked (boards.js).
+const shown=(c,mode=player.mode)=>bestOf(c,mode,player,read)
 function best(c,mode=player.mode){
-  const {v,assist}=shown(c,mode)
-  return v?(mode==='park'?ui.num(v)+' pts':elapsedText(v))+(assist?' · with assist':''):''
+  const {v,assist,earlier}=shown(c,mode)
+  return v?(mode==='park'?ui.num(v)+' pts':elapsedText(v))+(assist?' · with assist':'')+(earlier?' · earlier line':''):''
 }
 function setScreen(name){
   screen=name
@@ -415,7 +413,13 @@ function closeAll(){
   resetClock()
   redraw()
 }
-const medalOf=(c,mode=player.mode)=>medal(c.mode===mode?c:makeCourse(c.mountain,c.route,c.tuning,mode,c.day?.day),player.board,shown(c,mode).v)
+// A medal won on the earlier line stays won (boards.js keptMedal).
+function medalOf(c,mode=player.mode){
+  const s=shown(c,mode),cc=c.mode===mode?c:makeCourse(c.mountain,c.route,c.tuning,mode,c.day?.day)
+  if(s.earlier)return keptMedal(cc,player.board,s.v)
+  const old=lineOf(c)>1?bestOf({...cc,line:1},mode,player,read).v:0
+  return old?keptMedal(cc,player.board,old,medal(cc,player.board,s.v)):medal(cc,player.board,s.v)
+}
 // What the three home slides show (ui.home) and the Records panel behind the top bar (home.js).
 const homeInfo=()=>({slide:slideAt(),open:freeSkiOpen(),online:!!window.ALPINE_WORKSPACE,room:read('room','')||read('resort',''),book:career.book.id,saga:books.saga.view(),vento:books.vento.view(),tour:tour.view(),pass:pass.view()})
 function records(){
@@ -429,11 +433,11 @@ function drawMenu(){
   mountHome(view)
 }
 // The trace of each personal best is kept so it can be raced again. Only
-// the most recent dozen are stored.
+// the most recent dozen are stored; ghosts from an earlier line of the runs
+// are kept as they are and never counted or dropped (raced only on their line).
 function keepGhost(key,trace){
-  const list=(read('ghosts',[])||[]).filter(k=>typeof k==='string'&&k!==key)
-  list.push(key)
-  while(list.length>12)drop('ghost.'+list.shift())
+  const {kept:list,gone}=keepGhosts(read('ghosts',[])||[],key)
+  for(const k of gone)drop('ghost.'+k)
   if(write('ghost.'+key,trace))write('ghosts',list)
 }
 let pace=null
@@ -564,6 +568,7 @@ function event(name,value){
   if(name==='land'&&value>.3)runControls?.buzz(14)
   if(name==='land'&&value>.54)message(value.toFixed(2)+' s airtime','good',1.08)
   if(name==='style')trickCall(runUI?.surface,value)
+  if(name==='style'&&leap&&rider){const said=leap.land(rider,value);if(said)message(said,'good',2.4)}
 }
 function end(){
   if(session){
@@ -591,6 +596,8 @@ function end(){
     if(mode!=='park'&&mode!=='free')keepGhost(recordKey(course,mode,player),rider.trace)
   }
   const goal={targets:targets(course,player.board),medal:medal(course,player.board,value)}
+  // Every finished run on a plain piste can make this device's top ten (boards.js).
+  const placed=!shift&&value>0?addRun(boardStore,{c:course,mode,board:player.board,assist:prefs.assist,value,medal:goal.medal}):0
   // Practice counts on skis or a board, not in the cab or behind the sled.
   const learned=tally&&!['groom','rescue'].includes(shift?.kind)?technique.earn(player.board,tally.stats(rider)):null
   tally=null
@@ -599,6 +606,7 @@ function end(){
   view.innerHTML=''
   world.cameraMode='wide'
   overlay(ui.stats(course,rider,best(course),pb,goal,learned))
+  boardsView.results(pop,{place:placed,leap,ask:pb&&!verdict&&!outcome&&askName(),board:player.board})
   if(learned?.up)sound.tone(1175)
   if(shift)debrief(pop,shift,rider)
   if(verdict&&verdict.status!=='ignored'){
@@ -667,6 +675,8 @@ function start(inStory=false){
   work=startLesson(brief,course,rider,player.board)||startWork(resort?workFor(session.me().role):brief?.work||duty,course,rider,resort?.seed)
   world.setWork(work)
   rider.quickup=work?.kind==='lesson'
+  // The biggest air of the run, for the Highest Jump board. Not in a cab or behind the sled.
+  leap=session||['groom','rescue'].includes(work?.kind)?null:jumpRun(boardStore,{c:course,board:player.board})
   const saved=prefs.ghost&&!session&&course.mode!=='park'&&course.mode!=='free'?read('ghost.'+recordKey(course,player.mode,player)):null
   pace=validTrace(saved)?{trace:saved,i:0,owed:penalty*Math.max(0,Math.round(((record(course)||0)-(saved.length-1)/10)/penalty))}:null
   world.setGhost(pace?.trace,player.board,look())
@@ -805,6 +815,7 @@ function action(str){
     case 'slide':if(screen==='menu')slideTo(a,document.activeElement?.closest?.('[role=tab]')?'tab':document.activeElement?.closest?.('.slide')?'main':'');break
     case 'free-open':openFreeSki();if(screen==='menu'){drawMenu();$('#slide-2 [data-main]')?.focus({preventScroll:true})}break
     case 'records':if(!session)records();break
+    case 'boards':case 'bd':case 'name':case 'name-save':case 'name-skip':boardsView.act(key,a,b,{pop,dialogs,overlay,close,course,mode:player.mode,board:player.board});break
     case 'story':story();break
     case 'career':if(!session)office();break
     case 'scene':if(!session)film.offer(career.view(),filming(true));break
@@ -877,7 +888,8 @@ function action(str){
 function hotkey(e){
   if(e.defaultPrevented||e.ctrlKey||e.metaKey||e.altKey||e.repeat||busy)return
   if(e.code==='Escape'){
-    if(screen==='finish'||(session&&screen==='menu')||pop.querySelector('.atlas'))action('quit')
+    if(pop.querySelector('.boards,.name-dialog'))action('close')
+    else if(screen==='finish'||(session&&screen==='menu')||pop.querySelector('.atlas'))action('quit')
     else if(dialogs.length)action('close')
     else if(screen==='ride')action('pause')
     else if(screen!=='menu')action('back')

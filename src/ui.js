@@ -12,6 +12,8 @@ import {help as trickHelp} from './tricks.js'
 import {unlocked} from './roam.js'
 import {slideNames,lockLine} from './home.js'
 import {runCard} from './signage.js'
+import {summary as boardsLine,nameOf} from './boards.js'
+import {esc} from './boards-view.js'
 export const dist=c=>(c.distance/1000).toFixed(2)+' km'
 export const num=x=>x.toLocaleString('en-US')
 export const button=(a,i,txt='',cls='',attrs='')=>`<button type="button" data-do="${a}" class="${cls}" ${attrs}>${i?icon(i):''}${txt?'<span>'+txt+'</span>':''}</button>`
@@ -84,6 +86,7 @@ function freeSlide(v,c,b,best,medal){
     `${tile('forecast','timer',c.day?c.day.clock+' · '+c.day.label:'Snow report',c.day?c.day.notes[0]:'Choose the hour and the weather')}
     ${roamEntry(m)}
     ${tile('story','map','Winter atlas',t.current?'Chapter '+(t.index+1)+' of '+t.total+' · '+t.current.title:'All '+t.total+' chapters mapped')}
+    ${tile('boards','bars','Leaderboards',esc(boardsLine(undefined,b)))}
     ${tile('pass','pin','Lift pass',v.pass.total?v.pass.tier+' · '+num(v.pass.total)+(v.pass.total===1?' lift ridden':' lifts ridden'):'Valid on all '+v.pass.count+' mountains')}
     ${v.online?'':tile('studio','adjust','Studio','Tune this piste')}`)
 }
@@ -180,6 +183,7 @@ export function paused(c){
     <div class="actions-list">
       ${button('resume','play','Resume','primary start')}${button('restart','restart','Restart run','glass')}
       <div class="pair">${button('options','settings','Settings','glass')}${button('help','help','Controls','glass')}</div>
+      ${button('boards','bars','Leaderboards','text-btn')}
       ${button('quit','home','Back to mountain','text-btn')}
     </div>`,'paused','resume')
 }
@@ -215,6 +219,7 @@ export function stats(c,r,best,record,goal=null,learned=null){
     <div class="r-next">${learning(learned)}
     <div class="actions-list">${button('restart','restart','Ride again','primary start')}${button('lift','jump',liftNames[liftFor(c)]+' up','glass')}
       <div class="pair">${button('end-map','map','Piste map','glass')}${button('quit','home','Mountain','glass')}</div>
+      ${button('boards','bars','Leaderboard','text-btn')}
     </div></div></div>`,'results','quit')
 }
 // The reader at the lift gate: a light, a beep and what the pass now says.
@@ -272,7 +277,8 @@ export function settings(p,skill=null,picture=''){
     ${group('Play',`${toggle('learn','school','Learn technique as you ride')}
     <p>${p.learn?(skill?`You ride with what you have learned: ${skill}. Practice brings the next stage.`:'You start in a snowplough and practice brings parallel turns, then carving.'):'Everything is open: full carving from the first run.'}</p>
     ${toggle('ghost','timer','Race the ghost of your best run')}
-    ${toggle('scenes','play','Cut scenes')}`)}
+    ${toggle('scenes','play','Cut scenes')}
+    ${button('name','user','Name on records: '+esc(nameOf()||'You'),'text-btn')}`)}
     ${group('Controls',`${toggle('controls','drag','Touch controls')}
     ${toggle('skis','skis','Two ski columns: a ball for each ski')}
     ${toggle('lefty','rotate','Left-handed controls')}
