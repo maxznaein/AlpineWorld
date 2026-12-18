@@ -8,7 +8,7 @@
 import {mountains,makeCourse} from './trails.js'
 import {modes} from './config.js'
 import {parseDay,hours,skies} from './day.js'
-import {medal} from './goals.js'
+import {medal,targets} from './goals.js'
 import {lineOf,recordKey} from './save.js'
 import {modes29,par29,jumps29} from './boards-29.js'
 
@@ -70,17 +70,35 @@ export function bestOf(c,mode,player,get){
   }
   return {v:0,assist:false,earlier:false}
 }
-// The medal a best set on the earlier line keeps: what the 2.9 references
-// gave it (boards-29.js), or what it is worth now if that is better. A
-// studio piste or a snow report had no reference of its own, so the plain
-// piste's stands in for it. `c` is the course of that mode.
+// The medal a best set on the earlier line keeps: what it won there, or what
+// it is worth now if that is better. A plain piste's 2.9 references are
+// frozen (boards-29.js). A studio piste or a snow report had its own: the
+// reference rider down that exact piste as 2.9 built it, which trails.js
+// still builds (line 1), so it is ridden once (goals.js par, a moment the
+// first time). `c` is the course of that mode, or any object with `mountain`
+// (or `m`), `route`, `mode` and, if not plain, `tuning` and `dayKey`.
 const better=(a,b)=>a<0?b:b<0?a:Math.min(a,b)
+const before=new Map()
+function targets29(c,board){
+  const n=c.mountain??mountains.indexOf(c.m),id=mountains[n]?.id,mode=c.mode,day=(c.dayKey||'').replace(/n$/,'')
+  if(!id)return null
+  if(stockOf(n,c.tuning)&&!day){
+    if(mode==='park'){const j=jumps29[id][c.route];return j?[j*330,j*200,j*100]:null}
+    const i=modes29.indexOf(mode),p=i<0?0:par29[id][c.route]?.[i*2+(board?1:0)]
+    return p?[p*.965,p*1.05,p*1.18]:null
+  }
+  if(mode==='free'||!mountains[n].runs[c.route])return null
+  const key=[n,c.route,mode,+board,...Object.values(c.tuning||{}),day].join('.')
+  if(!before.has(key)){
+    // Its own seed for goals.js's cache, which would otherwise take it for today's piste.
+    const old=makeCourse(n,c.route,c.tuning||{},mode,parseDay(day),1)
+    before.set(key,targets({...old,seed:'line1.'+old.seed},board))
+  }
+  return before.get(key)
+}
 export function keptMedal(c,board,value,now=medal(c,board,value)){
-  const id=c.m.id,mode=c.mode
-  let t=null
-  if(mode==='park'){const j=jumps29[id]?.[c.route];t=j?[j*330,j*200,j*100]:null}
-  else{const i=modes29.indexOf(mode),p=i<0?0:par29[id]?.[c.route]?.[i*2+(board?1:0)];t=p?[p*.965,p*1.05,p*1.18]:null}
-  const was=t&&value>0?t.findIndex(g=>mode==='park'?value>=g:value<=g):-1
+  const t=value>0?targets29(c,board):null
+  const was=t?t.findIndex(g=>c.mode==='park'?value>=g:value<=g):-1
   return better(was,now)
 }
 
