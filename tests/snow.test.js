@@ -59,8 +59,8 @@ test('snow conditions are bounded, stay off the start and finish, and suit the m
   assert.equal(share(makeCourse(1,2,{},'bumps'),'ice'),0)
 })
 // Ride straight, then hold a full turn, on a chosen kind of snow.
-function carve(patch,board=false,assist=true,seconds=3){
-  const base=makeCourse(0,0,{},'free')
+function carve(patch,board=false,assist=true,seconds=3,[n,route]=[0,0]){
+  const base=makeCourse(n,route,{},'free')
   const c={...base,surface:(x,d,o={})=>Object.assign(o,{ice:0,soft:0,crust:0,grip:1,glide:1},patch)}
   const r=spawn(c,board),u=still()
   for(let i=0;i<120*14;i++)tick(r,c,u,step,true)
@@ -74,12 +74,13 @@ function carve(patch,board=false,assist=true,seconds=3){
   return {r,peak,slip,loss:loss-r.speed}
 }
 test('an edge holds about two g on groomed snow and far less on ice',()=>{
-  const groomed=carve({}),ice=carve({ice:1,grip:.6,glide:.6})
+  // On Falcon Ridge, a red: since Phase 2 Suncrest is a gentle green (identity.js).
+  const red=[0,1],groomed=carve({},false,true,3,red),ice=carve({ice:1,grip:.6,glide:.6},false,true,3,red)
   assert.ok(groomed.peak>1.6&&groomed.peak<3.3,'groomed peak load '+groomed.peak)
   assert.ok(ice.peak<groomed.peak-.3,'ice '+ice.peak+' against '+groomed.peak)
   assert.ok(ice.slip>groomed.slip)
   assert.ok(ice.r.wobble>0||ice.r.washTime>0||ice.slip>.5)
-  const board=carve({},true)
+  const board=carve({},true,true,3,red)
   assert.ok(board.peak<=groomed.peak+.05,'one board edge holds no more than two ski edges')
 })
 test('ice is fast in a straight line and soft snow is slow',()=>{

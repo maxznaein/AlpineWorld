@@ -5,6 +5,7 @@ import {modes,validCourse,peakCount,routeCount} from '../src/config.js'
 import {spawn,step,still,tick,penalty} from '../src/physics.js'
 import {pilot,par,targets,medal,validTrace,ghostState,gap,classic} from '../src/goals.js'
 import {createTour} from '../src/tour.js'
+import {levelOf} from '../src/identity.js'
 
 function ride(c,board=false,steer=pilot){
   const r=spawn(c,board),u=still(),events=[]
@@ -33,12 +34,19 @@ test('the mountain table, the course keys and the story agree',()=>{
   createTour(atlasPeaks,{getItem:()=>null,setItem:()=>{}})
   assert.deepEqual(Object.keys(modes).slice().sort(),['bumps','cross','downhill','free','glade','park','race','slalom'])
 })
-test('the original eighteen pistes keep their shape',()=>{
+test('the original eighteen pistes keep their length and gates; their drop is their own',()=>{
   // Length, drop and gate count of each original time trial, as shipped in 2.1.
+  // Since Phase 2 every run has its own shape and an honest gradient
+  // (identity.js), so the drops changed on purpose: the owner allowed the
+  // runs to be reshaped in every mode. Length and gates (what the online
+  // service checks) stay; tests/online-courses.test.js holds every course.
   const shipped={'0-0':[1020,228,15],'0-1':[1490,431,24],'0-2':[1670,591,31],'1-2':[2080,795,39],'3-0':[870,184,12],'4-2':[2280,885,43],'5-1':[1370,399,22]}
   for(const [key,[length,drop,gates]] of Object.entries(shipped)){
     const [n,r]=key.split('-').map(Number),c=makeCourse(n,r)
-    assert.deepEqual([c.length,c.drop,c.gates.length],[length,drop,gates],key)
+    assert.deepEqual([c.length,c.gates.length],[length,gates],key)
+    assert.equal(c.line,2,key)
+    // A sensible drop: a little over half to a little over the old one, by the new grade.
+    assert.ok(c.drop>.4*drop&&c.drop<1.1*drop,key+' drop '+c.drop)
   }
 })
 for(const mode of Object.keys(modes)){
@@ -46,7 +54,8 @@ for(const mode of Object.keys(modes)){
     for(let n=0;n<mountains.length;n++)for(let i=0;i<routeCount;i++){
       const c=makeCourse(n,i,{},mode)
       const {r}=ride(c,!!((n+i)%2))
-      assert.ok(r.top>14)
+      // A green is gentle all the way, so its top speed is lower.
+      assert.ok(r.top>(levelOf(n,i).level==='green'?11:14),c.name+' '+mode+' top '+r.top)
       assert.equal(r.index,c.gates.length)
       assert.equal(c.gates.length>0,timed(mode))
       assert.equal(r.result,r.time+penalty*(r.index-r.passes))

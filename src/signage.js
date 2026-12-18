@@ -1,18 +1,20 @@
 import * as T from 'three'
 import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js'
 import {canvasTexture,put,TAU} from './mesh.js'
-import {grades,gradeColors} from './trails.js'
+import {levelOf} from './identity.js'
 // What tells a rider which run they are on: an arch over the start, poles in
 // the run's colour with a numbered plate about every 100 m, and a title card
 // on screen as the run begins. Everything in 3D is one mesh and one texture
 // per course (an atlas painted on a canvas), disposed with the scenery.
 
-// European marking: the pole itself carries the grade, and looking downhill
-// the right-hand pole has an orange top. Itineraries are yellow-orange with a
-// black top, so the two edges still read apart.
+// European marking: the pole itself carries the grade (identity.js levelOf,
+// measured from the run's steepness), and looking downhill the right-hand
+// pole has an orange top. Itineraries are yellow-orange with a black top, so
+// the two edges still read apart.
 export const paint=['#1f5fd1','#d42a22','#16181c','#e8a417','#1e8f4d']
-export const poleColor=c=>paint[c.route]??paint[2]
-export const poleTop=c=>c.route===3?'#16181c':'#ff451c'
+const grade=c=>levelOf(c.mountain,c.route)
+export const poleColor=c=>grade(c).paint
+export const poleTop=c=>grade(c).itinerary?'#16181c':'#ff451c'
 const navy='#0d2c4f',wood='#6c4232',iron='#3a4a5a',slate='#495967',snow='#edf3ff',white='#f4f7fb'
 // The start arch stands this far down the run, its posts outside the band a
 // rider can reach (half + 3.45 m, physics.js), so nothing there needs a collider.
@@ -51,7 +53,7 @@ const W=1024,H=512,tile=[64,128],slots=30
 const swatch={white:[992,320],navy:[992,448]}
 function painting(c,list){
   return (ctx)=>{
-    const col=poleColor(c),name=c.name.toUpperCase(),dark=c.route===3?'#16181c':white
+    const col=poleColor(c),name=c.name.toUpperCase(),dark=grade(c).itinerary?'#16181c':white
     ctx.fillStyle=white;ctx.fillRect(960,256,64,128)
     ctx.fillStyle=navy;ctx.fillRect(960,384,64,128);ctx.fillRect(0,0,W,256)
     // The banner, as the trail board at the start but wider.
@@ -64,7 +66,7 @@ function painting(c,list){
     ctx.fillStyle=white;ctx.textAlign='left';ctx.font='bold 88px sans-serif'
     ctx.fillText(name,236,118,760)
     ctx.font='600 40px sans-serif';ctx.fillStyle='#bcd2ea'
-    ctx.fillText(`${c.m.name.toUpperCase()} · ${grades[c.route].toUpperCase()}`,238,180,760)
+    ctx.fillText(`${c.m.name.toUpperCase()} · ${grade(c).label.toUpperCase()}`,238,180,760)
     // Plates: the run's colour, its number, and how far is left.
     list.forEach((p,i)=>{
       const x=(i%15)*tile[0],y=256+Math.floor(i/15)*tile[1]
@@ -146,9 +148,9 @@ export class Signage{
 // The title card that opens a run: number, name, grade colour and mountain.
 // It is drawn for the eye only (CSS plays it in and out, still when calm);
 // screen readers hear the same through #notify, which is role=status.
-export const cardText=c=>`Run ${c.route+1}, ${c.name}. ${c.m.name}, ${grades[c.route]}.`
+export const cardText=c=>`Run ${c.route+1}, ${c.name}. ${c.m.name}, ${grade(c).label}.`
 export function runCard(c,prefs={}){
-  return `<div class="run-card${prefs.calm?' calm':''}" aria-hidden="true" style="--paint:${gradeColors[c.route]}${c.route===3?';--ink:#152035':''}"><b>${c.route+1}</b><p><strong>${c.name}</strong><small>${c.m.name} · ${grades[c.route]}</small></p></div>`
+  return `<div class="run-card${prefs.calm?' calm':''}" aria-hidden="true" style="--paint:${grade(c).color}${grade(c).itinerary?';--ink:#152035':''}"><b>${c.route+1}</b><p><strong>${c.name}</strong><small>${c.m.name} · ${grade(c).label}</small></p></div>`
 }
 // Called once the HUD is up: the run is announced without showing a toast.
 // A moment later, so the live region is in place before its text changes.

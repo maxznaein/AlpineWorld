@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 import {makeCourse,mountains} from '../src/trails.js'
 import {spawn,step,still,tick,penalty,elapsedText} from '../src/physics.js'
 import {settingsFor} from '../src/config.js'
+import {levelOf} from '../src/identity.js'
 
 function complete(c,board=false,control=()=>{}){
   const r=spawn(c,board), u=still(),events=[]
@@ -26,7 +27,8 @@ for(let n=0;n<mountains.length;n++){
       assert.ok(c.gates.length>=9)
       for(const board of [true,false]){
         const {r}=complete(c,board)
-        assert.ok(r.top>15)
+        // A green is gentle all the way (identity.js): no steeper than 15 percent anywhere.
+        assert.ok(r.top>(levelOf(n,i).level==='green'?11:15))
       }
     }
   })

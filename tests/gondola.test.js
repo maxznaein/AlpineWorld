@@ -117,8 +117,9 @@ test('the drag lift\'s track is a smooth groomed climb',()=>{
 
 // Heights of the piste and of the band beside it, as 2.8.0 drew them: a
 // hash of every height on a grid across the band, run by run, mode by mode.
-// The tow track and the gondola's pads are laid only outside it.
-const golden={race:'d1854d76:1107475',slalom:'d1854d76:1107475',downhill:'54e96508:1107475',cross:'85148268:1107475',glade:'d1854d76:1107475',bumps:'eae9ae0c:1107475',park:'57ddfe99:1107475',free:'67113a68:1107475'}
+// Phase 2 reshaped every run (identity.js), so these are the heights as reshaped;
+// the park keeps its 2.9 piste, and its hash is the one 2.9 had.
+const golden={race:'8854751e:1107475',slalom:'8854751e:1107475',downhill:'aa5495eb:1107475',cross:'bb4d0bc7:1107475',glade:'8854751e:1107475',bumps:'d01cd1de:1107475',park:'57ddfe99:1107475',free:'b3386173:1107475'}
 test('every height a rider can reach is exactly as it was',()=>{
   const buf=new Float64Array(1),bytes=new Uint32Array(buf.buffer)
   for(const mode of modes){

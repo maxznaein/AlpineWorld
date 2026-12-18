@@ -1,7 +1,8 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import * as T from 'three'
-import {makeCourse,mountains,gradeColors} from '../src/trails.js'
+import {makeCourse,mountains} from '../src/trails.js'
+import {levelOf} from '../src/identity.js'
 import {Signage,arch,plates,solidsOf,paint,poleColor,poleTop,runCard,announce,cardText} from '../src/signage.js'
 import {mapLine,laneOf,fan} from '../src/relief.js'
 
@@ -21,7 +22,8 @@ test('every run has its own start arch: number, name, grade colour and mountain 
     assert.ok(seen.text.includes(String(r+1)),`${c.name}: number`)
     assert.ok(seen.text.includes(c.name.toUpperCase()),`${c.name}: name`)
     assert.ok(seen.text.some(t=>t.startsWith(c.m.name.toUpperCase())),`${c.name}: mountain`)
-    assert.ok(seen.fills.has(paint[r]),`${c.name}: grade colour`)
+    // The run's own grade (identity.js), measured from its steepness.
+    assert.ok(seen.fills.has(poleColor(c))&&poleColor(c)===levelOf(m,r).paint,`${c.name}: grade colour`)
     // One mesh, one texture: the arch, the banner and every plate in a single draw.
     let meshes=0
     s.mesh.parent.traverse(o=>{if(o.isMesh)meshes++})
@@ -77,7 +79,7 @@ test('the title card names the run, holds still when calm, and is read out once 
     const c=makeCourse(m,r),html=hud(c,false,{controls:true,calm:false})
     const card=html.match(/<div class="run-card[^"]*"[^>]*>.*?<\/div>/s)?.[0]
     assert.ok(card,'a title card in the HUD')
-    for(const bit of [c.name,c.m.name,String(r+1),gradeColors[r]])assert.ok(card.includes(bit),bit)
+    for(const bit of [c.name,c.m.name,String(r+1),levelOf(m,r).color,levelOf(m,r).label])assert.ok(card.includes(bit),bit)
     assert.ok(card.includes('aria-hidden="true"'),'the eye only: #notify speaks')
     assert.ok(!card.includes(' calm'))
     assert.ok(hud(c,false,{calm:true}).includes('run-card calm'))

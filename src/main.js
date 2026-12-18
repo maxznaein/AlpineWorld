@@ -12,6 +12,7 @@ import {Film} from './cutscene.js'
 import {World} from './world.js'
 import {Relief} from './relief.js'
 import {announce} from './signage.js'
+import {sectionCue} from './identity.js'
 import {controls,draggable} from './input.js'
 import {makeCourse,mountains,atlasPeaks,timed,clamp} from './trails.js'
 import {parseDay} from './day.js'
@@ -746,6 +747,7 @@ function updateHUD(){
     h.delta.textContent=split
     h.delta.className=split?(margin<0?'ahead':'behind'):''
   }
+  sectionCue(c,r,h,film.on||work?.kind==='lesson',message)
   if(r.time>0&&r.time>=alertUntil&&h.notify.className)h.notify.className=''
   const sign=countdown>0&&session?String(Math.ceil(countdown)):countdown>0?(countdown>1.68?'3':countdown>.84?'2':'1'):r.time<.48?'GO':''
   if(h.launch.dataset.sign!==sign){
