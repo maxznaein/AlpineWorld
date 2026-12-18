@@ -268,7 +268,7 @@ export function controls(surface,active,tap,signal,prefs={},env={}){
   },{signal})
   window.addEventListener('keyup',e=>{if(keys.delete(e.code))refresh()},{signal})
   // Nothing is held once the game cannot see it let go: another window, another tab, the screen off.
-  window.addEventListener('blur',clear,{signal})
+  if(!prefs.localSeat)window.addEventListener('blur',clear,{signal})
   window.addEventListener('pagehide',clear,{signal})
   doc?.addEventListener?.('visibilitychange',()=>{if(doc.hidden)clear()},{signal})
   window.addEventListener('resize',rebase,{signal})
@@ -321,6 +321,7 @@ export function controls(surface,active,tap,signal,prefs={},env={}){
       let i=0
       for(const g of pads){
         const n=g?.index??i
+        if(prefs.localSeat&&n!==prefs.localSeat-1){i++;continue}
         i++
         if(!g||g.connected===false){rested.delete(n);continue}
         seen=true

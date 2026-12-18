@@ -536,7 +536,9 @@ function snowMaterial(assets,c,plume){
             const vec2 glint=vec2(.94,2.2);
           #endif
           float sparkle=step(glint.x,seed)*smoothstep(.9,1.,1.-abs(facet-.5)*2.)*close*(1.-crags)*(1.-ice)*(.5+highlight)*(.7+.6*fresh+.8*piled)*(1.-.85*wet);
-          outgoingLight+=vec3(sparkle*glint.y)*reflectedLight.directDiffuse;
+          vec2 fleck=fract(at*22.)-.5;
+          float grain=1.-smoothstep(.012,.21,dot(fleck,fleck));
+          outgoingLight+=vec3(.84,.95,1.)*(grain*sparkle*glint.y*1.75)*reflectedLight.directDiffuse;
         }
       #endif
       #if NUM_DIR_LIGHTS > 0
@@ -556,7 +558,8 @@ function snowMaterial(assets,c,plume){
         if(glaze>.001){
           vec3 halfway=normalize(directionalLights[0].direction+normalize(vViewPosition));
           float shine=pow(max(dot(normal,halfway),0.),56.)+.16*pow(max(dot(normal,halfway),0.),7.);
-          outgoingLight+=glaze*shine*.95*reflectedLight.directDiffuse;
+          float polished=pow(max(dot(normal,halfway),0.),164.)*ice;
+          outgoingLight+=glaze*(shine*.83+polished*.65)*vec3(.84,.94,1.)*reflectedLight.directDiffuse;
         }
       #endif
       outgoingLight+=ice*(1.-crags)*vec3(.05,.085,.14)*pow(fresnel,3.)*2.2;

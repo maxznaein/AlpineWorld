@@ -126,15 +126,15 @@ test('the home screen is three slides with one main button each',()=>{
   const html=home(c,false,prefs,'',-1,views())
   assert.equal(count(html,/role="tabpanel"/g),3)
   assert.equal(count(html,/role="tab"/g),3)
-  // Offline, the co-op slide only explains itself: nothing to press that would fail.
-  assert.equal(count(html,/data-main/g),2)
+  // The offline version launches a local pair without a server.
+  assert.equal(count(html,/data-main/g),3)
   assert.match(html,/aria-selected="true"[^>]*aria-controls="slide-0"/)
-  for(const name of ['Fall Line','One winter at Vento','Run the resort together, up to six',lockLine,'Open it now'])assert.ok(html.includes(name),name)
+  for(const name of ['Fall Line','One winter at Vento','bring both riders home',lockLine,'Open it now'])assert.ok(html.includes(name),name)
   for(const a of ['book:vento','free-open','slide:prev','slide:next','slide:0','slide:1','slide:2'])assert.ok(html.includes(`data-do="${a}"`),a)
   // Locked: the piste picker waits behind the signpost.
   assert.ok(!html.includes('data-do="start"'))
   // No server in this copy: said plainly, nothing to press that would fail.
-  assert.ok(html.includes('Not in this copy of the game'))
+  assert.ok(html.includes('Side by side'))
   assert.ok(!html.includes('data-do="rooms"'))
   // The top bar holds round buttons only.
   const top=header(prefs)

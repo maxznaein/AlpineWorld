@@ -4,14 +4,14 @@ import {createGovernor,rungs,rungOf,worst,firstRung,slowAt,smoothAt} from '../sr
 
 const run=(g,ms,seconds)=>{let r=g.rung;for(let t=0;t<seconds*1000;t+=ms)r=g.feed(ms);return r}
 
-test('Each rung is cheaper than the one before, and the three hand settings are among them',()=>{
+test('Each rung is cheaper than the one before, and the four hand settings are among them',()=>{
   assert.equal(rungs.length,6)
   for(let i=1;i<rungs.length;i++){
     assert.ok(rungs[i].pixels<rungs[i-1].pixels)
     assert.ok(rungs[i].shadow<=rungs[i-1].shadow)
     assert.ok(rungs[i].detail<=rungs[i-1].detail)
   }
-  assert.deepEqual(rungOf,{ultra:0,high:1,eco:4})
+  assert.deepEqual(rungOf,{ultra:0,high:1,medium:2,eco:4})
   assert.equal(rungs[rungOf.high].pixels,2360000,'High is what it was')
   assert.equal(rungs[rungOf.eco].pixels,770000,'Battery is what it was')
   assert.equal(rungs[rungOf.eco].shadow,0)

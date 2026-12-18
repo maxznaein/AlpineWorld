@@ -150,6 +150,11 @@ function makeGlove(b,accent,s,fine){
   b.oval(black,0,-.014,0,.042,.05,.05,0,0,0,n)
    .oval(black,-s*.014,.004,.043,.02,.03,.022,0,0,0,fine?8:6)
    .add(dye(loft([[.012,.043,.043],[.055,.049,.049],[.102,.056,.056],[.104,.045,.045]],n),(c,x,y)=>c.set(y>.1?black:slate)),null)
+  if(fine)for(let j=0;j<4;j++){
+    const y=-.046+j*.017
+    b.block(j%2?slate:'#26374b',s*(.034-.002*Math.abs(j-2)),y,.006,.018,.014,.047,0,.06,0,s*.07)
+      .block(dark,s*.017,y,.035,.032,.014,.017,0,0,s*.27)
+  }
   if(fine)b.add(loft([[.058,.0515,.0515],[.074,.0535,.0535]],n),accent)
    .block(black,s*.03,-.03,-.03,.03,.03,.04,.012,0,0,0,1)
 }
@@ -215,6 +220,11 @@ function makeBody(b,c,fine) {
   b.block(tint(pack,1.35),0,.405,.265,.2,.1,.06,.028,-.12,0,0,1)
    .line(black,.006,[-.03,.47,.215],[-.03,.515,.205],[.03,.515,.205],[.03,.47,.215])
    .block(citron,0,.35,.3,.06,.008,.006,0,-.04)
+  // Pocket welting, metal zip slider, cord and reflective shoulder tabs.
+  b.line(black,.003,[-.102,.219,.302],[-.091,.268,.307],[0,.28,.309],[.091,.268,.307],[.102,.219,.302])
+   .block(silver,.056,.274,.312,.014,.018,.011)
+   .line(citron,.003,[.056,.27,.32],[.067,.239,.324],[.059,.235,.324])
+  for(const s of [-1,1])b.block(gray,s*.119,.38,.292,.018,.047,.009,0,-.11)
   insignia(b,0,.19,.318,.07)
   for(const s of [-1,1]){
     // Shoulder strap over the top and round under the arm, compression straps on the bag.
@@ -257,6 +267,16 @@ function makeHead(b,c,fine) {
    .on(bone,.3).add(loft([[-.106,.04,.058,.002],[-.098,.052,.07,0],[-.086,.061,.082,-.004],[-.062,.071,.09,-.004],[-.036,.078,.094,-.002],[-.01,.083,.097,0],[.03,.085,.099,.002]],n),skin)
    .oval(skin,0,-.028,-.099,.016,.028,.021,-.3,0,0,fine?8:6)
    .block(lip,0,-.066,-.0915,.026,.004,.006)
+  // Double rolled fleece follows the chin and lifts towards the ears.
+  b.on(bone,0).add(dye(loft([[-.129,.061,.068,.012],[-.101,.076,.086],[-.077,.083,.096],[-.061,.082,.101],[-.056,.08,.099]],fine?14:8,
+    (v,i,a)=>{v.y+=.016*Math.abs(cos(a))*i/4;return v}),(col,x,y)=>col.set(y<-.086?dark:slate)),null)
+  if(fine){
+    for(const s of [-1,1]){
+      b.on(bone,.23).oval(skin,s*.011,-.042,-.104,.009,.008,.009,0,0,0,6)
+      b.on(bone,0).block(gray,s*.114,.011,.044,.007,.031,.009,0,0,s*.24)
+    }
+    b.line(dark,.0025,[-.055,-.059,-.074],[0,-.066,-.101],[.055,-.059,-.074])
+  }
   // The shell is cut away over the face and comes down over the ears.
   const cut=[.118,.1,.068,.03]
   const shell=[[-.066,.076,.086,.012],[-.07,.088,.098,.012],[-.052,.104,.116,.01],[-.02,.111,.126,.008],[.02,.114,.131,.006],[.05,.113,.131,.006],[.08,.106,.124,.006],[.105,.09,.106,.006],[.122,.062,.074,.006],[.131,.03,.036,.006],[.134,.004,.004,.006]]
@@ -639,7 +659,7 @@ export class Rider {
     this.body.quaternion.setFromAxisAngle(axisZ,sideBend*(1-sit))
       .multiply(axisY(torsoAngle,bodyPitch))
     if(down)this.body.quaternion.slerp(fallBody.setFromAxisAngle(axisZ,fall.torso[1]).multiply(axisY(fall.torso[2],fall.torso[0])),down)
-    const watch=riding?-(r.gaze||0)-.11*transfer+.49*skew:tow?.1*sin(time*.41):.55+.15*sin(time*.69)
+    const watch=riding?-(r.gaze||0)-.18*transfer+.49*skew-.058*edge*(1-tuck):tow?.1*sin(time*.41):.55+.15*sin(time*.69)
     const aim=board?(reversed<0?-1.18:.95)+watch*.57-.17*lean:mix(watch-.21*lean,1.04,rev)
     // The head stays level to look down the hill, and drops to spot a landing.
     this.head.rotation.set(bodyPitch*(.83+.18*tuck)-(riding?.067:.021)+.023*quiet-.3*anticipate,mode==='edit'?(board?.89:.11):clamp(mix(aim,board?.4:0,sit),-1.23,1.23),-.65*sideBend*(1-sit),'YXZ')
@@ -673,7 +693,7 @@ export class Rider {
       const drop=board?
         -.374+.111*speed+.205*air+.052*brake-.19*lean*s+.096*airborneTurn*s+.057*leading:
         -.46+.112*speed+.209*air-.074*edge*s+.026*land+.101*stroke*(1-abs(plant))-.091*plantSide
-      palm.y+=drop+.018*breathe+.023*quiet*s
+      palm.y+=s*transfer*(board?.067:.027)*(1-tuck)*(1-air)+drop+.018*breathe+.023*quiet*s
       // A ski tuck: fists together in front of the chin, elbows ahead of the knees.
       if(!board&&tuck)palm.lerp(t4.set(.11*s,.03,-.36).add(shoulder),tuck)
       // During a low carve the trailing hand approaches the snow without

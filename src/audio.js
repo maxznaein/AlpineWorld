@@ -84,7 +84,7 @@ export class MountainSound{
       limit.threshold.value=-9;limit.knee.value=8;limit.ratio.value=6;limit.attack.value=.004;limit.release.value=.2
       limit.connect(ctx.destination)
       this.master=ctx.createGain()
-      this.master.gain.value=.55
+      this.master.gain.value=.55*(this.volume??1)
       this.master.connect(limit)
       const buffer=data=>{const b=ctx.createBuffer(1,data.length,rate);b.getChannelData(0).set(data);return b}
       this.white=buffer(noise('white',rate*7|0,7))
@@ -134,7 +134,7 @@ export class MountainSound{
     if(enabled)this.unlock()
     else this.hold(false)
     if(!this.master)return
-    this.master.gain.setTargetAtTime(enabled?.55:0,this.ctx.currentTime,.04)
+    this.master.gain.setTargetAtTime(enabled?.55*(this.volume??1):0,this.ctx.currentTime,.04)
     // Off: once faded, the context stops using the battery.
     if(!enabled)setTimeout(()=>{if(!this.enabled)this.sleep()},250)
   }

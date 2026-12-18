@@ -9,6 +9,7 @@
 // level, and the colours of each person come from a 16-colour palette in
 // the vertex shader rather than from more geometry or textures.
 import * as T from 'three'
+import {contact} from './solids.js'
 import {Parts,PI} from './mesh.js'
 import {random,clamp,smooth,mix} from './trails.js'
 import {cable,dragLine,dragMaze,dragStep,operatorHut} from './chairlift.js'
@@ -88,9 +89,11 @@ export function folkMesh(parent,geo,{mat,depth},cap){
 const skin='#d9a27f',dark='#1c1f24',lens='#2b3440',steel='#8f99a3'
 // Feet at the origin, facing +z, about 1.75 m tall standing.
 function headOn(b,x,y,z,lean=0){
-  b.block(skin,x,y,z,.15,.18,.17,0,lean).block(keys.helmet,x,y+.08,z-.01,.2,.12,.22,0,lean).block(lens,x,y+.02,z+.09,.16,.06,.04,0,lean)
+  b.add(new T.CylinderGeometry(.091,.067,.182,5).scale(.94,1,1.13),skin,x,y,z,lean)
+   .add(new T.IcosahedronGeometry(1,0).scale(.132,.112,.149),keys.helmet,x,y+.082,z-.01,lean)
+   .block('#36668a',x,y+.016,z+.092,.17,.069,.052,0,lean)
 }
-function arm(b,c,a,e,h,glove=dark){b.bar(c,.055,a,e,.05,5).bar(c,.048,e,h,.045,5).block(glove,h[0],h[1],h[2],.08,.09,.1)}
+function arm(b,c,a,e,h,glove=dark){b.bar(c,.055,a,e,.05,4).bar(c,.048,e,h,.045,4).block(glove,h[0],h[1],h[2],.08,.09,.1)}
 export function skierFigure(){
   const b=new Parts(),{jacket:J,pants:P,gear:G}=keys
   for(const s of [-1,1]){
@@ -290,6 +293,31 @@ export function place(plan,a,t,c,o={}){
     a.look[0]=jackets[Math.floor(hash(id,1)*10)];a.look[1]=Math.floor(hash(id,2)*10);a.look[2]=pantsOf[Math.floor(hash(id,3)*6)];a.look[3]=15
     o.s=hash(id,4)<.18?.66:1
   }
+  // Resolve against the same objects for both rendering and rider contact.
+  if(o.show&&a.type!=='stand'&&c.solids?.length)clearPath(o,c.solids)
+  return o
+}
+export function clearPath(o,all){
+  const radius=.43*o.s,range=(all.reach||6)+radius+1
+  let l=0,h=all.length
+  while(l<h){
+    const m=(l+h)>>1
+    if(all[m].d<o.d-range)l=m+1
+    else h=m
+  }
+  for(let pass=0;pass<3;pass++){
+    let moved=false
+    for(let j=l;j<all.length&&all[j].d<=o.d+range;j++){
+      const item=all[j]
+      if(item.kind==='person'||Math.abs(item.x-o.x)>item.R+radius)continue
+      const k=contact(item,o.x,o.d,radius)
+      if(!k)continue
+      o.x+=k.nx*(k.pen+.001)
+      o.d+=k.nd*(k.pen+.001)
+      moved=true
+    }
+    if(!moved)break
+  }
   return o
 }
 // How far down from the top of the cruising band a skier is at time t:
@@ -388,6 +416,7 @@ export class Crowd{
       // Further behind the viewer counts more than ahead: the camera looks downhill.
       const k=q.d>=d?q.d-d:(d-q.d)*1.6
       if(k>260)continue
+      q.build=a.type==='cruise'||a.type==='queue'||a.type==='stroll'?Math.sin(list.indexOf(a)*78.233+4):0
       q.k=k;q.pose=a.pose;q.look=a.look
       near.push(q)
     }
@@ -404,7 +433,8 @@ export class Crowd{
       }
       o.position.set(q.x,y,-q.d)
       o.rotation.set(pitch,q.yaw,q.roll||0,'YXZ')
-      o.scale.setScalar(q.s||1)
+      const size=q.s||1,shape=q.build||0
+      o.scale.set(size*(1+.095*shape),size*(1-.062*shape),size)
       o.updateMatrix()
       q.p=p
       q.m=(this.mats4[j]??=new T.Matrix4()).copy(o.matrix)

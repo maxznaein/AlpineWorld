@@ -72,6 +72,16 @@ export class World {
     for(const model of this.others?.values()||[]){model.mate?.dispose();model.dispose()}
     this.others=new Map()
   }
+  partner(seat,local){
+    const r=seat.r,p=seat.player
+    const model=this.partnerModel??=new Rider(this.scene,p.board,p.looks[+p.board],this.assets.range)
+    const gap=Math.hypot(local.x-r.x,local.d-r.d)
+    model.root.visible=gap>.72&&gap<145
+    if(!model.root.visible)return
+    model.root.position.set(r.x,r.y+.012,-r.d)
+    model.root.rotation.set(r.pitch,-r.yaw,r.bank,'YXZ')
+    model.pose(this.time,r,'ride')
+  }
   guests(session,local){
     if(!this.others)this.clearGuests()
     const active=new Set()
@@ -157,13 +167,14 @@ export class World {
     }
     this.field?.setDetail?.(g.detail)
     this.fx?.setDetail?.(g.detail)
-    this.rider?.setDetail?.(g.detail)
+    this.rider?.setDetail?.(this.mode==='edit'?2:g.detail)
     this.lift?.chairs?.setDetail?.(g.detail)
   }
   view(mode){
     if(mode!=='ride')this.setWork(null)
     this.fx?.reset()
     this.mode=mode
+    this.rider?.setDetail(mode==='edit'?2:rungs[this.rung].detail)
     this.anim=0
     this.followAngle=0
     this.followPitch=0

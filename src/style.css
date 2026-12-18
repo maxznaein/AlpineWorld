@@ -1044,3 +1044,9 @@ html.plain .panel,html.plain .glass,html.plain .round,html.plain .switch,html.pl
 html.plain :where(.glass,.round,.turn>div,.map-nav button){background:rgba(12,28,45,.84)}
 html.plain .shade{background:#021225c4}
 html.plain .shade:has(.roam-base),html.plain .shade:has(.roam-board){background:#0212257a}
+#pair{position:fixed;inset:0;background:#102338;display:grid;grid-template-columns:1fr 1fr;grid-template-rows:40px 1fr;gap:2px;z-index:99999;color:white}
+#pair iframe{grid-row:2;width:100%;height:100%;border:0;min-width:0;min-height:0}
+#pair header{position:static;grid-row:1;grid-column:1/-1;display:flex;align-items:center;justify-content:space-evenly;font:600 clamp(10px,1.8vw,15px) system-ui}
+#pair button{color:white;background:#305372;border-radius:18px;padding:7px 12px}
+#meter{position:fixed;left:8px;top:50%;color:white;font:12px monospace;background:#123a;padding:4px;z-index:500;pointer-events:none}
+.edition{display:block;font:600 11px/1.5 system-ui;letter-spacing:.03em;opacity:.86}

@@ -291,22 +291,36 @@ export function tick(r,c,u,dt,assist=true,emit=()=>{},o=null){
       emit('bank')
     }
   }
-  // A trunk does not move. Hitting one stops the rider nearly dead and
-  // sends them round it on their side.
+  // Only the velocity into the trunk contributes to the impact.
   if(c.trees?.length){
     const all=c.trees
+    while(r.tree>0&&all[r.tree-1].d>=r.d-1.5)r.tree--
     while(r.tree<all.length&&all[r.tree].d<r.d-1.5)r.tree++
     for(let j=r.tree;j<all.length&&all[j].d<r.d+1.5;j++){
       const t=all[j]
       if(r.jump<2.4&&hypot(r.x-t.x,r.d-t.d)<t.r+.28){
-        const side=Math.sign(r.x-t.x)||1
-        r.x=t.x+side*(t.r+.55)
-        // A rider already sliding is only turned aside by the next trunk.
-        if(j!==r.struck&&!(r.down>0)){
+        const dx=r.x-t.x,dd=r.d-t.d,gap=hypot(dx,dd)
+        const nx=gap>1e-6?dx/gap:0,nd=gap>1e-6?dd/gap:-1
+        const vx=sin(r.yaw),vd=cos(r.yaw),into=max(0,-vx*nx-vd*nd)
+        const impact=r.speed*into,side=Math.sign(dx)||Math.sign(vx)||1
+        if(impact>6&&j!==r.struck&&!(r.down>0)){
+          r.x=t.x+side*(t.r+.55)
           r.struck=j;r.hits++
+          const before=r.speed
           r.speed*=.3
-          tumble(r,side,emit,{kind:'tree',speed:r.speed/.3,dir:'front'})
+          tumble(r,side,emit,{kind:'tree',speed:before,dir:'front'})
           emit('tree')
+        }else{
+          // Guide a slow, square contact around one shoulder of the trunk.
+          const push=t.r+.30-gap
+          r.x+=nx*push+side*.02*into
+          r.d+=nd*push
+          r.yaw=clamp(atan2(vx+nx*into+.24*side*into,max(.06,vd+nd*into)),-1.5,1.5)
+          if(j!==r.struck&&into>.01){
+            r.struck=j;r.hits++;r.speed*=1-.35*into
+            r.wobble=max(r.wobble,.3*into)
+            emit('tree')
+          }
         }
         break
       }

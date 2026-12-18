@@ -16,7 +16,7 @@ export const rungs=Object.freeze([
   {name:'Minimum',quality:'eco',pixels:420000,shadow:0,soft:false,detail:0}
 ].map(Object.freeze))
 // The three settings a player can pick by hand.
-export const rungOf=Object.freeze({ultra:0,high:1,eco:4})
+export const rungOf=Object.freeze({ultra:0,high:1,medium:2,eco:4})
 export const worst=rungs.length-1
 // Slower than 44 frames a second is felt. Faster than 54 is smooth.
 export const slowAt=22.5,smoothAt=18.5

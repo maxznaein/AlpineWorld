@@ -43,7 +43,7 @@ function storySlide(v){
   const s=v.saga,it=s.item,fresh=!s.step&&s.stage==='brief',won=it.type==='end',o=v.vento
   const older=o.item.type==='vote'?'Finished. Start another winter':o.step||o.stage==='debrief'?o.role+' · '+o.item.title:'The older story: one season running the lifts'
   return slide(0,'s-story',`
-    <p class="kicker">Story</p>
+    <p class="kicker">Story</p><small class="edition">Claude edition · 18 Dec 2026</small>
     <h1>Fall Line</h1>
     <p class="lead">${fresh?'Grow up on skis in Vento, from a first run behind Dad to the start gate at the Games. You learn to ski on the way.':won?'Told to the end. Free roam is open on every mountain.':s.role}</p>
     ${won?'':`<div class="s-next"><small>${fresh?'First lesson':it.type==='job'?'Next run':'Next'}</small><b>${it.title}</b>
@@ -57,10 +57,11 @@ function coopSlide(v){
   return slide(1,'s-coop',`
     <p class="kicker">Co-op</p>
     <h1>Our resort</h1>
-    <p class="lead">Run the resort together, up to six. Take a job each shift, clear the trouble on the hill and vote on what to build: snow guns, floodlights, a park, a fast chair.</p>
+    ${button('pair','play','Side by side','primary start',v.online?'':'data-main')}
+    <p class="lead">${v.online?'Run the resort together, up to six. Take a job on the hill and vote on what to build.':'Start together and bring both riders home. Your team time stops when the second rider crosses the line.'}</p>
     ${v.online?`<p class="s-note">${code?'Your last room is remembered. You can also join another by its code or host a new one.':'Join friends with a six-character code, or host and send them yours.'} Race rooms start here too, on the piste picked in Free ski.</p>
     ${button('rooms','studio',code?'Back to room '+code:'Join or host','primary start','data-main')}`:
-    `<div class="s-off" role="note">${icon('offline',22)}<p><b>Not in this copy of the game</b>It runs without a server, so there is nobody to connect to. Open AlpineWorld from your team’s online link to play co-op and race rooms. Story and Free ski work here in full.</p></div>`}`,
+    `<div class="s-off" role="note">${icon('offline',22)}<p><b>Two riders · One screen</b>Ride the selected piste together on skis and a board. Use touch or two gamepads. Online rooms need a workspace.</p></div>`}`,
     v.online?tile('studio','adjust','Team studio','Tune the pistes for everyone in your workspace'):'')
 }
 // Free ski: the mountain, the piste and everything that hangs off them.
@@ -180,6 +181,7 @@ export function paused(c){
     <div class="actions-list">
       ${button('resume','play','Resume','primary start')}${button('restart','restart','Restart run','glass')}
       <div class="pair">${button('options','settings','Settings','glass')}${button('help','help','Controls','glass')}</div>
+      ${button('snapshot','camera','Photo mode','glass')}
       ${button('quit','home','Back to mountain','text-btn')}
     </div>`,'paused','resume')
 }
@@ -264,8 +266,9 @@ export function settings(p,skill=null,picture=''){
   const group=(title,body)=>`<div class="set-group"><h3>${title}</h3>${body}</div>`
   return modal('Settings',`
   <div class="scroll prefs"><div class="set-groups">
-    ${group('Graphics',`${options({auto:'Auto',eco:'Battery',high:'High',ultra:'Ultra'},'quality',p.auto?'auto':p.quality)}
-    <p>${p.auto?`Keeps the game smooth on this device: when frames come slowly it lowers resolution, shadows and snow detail, and tries them again between runs.${picture?' Now: '+picture+'.':''}`:p.quality==='eco'?'Lower resolution, no shadows and simpler snow. For a long day on battery.':p.quality==='high'?'Detailed snow and soft shadows. For a recent tablet or laptop.':'Highest resolution, shadow detail and forest density. For a desktop graphics card.'}</p>
+    ${group('Graphics',`${options({auto:'Auto',eco:'Low',medium:'Medium',high:'High',ultra:'Ultra'},'quality',p.auto?'auto':p.quality)}
+    <p>${p.auto?`Keeps the game smooth on this device: when frames come slowly it lowers resolution, shadows and snow detail, and tries them again between runs.${picture?' Now: '+picture+'.':''}`:p.quality==='eco'?'Lower resolution, no shadows and simpler snow. For a long day on battery.':p.quality==='medium'?'Balanced resolution and shadows.':p.quality==='high'?'Detailed snow and soft shadows. For a recent tablet or laptop.':'Highest resolution, shadow detail and forest density. For a desktop graphics card.'}</p>
+    ${toggle('fps','eye','FPS counter')}
     <h4>Camera</h4>${options({follow:'Chase',wide:'Wide',eyes:'First person'},'cam',p.camera)}
     ${toggle('snow','flake','Snow particles')}
     ${toggle('calm','eye','Reduce camera motion')}`)}
@@ -282,7 +285,7 @@ export function settings(p,skill=null,picture=''){
     ${toggle('gentle','person','Gentle falls')}
     ${toggle('quickup','restart','Quick recovery')}
     ${toggle('boardhelp','hold','Lift boarding help')}`)}
-    ${group('Sound',`${toggle('sound','sound','Mountain sound')}`)}
+    ${group('Sound',`${toggle('sound','sound','Mountain sound')}<label>Volume <input id="mixVolume" type="range" min="0" max="100" value="${Math.round((p.volume??1)*100)}"></label>`)}
   </div></div>
   <div class="set-foot">${button('help','help','How to play','text-btn')}${button('credits','book','Credits','text-btn')}${done()}</div>`,'settings setup')
 }
