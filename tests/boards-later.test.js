@@ -96,6 +96,8 @@ test('the Records panel and the map wait for no ride either',async()=>{
   assert.ok(most<100,most+' ms held')
   assert.ok(rows.every(medalReady))
   for(const r of rows)assert.ok(medalFor(r)>=-1)
+  // Records and the leaderboards agree: an earlier-line time keeps the medal 2.9 gave it, judged on nothing else.
+  for(const r of rows.filter(r=>r.line<2))assert.equal(medalFor(r),keptMedal(makeCourse(r.n,r.route,r.tuning,r.mode,parseDay(r.day)),r.board,r.value,-1,s))
   // The map's and the home slide's question (main.js medalOf).
   const c=makeCourse(5,3,{bends:120},'cross',parseDay('4-2'))
   assert.equal(targetsKnown(c,true),false)

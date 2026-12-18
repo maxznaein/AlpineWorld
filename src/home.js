@@ -112,7 +112,9 @@ const courseOf=row=>built?.row===row?built.c:(built={row,c:makeCourse(row.n,row.
 const earlier=row=>(row.line||1)<lineNow()
 export function medalFor(row){
   const id=row.key+'='+row.value
-  if(!medalCache.has(id))medalCache.set(id,earlier(row)?keptMedal(courseOf(row),row.board,row.value):medal(courseOf(row),row.board,row.value))
+  // A time on the earlier line is judged as 2.9 judged it, as the leaderboards do: not
+  // against today's reshaped run, which it was never ridden on.
+  if(!medalCache.has(id))medalCache.set(id,earlier(row)?keptMedal(courseOf(row),row.board,row.value,-1):medal(courseOf(row),row.board,row.value))
   return medalCache.get(id)
 }
 // Whether medalFor answers without a reference ride, and the rides it needs
