@@ -43,7 +43,7 @@ X_MIN, X_MAX, Y_HALF = -600.0, 1700.0, 950.0
 FINE_X, FINE_X_RANGE, FINE_Y, FINE_Y_RANGE = 1.125, (-20.25, 1040.625), 1.125, (-43.875, 39.375)
 BLEND_IN, BLEND_OUT, END_OUT, LIMIT_M = 1.5, 12.0, 12.0, 0.5
 HELP_STEP = 6.0
-SUN = np.array([0.70, -0.55, 0.25]) / np.linalg.norm([0.70, -0.55, 0.25])   # preview only (towards the sun)
+SUN = np.array([0.52, 0.80, 0.30]) / np.linalg.norm([0.52, 0.80, 0.30])   # preview only (towards the sun): low, ahead-left looking downhill
 FBX_NAME, BACKDROP_NAME = 'SM_VentoMountain_v2.fbx', 'SM_VentoBackdrop.fbx'
 PREVIEW = 'vento_mountain_v2_preview_%s.png'
 TAN6 = float(np.tan(np.radians(6.0)))
@@ -290,10 +290,12 @@ def flank_bands(x, wx, u, fine):
 def crest_serration(wx, x, u, scale, fine):
     """Serrated ridge crest: sharp little peaks and notches along x near u = 1."""
     crest = sstep(0.86, 0.97, u) * (1 - sstep(1.06, 1.22, u))
-    s = (30.0 * (1 - np.abs(perlin(wx / 48.0, 0.3, 161))) ** 3 - 8.0) * (0.35 + 0.65 * sstep(-0.3, 0.5, perlin(wx / 150.0, 0.9, 164)))
+    tw = wx + 28.0 * perlin(wx / 75.0, 3.3, 165)                                        # irregular tooth spacing
+    s = (34.0 * (1 - np.abs(perlin(tw / 48.0, 0.3, 161))) ** 3 - 8.0) * (0.2 + 0.8 * sstep(-0.4, 0.6, perlin(wx / 95.0, 0.9, 164)))
     s = s - 26.0 * sstep(0.80, 0.97, 1 - np.abs(perlin(wx / 130.0, 2.2, 163)))           # deep notches (cols)
     if fine:
-        s = s + 13.0 * (1 - np.abs(perlin(x / 16.0, 1.7, 162))) ** 4 - 3.0
+        s = s + (13.0 * (1 - np.abs(perlin((x + 9.0 * perlin(x / 30.0, 4.1, 166)) / 16.0, 1.7, 162))) ** 4 - 3.0) \
+            * (0.3 + 0.7 * sstep(-0.3, 0.5, perlin(x / 60.0, 2.9, 167)))
     return crest * s * scale
 
 
@@ -562,7 +564,7 @@ print('MOUNTAIN_CLIFFS share_of_run_x_with_a_cliff_face_in_y300_800=%.2f face_ce
 # ---- 6. masks --------------------------------------------------------------------------------------------------
 n1 = fbm(X / 70.0, Y / 70.0, 2, 91)
 n2 = fbm((X + 0.3 * Y) / 45.0, Y / 120.0, 2, 93)
-rock = sstep(36.0, 50.0, slope_deg + 7.0 * n1 + 9.0 * spire_w + 6.0 * F['face'])
+rock = sstep(33.0, 45.0, slope_deg + 7.0 * n1 + 9.0 * spire_w + 6.0 * F['face'])
 rock = rock * (1 - 0.6 * sstep(0.05, 0.45, n2) * (1 - sstep(50.0, 64.0, slope_deg)))   # snow kept on ledges and ramps
 rock = rock * (1 - sstep(0.0, 1.0, pad_w_all)) * (1 - W)
 groomed = piste_at(X, Y)
@@ -664,6 +666,31 @@ print('MOUNTAIN_MESH single_grid=%dx%d quads=%d verts=%d triangles=%d min_face_n
 
 
 # ---- 7b. far backdrop ring -------------------------------------------------------------------------------------
+def make_backdrop_features():
+    """Varied far massifs, one per ring segment, each with its own seed, kind, size and rock warmth: tower clusters,
+    tabletop massifs with strata, single horns and long serrated ridges. No two share height, width or tooth spacing."""
+    rng_b = np.random.default_rng(2026)
+    kinds = ['towers', 'table', 'horn', 'ridge', 'towers', 'table', 'horn', 'ridge', 'towers', 'ridge', 'table', 'horn', 'towers', 'ridge']
+    rng_b.shuffle(kinds)
+    n = len(kinds)
+    heights = rng_b.permutation(np.linspace(650.0, 1650.0, n))     # all different
+    feats = []
+    for i, kind in enumerate(kinds):
+        a0 = (i + rng_b.uniform(-0.3, 0.3)) * 2 * np.pi / n
+        R = rng_b.uniform(3200.0, 7200.0)
+        if abs(np.angle(np.exp(1j * a0))) < 0.35:                      # straight down the valley: keep it back and lower
+            R, heights[i] = max(R, 5200.0), min(heights[i], 1100.0)
+        W = {'horn': rng_b.uniform(600, 1100), 'table': rng_b.uniform(500, 1100),
+             'ridge': rng_b.uniform(1400, 2600), 'towers': rng_b.uniform(500, 900)}[kind]
+        feats.append(dict(kind=kind, a0=a0, R=R, H=float(heights[i]), W=W, D=rng_b.uniform(350, 800),
+                          tooth=rng_b.uniform(60, 260), faces=int(rng_b.integers(3, 5)), rot=rng_b.uniform(0, np.pi),
+                          seed=600 + 17 * i, warm=rng_b.uniform(0.0, 1.0)))
+    return feats
+
+
+BD_FEATURES = make_backdrop_features()
+
+
 def backdrop_terrain(bx_, by_, r, th):
     """Layered ridges 2-8 km out and Dolomite massifs, height in Blender m."""
     level = -300.0 + 130.0 * (1 - np.cos(th)) - 0.03 * np.maximum(r - 1500.0, 0.0) * np.maximum(np.cos(th), 0.0)
@@ -678,21 +705,40 @@ def backdrop_terrain(bx_, by_, r, th):
     z = z * (0.78 + 0.6 * (0.45 - np.abs(fbm(bx_ / 650.0, by_ / 650.0, 4, 431))))     # ridged spurs and gullies, scaled by height
     z = z + 50.0 * (0.5 - np.abs(fbm(bx_ / 260.0, by_ / 260.0, 3, 432))) * sstep(0.0, 150.0, z)
     massif = np.zeros_like(r)
-    # Dolomite massifs: steep-walled plinths crowned with towers (angle rad, radius m, half width rad, radial half m, H)
-    for m, (a0, Rm, hw, hr, Hm) in enumerate(((0.10, 4400.0, 0.15, 650.0, 1150.0), (-0.95, 3600.0, 0.22, 600.0, 1100.0),
-                                              (-1.75, 5200.0, 0.14, 700.0, 1500.0), (2.35, 4000.0, 0.20, 650.0, 1300.0),
-                                              (1.25, 4600.0, 0.18, 700.0, 1400.0), (-2.7, 3900.0, 0.18, 600.0, 1250.0),
-                                              (3.05, 5600.0, 0.16, 800.0, 1700.0), (0.62, 6200.0, 0.12, 800.0, 1600.0))):
-        dth = np.angle(np.exp(1j * (th - a0)))
-        env = 1 - (dth / hw) ** 2 - ((r - Rm) / hr) ** 2
-        env = env + 0.25 * fbm(th * Rm / 500.0, r / 500.0, 2, 441 + m)
-        Hm = 0.78 * Hm
-        plinth = 0.5 * Hm * (0.6 * sstep(0.0, 0.5, env) + 0.4 * sstep(0.35, 0.55, env))   # two tiers with a ledge
-        n_big = 1 - np.abs(perlin(th * Rm / 190.0, r / 260.0, 451 + m))
-        n_small = 1 - np.abs(perlin(th * Rm / 75.0, r / 150.0, 461 + m))
-        towers = 0.42 * Hm * sstep(0.42, 0.62, n_big) * sstep(0.15, 0.45, env) * (0.75 + 0.25 * n_small)
-        towers = towers + 0.16 * Hm * sstep(0.55, 0.75, n_small) * sstep(0.3, 0.6, env)
-        massif = np.maximum(massif, (plinth + towers) * (1 + 0.06 * perlin(th * Rm / 25.0, r / 400.0, 471 + m)))
+    warmth = np.zeros_like(r)
+    for f in BD_FEATURES:
+        dth = np.angle(np.exp(1j * (th - f['a0'])))
+        along, across = dth * f['R'], r - f['R']                     # metres along the ring / outwards
+        rng_f = f['seed']
+        if f['kind'] == 'horn':          # single pyramidal horn with 3-4 faces
+            q = np.full_like(r, -np.inf)
+            for k in range(f['faces']):
+                a = f['rot'] + 2 * np.pi * k / f['faces']
+                q = np.maximum(q, along * np.cos(a) + across * np.sin(a))
+            shape = f['H'] * np.clip(1 - q / f['W'], 0.0, 1.0) ** 1.25
+            shape = shape * (1 + 0.08 * perlin(along / 90.0, across / 90.0, rng_f))
+        elif f['kind'] == 'table':       # tabletop massif: sheer walls, a ledge, flat top with strata
+            env = 1 - (along / f['W']) ** 2 - (across / f['D']) ** 2 + 0.22 * fbm(along / 400.0, across / 400.0, 2, rng_f)
+            shape = f['H'] * (0.62 * sstep(0.0, 0.22, env) + 0.30 * sstep(0.32, 0.45, env)
+                              + 0.08 * sstep(0.6, 0.75, env + 0.3 * perlin(along / 150.0, 0.5, rng_f + 1)))
+        elif f['kind'] == 'ridge':       # long serrated ridge along the ring
+            t = np.abs(across) / f['D']
+            env = np.clip(1 - (along / f['W']) ** 2, 0.0, 1.0) * np.clip(1 - t, 0.0, 1.0) ** 1.2
+            tw = along + 0.5 * f['tooth'] * perlin(along / (2.5 * f['tooth']), 0.3, rng_f)
+            teeth = (1 - np.abs(perlin(tw / f['tooth'], 1.1, rng_f + 1))) ** 3
+            shape = f['H'] * env * (0.68 + 0.32 * teeth * (0.4 + 0.6 * sstep(-0.4, 0.5, perlin(along / 700.0, 2.0, rng_f + 2))))
+        else:                            # 'towers': cluster of spires on a plinth, towers of different heights
+            env = 1 - (along / f['W']) ** 2 - (across / f['D']) ** 2 + 0.25 * fbm(along / 500.0, across / 500.0, 2, rng_f)
+            tw = along + 140.0 * perlin(along / 500.0, 0.7, rng_f + 1)
+            n_big = 1 - np.abs(perlin(tw / f['tooth'], across / 300.0, rng_f + 2))
+            n_small = 1 - np.abs(perlin(tw / (0.38 * f['tooth']), across / 160.0, rng_f + 3))
+            h_var = 0.35 + 0.9 * sstep(-0.5, 0.6, perlin(tw / (1.9 * f['tooth']), 1.3, rng_f + 4))
+            shape = f['H'] * (0.45 * (0.6 * sstep(0.0, 0.5, env) + 0.4 * sstep(0.35, 0.55, env))
+                              + 0.45 * h_var * sstep(0.36, 0.5, n_big) * sstep(0.15, 0.45, env) * (0.8 + 0.2 * n_small)
+                              + 0.12 * h_var * sstep(0.6, 0.72, n_small) * sstep(0.3, 0.6, env) * sstep(0.2, 0.6, n_big))
+        warmth = np.where(shape > massif, f['warm'], warmth)
+        massif = np.maximum(massif, shape)
+    backdrop_terrain.warmth = warmth
     return level + np.maximum(z, massif), level, massif
 
 
@@ -720,8 +766,15 @@ b_dr = np.gradient(BZ, axis=1) / np.maximum(np.gradient(BR, axis=1), 1e-3)
 b_dt = (np.roll(BZ, -1, axis=0) - np.roll(BZ, 1, axis=0)) / (2 * BR * (2 * np.pi / BD_ANG))
 b_slope = np.degrees(np.arctan(np.hypot(b_dr, b_dt)))
 bn = fbm(BX / 300.0, BY / 300.0, 2, 481)
-b_rock = sstep(34.0, 48.0, b_slope + 8.0 * bn) * (1 - 0.5 * sstep(0.1, 0.5, fbm(BX / 150.0, BY / 150.0, 2, 482)) * (1 - sstep(48, 60, b_slope)))
-b_rock = np.maximum(b_rock, sstep(0.3, 0.6, b_massif / 1000.0) * sstep(30.0, 45.0, b_slope))
+b_rock = sstep(28.0, 40.0, b_slope + 8.0 * bn) * (1 - 0.5 * sstep(0.1, 0.5, fbm(BX / 150.0, BY / 150.0, 2, 482)) * (1 - sstep(48, 60, b_slope)))
+b_rock = np.maximum(b_rock, sstep(0.3, 0.6, b_massif / 1000.0) * sstep(22.0, 35.0, b_slope))
+strata = sstep(0.55, 0.9, np.sin(2 * np.pi * BZ / 55.0 + 2.0 * bn))                 # horizontal snow ledges on the walls
+b_rock = b_rock * (1 - 0.7 * strata * (1 - sstep(50.0, 70.0, b_slope)))
+down_x = -b_dr * np.cos(BTH) + b_dt * np.sin(BTH)                                   # downslope direction (world)
+down_y = -b_dr * np.sin(BTH) - b_dt * np.cos(BTH)
+shade = down_y / np.maximum(np.hypot(down_x, down_y), 1e-6)                          # faces looking +y hold more snow
+b_rock = b_rock * (1 - 0.35 * sstep(0.2, 0.8, shade) * (1 - sstep(55.0, 70.0, b_slope)))
+b_warm = backdrop_terrain.warmth
 b_trees = (1 - sstep(-80.0, 60.0, BZ - b_level - 220.0 + 120.0 * bn)) * (1 - sstep(38.0, 48.0, b_slope)) * (1 - b_rock)
 edge_pts = (np.clip(BX[:, :2], X_MIN, X_MAX), np.clip(BY[:, :2], -Y_HALF, Y_HALF))   # inner rows copy the main mesh masks
 b_trees[:, :2] = np.clip(bilinear_grid(trees, xs, ys, *edge_pts), 0.0, 1.0)
@@ -814,6 +867,8 @@ b_albedo = terrain_albedo(bverts[:, 0], bverts[:, 1], bverts[:, 2], b_slope.resh
                           1.1 * b_trees.reshape(-1) * b_mottle, np.zeros(len(bverts)))
 set_colours(mesh, 'Albedo', main_albedo)                 # preview only; both FBX files are already written
 set_colours(bmesh, 'Albedo', b_albedo)
+set_colours(bmesh, 'Warmth', np.repeat(b_warm.reshape(-1, 1), 3, axis=1))          # preview only: rock warmth per massif
+set_colours(mesh, 'Warmth', np.repeat(sstep(-0.5, 0.5, perlin(verts[:, 0] / 700.0, verts[:, 1] / 700.0, 531))[:, None], 3, axis=1))
 
 strip_pts = np.stack([sx_m, sy_m, sz_cm * .01 + 0.03], axis=2).reshape(-1, 3)   # lifted 3 cm in the preview only
 quad0 = (np.arange(STRIP_ROWS - 1)[:, None] * STRIP_COLS + np.arange(STRIP_COLS - 1)[None, :]).reshape(-1)
@@ -837,31 +892,64 @@ larch = (rng.uniform(0, 1, tx.shape) < 0.32 * (1 - sstep(60.0, 160.0, t_hab + 60
          * sstep(-0.3, 0.2, perlin(tx / 120.0, ty / 120.0, 512)))
 t_h = np.where(larch, rng.uniform(10.0, 16.0, tx.shape), rng.uniform(9.0, 17.0, tx.shape))
 t_r = np.where(larch, rng.uniform(2.2, 3.2, tx.shape), rng.uniform(1.8, 2.7, tx.shape))
-SIDES, TIERS = 7, 3                                    # each tree: three stacked, slightly ragged cones
-ring = np.arange(SIDES) * 2 * np.pi / SIDES
-n_t = len(tx)
-tree_verts = np.empty((n_t, TIERS, SIDES + 1, 3))
-for k in range(TIERS):
-    base_z = tz - 0.6 + t_h * (0.0, 0.30, 0.55)[k]
-    top_z = tz + t_h * (0.55, 0.80, 1.0)[k]
-    rad = t_r[:, None] * (1.0, 0.74, 0.48)[k] * rng.uniform(0.8, 1.15, (n_t, SIDES))
-    tree_verts[:, k, :SIDES, 0] = tx[:, None] + rad * np.cos(ring)[None, :]
-    tree_verts[:, k, :SIDES, 1] = ty[:, None] + rad * np.sin(ring)[None, :]
-    tree_verts[:, k, :SIDES, 2] = base_z[:, None] - rng.uniform(0.0, 0.5, (n_t, SIDES)) * t_h[:, None] * 0.1
-    tree_verts[:, k, SIDES] = np.stack([tx, ty, top_z], axis=1)
-tint = rng.uniform(0.75, 1.3, (n_t, 1))
-tree_col = np.where(larch[:, None], LARCH[None, :], SPRUCE[None, :]) * tint
-tree_alb = np.repeat(np.repeat(tree_col[:, None, None, :], TIERS, axis=1), SIDES + 1, axis=2)
-tree_alb[:, :, :SIDES] = np.where(larch[:, None, None, None], tree_alb[:, :, :SIDES],
-                                  0.94 * tree_alb[:, :, :SIDES] + 0.06 * SNOW[None, None, None, :])   # snow on spruce boughs
-base_i = (np.arange(n_t * TIERS) * (SIDES + 1))[:, None]
-tree_faces = np.stack([base_i + np.arange(SIDES)[None, :], base_i + (np.arange(SIDES)[None, :] + 1) % SIDES,
-                       np.broadcast_to(base_i + SIDES, (n_t * TIERS, SIDES))], axis=2).reshape(-1, 3)
-tree_mesh = build_mesh('Trees_Preview', tree_verts.reshape(-1, 3), tree_faces)
-set_colours(tree_mesh, 'Albedo', tree_alb.reshape(-1, 3))
-tree_obj = bpy.data.objects.new('Trees_Preview', tree_mesh)
-bpy.context.scene.collection.objects.link(tree_obj)
-print('MOUNTAIN_PREVIEW_TREES cones=%d larches=%d (preview only, not in the FBX) t=%.0fs' % (len(tx), int(larch.sum()), time.time() - T0))
+TARGET_EYE_X = 860.0                                    # the target-matched camera (see the render list)
+target_eye = np.array([TARGET_EYE_X, float(np.interp(TARGET_EYE_X, run_x, run_c))])
+HERO_COUNT = 30
+hero_blend = os.environ.get('VENTO_HERO_BLEND', '')
+hero = np.zeros(len(tx), dtype=bool)
+if hero_blend and Path(hero_blend).is_file():          # nearest spruces to the target camera become scanned firs
+    ahead = (tx > TARGET_EYE_X - 15.0) & ~larch
+    d_eye = np.where(ahead, np.hypot(tx - target_eye[0], ty - target_eye[1]), np.inf)
+    hero[np.argsort(d_eye)[:HERO_COUNT]] = True
+    hero &= np.isfinite(d_eye)
+
+
+def card_trees(name, sel, card):
+    """Alpha-tested tree cards: three crossed vertical quads per tree, random rotation, size and tint."""
+    n = int(sel.sum())
+    x0, y0, z0, h = tx[sel], ty[sel], tz[sel] - 0.3, t_h[sel] / 0.95
+    w = h * 0.5
+    rot = rng.uniform(0, np.pi, n)
+    verts_, uvs_ = [], []
+    for k in range(3):
+        a = rot + k * np.pi / 3
+        dx, dy = 0.5 * w * np.cos(a), 0.5 * w * np.sin(a)
+        quad = np.stack([np.stack([x0 - dx, y0 - dy, z0], 1), np.stack([x0 + dx, y0 + dy, z0], 1),
+                         np.stack([x0 + dx, y0 + dy, z0 + h], 1), np.stack([x0 - dx, y0 - dy, z0 + h], 1)], 1)
+        verts_.append(quad)
+    v = np.stack(verts_, 1).reshape(-1, 3)                     # tree, plane, corner
+    f = np.arange(len(v)).reshape(-1, 4)
+    m = build_mesh(name, v, f)
+    uv_ = np.tile(np.array([[0, 0], [1, 0], [1, 1], [0, 1]], dtype=float), (n * 3, 1))
+    m.uv_layers.new(name='UVMap').data.foreach_set('uv', uv_.reshape(-1))
+    tint_ = np.repeat(rng.uniform(0.7, 1.15, n), 12)[:, None] * np.array([[1.0, 1.0, 1.0]])
+    tint_ = tint_ * np.repeat(rng.uniform(0.9, 1.1, (n, 3)), 12, axis=0)
+    set_colours(m, 'Tint', np.clip(tint_ * 0.8, 0, 1))
+    base_col = LARCH if card == 'Larch' else SPRUCE
+    set_colours(m, 'Albedo', np.broadcast_to(base_col, (len(v), 3)))
+    o = bpy.data.objects.new(name, m)
+    bpy.context.scene.collection.objects.link(o)
+    return o, m
+
+
+tree_obj, tree_mesh = card_trees('Trees_Conifer_Cards', ~larch & ~hero, 'Conifer')
+larch_obj, larch_mesh = card_trees('Trees_Larch_Cards', larch & ~hero, 'Larch')
+hero_objs = []
+if hero.any():
+    with bpy.data.libraries.load(hero_blend, link=False) as (src, dst):
+        dst.objects = [n for n in src.objects if n.startswith('fir_tree_01_c')]
+    fir = dst.objects[0]
+    fir_h = fir.dimensions.z if fir.dimensions.z > 0 else 14.43
+    for i in np.nonzero(hero)[0]:
+        o = bpy.data.objects.new('Fir_%d' % i, fir.data)          # shared mesh: Cycles instances it
+        sc = t_h[i] * 1.15 / 14.43
+        o.scale = (sc, sc, sc)
+        o.rotation_euler = (0.0, 0.0, rng.uniform(0, 2 * np.pi))
+        o.location = (tx[i], ty[i], tz[i] - 0.2)
+        bpy.context.scene.collection.objects.link(o)
+        hero_objs.append(o)
+print('MOUNTAIN_PREVIEW_TREES cards[conifer=%d larch=%d] scanned_firs=%d (preview only, not in the FBX) t=%.0fs' % (
+    int((~larch & ~hero).sum()), int((larch & ~hero).sum()), len(hero_objs), time.time() - T0))
 
 scene = bpy.context.scene
 cam = bpy.data.objects.new('Cam', bpy.data.cameras.new('Cam'))
@@ -937,7 +1025,10 @@ def corduroy_factor(nt, coords):
     nt.links.new(sep.outputs['Y'], m1.inputs[0])
     s1 = nt.nodes.new('ShaderNodeMath'); s1.operation = 'SINE'
     nt.links.new(m1.outputs[0], s1.inputs[0])
-    return map_range(nt, s1.outputs[0], -1.0, 1.0, 0.86, 1.0)
+    crisp = nt.nodes.new('ShaderNodeMath'); crisp.operation = 'POWER'; crisp.inputs[1].default_value = 3.0
+    nt.links.new(map_range(nt, s1.outputs[0], -1.0, 1.0, 0.0, 1.0), crisp.inputs[0])   # sharp ridges, wide grooves
+    corduroy_factor.height = crisp.outputs[0]
+    return map_range(nt, crisp.outputs[0], 0.0, 1.0, 0.86, 1.0)
 
 
 def scale_colour(nt, colour, factor):
@@ -946,7 +1037,7 @@ def scale_colour(nt, colour, factor):
     return node.outputs[0]
 
 
-def make_material(name, kind='terrain', far=False):
+def make_material(name, kind='terrain', far=False, card='Conifer'):
     """kind: terrain (Mask-driven scanned layers, or the Albedo attribute without scans), piste, trees."""
     mat = bpy.data.materials.new(name)
     mat.use_nodes = True
@@ -974,7 +1065,14 @@ def make_material(name, kind='terrain', far=False):
         hsv = nt.nodes.new('ShaderNodeHueSaturation')          # pale grey-cream Dolomite rather than warm marble
         hsv.inputs['Saturation'].default_value, hsv.inputs['Value'].default_value = 0.4, 1.08
         nt.links.new(rock_tex.outputs['Color'], hsv.inputs['Color'])
-        rock = hsv.outputs['Color']
+        warm = nt.nodes.new('ShaderNodeAttribute'); warm.attribute_name = 'Warmth'
+        pink = nt.nodes.new('ShaderNodeVectorMath'); pink.operation = 'MULTIPLY'
+        pink.inputs[1].default_value = (1.12, 0.96, 0.88)                          # pinkish-warm limestone
+        nt.links.new(hsv.outputs['Color'], pink.inputs[0])
+        grey = nt.nodes.new('ShaderNodeVectorMath'); grey.operation = 'MULTIPLY'
+        grey.inputs[1].default_value = (0.92, 0.95, 1.0)                           # cool grey limestone
+        nt.links.new(hsv.outputs['Color'], grey.inputs[0])
+        rock = mix_rgb(nt, warm.outputs['Fac'], grey.outputs[0], pink.outputs[0])
         rock_r = map_range(nt, sep.outputs['Red'], 0.25, 0.65)
         colour = mix_rgb(nt, rock_r, snow, rock)
         if not far:
@@ -1008,13 +1106,43 @@ def make_material(name, kind='terrain', far=False):
     elif kind == 'piste' and snow_d:
         snow = mix_rgb(nt, 0.65, box_texture(nt, coords, snow_d, 5.0).outputs['Color'], (0.86, 0.88, 0.92, 1.0))
         colour = scale_colour(nt, snow, corduroy_factor(nt, coords))
+        bump = nt.nodes.new('ShaderNodeBump')                  # corduroy ridges catch the low sun
+        bump.inputs['Distance'].default_value = 0.025
+        bump.inputs['Strength'].default_value = 1.0
+        nt.links.new(corduroy_factor.height, bump.inputs['Height'])
+        nt.links.new(bump.outputs['Normal'], bsdf.inputs['Normal'])
+    elif kind == 'card':
+        tex_dir = OUT / 'Textures'
+        uvn = nt.nodes.new('ShaderNodeUVMap'); uvn.uv_map = 'UVMap'
+        col_img = nt.nodes.new('ShaderNodeTexImage')
+        col_img.image = bpy.data.images.load(str(tex_dir / ('T_%sCard_BaseColor.png' % card)), check_existing=True)
+        op_img = nt.nodes.new('ShaderNodeTexImage')
+        op_img.image = bpy.data.images.load(str(tex_dir / ('T_%sCard_Opacity.png' % card)), check_existing=True)
+        op_img.image.colorspace_settings.name = 'Non-Color'
+        for t_ in (col_img, op_img):
+            nt.links.new(uvn.outputs['UV'], t_.inputs['Vector'])
+        tint = nt.nodes.new('ShaderNodeAttribute'); tint.attribute_name = 'Tint'
+        mul = nt.nodes.new('ShaderNodeVectorMath'); mul.operation = 'MULTIPLY'
+        nt.links.new(col_img.outputs['Color'], mul.inputs[0]); nt.links.new(tint.outputs['Color'], mul.inputs[1])
+        colour = mul.outputs[0]
+        thr = map_range(nt, op_img.outputs['Color'], 0.45, 0.55)        # alpha test
+        nt.links.new(thr, bsdf.inputs['Alpha'])
+        nrm_p = tex_dir / ('T_%sCard_Normal.png' % card)
+        if nrm_p.is_file():
+            n_img = nt.nodes.new('ShaderNodeTexImage')
+            n_img.image = bpy.data.images.load(str(nrm_p), check_existing=True)
+            n_img.image.colorspace_settings.name = 'Non-Color'
+            nt.links.new(uvn.outputs['UV'], n_img.inputs['Vector'])
+            nmap = nt.nodes.new('ShaderNodeNormalMap')
+            nt.links.new(n_img.outputs['Color'], nmap.inputs['Color'])
+            nt.links.new(nmap.outputs['Normal'], bsdf.inputs['Normal'])
     elif kind == 'piste':
         colour = scale_colour(nt, colour, corduroy_factor(nt, coords))
     nt.links.new(colour, bsdf.inputs['Base Color'])
     if rough is not None:
         nt.links.new(rough, bsdf.inputs['Roughness'])
     else:
-        bsdf.inputs['Roughness'].default_value = 0.9 if kind == 'trees' else 0.7
+        bsdf.inputs['Roughness'].default_value = 0.9 if kind in ('trees', 'card') else 0.7
     camd = nt.nodes.new('ShaderNodeCameraData')
     div = nt.nodes.new('ShaderNodeMath'); div.operation = 'DIVIDE'; div.inputs[1].default_value = 7000.0
     nt.links.new(camd.outputs['View Distance'], div.inputs[0])
@@ -1058,6 +1186,10 @@ def hdri_setup(world):
     el_h = float((r_ + 0.5) / (h_ - h_ // 2) * 90.0)
     az_t = float(np.arctan2(SUN[1], SUN[0]))
     band = px[int(h_ * 0.5):int(h_ * 0.56)].reshape(-1, 3)
+    clamp = np.minimum(1.0, 8.0 / np.maximum(lum, 1e-6))[:, :, None]      # remove the HDRI's sun (in memory only, file untouched)
+    full = np.empty((h_, w_, 4), dtype=np.float32)
+    full[:, :, :3], full[:, :, 3] = px * clamp, 1.0
+    img.pixels.foreach_set(full.reshape(-1))
     haze = np.clip(np.median(band, axis=0), 0.0, 4.0)
     world.use_nodes = True
     wn = world.node_tree
@@ -1101,9 +1233,9 @@ def gradient_sky(world):
 
 if PREVIEW_ENGINE in ('CYCLES', 'EEVEE'):
     for o_, m_ in ((obj, make_material('M_Terrain')), (bobj, make_material('M_Backdrop', far=True)),
-                   (strip_obj, make_material('M_Piste', kind='piste')), (tree_obj, make_material('M_Trees', kind='trees'))):
+                   (strip_obj, make_material('M_Piste', kind='piste')), (tree_obj, make_material('M_ConiferCards', kind='card')),
+                   (larch_obj, make_material('M_LarchCards', kind='card', card='Larch'))):
         o_.data.materials.append(m_)
-    tree_mesh.polygons.foreach_set('use_smooth', np.zeros(len(tree_mesh.polygons), dtype=bool))
     world = scene.world or bpy.data.worlds.new('World')
     scene.world = world
     sky = hdri_setup(world)
@@ -1113,15 +1245,10 @@ if PREVIEW_ENGINE in ('CYCLES', 'EEVEE'):
         for emi in haze_colour_nodes:
             emi.inputs['Color'].default_value = (*sky[0], 1.0)
     sun = bpy.data.objects.new('Sun', bpy.data.lights.new('Sun', 'SUN'))
-    sun.data.energy = 3.0 if sky else 6.0
+    sun.data.energy = 4.5
     sun.data.color = (1.0, 0.74, 0.48)
     sun.data.angle = np.radians(0.6)
-    sun_dir = SUN
-    if sky is not None:      # same azimuth as SUN, elevation of the HDRI's own sun, so there is one set of shadows
-        el = np.radians(sky[2])
-        az = np.arctan2(SUN[1], SUN[0])
-        sun_dir = np.array([np.cos(el) * np.cos(az), np.cos(el) * np.sin(az), np.sin(el)])
-    sun.rotation_euler = Vector(tuple(-sun_dir)).to_track_quat('-Z', 'Y').to_euler()
+    sun.rotation_euler = Vector(tuple(-SUN)).to_track_quat('-Z', 'Y').to_euler()   # the HDRI's own sun is clamped
     scene.collection.objects.link(sun)
     if PREVIEW_ENGINE == 'CYCLES':
         scene.render.engine = 'CYCLES'
@@ -1132,7 +1259,7 @@ if PREVIEW_ENGINE in ('CYCLES', 'EEVEE'):
         cy.use_denoising = True
         for attr_name, value in (('denoiser', 'OPENIMAGEDENOISE'), ('max_bounces', 4), ('diffuse_bounces', 3),
                                  ('glossy_bounces', 2), ('transmission_bounces', 0), ('volume_bounces', 0),
-                                 ('transparent_max_bounces', 4), ('caustics_reflective', False), ('caustics_refractive', False)):
+                                 ('transparent_max_bounces', 16), ('caustics_reflective', False), ('caustics_refractive', False)):
             try:
                 setattr(cy, attr_name, value)
             except Exception as exc:
@@ -1163,7 +1290,7 @@ else:
     scene.display.light_direction = tuple(SUN)
     scene.display.render_aa = '8'
     scene.view_settings.view_transform = 'Standard'
-    for m_ in (mesh, bmesh, strip_mesh, tree_mesh):
+    for m_ in (mesh, bmesh, strip_mesh, tree_mesh, larch_mesh):
         m_.color_attributes.active_color = m_.color_attributes['Albedo']
 scene.render.resolution_percentage = int(os.environ.get('VENTO_PREVIEW_PERCENT', '100'))
 print('MOUNTAIN_PREVIEW_ENGINE %s scanned_textures=%s' % (scene.render.engine, sorted(
@@ -1190,11 +1317,29 @@ def on_piste(x, up=1.7):
 only = os.environ.get('VENTO_PREVIEW_ONLY', '')
 mid_spire = spire_info[1]
 finish_eye = (1118.0, 14.0, float(bilinear_grid(Z, xs, ys, np.array([1118.0]), np.array([14.0]))[0]) + 1.7)
-for args in (('overview', 27, (-500.0, -1500.0, 900.0), (560.0, 20.0, -120.0), 14000.0),
-             ('start', 16, on_piste(0.0), (160.0, 8.0, -9.0), 11000.0),
-             ('mid', 18, on_piste(500.0), on_piste(640.0, 4.0), 11000.0),
-             ('spires', 24, on_piste(420.0), (mid_spire[0], mid_spire[1], mid_spire[2] - 60.0), 11000.0),
-             ('finish', 20, finish_eye, on_piste(820.0, 25.0), 11000.0)):
+target_look = (1900.0, float(np.interp(TARGET_EYE_X, run_x, run_c)) - 60.0, float(run_z[-1]) - 90.0)
+for args in (('overview', 27, (-500.0, -1500.0, 900.0), (560.0, 20.0, -120.0), 9000.0),
+             ('start', 16, on_piste(0.0), (160.0, 8.0, -9.0), 5500.0),
+             ('mid', 18, on_piste(500.0), on_piste(640.0, 4.0), 5500.0),
+             ('spires', 24, on_piste(420.0), (mid_spire[0], mid_spire[1], mid_spire[2] - 60.0), 5500.0),
+             ('finish', 20, finish_eye, on_piste(820.0, 25.0), 5500.0),
+             ('target', 20, on_piste(TARGET_EYE_X), target_look, 5500.0)):
     if not only or args[0] in only.split(','):
         render(*args)
+side = os.environ.get('VENTO_SIDE_BY_SIDE', '')
+ref_p = OUT / 'Reference' / 'target_suncrest_piste.webp'
+if side and ref_p.is_file() and (OUT / (PREVIEW % 'target')).is_file():     # scratch file: target | our render
+    imgs = []
+    for path in (ref_p, OUT / (PREVIEW % 'target')):
+        im = bpy.data.images.load(str(path))
+        im.scale(960, 540)
+        a = np.empty(960 * 540 * 4, dtype=np.float32)
+        im.pixels.foreach_get(a)
+        imgs.append(a.reshape(540, 960, 4))
+    both = np.concatenate([imgs[0], np.ones((540, 8, 4), dtype=np.float32), imgs[1]], axis=1)
+    out_im = bpy.data.images.new('SideBySide', both.shape[1], both.shape[0], alpha=False)
+    out_im.pixels.foreach_set(both.reshape(-1))
+    out_im.filepath_raw, out_im.file_format = side, 'PNG'
+    out_im.save()
+    print('MOUNTAIN_SIDE_BY_SIDE %s (left: owner target, right: v2 target camera)' % side)
 print('MOUNTAIN_DONE t=%.0fs' % (time.time() - T0))
