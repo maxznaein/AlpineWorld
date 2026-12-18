@@ -61,4 +61,6 @@ export function savePlayer({n,r,mode,board,day,looks,prefs}){
 // A run's line: 2.9 is line 1. A course says its line, and a 2.10 park
 // (one with a feature layout) is a new line even before the runs are reshaped.
 export const lineOf=c=>Number.isInteger(c?.line)?Math.max(1,c.line):c?.layout?2:1
-export const recordKey=(c,mode,player)=>['best',c.m.id,c.route,mode,+player.board,+player.prefs.assist,...Object.values(c.tuning),...(c.dayKey?['day'+c.dayKey]:[]),...(lineOf(c)>1?['l'+lineOf(c)]:[])].join('.')
+// Park points scored with Trick assist are kept apart (.trick, before the
+// line, on line 2 keys only, so no key from before changes).
+export const recordKey=(c,mode,player)=>['best',c.m.id,c.route,mode,+player.board,+player.prefs.assist,...Object.values(c.tuning),...(c.dayKey?['day'+c.dayKey]:[]),...(mode==='park'&&lineOf(c)>1&&player.prefs.trickassist?['trick']:[]),...(lineOf(c)>1?['l'+lineOf(c)]:[])].join('.')

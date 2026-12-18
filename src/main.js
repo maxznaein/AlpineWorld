@@ -388,8 +388,8 @@ function record(c,mode=player.mode){
 // with none on the runs' current line yet, the earlier line's, marked (boards.js).
 const shown=(c,mode=player.mode)=>bestOf(c,mode,player,read)
 function best(c,mode=player.mode){
-  const {v,assist,earlier}=shown(c,mode)
-  return v?(mode==='park'?ui.num(v)+' pts':elapsedText(v))+(assist?' · with assist':'')+(earlier?' · earlier line':''):''
+  const {v,assist,earlier,trick}=shown(c,mode)
+  return v?(mode==='park'?ui.num(v)+' pts':elapsedText(v))+(assist?' · with assist':'')+(trick?' · with trick assist':'')+(earlier?' · earlier line':''):''
 }
 function setScreen(name){
   screen=name
@@ -598,7 +598,7 @@ function end(){
   }
   const goal={targets:targets(course,player.board),medal:medal(course,player.board,value)}
   // Every finished run on a plain piste can make this device's top ten (boards.js).
-  const placed=!shift&&value>0?addRun(boardStore,{c:course,mode,board:player.board,assist:prefs.assist,value,medal:goal.medal}):0
+  const placed=!shift&&value>0?addRun(boardStore,{c:course,mode,board:player.board,assist:prefs.assist,trick:prefs.trickassist,value,medal:goal.medal}):0
   // Practice counts on skis or a board, not in the cab or behind the sled.
   const learned=tally&&!['groom','rescue'].includes(shift?.kind)?technique.earn(player.board,tally.stats(rider)):null
   tally=null
