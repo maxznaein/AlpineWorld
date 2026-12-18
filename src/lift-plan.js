@@ -202,12 +202,14 @@ function plan(c,e){
   if(e)return null
   // Nothing fits even so (a made-up course): the 2.9 line, surveyed as ever.
   const k={d0:legacy.from,d1:legacy.from+legacy.spans*spanLength,n:legacy.spans,o:legacy.out,s:legacy.side,nodes:line(1,legacy.from,legacy.spans,legacy.out)}
-  check(k)
+  check(k,false)
   return done(k,['nothing else fits'])
 
   // Raise each span until both tracks clear the snow (the old cable()
   // survey); a line whose towers would have to stand much taller is out.
-  function check(k){
+  // `strict` false (the last resort) surveys the line all the same, so it
+  // always has its heights, even where a track comes within reach.
+  function check(k,strict=true){
     const s=k.s,ys=k.nodes.map(p=>H(p.x,p.d)+height),base=ys.slice()
     for(let i=1;i<k.nodes.length;i++){
       const a=k.nodes[i-1],b=k.nodes[i]
@@ -215,7 +217,7 @@ function plan(c,e){
       for(let j=0;j<=28;j++){
         const t=j/28,x=a.x+(b.x-a.x)*t,d=a.d+(b.d-a.d)*t,y=ys[i-1]+(ys[i]-ys[i-1])*t
         for(const e of [-1,1]){
-          if(off(x+e*radius,d)<reach){k.fault='the band a rider can reach';return false}
+          if(off(x+e*radius,d)<reach){k.fault='the band a rider can reach';if(strict)return false}
           up=max(up,H(x+e*radius,d)+clearance+sag.loaded*t*(1-t)-y)
         }
       }

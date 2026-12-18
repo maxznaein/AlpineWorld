@@ -73,7 +73,7 @@ function freeSlide(v,c,b,best,medal){
   if(!v.open)return slide(2,'s-free s-locked',`
     <p class="kicker">${padlock}Free ski</p>
     <h1>Nine mountains</h1>
-    <p class="lead">${mountains.length*5} pistes, ${Object.keys(modes).length} ways to ride them, the Winter Atlas and a lift pass that counts every ride.</p>
+    <p class="lead">${mountains.reduce((t,m)=>t+m.all.length,0)} pistes, ${Object.keys(modes).length} ways to ride them, the Winter Atlas and a lift pass that counts every ride.</p>
     <p class="s-note"><b>${lockLine}.</b></p>
     ${button('slide:0','left','Go to the story','primary start','data-main')}
     ${button('free-open','','Open it now','text-btn open-now','aria-label="Open free ski now, without the lesson"')}`)

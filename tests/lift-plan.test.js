@@ -153,3 +153,15 @@ test('the forest, the rocks, the chalets and the queue follow the lift to its si
     if(c.m.forest>=.8)assert.ok(across>10,`${at}: the forest across the run is left standing (${across})`)
   }
 })
+
+test('the last resort always gives a surveyed line, even where nothing fits',()=>{
+  // A made-up course: a wall beside the piste everywhere, so no candidate
+  // fits, and a zigzag that brings the 2.9 line's tracks within reach.
+  const c=makeCourse(0,0,{},'free'),center=d=>40*Math.sin(d/25),half=()=>10
+  const fake={...c,center,half,heightAt:(x,d)=>-d*.3+Math.max(0,Math.abs(x-center(d))-half(d))*1.6,mode:'free'}
+  for(const f of [fake,{...fake,center:()=>0}]){
+    const p=liftPlan(f)
+    assert.match(p.why,/nothing else fits/)
+    assert.ok(p.nodes.length>2&&p.nodes.every(n=>Number.isFinite(n.y)))
+  }
+})
