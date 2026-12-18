@@ -1,0 +1,13 @@
+C:\AlpineWorld\Unreal\Tools\make_vento_textures.py:81: DeprecationWarning: 'Material.use_nodes' is expected to be removed in Blender 6.0
+  self.mat.use_nodes=True
+VENTO_BAKE Stone BaseColor
+Info: Baking map saved to internal image, save it externally or pack it
+VENTO_BAKE Stone Normal
+Info: Baking map saved to internal image, save it externally or pack it
+VENTO_BAKE Stone ORM
+Info: Baking map saved to internal image, save it externally or pack it
+VENTO_TEXTURE Stone 2048 T_Stone_BaseColor.png=3571608B T_Stone_Normal.png=8166168B T_Stone_ORM.png=3929812B
+C:\AlpineWorld\Unreal\Tools\make_vento_textures.py:296: DeprecationWarning: 'Material.use_nodes' is expected to be removed in Blender 6.0
+  m=bpy.data.materials.new(name);m.diffuse_color=(*linear(c),1);m.use_nodes=True
+00:40.688  render           | Saved: 'C:\AlpineWorld\Unreal\SourceArt\Vento\Textures\previews\ConiferCard_render.pending.png'
+VENTO_TEXTURE ConiferCard 1024x2048 T_ConiferCard_BaseColor.png=2736808B T_ConiferCard_Opacity.png=436374B

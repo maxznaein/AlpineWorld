@@ -1,0 +1,11 @@
+VENTO_TREE_BEGIN LarchCard
+C:\AlpineWorld\Unreal\Tools\make_vento_textures.py:312: DeprecationWarning: 'Material.use_nodes' is expected to be removed in Blender 6.0
+  m=bpy.data.materials.new(name);m.diffuse_color=(*linear(c),1);m.use_nodes=True
+C:\AlpineWorld\Unreal\Tools\make_vento_textures.py:422: DeprecationWarning: 'World.use_nodes' is expected to be removed in Blender 6.0
+  s.world.use_nodes=True
+00:14.485  render           | Saved: 'C:\AlpineWorld\Unreal\SourceArt\Vento\Textures\previews\LarchCard_render.pending.png'
+VENTO_TEXTURE LarchCard 1024x2048 T_LarchCard_BaseColor.png=2863538B T_LarchCard_Opacity.png=741410B
+VENTO_SECONDS 14.49
+Blender 5.3.1 (hash 6dba84d904e6 built 2026-12-08 02:50:58)
+
+Blender quit

@@ -1,0 +1,218 @@
+{
+  "Copper": {
+    "BaseColor": {
+      "edge_mean": 0.0007212519994936883,
+      "edge_p99": 0.003921568393707275,
+      "neighbor_mean": 0.0007569955778308213,
+      "finite": true,
+      "width": 2048,
+      "height": 2048
+    },
+    "Normal": {
+      "edge_mean": 0.0,
+      "edge_p99": 0.0,
+      "neighbor_mean": 0.0,
+      "finite": true,
+      "width": 2048,
+      "height": 2048
+    },
+    "ORM": {
+      "edge_mean": 0.0006095537100918591,
+      "edge_p99": 0.00784313678741455,
+      "neighbor_mean": 0.0006085963104851544,
+      "finite": true,
+      "width": 2048,
+      "height": 2048
+    }
+  },
+  "Glulam": {
+    "BaseColor": {
+      "edge_mean": 0.0983816608786583,
+      "edge_p99": 0.4117647409439087,
+      "neighbor_mean": 0.01061293762177229,
+      "finite": true,
+      "width": 2048,
+      "height": 2048
+    },
+    "Normal": {
+      "edge_mean": 0.008293119259178638,
+      "edge_p99": 0.05098038911819458,
+      "neighbor_mean": 0.007612079381942749,
+      "finite": true,
+      "width": 2048,
+      "height": 2048
+    },
+    "ORM": {
+      "edge_mean": 0.038693252950906754,
+      "edge_p99": 0.3450980484485626,
+      "neighbor_mean": 0.026623135432600975,
+      "finite": true,
+      "width": 2048,
+      "height": 2048
+    }
+  },
+  "Stone": {
+    "BaseColor": {
+      "edge_mean": 0.01817108504474163,
+      "edge_p99": 0.08235293626785278,
+      "neighbor_mean": 0.019045202061533928,
+      "finite": true,
+      "width": 2048,
+      "height": 2048
+    },
+    "Normal": {
+      "edge_mean": 0.04322884604334831,
+      "edge_p99": 0.27843135595321655,
+      "neighbor_mean": 0.03754308074712753,
+      "finite": true,
+      "width": 2048,
+      "height": 2048
+    },
+    "ORM": {
+      "edge_mean": 0.01049868669360876,
+      "edge_p99": 0.11372548341751099,
+      "neighbor_mean": 0.010659851133823395,
+      "finite": true,
+      "width": 2048,
+      "height": 2048
+    }
+  },
+  "Snow": {
+    "BaseColor": {
+      "edge_mean": 0.013767934404313564,
+      "edge_p99": 0.0627450942993164,
+      "neighbor_mean": 0.013601024635136127,
+      "finite": true,
+      "width": 2048,
+      "height": 2048
+    },
+    "Normal": {
+      "edge_mean": 0.05327914282679558,
+      "edge_p99": 0.2823529541492462,
+      "neighbor_mean": 0.054104432463645935,
+      "finite": true,
+      "width": 2048,
+      "height": 2048
+    },
+    "ORM": {
+      "edge_mean": 0.010209545493125916,
+      "edge_p99": 0.08235293626785278,
+      "neighbor_mean": 0.00998455286026001,
+      "finite": true,
+      "width": 2048,
+      "height": 2048
+    }
+  },
+  "Corduroy": {
+    "BaseColor": {
+      "edge_mean": 0.009929665364325047,
+      "edge_p99": 0.047058820724487305,
+      "neighbor_mean": 0.00981413759291172,
+      "finite": true,
+      "width": 2048,
+      "height": 2048
+    },
+    "Normal": {
+      "edge_mean": 0.01795821823179722,
+      "edge_p99": 0.09070543199777603,
+      "neighbor_mean": 0.018170764669775963,
+      "finite": true,
+      "width": 2048,
+      "height": 2048
+    },
+    "ORM": {
+      "edge_mean": 0.00895916298031807,
+      "edge_p99": 0.07450979948043823,
+      "neighbor_mean": 0.008853527717292309,
+      "finite": true,
+      "width": 2048,
+      "height": 2048
+    }
+  },
+  "RubberMat": {
+    "BaseColor": {
+      "edge_mean": 0.0007186990114860237,
+      "edge_p99": 0.003921572118997574,
+      "neighbor_mean": 0.0007088056881912053,
+      "finite": true,
+      "width": 2048,
+      "height": 2048
+    },
+    "Normal": {
+      "edge_mean": 0.01191246509552002,
+      "edge_p99": 0.05882352590560913,
+      "neighbor_mean": 0.013411135412752628,
+      "finite": true,
+      "width": 2048,
+      "height": 2048
+    },
+    "ORM": {
+      "edge_mean": 0.0035245604813098907,
+      "edge_p99": 0.027450978755950928,
+      "neighbor_mean": 0.0036333866883069277,
+      "finite": true,
+      "width": 2048,
+      "height": 2048
+    },
+    "Opacity": {
+      "edge_mean": 0.0,
+      "edge_p99": 0.0,
+      "neighbor_mean": 0.0,
+      "finite": true,
+      "width": 2048,
+      "height": 2048
+    }
+  },
+  "Dolomite": {
+    "BaseColor": {
+      "edge_mean": 0.02846520207822323,
+      "edge_p99": 0.13725492358207703,
+      "neighbor_mean": 0.028128191828727722,
+      "finite": true,
+      "width": 1024,
+      "height": 1024
+    },
+    "Normal": {
+      "edge_mean": 0.02905241586267948,
+      "edge_p99": 0.1921568512916565,
+      "neighbor_mean": 0.029561758041381836,
+      "finite": true,
+      "width": 1024,
+      "height": 1024
+    },
+    "ORM": {
+      "edge_mean": 0.01067070197314024,
+      "edge_p99": 0.11596011370420456,
+      "neighbor_mean": 0.010850057005882263,
+      "finite": true,
+      "width": 1024,
+      "height": 1024
+    }
+  },
+  "Bark": {
+    "BaseColor": {
+      "edge_mean": 0.01973358541727066,
+      "edge_p99": 0.10196077823638916,
+      "neighbor_mean": 0.02101971209049225,
+      "finite": true,
+      "width": 1024,
+      "height": 1024
+    },
+    "Normal": {
+      "edge_mean": 0.04681563749909401,
+      "edge_p99": 0.2862745523452759,
+      "neighbor_mean": 0.044487208127975464,
+      "finite": true,
+      "width": 1024,
+      "height": 1024
+    },
+    "ORM": {
+      "edge_mean": 0.017036868259310722,
+      "edge_p99": 0.23137259483337402,
+      "neighbor_mean": 0.017325369641184807,
+      "finite": true,
+      "width": 1024,
+      "height": 1024
+    }
+  }
+}

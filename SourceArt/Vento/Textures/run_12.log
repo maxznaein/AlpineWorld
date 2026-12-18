@@ -1,0 +1,28 @@
+C:\AlpineWorld\Unreal\Tools\make_vento_textures.py:142: DeprecationWarning: 'Material.use_nodes' is expected to be removed in Blender 6.0
+  self.mat.use_nodes=True
+VENTO_BAKE Copper BaseColor
+Info: Baking map saved to internal image, save it externally or pack it
+VENTO_BAKE Copper Normal
+Info: Baking map saved to internal image, save it externally or pack it
+VENTO_BAKE Copper ORM
+Info: Baking map saved to internal image, save it externally or pack it
+VENTO_TEXTURE Copper 2048x2048 T_Copper_BaseColor.png=1133695B T_Copper_Normal.png=77860B T_Copper_ORM.png=892395B
+VENTO_TEXTURE Glulam 2048x2048 T_Glulam_BaseColor.png=6201534B T_Glulam_Normal.png=5871126B T_Glulam_ORM.png=7297826B
+VENTO_TEXTURE Stone 2048x2048 T_Stone_BaseColor.png=7054933B T_Stone_Normal.png=9175712B T_Stone_ORM.png=5830588B
+VENTO_TEXTURE Snow 2048x2048 T_Snow_BaseColor.png=5354760B T_Snow_Normal.png=9594330B T_Snow_ORM.png=5764485B
+VENTO_TEXTURE Corduroy 2048x2048 T_Corduroy_BaseColor.png=5354760B T_Corduroy_Normal.png=7819513B T_Corduroy_ORM.png=5575305B
+VENTO_BAKE RubberMat BaseColor
+Info: Baking map saved to internal image, save it externally or pack it
+VENTO_BAKE RubberMat Normal
+Info: Baking map saved to internal image, save it externally or pack it
+VENTO_BAKE RubberMat ORM
+Info: Baking map saved to internal image, save it externally or pack it
+VENTO_BAKE RubberMat Opacity
+Info: Baking map saved to internal image, save it externally or pack it
+VENTO_TEXTURE RubberMat 2048x2048 T_RubberMat_BaseColor.png=2380833B T_RubberMat_Normal.png=7264025B T_RubberMat_Opacity.png=461755B T_RubberMat_ORM.png=4086099B
+VENTO_TEXTURE Dolomite 1024x1024 T_Dolomite_BaseColor.png=1988704B T_Dolomite_Normal.png=2089629B T_Dolomite_ORM.png=1494806B
+VENTO_TEXTURE Bark 1024x1024 T_Bark_BaseColor.png=1869719B T_Bark_Normal.png=2389648B T_Bark_ORM.png=1671958B
+VENTO_SECONDS 27.03
+Blender 5.3.1 (hash 6dba84d904e6 built 2026-12-08 02:50:58)
+
+Blender quit

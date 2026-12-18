@@ -1,0 +1,11 @@
+C:\AlpineWorld\Unreal\Tools\make_vento_textures.py:84: DeprecationWarning: 'Material.use_nodes' is expected to be removed in Blender 6.0
+  self.mat.use_nodes=True
+C:\AlpineWorld\Unreal\Tools\make_vento_textures.py:312: DeprecationWarning: 'Material.use_nodes' is expected to be removed in Blender 6.0
+  m=bpy.data.materials.new(name);m.diffuse_color=(*linear(c),1);m.use_nodes=True
+C:\AlpineWorld\Unreal\Tools\make_vento_textures.py:422: DeprecationWarning: 'World.use_nodes' is expected to be removed in Blender 6.0
+  s.world.use_nodes=True
+00:05.140  render           | Saved: 'C:\AlpineWorld\Unreal\SourceArt\Vento\Textures\previews\Copper_tile.pending.png'
+00:07.547  render           | Saved: 'C:\AlpineWorld\Unreal\SourceArt\Vento\Textures\previews\Copper_lit.pending.png'
+00:11.484  render           | Saved: 'C:\AlpineWorld\Unreal\SourceArt\Vento\Textures\previews\Glulam_tile.pending.png'
+00:14.078  render           | Saved: 'C:\AlpineWorld\Unreal\SourceArt\Vento\Textures\previews\Glulam_lit.pending.png'
+00:18.625  render           | Saved: 'C:\AlpineWorld\Unreal\SourceArt\Vento\Textures\previews\Stone_tile.pending.png'

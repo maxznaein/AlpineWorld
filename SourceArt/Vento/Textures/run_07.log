@@ -1,0 +1,14 @@
+C:\AlpineWorld\Unreal\Tools\make_vento_textures.py:294: DeprecationWarning: 'Material.use_nodes' is expected to be removed in Blender 6.0
+  m=bpy.data.materials.new(name);m.diffuse_color=(*linear(c),1);m.use_nodes=True
+00:31.171  render           | Saved: 'C:\AlpineWorld\Unreal\SourceArt\Vento\Textures\previews\ConiferCard_render.pending.png'
+Traceback (most recent call last):
+  File "C:\AlpineWorld\Unreal\Tools\make_vento_textures.py", line 531, in <module>
+    if 'Card' in name:tree_card(name)
+                      ~~~~~~~~~^^^^^^
+  File "C:\AlpineWorld\Unreal\Tools\make_vento_textures.py", line 438, in tree_card
+    img.pixels.foreach_set(pixels.ravel());save_image(img,OUT/f'T_{name}_Opacity.png')
+    ~~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^
+TypeError: expected sequence size 0, got 8388608
+Blender 5.3.1 (hash 6dba84d904e6 built 2026-12-08 02:50:58)
+
+Blender quit

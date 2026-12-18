@@ -1,0 +1,22 @@
+C:\AlpineWorld\Unreal\Tools\make_vento_textures.py:81: DeprecationWarning: 'Material.use_nodes' is expected to be removed in Blender 6.0
+  self.mat.use_nodes=True
+C:\AlpineWorld\Unreal\Tools\make_vento_textures.py:294: DeprecationWarning: 'Material.use_nodes' is expected to be removed in Blender 6.0
+  m=bpy.data.materials.new(name);m.diffuse_color=(*linear(c),1);m.use_nodes=True
+00:05.625  render           | Saved: 'C:\AlpineWorld\Unreal\SourceArt\Vento\Textures\previews\Copper_tile.pending.png'
+Traceback (most recent call last):
+  File "C:\AlpineWorld\Unreal\Tools\make_vento_textures.py", line 520, in <module>
+    tile_preview(name)
+    ~~~~~~~~~~~~^^^^^^
+  File "C:\AlpineWorld\Unreal\Tools\make_vento_textures.py", line 475, in tile_preview
+    render_png(s,OUT/'previews'/f'{name}_tile.png')
+    ~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\AlpineWorld\Unreal\Tools\make_vento_textures.py", line 253, in render_png
+    publish(pending,path)
+    ~~~~~~~^^^^^^^^^^^^^^
+  File "C:\AlpineWorld\Unreal\Tools\make_vento_textures.py", line 246, in publish
+    os.fsync(f.fileno())
+    ~~~~~~~~^^^^^^^^^^^^
+OSError: [Errno 9] Bad file descriptor
+Blender 5.3.1 (hash 6dba84d904e6 built 2026-12-08 02:50:58)
+
+Blender quit

@@ -1,0 +1,23 @@
+VENTO_TREE_BEGIN ConiferCard
+C:\AlpineWorld\Unreal\Tools\make_vento_textures.py:295: DeprecationWarning: 'Material.use_nodes' is expected to be removed in Blender 6.0
+  m=bpy.data.materials.new(name);m.diffuse_color=(*linear(c),1);m.use_nodes=True
+19:32:50 | INFO: Data are loaded, start creating Blender stuff
+19:32:50 | INFO: Blender create Mesh node NurbsPath.001
+19:33:00 | INFO: Blender create Mesh node NurbsPath.004
+19:33:05 | INFO: Blender create Mesh node NurbsPath.006
+19:33:06 | INFO: glTF import finished in 15.65s
+C:\AlpineWorld\Unreal\Tools\make_vento_textures.py:405: DeprecationWarning: 'World.use_nodes' is expected to be removed in Blender 6.0
+  s.world.use_nodes=True
+00:29.469  render           | Saved: 'C:\AlpineWorld\Unreal\SourceArt\Vento\Textures\previews\ConiferCard_lit.pending.png'
+00:36.547  render           | Saved: 'C:\AlpineWorld\Unreal\SourceArt\Vento\Textures\previews\ConiferCard_BaseColor_pass.pending.png'
+00:44.078  render           | Saved: 'C:\AlpineWorld\Unreal\SourceArt\Vento\Textures\previews\ConiferCard_Normal_pass.pending.png'
+VENTO_TEXTURE ConiferCard 1024x2048 T_ConiferCard_BaseColor.png=1398110B T_ConiferCard_Normal.png=2377521B T_ConiferCard_Opacity.png=356056B
+VENTO_TREE_BEGIN LarchCard
+00:52.469  render           | Saved: 'C:\AlpineWorld\Unreal\SourceArt\Vento\Textures\previews\LarchCard_lit.pending.png'
+00:54.875  render           | Saved: 'C:\AlpineWorld\Unreal\SourceArt\Vento\Textures\previews\LarchCard_BaseColor_pass.pending.png'
+00:58.016  render           | Saved: 'C:\AlpineWorld\Unreal\SourceArt\Vento\Textures\previews\LarchCard_Normal_pass.pending.png'
+VENTO_TEXTURE LarchCard 1024x2048 T_LarchCard_BaseColor.png=1090561B T_LarchCard_Normal.png=1755032B T_LarchCard_Opacity.png=375931B
+VENTO_SECONDS 57.4
+Blender 5.3.1 (hash 6dba84d904e6 built 2026-12-08 02:50:58)
+
+Blender quit

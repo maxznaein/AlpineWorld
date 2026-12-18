@@ -1,0 +1,15 @@
+C:\AlpineWorld\Unreal\Tools\make_vento_textures.py:144: DeprecationWarning: 'Material.use_nodes' is expected to be removed in Blender 6.0
+  self.mat.use_nodes=True
+C:\AlpineWorld\Unreal\Tools\make_vento_textures.py:297: DeprecationWarning: 'Material.use_nodes' is expected to be removed in Blender 6.0
+  m=bpy.data.materials.new(name);m.diffuse_color=(*linear(c),1);m.use_nodes=True
+C:\AlpineWorld\Unreal\Tools\make_vento_textures.py:407: DeprecationWarning: 'World.use_nodes' is expected to be removed in Blender 6.0
+  s.world.use_nodes=True
+00:07.875  render           | Saved: 'C:\AlpineWorld\Unreal\SourceArt\Vento\Textures\previews\Copper_tile.pending.png'
+00:14.547  render           | Saved: 'C:\AlpineWorld\Unreal\SourceArt\Vento\Textures\previews\Copper_lit.pending.png'
+VENTO_TEXTURE Corduroy 2048x2048 T_Corduroy_BaseColor.png=5225627B T_Corduroy_Normal.png=7838299B T_Corduroy_ORM.png=5488956B
+00:23.375  render           | Saved: 'C:\AlpineWorld\Unreal\SourceArt\Vento\Textures\previews\Corduroy_tile.pending.png'
+00:29.500  render           | Saved: 'C:\AlpineWorld\Unreal\SourceArt\Vento\Textures\previews\Corduroy_lit.pending.png'
+VENTO_SECONDS 27.95
+Blender 5.3.1 (hash 6dba84d904e6 built 2026-12-08 02:50:58)
+
+Blender quit

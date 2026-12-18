@@ -1,4 +1,4 @@
-"""Vento procedural PBR library. Blender 5.3, Cycles CPU, no image inputs.
+﻿"""Vento scan conversion and procedural detail. Blender 5.3, Cycles CPU.
 
 Run with the owner's /affinity FFFF launcher. Re-running resumes completed sets.
 Optional arguments after the output directory: --sets Copper Glulam; --review.
@@ -29,6 +29,7 @@ parser.add_argument('output', nargs='?', default='SourceArt/Vento/Textures')
 parser.add_argument('--sets', nargs='+')
 parser.add_argument('--review', action='store_true')
 parser.add_argument('--force', action='store_true')
+parser.add_argument('--sheet', action='store_true', help='contact sheet and validation only')
 args = parser.parse_args(args_in)
 OUT = Path(args.output).resolve()
 OUT.mkdir(parents=True, exist_ok=True)
@@ -48,16 +49,83 @@ if os.name == 'nt':
 SETS = [('Copper',2048),('Glulam',2048),('Stone',2048),('Snow',2048),
         ('Corduroy',2048),('RubberMat',2048),('Dolomite',1024),('Bark',1024)]
 
+SCAN=OUT.parent/'Scanned'
+HDR=SCAN/'HDRI/alps_field_4k.hdr'
+sources=dict(Snow='snow_02',Corduroy='snow_02',Stone='rustic_stone_wall_02',
+             Dolomite='marble_cliff_03',Glulam='oak_veneer_01',Bark='pine_bark')
+
+def read_pixels(path,res,data=True):
+    im=bpy.data.images.load(str(path),check_existing=False)
+    if data:im.colorspace_settings.name='Non-Color'
+    if res:im.scale(res,res)
+    a=np.empty((im.size[1],im.size[0],4),np.float32)
+    im.pixels.foreach_get(a.ravel())
+    bpy.data.images.remove(im)
+    return a
+
+def write_pixels(name,channel,rgb):
+    h,w=rgb.shape[:2]
+    im=bpy.data.images.new(channel,width=w,height=h,alpha=False)
+    im.colorspace_settings.name='sRGB' if channel=='BaseColor' else 'Non-Color'
+    a=np.ones((h,w,4),np.float32)
+    a[:,:,:3]=np.clip(rgb,0,1)
+    im.pixels.foreach_set(a.ravel())
+    save_image(im,OUT/f'T_{name}_{channel}.png')
+    bpy.data.images.remove(im)
+
+def unit(x):
+    return x/np.maximum(np.linalg.norm(x,axis=2,keepdims=True),1e-6)
+
+def scanned(name,res):
+    src=sources[name]
+    def get(key):
+        return read_pixels(SCAN/'Textures'/src/f'{src}_{key}_4k.jpg',res,key!='diff')[:,:,:3]
+    rgb=get('diff')
+    normal=unit(get('nor_dx')*2-1)
+    rough=get('rough')[:,:,0]
+    ao=get('ao')[:,:,0]
+    if name=='Glulam':
+        rgb*=np.array([1.18,.81,.49])
+        # Stagger the veneer longitudinally per 4 cm lamella.
+        for i in range(25):
+            a,b=round(i*res/25),round((i+1)*res/25)
+            for arr in (rgb,normal,rough,ao):
+                arr[:,a:b]=np.roll(arr[:,a:b],i*347,axis=0)
+            rgb[:,a:b]*=.94+.085*math.sin(27*i)
+            rgb[:,a:a+2]*=.62
+    if name=='Corduroy':
+        u=(np.arange(res,dtype=np.float32)+.5)/res
+        phase=math.tau*40*(u[None,:]+.0008*np.sin(3*math.tau*u[:,None]))
+        normal[:,:,:2]*=.39
+        normal[:,:,0]-=.58*np.cos(phase)
+        normal[:,:,2]=1
+        normal=unit(normal)
+        ao*=.89+.11*np.sin(phase)
+        rgb[:]=.72*rgb+.28*np.array([.88,.91,.96])
+        rough*=.72
+    write_pixels(name,'BaseColor',rgb)
+    write_pixels(name,'Normal',normal*.5+.5)
+    write_pixels(name,'ORM',np.stack([ao,rough,np.zeros_like(ao)],axis=2))
+    report(name,res)
+
 def reset():
     bpy.ops.object.select_all(action='SELECT')
     bpy.ops.object.delete(use_global=False)
+    for group in (bpy.data.meshes,bpy.data.curves,bpy.data.materials,bpy.data.images,bpy.data.lights,bpy.data.cameras):
+        for block in list(group):
+            if block.users==0:group.remove(block)
     s = bpy.context.scene
+    s.render.film_transparent=False
     s.render.engine = 'CYCLES'
     s.cycles.device = 'CPU'
     s.cycles.samples = 8
     s.cycles.use_denoising = False
     s.render.threads_mode = 'FIXED'
-    s.render.threads = 16
+    # Keep power/load modest as well as excluding the faulty E cores.
+    s.render.threads = 3
+    s.cycles.max_bounces=4
+    s.cycles.diffuse_bounces=2
+    s.cycles.glossy_bounces=2
     s.render.image_settings.file_format = 'PNG'
     s.render.image_settings.color_mode = 'RGBA'
     s.render.image_settings.color_depth = '8'
@@ -134,68 +202,21 @@ def material(name):
     broad=g.noise(2.1);fine=g.noise(75,detail=2);mid=g.noise(12)
     opacity=None;metal=0;ao=1
     if name=='Copper':
-        panel=g.m('FLOOR',g.mul(u,8))
-        streak=g.noise(3,8,1)
-        color=g.ramp(g.add(g.mul(broad,.65),g.mul(streak,.35)),[
-            (.18,(.29,.15,.105)),(.43,(.56,.30,.22)),(.63,(.78,.49,.36)),(.83,(.89,.65,.49))])
-        patina=g.smooth(g.noise(7),.68,.80)
-        color=g.mix(g.mul(patina,.3),color,(*linear((.30,.38,.32)),1))
-        edge=g.m('MINIMUM',g.m('FRACT',g.mul(u,8)),g.sub(1,g.m('FRACT',g.mul(u,8))))
-        seam=g.sub(1,g.smooth(edge,.013,.035))
-        h=g.add(g.mul(seam,.009),g.add(g.mul(broad,.0007),g.mul(fine,.00012)))
-        rough=g.gray(g.add(g.mul(mid,.7),g.mul(patina,.3)),.26,.48)
-        metal=g.sub(.98,g.mul(patina,.20));ao=g.sub(1,g.mul(seam,.18))
-    elif name=='Glulam':
-        grain=g.noise(3,20,1)
-        fiber=g.noise(6,40,1,detail=2)
-        lam=g.m('FRACT',g.mul(u,25))
-        edge=g.m('MINIMUM',lam,g.sub(1,lam))
-        glue=g.sub(1,g.smooth(edge,.007,.024))
-        strip=g.n('ShaderNodeTexWhiteNoise'); strip.noise_dimensions='1D'
-        g.put(strip.inputs['W'],g.m('FLOOR',g.mul(u,25)))
-        tone=g.add(g.mul(grain,.64),g.add(g.mul(strip.outputs['Value'],.16),g.mul(fiber,.2)))
-        color=g.ramp(tone,[(.12,(.44,.25,.10)),(.38,(.66,.43,.21)),(.63,(.82,.62,.36)),(.88,(.91,.74,.46))])
-        color=g.mix(g.mul(glue,.55),color,(*linear((.30,.19,.09)),1))
-        h=g.sub(g.add(g.mul(fiber,.00020),g.mul(grain,.00035)),g.mul(glue,.00035))
-        rough=g.gray(fine,.38,.55);ao=g.sub(1,g.mul(glue,.22))
-    elif name=='Stone':
-        # Unequal course heights; each course contains an integer count of
-        # blocks, with cyclic x offsets and periodic edge erosion.
-        heights=[.11,.16,.12,.15,.13,.17,.16];counts=[5,6,4,5,6,4,5]
-        base=0;mask=0;tone=0
-        warp=g.mul(g.sub(g.noise(20),.5),.007)
-        for row,(height,count) in enumerate(zip(heights,counts)):
-            y=g.sub(v,base);base+=height
-            rowmask=g.mul(g.m('GREATER_THAN',y,0),g.m('LESS_THAN',y,height))
-            x=g.m('FRACT',g.add(g.mul(u,count),row*.417))
-            dx=g.m('DIVIDE',g.m('MINIMUM',x,g.sub(1,x)),count)
-            dy=g.m('MINIMUM',y,g.sub(height,y))
-            dist=g.add(g.m('MINIMUM',dx,dy),warp)
-            block=g.mul(rowmask,g.smooth(dist,.004,.012))
-            mask=g.add(mask,block)
-            idx=g.m('FLOOR',g.add(g.mul(u,count),row*.417))
-            idx=g.m('MODULO',idx,count)
-            wn=g.n('ShaderNodeTexWhiteNoise');wn.noise_dimensions='1D'
-            g.put(wn.inputs['W'],g.add(idx,row*17))
-            tone=g.add(tone,g.mul(rowmask,wn.outputs['Value']))
-        rock=g.ramp(g.add(g.mul(tone,.58),g.mul(mid,.42)),[
-            (.10,(.37,.36,.33)),(.42,(.54,.53,.48)),(.67,(.66,.64,.58)),(.9,(.73,.70,.63))])
-        color=g.mix(mask,(*linear((.31,.30,.27)),1),rock)
-        # Voronoi pits use a periodic torus embedding, never unwrapped UV noise.
-        xyz,w=g.periodic();vor=g.n('ShaderNodeTexVoronoi',Vector=xyz,Scale=34)
-        h=g.add(g.mul(mask,.008),g.add(g.mul(mid,.0013),g.mul(vor.outputs['Distance'],.0006)))
-        rough=g.gray(fine,.74,.94);ao=g.gray(mask,.48,1)
-    elif name in ('Snow','Corduroy'):
-        color=g.ramp(broad,[(.1,(.79,.85,.90)),(.55,(.94,.965,.98)),(.9,(.99,.995,1))])
-        h=g.add(g.mul(broad,.0015 if name=='Snow' else .00035),g.mul(fine,.00012))
-        if name=='Corduroy':
-            wobble=g.mul(g.m('SINE',g.mul(v,math.tau*3)),.0008)
-            ridge=g.wave(g.add(u,wobble),40)
-            h=g.add(h,g.mul(ridge,.003))
-            color=g.mix(g.mul(g.sub(1,ridge),.13),color,(*linear((.68,.76,.83)),1))
-            ao=g.gray(ridge,.83,1)
-        sparkle=g.smooth(g.noise(150,detail=0),.66,.72)
-        rough=g.sub(g.gray(mid,.76,.91),g.mul(sparkle,.35))
+        phase=g.m('FRACT',g.mul(u,8))
+        edge=g.m('MINIMUM',phase,g.sub(1,phase))
+        seam=g.sub(1,g.smooth(edge,.007,.025))
+        horizontal=g.noise(1.8,1,14,detail=1)
+        # Reflectance is clean rose copper, not brown cloud noise. Only faint
+        # rolling-mill streaks interrupt the broad smooth panel colour.
+        tone=g.add(.5,g.add(g.mul(g.sub(horizontal,.5),.38),g.mul(g.sub(g.noise(.6,detail=1),.5),.15)))
+        color=g.ramp(tone,[(0,(.59,.294,.196)),(.5,(.775,.47,.333)),(1,(.84,.55,.40))])
+        edgezone=g.sub(1,g.smooth(edge,.035,.13))
+        patina=g.mul(edgezone,g.smooth(g.noise(5,1,3),.62,.73))
+        color=g.mix(g.mul(patina,.65),color,(*linear((.32,.38,.27)),1))
+        oil=g.mul(g.m('POWER',g.m('SINE',g.mul(phase,math.pi)),2),g.sub(g.noise(.8,1,2,detail=1),.5))
+        h=g.add(g.mul(seam,.0075),g.add(g.mul(oil,.0013),g.mul(horizontal,.000025)))
+        rough=g.add(g.gray(horizontal,.25,.43),g.mul(patina,.15))
+        metal=g.sub(1,g.mul(patina,.8));ao=g.sub(1,g.mul(seam,.10))
     elif name=='RubberMat':
         x=g.sub(g.m('FRACT',g.mul(u,25)),.5)
         y=g.sub(g.m('FRACT',g.mul(v,25)),.5)
@@ -205,23 +226,9 @@ def material(name):
         rubber=g.ramp(mid,[(.1,(.021,.025,.028)),(.9,(.068,.073,.078))])
         color=g.mix(opacity,(.0003,.0004,.0005,1),rubber)
         h=g.add(g.mul(rim,.0022),g.mul(fine,.00022))
-        rough=g.gray(fine,.67,.85);ao=g.gray(rim,.28,1)
-    elif name=='Dolomite':
-        joint=g.noise(3,7,1)
-        vertical=g.wave(g.add(u,g.mul(g.sub(broad,.5),.016)),18)
-        crack=g.sub(1,g.smooth(vertical,.015,.08))
-        color=g.ramp(g.add(g.mul(joint,.7),g.mul(broad,.3)),[
-            (.12,(.43,.43,.42)),(.38,(.62,.61,.56)),(.65,(.79,.77,.69)),(.88,(.88,.85,.77))])
-        color=g.mix(g.mul(crack,.65),color,(*linear((.30,.30,.29)),1))
-        h=g.sub(g.add(g.mul(joint,.015),g.mul(mid,.002)),g.mul(crack,.008))
-        rough=g.gray(fine,.77,.96);ao=g.sub(1,g.mul(crack,.5))
-    else:
-        fib=g.noise(4,13,1)
-        cleft=g.sub(1,g.smooth(fib,.30,.45))
-        color=g.ramp(g.add(g.mul(fib,.7),g.mul(mid,.3)),[
-            (.1,(.10,.075,.055)),(.38,(.26,.20,.14)),(.63,(.42,.36,.26)),(.87,(.56,.50,.39))])
-        h=g.sub(g.add(g.mul(fib,.006),g.mul(fine,.0006)),g.mul(cleft,.003))
-        rough=g.gray(fine,.78,.97);ao=g.sub(1,g.mul(cleft,.45))
+        wear=g.mul(g.sub(1,g.smooth(radius,.29,.37)),opacity)
+        color=g.mix(g.mul(wear,.28),color,(*linear((.11,.12,.125)),1))
+        rough=g.gray(fine,.51,.72);ao=g.gray(rim,.28,1)
     bs=g.n('ShaderNodeBsdfPrincipled')
     for k,val in {'Base Color':color,'Roughness':rough,'Metallic':metal}.items():g.put(bs.inputs[k],val)
     bump=g.n('ShaderNodeBump',Height=h,Strength=1,Distance=1)
@@ -230,7 +237,22 @@ def material(name):
     return g,bs,color,g.comb(ao,rough,metal),opacity
 
 def save_image(img,path):
-    img.filepath_raw=str(path);img.file_format='PNG';img.save()
+    pending=path.with_name(path.stem+'.pending.png')
+    img.filepath_raw=str(pending);img.file_format='PNG';img.save()
+    publish(pending,path)
+    img.filepath_raw=str(path)
+
+def publish(pending,path):
+    with open(pending,'r+b') as f:
+        if f.read(8)!=b'\x89PNG\r\n\x1a\n':raise RuntimeError('Invalid PNG: '+str(pending))
+        os.fsync(f.fileno())
+    os.replace(pending,path)
+
+def render_png(scene,path):
+    pending=path.with_name(path.stem+'.pending.png')
+    scene.render.filepath=str(pending)
+    bpy.ops.render.render(write_still=True)
+    publish(pending,path)
 
 def emit_bake(g,source):
     e=g.n('ShaderNodeEmission',Color=source,Strength=1)
@@ -268,6 +290,7 @@ def bake_set(name,res):
 
 def report(name,res):
     paths=sorted(OUT.glob(f'T_{name}_*.png'))
+    if isinstance(res,int):res=f'{res}x{res}'
     print('VENTO_TEXTURE '+name+' '+str(res)+' '+ ' '.join(p.name+'='+str(p.stat().st_size)+'B' for p in paths),flush=True)
 
 def simple_mat(name,c,rough=.8):
@@ -291,7 +314,7 @@ class MeshBuilder:
     def blob(self,c,scale,mat,rng):
         # Low-poly elongated needle spray / irregular rounded snow cushion.
         off=len(self.v);c=Vector(c);sx,sy,sz=scale
-        self.v.append(tuple(c+Vector((0,0,sz))))
+        self.v.append(tuple(c+Vector((0,0,sz*.65))))
         for z,r in ((.25,1),(-.45,.80)):
             for i in range(7):
                 a=i*math.tau/7;rr=r*rng.uniform(.75,1.18)
@@ -306,71 +329,201 @@ class MeshBuilder:
         ob=bpy.data.objects.new('ProceduralTree',mesh);bpy.context.collection.objects.link(ob)
         for m in mats:mesh.materials.append(m)
         for p,i in zip(mesh.polygons,self.mi):p.material_index=i;p.use_smooth=True
+    def tuft(self,center,axis,length,width,mat,rng,count=12):
+        """Actual thin needle triangles, rather than solid foliage blobs."""
+        p=Vector(center);d=Vector(axis).normalized()
+        t=d.cross(Vector((0,1,0)))
+        if t.length<.01:t=d.cross(Vector((1,0,0)))
+        t.normalize();q=d.cross(t)
+        for k in range(count):
+            a=k*math.tau/count+rng.uniform(-.2,.2)
+            radial=t*math.cos(a)+q*math.sin(a)
+            base=p+d*rng.uniform(-.015,.018)
+            tip=base+(radial*.75+d*rng.uniform(.35,.9))*length*rng.uniform(.7,1.2)
+            side=radial.cross(d).normalized()*width
+            off=len(self.v);self.v.extend((tuple(base-side),tuple(base+side),tuple(tip)))
+            self.f.append((off,off+1,off+2));self.mi.append(mat)
+
+def tree_geometry(geo,rng,larch):
+    height=8.4
+    def trunk(z):return Vector((.055*math.sin(z*.62),.03*math.cos(z),z))
+    for j in range(20):
+        z0=height*j/20;z1=height*(j+1)/20
+        geo.cone(trunk(z0),trunk(z1),.14*(1-z0/height)+.008,.14*(1-z1/height)+.004,0,8)
+    tiers=18 if larch else 24
+    low=1.5 if larch else .9
+    for tier in range(tiers):
+        z=low+(height-low-.3)*tier/tiers+rng.uniform(-.11,.11)
+        rad=(1-z/height)**.8*(2.35 if larch else 2.55)
+        n=rng.randint(4,6) if larch else rng.randint(6,8)
+        for k in range(n):
+            a=k*math.tau/n+tier*2.399+rng.uniform(-.3,.3)
+            d=Vector((math.cos(a),math.sin(a),0));side=Vector((-d.y,d.x,0))
+            r=rad*rng.uniform(.72,1.16)
+            root=trunk(z+ rng.uniform(-.09,.09))
+            drop=rng.uniform(.30,.65) if larch else rng.uniform(.15,.40)
+            pts=[]
+            for j in range(7):
+                f=j/6
+                p=root+d*(r*f)+side*(math.sin(f*math.pi)*rng.uniform(-.12,.12))
+                p.z+=.22*math.sin(f*math.pi)-drop*f*f
+                pts.append(p)
+                if j:geo.cone(pts[j-1],p,.028*(1-(j-1)/7),.028*(1-j/7),0,5)
+            for j in range(1,7):
+                f=j/6;p=pts[j]
+                for sign in (-1,1):
+                    twiglen=r*(1-f*.75)*rng.uniform(.22,.38)
+                    td=(d*.42+side*sign).normalized()
+                    end=p+td*twiglen+Vector((0,0,-rng.uniform(.10,.28)))
+                    geo.cone(p,end,.008,.0018,0,4)
+                    # Larch has separate pendant shoots with tiny needle
+                    # rosettes and visible woody gaps between the tufts.
+                    steps=5 if larch else 8
+                    for m in range(1,steps+1):
+                        q=p.lerp(end,m/steps)
+                        if larch:
+                            pendant=rng.uniform(.13,.34)*(1-f*.35)
+                            bend=q+Vector((td.x*.035,td.y*.035,-pendant*.55))
+                            tip=q+Vector((td.x*.06,td.y*.06,-pendant))
+                            geo.cone(q,bend,.003,.002,0,3);geo.cone(bend,tip,.002,.0006,0,3)
+                            for t in (.12,.40,.72,1):
+                                if rng.random()<.14:continue
+                                pos=q.lerp(tip,t)
+                                geo.tuft(pos,(td.x*.25,td.y*.25,.9),rng.uniform(.040,.064),.0045,rng.randint(1,3),rng,count=11)
+                        else:
+                            for sign2 in (-1,1):
+                                tip=q+Vector((-td.y,td.x,.15))*sign2*.12+d*.04
+                                geo.cone(q,tip,.003,.0005,0,3)
+                                for t in (.25,.6,1):geo.tuft(q.lerp(tip,t),(td.x,td.y,.25),.08,.004,rng.randint(1,3),rng,14)
+                    if not larch and j in (2,3,4,5) and rng.random()<.8:
+                        geo.blob(p.lerp(end,.55)+Vector((0,0,.075)),(twiglen*.5,.15,.075),4,rng)
+            if larch:
+                for j in range(2,7):geo.tuft(pts[j],(0,0,1),.07,.003,2,rng,12)
+                if tier%5==0 and k==0:geo.blob(pts[3]+Vector((0,0,.035)),(.16,.10,.045),4,rng)
+    for z in np.linspace(7.8,8.4,12):geo.tuft(trunk(float(z)),(0,0,1),.075 if larch else .12,.003,2,rng,16)
 
 def lighting(s,transparent=False):
     s.render.film_transparent=transparent
-    s.world.color=(.45,.45,.45)
-    bpy.ops.object.light_add(type='AREA',location=(-3,-4,8))
-    lamp=bpy.context.object;lamp.data.energy=550;lamp.data.shape='DISK';lamp.data.size=6
-    lamp.rotation_euler=(Vector((0,0,3))-lamp.location).to_track_quat('-Z','Y').to_euler()
+    s.world.use_nodes=True
+    ns=s.world.node_tree.nodes;ns.clear()
+    sky=ns.new('ShaderNodeTexEnvironment')
+    sky.image=bpy.data.images.load(str(HDR),check_existing=True)
+    bg=ns.new('ShaderNodeBackground');bg.inputs['Strength'].default_value=.65
+    out=ns.new('ShaderNodeOutputWorld');s.world.node_tree.links.new(sky.outputs['Color'],bg.inputs['Color']);s.world.node_tree.links.new(bg.outputs[0],out.inputs[0])
+    bpy.ops.object.light_add(type='SUN',location=(-8,-2,5))
+    sun=bpy.context.object;sun.data.energy=3.6;sun.data.angle=math.radians(4)
+    sun.data.color=(1,.94,.86)
+    sun.rotation_euler=(Vector((0,0,0))-sun.location).to_track_quat('-Z','Y').to_euler()
+    # Broad sunlit cloud reflection produces clear metal highlights while
+    # retaining the blue sky reflection on less favourably oriented faces.
+    bpy.ops.object.light_add(type='AREA',location=(1,2,5))
+    lamp=bpy.context.object;lamp.data.energy=65;lamp.data.size=4
+    lamp.rotation_euler=(-lamp.location).to_track_quat('-Z','Y').to_euler()
+    s.view_settings.view_transform='AgX';s.view_settings.exposure=0
 
 def camera(location,target,scale):
     bpy.ops.object.camera_add(location=location)
     cam=bpy.context.object;cam.rotation_euler=(Vector(target)-cam.location).to_track_quat('-Z','Y').to_euler()
     cam.data.type='ORTHO';cam.data.ortho_scale=scale;bpy.context.scene.camera=cam
 
+
 def tree_card(name):
-    s=reset();s.cycles.samples=12
+    print('VENTO_TREE_BEGIN',name,flush=True)
+    s=reset();s.cycles.samples=24
     rng=random.Random(1861 if name=='ConiferCard' else 1862);larch=name=='LarchCard'
     mats=[simple_mat('Trunk',(.25,.17,.10))]
-    palette=[(.14,.21,.16),(.20,.28,.20),(.25,.32,.23)] if not larch else [(.70,.32,.055),(.90,.49,.08),(.96,.65,.16)]
+    palette=[(.14,.21,.16),(.20,.28,.20),(.25,.32,.23)] if not larch else [(.85,.44,.055),(1,.66,.08),(1,.81,.21)]
     mats += [simple_mat('Needle'+str(i),c) for i,c in enumerate(palette)]
     mats.append(simple_mat('Snow',(.94,.97,.995)))
-    geo=MeshBuilder();height=8.4
-    geo.cone((0,0,0),(0,0,height),.15,.015,0,9)
-    for tier in range(24):
-        z=1.05+tier*.295;radius=(1-z/height)**(.8 if larch else .95)*(2.25 if larch else 2.45)
-        for k in range(8):
-            angle=k*math.tau/8+tier*1.91+rng.uniform(-.13,.13)
-            direction=Vector((math.cos(angle),math.sin(angle),0))
-            start=Vector((0,0,z));end=start+direction*radius+Vector((0,0,-.23 if larch else -.33))
-            geo.cone(start,end,.025,.005,0,5)
-            for step in range(1,6):
-                f=step/5;p=start.lerp(end,f)
-                for side in (-1,1):
-                    sidev=Vector((-direction.y,direction.x,.24))*side
-                    tip=p+sidev*radius*(1-f*.7)*.32+direction*.18
-                    geo.cone(p,tip,.009,.001,0,4)
-                    for t in (.3,.65,1):
-                        c=p.lerp(tip,t)+Vector((0,0,.045))
-                        size=rng.uniform(.11,.19) if larch else rng.uniform(.15,.23)
-                        geo.blob(c,(size,size*.65,size*(1.5 if larch else .95)),rng.randint(1,3),rng)
-                if not larch and step in (2,3,4) and rng.random()<.88:
-                    geo.blob(p+Vector((0,0,.15)),(.30,.25,.12),4,rng)
-                elif larch and step==3 and tier>8 and rng.random()<.22:
-                    geo.blob(p+Vector((0,0,.13)),(.17,.13,.07),4,rng)
-    geo.blob((0,0,8.1),(.16,.16,.50),2,rng)
-    geo.object(mats);lighting(s,True)
-    camera((0,-15,4.3),(0,0,4.3),9.2)
+    if larch:
+        geo=MeshBuilder();tree_geometry(geo,rng,True)
+        geo.object(mats)
+        camera((0,-15,4.3),(0,0,4.3),9.2)
+    else:
+        bpy.ops.import_scene.gltf(filepath=str(SCAN/'Models/fir_tree_01/fir_tree_01_2k.gltf'))
+        ob=next(o for o in s.objects if o.name.startswith('fir_tree_01_b'))
+        for other in list(s.objects):
+            if other!=ob:other.hide_render=True
+        ob.location=(0,0,0)
+        mats=list(ob.data.materials)
+        for rot,sz in [(2.2,.79),(4.1,.54),(.9,.39)]:
+            layer=ob.copy()
+            s.collection.objects.link(layer)
+            layer.rotation_euler.z+=rot
+            layer.scale.z*=sz
+            layer.scale.x*=1.07
+            layer.scale.y*=1.07
+        for m in mats:
+            if 'twig' not in m.name:continue
+            ns=m.node_tree.nodes
+            link=m.node_tree.links.new
+            bs=next(n for n in ns if n.type=='BSDF_PRINCIPLED')
+            socket=bs.inputs['Base Color']
+            blend=ns.new('ShaderNodeMixRGB')
+            blend.inputs[1].default_value=(.024,.072,.061,1)
+            blend.inputs[2].default_value=(.78,.84,.90,1)
+            geo=ns.new('ShaderNodeNewGeometry')
+            axis=ns.new('ShaderNodeSeparateXYZ')
+            link(geo.outputs['Normal'],axis.inputs[0])
+            noise=ns.new('ShaderNodeTexNoise')
+            link(geo.outputs['Position'],noise.inputs['Vector'])
+            noise.inputs['Scale'].default_value=1.7
+            top=ns.new('ShaderNodeMath');top.operation='GREATER_THAN'
+            link(axis.outputs[2],top.inputs[0]);link(noise.outputs[0],top.inputs[1])
+            link(top.outputs[0],blend.inputs[0]);link(blend.outputs[0],socket)
+        camera((0,-25,7),(0,0,7),14.9)
+    lighting(s,True)
+    s.cycles.samples=5
+    if larch:s.view_settings.exposure=1.25
     s.render.resolution_x=1024;s.render.resolution_y=2048;s.render.resolution_percentage=100
-    renderpath=OUT/'previews'/f'{name}_render.png';s.render.filepath=str(renderpath)
-    bpy.ops.render.render(write_still=True)
-    img=bpy.data.images.load(str(renderpath),check_existing=False)
-    pixels=np.empty(1024*2048*4,dtype=np.float32);img.pixels.foreach_get(pixels);pixels=pixels.reshape(-1,4)
-    alpha=pixels[:,3].copy();pixels[:,3]=1
-    # Extend RGB beyond alpha boundaries for filtered billboard mip edges.
-    rgba=pixels.reshape(2048,1024,4);valid=alpha.reshape(2048,1024)>.01
-    for _ in range(12):
-        sums=np.zeros_like(rgba[:,:,:3]);counts=np.zeros_like(valid,dtype=np.float32)
-        for axis,shift in ((0,1),(0,-1),(1,1),(1,-1)):
-            m=np.roll(valid,shift,axis);sums+=np.roll(rgba[:,:,:3],shift,axis)*m[:,:,None];counts+=m
-        fill=(~valid)&(counts>0)
-        rgba[fill,:3]=sums[fill]/counts[fill,None];valid|=fill
-    img.pixels.foreach_set(rgba.ravel());save_image(img,OUT/f'T_{name}_BaseColor.png')
-    img.colorspace_settings.name='Non-Color';pixels[:,:3]=alpha[:,None];pixels[:,3]=1
-    img.pixels.foreach_set(pixels.ravel());save_image(img,OUT/f'T_{name}_Opacity.png')
-    bpy.data.images.remove(img)
-    (OUT/f'.{name}.complete').write_text('geometry rendered orthographic alpha card\n')
+    render_png(s,OUT/'previews'/f'{name}_lit.png')
+    # Re-render unlit pigment and front-facing geometry normals in card space.
+    s.view_settings.view_transform='Standard'
+    s.view_settings.exposure=0
+    s.render.dither_intensity=0
+    for channel in ('BaseColor','Normal'):
+        for mat in set(mats):
+            nodes=mat.node_tree.nodes
+            links=mat.node_tree.links
+            bs=next((n for n in nodes if n.type=='BSDF_PRINCIPLED'),None)
+            if not bs:continue
+            out=next(n for n in nodes if n.type=='OUTPUT_MATERIAL')
+            em=nodes.new('ShaderNodeEmission')
+            links.new(em.outputs[0],out.inputs[0])
+            if channel=='Normal':
+                split=nodes.new('ShaderNodeSeparateXYZ')
+                links.new(nodes.new('ShaderNodeNewGeometry').outputs['Normal'],split.inputs[0])
+                combine=nodes.new('ShaderNodeCombineXYZ')
+                for i,axis in enumerate('XZY'):
+                    op=nodes.new('ShaderNodeMath');op.operation='MULTIPLY_ADD'
+                    links.new(split.outputs[axis],op.inputs[0])
+                    op.inputs[1].default_value=.5 if i==0 else -.5
+                    op.inputs[2].default_value=.5
+                    links.new(op.outputs[0],combine.inputs[i])
+                links.new(combine.outputs[0],em.inputs[0])
+            else:
+                src=bs.inputs['Base Color']
+                if src.links:links.new(src.links[0].from_socket,em.inputs[0])
+                else:em.inputs[0].default_value=src.default_value
+        path=OUT/'previews'/f'{name}_{channel}_pass.png'
+        render_png(s,path)
+        pixels=read_pixels(path,None,False)
+        alpha=pixels[:,:,3]
+        rgb=pixels[:,:,:3]
+        if channel=='Normal':
+            normal=rgb*2-1
+            normal[:,:,2]=np.maximum(.35,normal[:,:,2])
+            rgb=unit(normal)*.5+.5
+            rgb[alpha==0]=(.5,.5,1)
+        else:
+            write_pixels(name,'Opacity',alpha[:,:,None])
+        valid=alpha>0
+        for _ in range(6):
+            for axis,shift in ((0,1),(0,-1),(1,1),(1,-1)):
+                fill=(~valid)&np.roll(valid,shift,axis)
+                rgb[fill]=np.roll(rgb,shift,axis)[fill]
+                valid|=fill
+        write_pixels(name,channel,rgb)
     report(name,'1024x2048')
 
 def texture_node(g,path,uv,noncolor=False):
@@ -378,10 +531,17 @@ def texture_node(g,path,uv,noncolor=False):
     n.image.colorspace_settings.name='Non-Color' if noncolor else 'sRGB'
     n.extension='REPEAT';return n
 
-def tile_preview(name):
-    s=reset();s.cycles.samples=8
+def tile_preview(name,tiled=True):
+    s=reset();s.cycles.samples=10;s.cycles.use_denoising=True
     bpy.ops.mesh.primitive_plane_add(size=2)
-    p=bpy.context.object;g=Nodes('Tile_'+name);uv=g.comb(g.mul(g.u,2),g.mul(g.v,2),0)
+    p=bpy.context.object
+    if not tiled and name=='Copper':
+        # Gentle roof curvature shows reflections/oil canning in a useful
+        # architectural viewing angle, with the same baked texture material.
+        bpy.ops.object.mode_set(mode='EDIT');bpy.ops.mesh.subdivide(number_cuts=40);bpy.ops.object.mode_set(mode='OBJECT')
+        for vert in p.data.vertices:vert.co.z=.14*math.cos(vert.co.x*2.3)+.02*math.sin(vert.co.y*2)
+        for poly in p.data.polygons:poly.use_smooth=True
+    g=Nodes('Tile_'+name);repeat=2 if tiled else 1;uv=g.comb(g.mul(g.u,repeat),g.mul(g.v,repeat),0)
     bc=texture_node(g,OUT/f'T_{name}_BaseColor.png',uv)
     orm=texture_node(g,OUT/f'T_{name}_ORM.png',uv,True)
     nrm=texture_node(g,OUT/f'T_{name}_Normal.png',uv,True)
@@ -390,7 +550,9 @@ def tile_preview(name):
     ns=g.n('ShaderNodeSeparateXYZ',Vector=nrm.outputs['Color'])
     fix=g.comb(ns.outputs['X'],g.sub(1,ns.outputs['Y']),ns.outputs['Z'])
     normal=g.n('ShaderNodeNormalMap',Color=fix)
-    bs=g.n('ShaderNodeBsdfPrincipled',**{'Base Color':bc.outputs['Color'],'Roughness':sep.outputs['Y'],'Metallic':sep.outputs['Z'],'Normal':normal.outputs['Normal']})
+    multiply=g.n('ShaderNodeMixRGB');multiply.blend_type='MULTIPLY'
+    g.put(multiply.inputs[0],1);g.put(multiply.inputs[1],bc.outputs['Color']);g.put(multiply.inputs[2],sep.outputs['X'])
+    bs=g.n('ShaderNodeBsdfPrincipled',**{'Base Color':multiply.outputs[0],'Roughness':sep.outputs['Y'],'Metallic':sep.outputs['Z'],'Normal':normal.outputs['Normal']})
     g.put(g.out.inputs['Surface'],bs.outputs[0]);p.data.materials.append(g.mat)
     if name=='RubberMat':
         op=texture_node(g,OUT/f'T_{name}_Opacity.png',uv,True)
@@ -399,22 +561,37 @@ def tile_preview(name):
         bpy.ops.mesh.primitive_plane_add(size=2,location=(0,0,-.006));bpy.context.object.data.materials.append(simple_mat('UnderMat',(.35,.39,.42)))
     # A solid backing gives Embree a nondegenerate 3D scene bound. Blender
     # 5.3's CPU shadow traversal can crash on an exclusively coplanar scene.
-    bpy.ops.mesh.primitive_cube_add(size=1,location=(0,0,-.055))
+    bpy.ops.mesh.primitive_cube_add(size=1,location=(0,0,-.18))
     bpy.context.object.scale=(2,2,.1)
     bpy.context.object.data.materials.append(simple_mat('Backing',(.12,.12,.12)))
-    lighting(s);camera((0,0,4),(0,0,0),2)
-    # Extra broad reflection card helps copper read as a roof metal.
-    s.render.resolution_x=768;s.render.resolution_y=768;s.render.resolution_percentage=100
-    s.render.filepath=str(OUT/'previews'/f'{name}_tile.png');bpy.ops.render.render(write_still=True)
+    lighting(s)
+    s.view_settings.exposure=1.25 if name in ('Snow','Corduroy') else .22
+    if name=='Corduroy':
+        s.world.node_tree.nodes.get('Background').inputs['Strength'].default_value=.22
+        for lamp in s.objects:
+            if lamp.type=='LIGHT' and lamp.data.type=='SUN':lamp.data.energy=6
+    if name=='Copper' and not tiled:
+        bpy.ops.object.light_add(type='AREA',location=(-.65,1.9,4))
+        strip=bpy.context.object
+        strip.data.shape='RECTANGLE'
+        strip.data.size=.6
+        strip.data.size_y=5
+        strip.data.energy=390
+        strip.rotation_euler=(-strip.location).to_track_quat('-Z','Y').to_euler()
+    if tiled:camera((0,0,4),(0,0,0),2)
+    else:camera((.22,-1.35,2.8),(0,0,0),1.56)
+    s.render.resolution_x=640;s.render.resolution_y=640;s.render.resolution_percentage=100
+    render_png(s,OUT/'previews'/f'{name}_{"tile" if tiled else "lit"}.png')
 
 def contact_sheet():
     s=reset();s.cycles.samples=1
     names=[x[0] for x in SETS]+['ConiferCard','LarchCard']
     for i,name in enumerate(names):
-        bpy.ops.mesh.primitive_plane_add(size=1,location=(i+.5,0,0))
+        bpy.ops.mesh.primitive_plane_add(size=1,location=(i%5+.5,-1.28*(i//5),0))
         p=bpy.context.object;p.scale=(.97,1,1)
         g=Nodes('Contact_'+name);uv=g.comb(g.u,g.v,0)
-        bc=texture_node(g,OUT/f'T_{name}_BaseColor.png',uv)
+        source=OUT/'previews'/f'{name}_lit.png'
+        bc=texture_node(g,source,uv)
         em=emit_bake(g,bc.outputs['Color'])
         if 'Card' in name:
             op=texture_node(g,OUT/f'T_{name}_Opacity.png',uv,True)
@@ -422,14 +599,14 @@ def contact_sheet():
             g.put(mix.inputs[0],op.outputs['Color']);g.put(mix.inputs[1],trans.outputs[0]);g.put(mix.inputs[2],em.outputs[0]);g.put(g.out.inputs['Surface'],mix.outputs[0])
             p.scale.x=.5
         p.data.materials.append(g.mat)
-        bpy.ops.object.text_add(location=(i+.5,-.65,.02))
+        bpy.ops.object.text_add(location=(i%5+.5,-1.28*(i//5)-.65,.02))
         t=bpy.context.object;t.data.body=name;t.data.align_x='CENTER';t.data.size=.105
         m=simple_mat('Label',(1,1,1));m.node_tree.nodes.clear()
         e=m.node_tree.nodes.new('ShaderNodeEmission');e.inputs['Color'].default_value=(1,1,1,1)
         o=m.node_tree.nodes.new('ShaderNodeOutputMaterial');m.node_tree.links.new(e.outputs[0],o.inputs[0]);t.data.materials.append(m)
-    s.world.color=(.018,.018,.018);camera((5,-.08,8),(5,-.08,0),10.1)
-    s.render.resolution_x=3200;s.render.resolution_y=450;s.render.resolution_percentage=100
-    s.render.filepath=str(OUT/'vento_textures_contact_sheet.png');bpy.ops.render.render(write_still=True)
+    s.world.use_nodes=False;s.world.color=(.018,.018,.018);camera((2.5,-.73,8),(2.5,-.73,0),5.12)
+    s.render.resolution_x=2560;s.render.resolution_y=1300;s.render.resolution_percentage=100
+    render_png(s,OUT/'vento_textures_contact_sheet.png')
 
 def validate():
     results={}
@@ -437,6 +614,7 @@ def validate():
         results[name]={}
         for channel in ['BaseColor','Normal','ORM']+(['Opacity'] if name=='RubberMat' else []):
             im=bpy.data.images.load(str(OUT/f'T_{name}_{channel}.png'),check_existing=False)
+            if channel!='BaseColor':im.colorspace_settings.name='Non-Color'
             a=np.empty(res*res*4,np.float32);im.pixels.foreach_get(a);a=a.reshape(res,res,4)[:,:,:3]
             seam=np.concatenate((np.abs(a[:,0]-a[:,-1]).ravel(),np.abs(a[0]-a[-1]).ravel()))
             interior=np.concatenate((np.abs(a[:,1]-a[:,0]).ravel(),np.abs(a[1]-a[0]).ravel()))
@@ -445,20 +623,36 @@ def validate():
             bpy.data.images.remove(im)
     (OUT/'tiling_validation.json').write_text(json.dumps(results,indent=2))
 
-if args.review:
+if args.sheet:
+    contact_sheet();validate()
+elif args.review:
     for name,_ in SETS:
         if args.sets and name not in args.sets:continue
+        if args.force and name in sources:scanned(name,dict(SETS)[name])
         tile_preview(name)
+        tile_preview(name,False)
     if not args.sets:
         contact_sheet();validate()
 else:
     tasks=SETS+[('ConiferCard','1024x2048'),('LarchCard','1024x2048')]
     for name,res in tasks:
         if args.sets and name not in args.sets:continue
-        if (OUT/f'.{name}.complete').exists() and not args.force:
+        if (OUT/f'.{name}.complete').exists() and (OUT/f'.{name}.complete').read_text().startswith('scan3') and not args.force:
             report(name,res);continue
         if time.monotonic()-START>190:
             print('VENTO_RESUME time budget; rerun identical command',flush=True);break
         if 'Card' in name:tree_card(name)
+        elif name in sources:scanned(name,res)
         else:bake_set(name,res)
+        (OUT/f'.{name}.complete').write_text('scan3')
+    if not args.sets and all((OUT/f'.{n}.complete').exists() for n,_ in tasks):
+        for name,_ in SETS:
+            if time.monotonic()-START>200:
+                print('VENTO_RESUME preview budget; rerun command or --review',flush=True);break
+            tilepath=OUT/'previews'/f'{name}_tile.png';litpath=OUT/'previews'/f'{name}_lit.png'
+            if args.force or not tilepath.exists() or tilepath.stat().st_size<100 or tilepath.stat().st_mtime<(OUT/f'.{name}.complete').stat().st_mtime:tile_preview(name)
+            if args.force or not litpath.exists() or litpath.stat().st_size<100 or litpath.stat().st_mtime<(OUT/f'.{name}.complete').stat().st_mtime:tile_preview(name,False)
+        if all((OUT/'previews'/f'{n}_lit.png').exists() for n,_ in SETS):contact_sheet();validate()
 print('VENTO_SECONDS',round(time.monotonic()-START,2),flush=True)
+
+
