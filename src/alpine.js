@@ -8,6 +8,18 @@ import {PowderShade,powderShadeShader} from './snow-shade.js'
 import {crustShader,scuffed} from './snow-crust.js'
 
 const rad=PI/180
+// Height fog for every lit material: air thickens below the eye (the valley
+// downhill) and thins above it (ridges and tree tops stand out), so depth
+// reads at a glance. Only the exponential fog the mountains use; free.
+{
+  const C=T.ShaderChunk,fall=.006
+  C.fog_pars_vertex=C.fog_pars_vertex.replace('varying float vFogDepth;','varying float vFogDepth;\n\tvarying vec3 vFogView;')
+  C.fog_vertex=C.fog_vertex.replace('vFogDepth = - mvPosition.z;','vFogDepth = - mvPosition.z;\n\tvFogView = mvPosition.xyz;')
+  C.fog_pars_fragment=C.fog_pars_fragment.replace('varying float vFogDepth;','varying float vFogDepth;\n\tvarying vec3 vFogView;')
+  C.fog_fragment=C.fog_fragment.replace('float fogFactor = 1.0 - exp( - fogDensity * fogDensity * vFogDepth * vFogDepth );',
+    // The view-space offset turned back to world axes: its y is the point's height over the eye.
+    `float fogThin = clamp( exp( - ( vec4( vFogView, 0.0 ) * viewMatrix ).y * ${fall} ), .55, 1.45 );\n\t\tfloat fogFactor = 1.0 - exp( - fogDensity * fogDensity * fogThin * vFogDepth * vFogDepth );`)
+}
 // The light tables live with the day model, which blends them by the hour.
 export const lightSets=lights
 const asset=name=>window.ALPINE_ASSETS?.[name]||'./assets/'+name
