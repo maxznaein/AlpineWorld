@@ -94,10 +94,11 @@ export function bests(storage=store){
   return rows.sort((a,b)=>a.n-b.n||a.route-b.route||order.indexOf(a.mode)-order.indexOf(b.mode)||a.board-b.board||b.assist-a.assist||a.day.localeCompare(b.day))
 }
 export const bestText=row=>row.mode==='park'?Math.round(row.value).toLocaleString('en-US')+' pts':elapsedText(row.value)
-// What sets a record apart from the plain one on that piste.
+// What sets a record apart from the plain one on that piste. Steering is
+// manual by default from 2.9, so it is the assisted record that is marked.
 export function bestNote(row){
   const d=parseDay(row.day)
-  return [modes[row.mode],row.board?'Snowboard':'Skis',row.assist?'':'No assist',d?hours[d.hour].clock+' '+skies[d.sky].label.toLowerCase():'',row.stock?'':'Studio piste'].filter(Boolean).join(' · ')
+  return [modes[row.mode],row.board?'Snowboard':'Skis',row.assist?'Steering assist':'',d?hours[d.hour].clock+' '+skies[d.sky].label.toLowerCase():'',row.stock?'':'Studio piste'].filter(Boolean).join(' · ')
 }
 // The medal a record is worth. The targets come from a reference run down
 // that exact piste, which takes a moment the first time: see fillMedals.
