@@ -166,7 +166,8 @@ test('into the side of a rail at speed is a fall, slowly a push off it',()=>{
     r.d=f.d0+f.ed*q-f.ex*side;r.x=f.xa+f.ex*q+f.ed*side
     r.y=r.ground=c.heightAt(r.x,r.d);r.yaw=f.dir+Math.PI/2*.9;r.speed=fast?9:3
     for(let k=0;k<120;k++)tick(r,c,u,step,false,(e,v)=>events.push([e,v]),{trickassist:true})
-    assert.ok(events.some(([e])=>e==='bank'),'it hits the side')
+    assert.ok(events.some(([e,v])=>e==='jib'&&v===f),'it hits the side')
+    assert.ok(!events.some(([e])=>e==='bank'),'a rail is not the deep snow at the edge')
     assert.ok(!events.some(([e])=>e==='grind'),'not on it')
     if(fast)assert.ok(events.some(([e,v])=>e==='fall'&&v==='solid')||r.crash||r.falls>0,'a fall')
     else assert.equal(r.falls,0)

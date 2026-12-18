@@ -34,9 +34,10 @@ export function targets(c,board){
   if(c.mode==='free')return null
   if(c.mode==='park'){
     // The big kicker at the end counts as two jumps; the terrain park
-    // (park.js) says what its lines and pipe are worth.
+    // (park.js) says what its lines and pipe are worth. Gold wants style on
+    // any line; plain, the large line is about silver, the small one bronze.
     const jumps=(c.layout?.jumps??c.rolls.length)+(c.kicker?2:0)
-    return [jumps*330,jumps*200,jumps*100]
+    return [jumps*330,jumps*200,jumps*60]
   }
   const t=par(c,board)
   return t?[t*.965,t*1.05,t*1.18]:null

@@ -555,12 +555,13 @@ function message(text,level='',seconds=1.3){
   alertUntil=rider.time+seconds
 }
 function event(name,value){
-  if(name==='style'&&value.clean)landings++
+  if(name==='style'&&value.clean&&!value.grind)landings++
   sound.event(name,value)
   if(name==='pass')message(rider.streak>=3?rider.streak+' gates in a row':'Gate clear','good',.8)
   if(name==='miss')message('Missed gate   +'+penalty+'s','bad')
   if(name==='field')message(value+' / '+course.moguls.bands.length+' mogul fields','good')
   if(name==='bank')message('Deep snow','',.72)
+  if(name==='jib')message('Clipped the '+value.name.toLowerCase(),'',.9)
   if(name==='work')message(value.text,value.level,value.seconds)
   if(name==='tree')message('Tree!','bad',1.1)
   if(name==='trap')message('Speed trap   '+Math.round(value*3.6)+' km/h','good',1.6)

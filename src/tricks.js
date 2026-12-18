@@ -41,7 +41,7 @@ export const freestyle=c=>c.mode==='park'||!!c.park
 // Leaving the snow: a new trick starts.
 export function takeoff(r){
   r.axis=0;r.flip=0;r.flipVelocity=0;r.flipGoal=0;r.flipDir=1;r.picked=false;r.folded=false
-  r.peak=0;r.fromSwitch=!!r.switch;r.airAt=r.time;r.flight=null
+  r.peak=0;r.fromSwitch=!!r.switch;r.airAt=r.time;r.flight=null;r.dropped=false
 }
 // How long the flight from here will last: straight on over the run's own
 // height with gravity, no drag. Worked out once a jump, so it is the same
@@ -75,11 +75,12 @@ export function pick(r,u,c){
 // (`manual`) nothing stops it: the rider keeps turning over as long as they
 // are in the air, quicker while the trick's own button is held (tucked up,
 // and a grab tucks tighter still), about half as quick let go (opened out),
-// and a tap of jump folds up for a double. Landing it is up to them.
+// and a tap of jump folds up for a double. Landing it is up to them. `high`
+// is how high the rider is (park.height: over the pipe, from its coping).
 export const open=.6,tight=1.12
-export function air(r,u,dt,tap,c,manual=false){
+export function air(r,u,dt,tap,c,manual=false,high=r.jump){
   pick(r,u,c)
-  r.peak=max(r.peak,r.jump)
+  r.peak=max(r.peak,high)
   spin(r,u,dt,manual)
   if(!r.axis)return
   if(manual){
@@ -167,6 +168,14 @@ export function grade(t,{tech=4,first=false,grab=0}={}){
   if(grab>=.6)g=2
   return ['clean','sketchy','fall'][g]
 }
+// Coming down onto a rail, box or jib (park.js): the air is not a trick of
+// its own (the slide is), but it has to arrive the right way up and turned
+// along the feature, graded as a landing would be. A hand on a grab is left
+// out: it is how a press is set up.
+export function arrival(r){
+  const t=describe(r,!!r.board)
+  return grade(t,{tech:r.tech,first:!!t.axis&&!r.tried?.[t.axis]})
+}
 // Points for a landed trick in the park. Straight air, half-turns and the
 // grab are worked out as 2.7 did, so a record set then is still a fair
 // mark; everything else adds to it. Repeats of the same name this run are
@@ -201,6 +210,14 @@ export function land(r,c,board){
   // to, and lands as they always have.
   const grab=c.mode==='park'?r.grab:0
   let landing=grade(t,{tech:r.tech,first,grab})
+  // Down to the snow off the end or side of a rail, box or jib (park.js
+  // sets r.dropped): no jump, so nothing is called, scored or counted,
+  // unless the rider turned something on the way down (a spin out is a
+  // trick) or came down badly (a fall is a fall). Already down: nothing.
+  if(r.dropped){
+    r.dropped=false
+    if(r.crash||landing!=='fall'&&!t.half&&!t.flips&&!t.held)return null
+  }
   const reason=landing==='clean'?'':grab>=.6&&grade(t,{tech:r.tech,first})!==landing?'grab':t.flipOff>t.spinOff?'flip':'spin'
   // Outside the park nobody spins or flips, and nothing there has ever put
   // a rider down.
@@ -263,7 +280,8 @@ export function grind(r,c,f,g,how,fell){
   else keep(r,name+' '+f.name,landing,combo)
   r.trick={name,points,landing,combo:r.combo,at:r.time}
   return {
-    clean:landing!=='fall',angle:0,points,grab:'',late:false,
+    // Slipped off is not ridden clean, even when the rider stays up.
+    clean:how!=='slip'&&landing!=='fall',angle:0,points,grab:'',late:false,
     name,axis:'flat',degrees:0,flips:0,switch:sw,landing,combo:how==='slip'?0:combo,
     multiplier:how==='slip'?1:min(values.comboMax,1+values.combo*((combo||1)-1)),scored:park,air:0,
     reason:how==='slip'?'balance':landing==='clean'?'':'balance',board,
