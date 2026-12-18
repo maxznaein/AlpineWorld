@@ -380,9 +380,17 @@ function record(c,mode=player.mode){
   const v=read(recordKey(c,mode,player))
   return typeof v==='number'&&v>0?v:0
 }
-function best(c,mode=player.mode){
+// What the home slide and the map show. Riding by hand with no time of its own
+// yet, the best set with steering assist (2.8's default) is shown, marked as such.
+function shown(c,mode=player.mode){
   const v=record(c,mode)
-  return v?(mode==='park'?ui.num(v)+' pts':elapsedText(v)):''
+  if(v||player.prefs.assist)return {v,assist:false}
+  const w=read(recordKey(c,mode,{...player,prefs:{...player.prefs,assist:true}}))
+  return typeof w==='number'&&w>0?{v:w,assist:true}:{v:0,assist:false}
+}
+function best(c,mode=player.mode){
+  const {v,assist}=shown(c,mode)
+  return v?(mode==='park'?ui.num(v)+' pts':elapsedText(v))+(assist?' · with assist':''):''
 }
 function setScreen(name){
   screen=name
@@ -407,7 +415,7 @@ function closeAll(){
   resetClock()
   redraw()
 }
-const medalOf=(c,mode=player.mode)=>medal(c.mode===mode?c:makeCourse(c.mountain,c.route,c.tuning,mode,c.day?.day),player.board,record(c,mode))
+const medalOf=(c,mode=player.mode)=>medal(c.mode===mode?c:makeCourse(c.mountain,c.route,c.tuning,mode,c.day?.day),player.board,shown(c,mode).v)
 // What the three home slides show (ui.home) and the Records panel behind the top bar (home.js).
 const homeInfo=()=>({slide:slideAt(),open:freeSkiOpen(),online:!!window.ALPINE_WORKSPACE,room:read('room','')||read('resort',''),book:career.book.id,saga:books.saga.view(),vento:books.vento.view(),tour:tour.view(),pass:pass.view()})
 function records(){
