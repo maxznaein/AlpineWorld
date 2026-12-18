@@ -71,16 +71,18 @@ function constraints(c,at){
 }
 
 test('every run in every mode gets a chairlift line that fits it',()=>{
-  const sides={free:[0,0]},spread=[],seen=new Set()
+  const sides={free:[0,0]},spread=[],seen=new Set(),peaks=mountains.map(()=>new Set())
   let park=0,easedCount=0
   for(let n=0;n<mountains.length;n++)for(let r=0;r<mountains[n].runs.length;r++)for(const mode of Object.keys(modes)){
     const c=makeCourse(n,r,{},mode),p=constraints(c,`${n}/${r} ${mode}`)
     if(p.eased)easedCount++
-    if(mode==='free'){sides.free[p.side>0?1:0]++;spread.push(p.from);seen.add(p.from+'|'+p.side)}
+    if(mode==='free'){sides.free[p.side>0?1:0]++;spread.push(p.from);seen.add(p.from+'|'+p.side);peaks[n].add(p.side)}
     if(mode==='park'&&p.side===legacy.side&&p.from===legacy.from&&p.spans===legacy.spans&&p.out===legacy.out)park++
   }
   // Both sides across the resort, and the extent spread down the runs.
   assert.ok(sides.free[0]>=12&&sides.free[1]>=12,String(sides.free))
+  // and on every mountain.
+  peaks.forEach((s,n)=>assert.equal(s.size,2,`${mountains[n].name} has its lifts all on one side`))
   assert.ok(Math.max(...spread)-Math.min(...spread)>600,String(spread))
   assert.ok(seen.size>=30,'lifts differ from run to run')
   // The park keeps the 2.9 line where it fits.

@@ -117,8 +117,10 @@ function plan(c,e){
     while(dam>a&&g(dam-10)<g(still)+.06)dam-=10
   }
   const higher=(s,d)=>seen(`h${s}|${d}`,()=>H(edge(s,d)+s*8,d)-H(edge(-s,d)-s*8,d))
-  // The run's own leaning, the same in every mode: a side and a place.
-  const lean=hash(c.seed*.731,1.7)<.5?-1:1,place=hash(c.seed*.317,4.1)
+  // The run's own leaning, the same in every mode: a side and a place. Run
+  // seeds step by 123 down a mountain's list (trails.js makeCourse), so
+  // the side it leans to alternates from one run to the next.
+  const lean=floor(c.seed/123)%2?-1:1,place=hash(c.seed*.317,4.1)
   const target=want==='dam'?dam-60:want==='runout'?steep:top+place*max(0,min(L*.5,1000)-top)
 
   // The towers of a candidate, pushed out where a straight span cuts the
