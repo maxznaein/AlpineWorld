@@ -254,6 +254,14 @@ export class World {
       hero.root.position.set(0,.002,0)
       hero.root.rotation.set(-.043,this.yaw,0,'XYZ')
       hero.pose(time,null,this.mode)
+      if(edit&&this.faceView){
+        // Anchor rotation to the actual helmet bone, including the board stance.
+        const point=hero.head.getWorldPosition(this.faceTarget??=vec())
+        const range=portrait?1.43:Math.max(.76,1.02/ar)
+        cam.position.set(point.x-(targetX-.5)*2*range*ar*half,
+          point.y+(targetY-.5)*2*range*half-.041,point.z+range)
+        cam.rotation.set(0,0,0)
+      }
     }else{
       hero.root.position.set(r.x,r.y+.012-.8*(r.sink||0),-r.d)
       hero.root.rotation.set(r.pitch,-r.yaw,r.bank,'YXZ')

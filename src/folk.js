@@ -10,7 +10,9 @@
 // the vertex shader rather than from more geometry or textures.
 import * as T from 'three'
 import {contact} from './solids.js'
-import {Parts,PI} from './mesh.js'
+import {figure,batch,person,flush} from './crowd-rig.js'
+import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js'
+import {PI} from './mesh.js'
 import {random,clamp,smooth,mix} from './trails.js'
 import {cable,dragLine,dragMaze,dragStep,operatorHut} from './chairlift.js'
 
@@ -86,72 +88,19 @@ export function folkMesh(parent,geo,{mat,depth},cap){
   return m
 }
 
-const skin='#d9a27f',dark='#1c1f24',lens='#2b3440',steel='#8f99a3'
-// Feet at the origin, facing +z, about 1.75 m tall standing.
-function headOn(b,x,y,z,lean=0){
-  b.add(new T.CylinderGeometry(.091,.067,.182,5).scale(.94,1,1.13),skin,x,y,z,lean)
-   .add(new T.IcosahedronGeometry(1,0).scale(.132,.112,.149),keys.helmet,x,y+.082,z-.01,lean)
-   .block('#36668a',x,y+.016,z+.092,.17,.069,.052,0,lean)
-}
-function arm(b,c,a,e,h,glove=dark){b.bar(c,.055,a,e,.05,4).bar(c,.048,e,h,.045,4).block(glove,h[0],h[1],h[2],.08,.09,.1)}
-export function skierFigure(){
-  const b=new Parts(),{jacket:J,pants:P,gear:G}=keys
-  for(const s of [-1,1]){
-    const x=s*.12
-    b.block(G,x,.015,.1,.085,.025,1.62).block(G,x,.045,.94,.085,.025,.14,0,-.5)
-     .block(dark,x,.1,0,.11,.17,.28)
-     .bar(P,.068,[x,.16,.02],[x*1.05,.52,.2],.075,5).bar(P,.08,[x*1.05,.52,.2],[s*.1,.88,-.02],.09,5)
-    arm(b,J,[s*.22,1.36,.12],[s*.29,1.13,.3],[s*.3,1,.45])
-    b.bar(steel,.011,[s*.3,1.02,.45],[s*.37,.04,-.2],.011,3)
-  }
-  b.block(P,0,.9,-.02,.34,.18,.22).block(J,0,1.15,.06,.42,.5,.27,0,.32)
-  headOn(b,0,1.5,.19,.2)
-  return b.geo()
-}
-// Sideways on the board: toes to +x, travelling to +z.
-export function boarderFigure(){
-  const b=new Parts(),{jacket:J,pants:P,gear:G}=keys
-  b.block(G,0,.02,0,.28,.03,1.48).block(G,0,.045,.76,.28,.03,.12,0,-.45).block(G,0,.045,-.76,.28,.03,.12,0,.45)
-  for(const s of [-1,1]){
-    const z=s*.24
-    b.block(dark,.02,.1,z,.28,.15,.13)
-     .bar(P,.07,[0,.16,z],[.15,.5,z*1.06],.078,5).bar(P,.082,[.15,.5,z*1.06],[0,.86,s*.1],.09,5)
-    arm(b,J,[0,1.36,s*.2],[.1,1.16,s*.43],[.12,1.02,s*.58])
-  }
-  b.block(P,0,.9,0,.22,.18,.34).block(J,.03,1.14,0,.27,.5,.42,0,0,0,-.18)
-  headOn(b,.06,1.49,.03)
-  return b.geo()
-}
-// Upright on foot: lifties, people waiting and anyone carrying skis (prop).
-export function walkerFigure(){
-  const b=new Parts(),{jacket:J,pants:P,prop:Q}=keys
-  for(const s of [-1,1]){
-    b.block(dark,s*.11,.08,.03,.12,.16,.28).bar(P,.082,[s*.11,.14,0],[s*.105,.9,0],.09,5)
-  }
-  arm(b,J,[-.23,1.42,0],[-.27,1.13,.04],[-.28,.88,.08])
-  // Right hand up on the skis over the shoulder.
-  arm(b,J,[.23,1.42,0],[.3,1.36,.2],[.24,1.55,.12])
-  b.block(P,0,.92,0,.34,.18,.22).block(J,0,1.19,0,.42,.56,.26)
-  headOn(b,0,1.6,0)
-  for(const x of [.18,.25])b.block(Q,x,1.6,.05,.08,.028,1.68,0,-.38)
-  return b.geo()
-}
-// Three seated passengers for a chair (left, middle, right, as in chair()),
-// each jacket keyed separately so one instance shows three people.
+export const skierFigure=()=>figure(0)
+export const boarderFigure=()=>figure(1)
+export const walkerFigure=()=>figure(2)
+// Compact preview for an unanimated chair outside the moving line.
 export function passengers(){
-  const b=new Parts(),{jacket:J,pants:P,gear:G,helmet:H,skin,dark,ski}=keys,lens=dark
-  for(const [x,c] of [[-.72,J],[.06,G],[.77,H]]){
-    b.block(P,x,-2.03,.02,.4,.13,.3).block(c,x,-1.73,-.1,.42,.52,.24)
-    b.block(skin,x,-1.33,-.05,.15,.18,.17).block(dark,x,-1.25,-.06,.2,.12,.22).block(lens,x,-1.31,.04,.16,.06,.04)
-    for(const s of [-1,1]){
-      const u=x+s*.12
-      b.bar(P,.075,[u,-2.02,.0],[u,-2.04,.45],.07,5).bar(P,.065,[u,-2.04,.45],[u,-2.38,.52],.06,5)
-       .block(dark,u,-2.4,.58,.11,.14,.26)
-       .block(ski,u,-2.49,.62,.085,.025,1.62,0,-.1)
-      arm(b,c,[x+s*.21,-1.55,-.08],[x+s*.25,-1.82,.08],[x+s*.15,-1.93,.32],dark)
-    }
-  }
-  return b.geo()
+  const seats=[-.72,.06,.77].map(x=>{
+    const g=figure(3).translate(x,-2.45,0)
+    g.deleteAttribute('joint')
+    return g
+  })
+  const all=mergeGeometries(seats)
+  seats.forEach(g=>g.dispose())
+  return all
 }
 
 // ---- where everyone is: pure functions of course and time ----
@@ -185,7 +134,7 @@ export function folkPlan(c,closed=!!c.m.dark){
     // small pupils following in the same tracks.
     if(c.route===0||c.route===4){
       const school={side:rng()<.5?-1:1,af:.1,band:.7,wave:17,v:3.2,ride:170,rest:14,d0:rng()*span,phase:0}
-      for(let m=0;m<6;m++)list.push({type:'cruise',pose:'ski',tier:m<3?0:1,...school,back:2.1*m,edge:.9-.045*m,
+      for(let m=0;m<6;m++)list.push({type:'cruise',pose:'ski',tier:m<3?0:1,...school,lag:m*.65625,back:2.1*m,edge:.9-.045*m,
         look:m?[kids[m%7],Math.floor(rng()*10),pantsOf[m%6],15]:[SCHOOL,9,12,15],scale:m?.62:1})
     }
   }
@@ -249,7 +198,7 @@ const inside=(zones,x,d)=>zones.some(z=>Math.hypot(x-z.x,d-z.d)<z.r)
 // that, while a run is on, they go by the run clock, as the rider meets
 // them). The drag-lift queue keeps to the hangers' clock.
 export function place(plan,a,t,c,o={}){
-  o.show=true;o.roll=0;o.s=a.scale||1;o.y=undefined
+  o.show=true;o.roll=0;o.speed=0;o.s=a.scale||1;o.y=undefined
   if(a.type==='cruise'||a.type==='stroll')t+=plan.shift||0
   if(a.type==='cruise'){
     const top=24,span=c.length-18-top,rv=a.ride/a.v,cycle=rv+a.rest,n=Math.floor(t/cycle),r=t-n*cycle
@@ -262,7 +211,7 @@ export function place(plan,a,t,c,o={}){
       return c.center(q)+a.side*c.half(q)*(mix(a.band,a.edge,k)+a.af*w)
     }
     const x=at(d),dx=at(d+.6)-x,speed=r>=rv?0:a.v*Math.min(1,u/.12,(1-u)/.12+.05)
-    o.x=x;o.d=d
+    o.speed=Math.min(1,speed/4);o.x=x;o.d=d
     const travel=Math.atan2(dx,-.6)
     // Stopped: turned half toward the piste, chatting.
     const rest=a.side>0?-PI/2-.5:PI/2+.5
@@ -278,7 +227,7 @@ export function place(plan,a,t,c,o={}){
     // There and back with a pause at each end.
     const L=Math.hypot(a.b[0]-a.a[0],a.b[1]-a.a[1]),leg=L/a.v,cycle=2*leg+6,r=t%cycle
     const q=r<leg?r/leg:r<leg+3?1:r<2*leg+3?1-(r-leg-3)/leg:0
-    o.x=mix(a.a[0],a.b[0],q);o.d=mix(a.a[1],a.b[1],q)
+    o.speed=r<leg||r>=leg+3&&r<2*leg+3?1:0;o.x=mix(a.a[0],a.b[0],q);o.d=mix(a.a[1],a.b[1],q)
     const dir=r<leg+3?1:-1
     o.yaw=Math.atan2(dir*(a.b[0]-a.a[0]),-dir*(a.b[1]-a.a[1]))
   }else if(a.type==='queue'){
@@ -384,9 +333,8 @@ export class Crowd{
     parent.add(this.root)
     this.c=c
     this.plan=folkPlan(c)
-    this.mats=folkMaterials()
-    const build=[skierFigure,boarderFigure,walkerFigure]
-    this.meshes=poses.map((p,i)=>folkMesh(this.root,build[i](),this.mats,caps[2][i]))
+    this.time=0
+    this.meshes=Array.from({length:6},(_,i)=>batch(this.root,i%3,i>=3,caps[2][i%3],palette))
     this.o=new T.Object3D()
     this.ball=new T.Sphere(undefined,2.5)
     this.mats4=[]
@@ -403,6 +351,7 @@ export class Crowd{
   // `riders` are extra people placed by the lifts this frame: [{x,y,d,yaw,pitch,roll,s,look,pose}].
   // `scene` is the layout of a story scene being filmed (cutscene.js), or null.
   update(t,d,riders=[],scene=null){
+    this.time=t
     const c=this.c,{list}=this.plan,near=this.near,level=this.level,o=this.o
     if(scene!==this.scene){this.scene=scene;this.zones=scene?sceneZones(scene):null}
     const zones=this.zones
@@ -416,6 +365,7 @@ export class Crowd{
       // Further behind the viewer counts more than ahead: the camera looks downhill.
       const k=q.d>=d?q.d-d:(d-q.d)*1.6
       if(k>260)continue
+      q.phase=t*(a.type==='stroll'?4.48:a.type==='cruise'?2.42:1.62)+(a.lag!=null?-2.42*a.lag:list.indexOf(a)*4.13)
       q.build=a.type==='cruise'||a.type==='queue'||a.type==='stroll'?Math.sin(list.indexOf(a)*78.233+4):0
       q.k=k;q.pose=a.pose;q.look=a.look
       near.push(q)
@@ -445,19 +395,19 @@ export class Crowd{
   // Up to the cap of each pose, nearest first, of those the camera sees.
   draw(seen){
     const n=[0,0,0],cap=caps[this.level]
+    for(const m of this.meshes)m.count=0
+    let budget=[3,7,12][this.level]
     for(const q of this.near){
-      const p=q.p,m=this.meshes[p]
+      const p=q.p
       if(n[p]>=cap[p])continue
       if(seen){this.ball.center.copy(q.at);if(!seen.intersectsSphere(this.ball))continue}
-      m.setMatrixAt(n[p],q.m)
-      m.geometry.attributes.look.array.set(q.look,n[p]*4)
+      const distance=this.eye?this.eye.distanceTo(q.at):q.k
+      const detailed=budget>0&&distance<[14,29,44][this.level]
+      if(detailed)budget--
+      person(this.meshes[p+(detailed?3:0)],q.m,q.look,q.phase??this.time,q.speed||0,q.roll||0,q.s<.8?1:0)
       n[p]++
     }
-    this.meshes.forEach((m,p)=>{
-      m.count=n[p]
-      m.instanceMatrix.needsUpdate=true
-      m.geometry.attributes.look.needsUpdate=true
-    })
+    flush(this.meshes)
     this.drawn=n
   }
 }

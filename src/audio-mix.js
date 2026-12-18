@@ -45,13 +45,18 @@ export function ride(r,{action=true,wind=null,temp=0,cut=false}={},out={}){
   const slip=live?clamp(max(num(r.slip),abs(num(r.skid))*.9,num(r.brake)*.8)):0
   const carve=live?clamp(num(r.carve)):0,tuck=live?clamp(num(r.tuck)):0,down=live?clamp(num(r.down)):0
   const rough=live?clamp(num(r.rough)):0,press=live?clamp(num(r.press)):0
+  // A wind slab breaks up under the loaded edge. Once a ski has compacted
+  // that line it has fewer brittle grains left. Wet snow damps the crackle.
+  const crust=live?clamp(num(r.crust))*(1-s.slush)*(1-s.ice)*(1-.8*clamp(num(r.packed))):0
+  const crunch=crust*(.23+.42*press+.35*load)
   // Corduroy: a soft hiss that climbs in pitch and level with speed.
   out.hiss=[on*.13*sqrt(s.groomed)*pow(v,.8)*(1+.6*rough)*(1-.45*slip),1300+2900*v]
   // The tearing note of a clean carve, from edge angle and the load on it.
   const tear=edge*(1-.75*slip)*(.55+.45*load)*(.6+.4*carve)
-  out.carve=[on*.17*tear*pow(v,.7)*(1-.65*s.powder)*(1-.7*s.ice)*(1-.4*s.slush),650+700*edge+900*v]
+  out.carve=[on*.17*tear*pow(v,.7)*(1-.65*s.powder)*(1-.7*s.ice)*(1-.4*s.slush),650+700*edge+900*v+460*crunch]
   // Skid, side slip and hockey stop: a broad rough scrape.
-  out.scrape=[on*.2*slip*pow(v,.6)*(1-.6*s.powder)*(1-.5*s.slush)*(1-.3*s.ice),700+1600*v+400*load]
+  const skid=.2*slip*(1-.6*s.powder)*(1-.5*s.slush)*(1-.3*s.ice)
+  out.scrape=[on*(skid+.082*crunch)*pow(v,.6),700+1600*v+400*load+780*crunch]
   // Ice: a loud bright rasp that chatters (the chatter rate is out.chatter).
   out.ice=[on*s.ice*(.14+.2*slip+.12*edge)*pow(v,.65),2500+2500*v]
   // Deep snow is muffled; sliding on the hip after a fall is too.
@@ -60,10 +65,17 @@ export function ride(r,{action=true,wind=null,temp=0,cut=false}={},out={}){
   out.slush=[on*.2*sqrt(s.slush)*pow(v,.7)*(.55+.45*max(slip,carve)),480+520*v]
   // Properly cold snow squeaks under a slow, pressed edge.
   const cold=clamp((-num(temp)-8.5)/4)
-  out.squeak=[on*cold*(.05*carve+.035*press)*(1-s.ice)*clamp(1.4-v*1.5),1900+500*carve]
+  out.squeak=[on*cold*(.05*carve+.035*press)*(1-s.ice-s.slush)*clamp(1.4-v*1.5)*clamp(v*24),1900+500*carve]
   // Air past the helmet: grows with speed, lower and fuller in a tuck, and
   // carries on in the air when the snow sounds stop.
-  out.wind=[live?.01+.3*v*v*(1+.35*tuck):.01,150+400*v-50*tuck]
+  // Relative airspeed, using the same unit wind vector as the drifting snow.
+  // Downhill is -Z. A crosswind still rushes past a rider matching its speed.
+  let rush=v
+  if(live&&wind&&Number.isFinite(wind.x)&&Number.isFinite(wind.z)){
+    const yaw=num(r.yaw),speed=max(0,num(r.speed)),flow=max(0,num(wind.speed))
+    rush=clamp(Math.hypot(speed*sin(yaw)-wind.x*flow,-speed*cos(yaw)-wind.z*flow)/30)
+  }
+  out.wind=[live?.01+.3*rush*rush*(1+.35*tuck):.01,150+400*rush-50*tuck]
   // The mountain's own wind, rising and falling with the gust that moves the trees.
   const gust=wind?clamp(num(wind.gust)):0,blow=wind?clamp(num(wind.speed)/16):0
   out.gale=cut?[.045,230]:[blow*blow*(.1+.3*gust)*(1-.45*v)*(action?1:.3),170+260*blow+90*gust]

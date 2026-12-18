@@ -75,15 +75,10 @@ export function hitSolids(r,c,dt,emit,tumble){
   const all=c.solids
   let touch=-1
   r.touchT=max(0,(r.touchT||0)-dt)
-  // Shut in and stopped (a net jumped, a pocket between two nets, between a
-  // tree and the bank): after two seconds the rider ducks under the netting
-  // for a second and a half on the way out toward the piste, and if even
-  // that will not do, pushes through, round the trees' piste side (straight
-  // through the branches only when that failed too).
-  const through=(r.through=max(0,(r.through||0)-dt))>0,duck=(r.duck=max(0,(r.duck||0)-dt))>0,out=through||duck
   const hint=sign(c.center(r.d)-r.x)||1
   if(r.sx==null){r.sx=r.x;r.sd=r.d}
-  if(through)nudge(r,hint*.9*dt,0)
+  // Side-step before solving contacts so even the escape obeys every obstacle.
+  if(r.stuck>1.5)nudge(r,hint*.22*dt,-.22*dt)
   if(all?.length){
     const lo=r.d-all.reach-body,hi=r.d+all.reach+body
     let i=min(r.solid|0,all.length)
@@ -92,15 +87,7 @@ export function hitSolids(r,c,dt,emit,tumble){
     r.solid=i
     for(let j=i;j<all.length&&all[j].d<=hi;j++){
       const o=all[j]
-      if(r.y>o.top||out&&o.kind==='net')continue
-      if(through&&o.kind==='tree'){
-        // Slim, between the trunks and under the boughs; straight through
-        // them only if that already failed once.
-        if(r.forced>1)continue
-        const k=contact(o,r.x,r.d,.1)
-        if(k)round(r,k,hint,dt)
-        continue
-      }
+      if(r.y>o.top)continue
       let k=contact(o,r.x,r.d)
       if(k&&beyond(c,r.x+k.nx*k.pen,r.d+k.nd*k.pen))k=within(c,o,r.x,r.d)||k
       if(k&&meet(r,c,o,k,j,emit,tumble))touch=j
@@ -114,30 +101,31 @@ export function hitSolids(r,c,dt,emit,tumble){
     if(k&&meet(r,c,{kind:'person'},k,-2-p.i,emit,tumble))touch=-2-p.i
   }
   r.touch=touch
-  // Pinned: in touch (or ducking) within the last half second and under a
-  // quarter metre on from where the rider was half a second ago, however
-  // they shake against it (a per-tick test misses a rider traded to and fro
-  // between two props, or the bank). Then side-step up and in toward the
-  // piste; pushed off whatever is in the way, that walks round its uphill
-  // side. The duck is a set time, not "while pinned": with the nets hidden
-  // the rider is no longer in touch, and a test on touch alone would bring
-  // them straight back. The escape's own steps are not progress.
-  r.touched=touch!==-1||out?.5:max(0,(r.touched||0)-dt)
+  // A genuinely stuck rider is returned to a clear, uphill point on the run.
+  r.touched=touch!==-1?.5:max(0,(r.touched||0)-dt)
   if((r.sT=(r.sT||0)+dt)>=.5){
     r.pinned=r.touched>0&&r.contact&&hypot(r.x-r.sx,r.d-r.sd)<.25
     r.sx=r.x;r.sd=r.d;r.sT=0
   }
   if(r.pinned&&r.touched>0){
     r.stuck=(r.stuck||0)+dt
-    if(r.stuck>4){r.stuck=0;r.duck=0;r.through=1.5;r.forced=(r.forced||0)+1}
-    else if(r.stuck>1.5){
-      if(r.stuck>2&&!duck&&!through)r.duck=1.5
-      nudge(r,hint*.8*dt,-.4*dt)
+    if(r.stuck>3&&!r.down){
+      for(let back=2;back<=18;back+=2){
+        const d=max(0,r.d-back),x=c.center(d)
+        if(all?.some(o=>abs(o.d-d)<o.R+1&&contact(o,x,d,.9)))continue
+        if(c.trees?.some(o=>hypot(o.x-x,o.d-d)<o.r+1))continue
+        if(c.people?.(d-2,d+2,r.time)?.some(p=>hypot(p.x-x,p.d-d)<1.4))continue
+        r.x=r.sx=x;r.d=r.sd=d;r.y=r.ground=c.heightAt(x,d)
+        r.speed=0;r.yaw=c.direction(d);r.touched=r.stuck=r.sT=0;r.pinned=false
+        r.touch=-1;r.forced=(r.forced||0)+1
+        emit('reposition')
+        break
+      }
     }
   }else{
     r.stuck=max(0,(r.stuck||0)-(r.speed>3?1:.25)*dt)
     // Got away: the next pin starts again from a side-step.
-    if(!r.stuck&&!out)r.forced=0
+    if(!r.stuck)r.forced=0
   }
 }
 // The escape's own steps, kept out of the pinned test.
@@ -156,14 +144,6 @@ function within(c,o,x,d){
   }
   return null
 }
-// Through-phase against a trunk: out of it and on round it, the way that
-// leads to the piste (uphill when it is square across).
-function round(r,{nx,nd,pen},hint,dt){
-  r.x+=nx*pen;r.d+=nd*pen;r.speed=min(r.speed,1)
-  let ux=-nd,ud=nx
-  if(abs(ux)>.2?ux*hint<0:ud>0){ux=-ux;ud=-ud}
-  nudge(r,ux*.9*dt,ud*.9*dt)
-}
 function meet(r,c,o,{nx,nd,pen},id,emit,tumble){
   const fresh=id!==r.touch,kind=o.kind,down=r.down>0,hint=sign(c.center(r.d)-r.x)
   const say=(name,v)=>{if(fresh&&r.touchT<=0){r.touchT=.45;emit(name,v)}}
@@ -174,8 +154,12 @@ function meet(r,c,o,{nx,nd,pen},id,emit,tumble){
   }
   r.x+=nx*pen;r.d+=nd*pen
   const vx=sin(r.yaw)*r.speed,vd=cos(r.yaw)*r.speed,vn=vx*nx+vd*nd
-  // Someone standing or skiing: both stumble, nobody is hurt.
+  // Slow brushes stagger. A direct high-speed collision brings the rider down.
   if(kind==='person'){
+    if(!down&&-vn>8){
+      say('person')
+      return crash(r,hint,o,-vn,nx,nd,vx-vn*nx,vd-vn*nd,emit,tumble)
+    }
     if(vn<0)slide(r,vx-vn*nx,vd-vn*nd,0,nx,nd,hint,-vn*.2)
     if(fresh&&!down){r.speed*=.7;r.wobble=max(r.wobble,.75);say('person')}
     return true

@@ -4,10 +4,11 @@ export const seat=window.frameElement?.alpineSeat
 export function openPair(player){
   const box=document.createElement('div')
   box.id='pair'
-  const source='<!doctype html><html>'+document.head.outerHTML+'<body>'+window.alpineShell+Array.from(document.body.querySelectorAll(':scope > script'),s=>s.outerHTML).join('')+'</body></html>'
+  const source='<!doctype html><html>'+document.head.outerHTML+'<body>'+window.alpineShell+Array.from(document.body.querySelectorAll(':scope > script'),s=>s.textContent.startsWith("window.ALPINE_ASSETS=")?"<script>window.ALPINE_ASSETS=window.frameElement.alpineSeat.assets</script>":s.outerHTML).join('')+'</body></html>'
   const seats=[{},{}],abort=new AbortController()
   function exit(){
     abort.abort()
+    both('release')
     box.remove()
     window.focus()
   }
@@ -30,7 +31,7 @@ export function openPair(player){
   seats.forEach((s,i)=>{
     const f=document.createElement('iframe')
     f.title='Rider '+(i+1)
-    f.alpineSeat=Object.assign(s,{i,send,exit,other:seats[1-i],player:JSON.parse(JSON.stringify(player)),ready(){
+    f.alpineSeat=Object.assign(s,{i,send,exit,assets:window.ALPINE_ASSETS,other:seats[1-i],player:JSON.parse(JSON.stringify(player)),ready(){
       if(seats.every(v=>v.start)){
         box.querySelector('button').disabled=false
         both('start')

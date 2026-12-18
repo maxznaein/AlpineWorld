@@ -1,4 +1,5 @@
 import './compat.js'
+import {exportGame,importGame} from './backup.js'
 import {Session,roomForm,lobby,standings,invitation,inviteCode} from './network.js'
 import {decodeState,startOffset} from './race-protocol.js'
 import {roles,checkpoint,liveTask,goal} from './resort.js'
@@ -42,7 +43,8 @@ const view=$('#view'),pop=$('#pop'),loading=$('#loading'),canvas=$('#game'),noti
 const player=seat?.player??loadPlayer(),prefs=player.prefs,project=new Project(),sound=new MountainSound(prefs.sound)
 if(seat){
   if(seat.i)player.board=!player.board
-  Object.assign(prefs,{localSeat:seat.i+1,auto:false,quality:'eco',learn:false,ghost:false,tilt:false})
+  if(!prefs.auto)prefs.rung=prefs.quality==='eco'?4:2
+  Object.assign(prefs,{localSeat:seat.i+1,auto:true,quality:prefs.rung>=4?'eco':'medium',learn:false,ghost:false,tilt:false})
   player.mode='free'
 }
 sound.volume=prefs.volume
@@ -58,8 +60,8 @@ let career=books.saga
 const film=new Film()
 const thump=(name,value)=>sound.event(name,value)
 // Automatic graphics starts where it settled last time, or from a guess at the device.
-const autoRung=()=>firstRung({touch:touchy(),saved:prefs.rung})
-const governor=createGovernor(prefs.auto?{start:autoRung(),best:1}:{start:rungOf[prefs.quality],best:rungOf[prefs.quality]})
+const autoRung=()=>seat?(seat.player.prefs.rung>=4?4:2):firstRung({touch:touchy(),saved:prefs.rung})
+const governor=createGovernor(prefs.auto?{start:autoRung(),best:seat?autoRung():1}:{start:rungOf[prefs.quality],best:rungOf[prefs.quality]})
 const technique=createTechnique({getItem:key=>localStorage.getItem(key),setItem:(key,value)=>localStorage.setItem(key,value)})
 const pass=createPass({getItem:key=>localStorage.getItem(key),setItem:(key,value)=>localStorage.setItem(key,value)},mountains)
 let chapter=null,outcome=null,landings=0,liftNext='restart'
@@ -509,9 +511,9 @@ function mapView(fresh=true){
   }
 }
 function gear(fresh=true){
-  if(fresh){setScreen('edit');world.view('edit')}
+  if(fresh){world.faceView=false;setScreen('edit');world.view('edit')}
   const offset=$('.palettes')?.scrollTop||0
-  view.innerHTML=ui.editor(player.board,look())
+  view.innerHTML=ui.editor(player.board,look(),world.faceView)
   $('.palettes').scrollTop=offset
   draggable($('#turn'),dx=>{world.angle+=dx*.016;redraw()})
   redraw()
@@ -570,6 +572,7 @@ function event(name,value){
   if(name==='field')message(value+' / '+course.moguls.bands.length+' mogul fields','good')
   if(name==='bank')message('Deep snow','',.72)
   if(name==='work')message(value.text,value.level,value.seconds)
+  if(name==='reposition')message('Back on the piste · Clear of obstacles','',2)
   if(name==='tree')message('Tree!','bad',1.1)
   if(name==='trap')message('Speed trap   '+Math.round(value*3.6)+' km/h','good',1.6)
   if(name==='fall')message(rider.ice>.4?'Lost the edge on ice':'Down','bad',1.1)
@@ -799,6 +802,11 @@ function action(str){
   const [key,a,b]=str.split(':')
   if(key==='pair'){if(!$('#pair'))openPair(player);return}
   if(seat&&['quit','back'].includes(key)){seat.exit();return}
+  if(!seat&&key==='export-game'){
+    try{save();exportGame()}catch{toast('Browser storage is unavailable.')}
+    return
+  }
+  if(!seat&&key==='import-game'){importGame(toast);return}
   if(key==='snapshot'){takePhoto();return}
   if(key==='reload'){location.reload();return}
   if(busy)return
@@ -864,6 +872,7 @@ function action(str){
     case 'close':close();break
     case 'end-map':case 'map':leaveCareer();mapView();break
     case 'edit':gear();break
+    case 'portrait':world.faceView=!world.faceView;gear(false);break
     case 'quit':case 'back':leaveCareer();menu();break
     case 'sport':
       if(player.board!==!!+a){
@@ -895,7 +904,8 @@ function action(str){
     case 'cam':prefs.camera=a;syncSettings();save();refreshChoices();break
     case 'quality':
       prefs.auto=a==='auto'
-      if(prefs.auto)governor.set(autoRung(),1)
+      if(seat){prefs.quality=a;prefs.auto=true;governor.set(a==='eco'?4:2,a==='eco'?4:2)}
+      else if(prefs.auto)governor.set(autoRung(),1)
       else{prefs.quality=a;governor.set(rungOf[a],rungOf[a])}
       syncSettings();save();refreshChoices();break
   }
@@ -1005,7 +1015,12 @@ async function boot(){
     await project.sync()
     await menu()
     if(seat){
-      Object.assign(seat,{win:window,pause,start(){
+      Object.assign(seat,{win:window,pause,release(){
+        runAbort?.abort()
+        sound.ctx?.close()
+        world.renderer.dispose()
+        world.renderer.forceContextLoss()
+      },start(){
         seat.done=seat.results=false
         start()
       }})

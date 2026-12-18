@@ -4,6 +4,7 @@ import {clamp,mix,smooth} from './trails.js'
 import {read,feet,towBar,towGrip} from './stance.js'
 
 export const colors={
+  skin:[['Sand','#d9a27f'],['Pearl','#f2c7ae'],['Honey','#c58554'],['Umber','#965b3b'],['Walnut','#713f2b'],['Espresso','#502d24']],
   jacket:[['Ember','#ff5016'],['Glacier','#209cde'],['Patrol','#ee2440'],['Spruce','#037567'],['Citron','#c3ed19'],['Aubergine','#763ebc'],['Chalk','#eeeae7'],['Carbon','#243040']],
   pants:[['Ink','#19263b'],['Copper','#c55822'],['Bark','#84684c'],['Ice','#d0dfec'],['Skylight','#1e65a1'],['Berry','#972345']],
   helmet:[['Carbon','#1c2634'],['Chalk','#f2f5f3'],['Fiery','#fe4816'],['Ocean','#006cb1'],['Volt','#e4fb2e'],['Rose','#ed6997']],
@@ -11,8 +12,8 @@ export const colors={
   deck:[['Lime','#d2fd13'],['Poppy','#ff3a11'],['Arctic','#24dbea'],['Gold','#ffab00'],['Violet','#8668fc'],['Bone','#faf7ed']],
   pack:[['Midnight','#203141'],['Rescue','#d93621'],['Khaki','#6a674b'],['Bluebird','#1372a1'],['Pollen','#f5af15'],['No pack','#ffffff']]
 }
-export const defaultSkier={jacket:0,pants:0,helmet:0,goggles:0,deck:0,pack:0}
-export const defaultBoard={jacket:1,pants:1,helmet:1,goggles:2,deck:2,pack:3}
+export const defaultSkier={skin:0,jacket:0,pants:0,helmet:0,goggles:0,deck:0,pack:0}
+export const defaultBoard={skin:0,jacket:1,pants:1,helmet:1,goggles:2,deck:2,pack:3}
 // The whole figure is one skinned mesh inside this budget, the lens and the skis or board on top.
 export const budget={triangles:24000,calls:10,lite:8000}
 const dark='#101925',black='#090f1a',slate='#364457',gray='#677286',ivory='#e9f1ed',silver='#b9c7d2',citron='#d7fb3b',skin='#d9a27f',lip='#a35a4c'
@@ -261,6 +262,7 @@ function shield(w,h,z,n=16,jmax=4){
 }
 const lensShape=fine=>shield(.103,.039,.109,fine?16:8,fine?4:2)
 function makeHead(b,c,fine) {
+  const skin=c.skin,flush=tint(skin,.79)
   const n=fine?20:10,helmet=c.helmet,bone=b.bone
   // A neck gaiter up to the jaw, then the face that shows under the goggles.
   b.on(bone,0).add(loft([[-.2,.05,.054,.04],[-.13,.055,.06,.022],[-.1,.061,.069,.006],[-.094,.05,.06,.004]],n),dark)
@@ -268,12 +270,20 @@ function makeHead(b,c,fine) {
    .oval(skin,0,-.028,-.099,.016,.028,.021,-.3,0,0,fine?8:6)
    .block(lip,0,-.066,-.0915,.026,.004,.006)
   // Double rolled fleece follows the chin and lifts towards the ears.
-  b.on(bone,0).add(dye(loft([[-.129,.061,.068,.012],[-.101,.076,.086],[-.077,.083,.096],[-.061,.082,.101],[-.056,.08,.099]],fine?14:8,
+  b.on(bone,.073).add(dye(loft([[-.129,.061,.068,.012],[-.101,.076,.086],[-.077,.083,.096],[-.061,.082,.101],[-.056,.08,.099]],fine?14:8,
     (v,i,a)=>{v.y+=.016*Math.abs(cos(a))*i/4;return v}),(col,x,y)=>col.set(y<-.086?dark:slate)),null)
   if(fine){
     for(const s of [-1,1]){
       b.on(bone,.23).oval(skin,s*.011,-.042,-.104,.009,.008,.009,0,0,0,6)
       b.on(bone,0).block(gray,s*.114,.011,.044,.007,.031,.009,0,0,s*.24)
+    }
+    const hair=['#43281d','#885934','#301e17','#251916'][colors.skin.findIndex(x=>x[1]===skin)%4]||dark
+    for(const s of [-1,1]){
+      b.on(bone,.24).oval(skin,s*.079,-.054,.003,.014,.027,.019,0,0,0,6)
+        .oval(flush,s*.09,-.056,.003,.005,.014,.01,0,0,0,5)
+        .oval(flush,s*.009,-.047,-.111,.005,.003,.005,0,0,0,5)
+        .oval(tint(skin,.93),s*.039,-.044,-.081,.024,.014,.01,0,-.4*s,0,6)
+      b.on(bone,0).add(loft([[-.096,.011,.014,.048,s*.053],[-.069,.029,.039,.042,s*.055],[-.041,.028,.045,.042,s*.061]],7),hair)
     }
     b.line(dark,.0025,[-.055,-.059,-.074],[0,-.066,-.101],[.055,-.059,-.074])
   }
@@ -296,7 +306,7 @@ function makeHead(b,c,fine) {
   if(!fine)return
   b.on(bone,1).block(c.deck,0,.012,.143,.03,.026,.008).block(ivory,0,.076,.137,.04,.007,.006,0,-.26)
   for(const s of [-1,1]){
-    for(const j of [0,1])b.block(black,s*.036,.118-.02*j,-.062-.03*j,.014,.004,.026,0,-.42-.3*j,0,-s*.3)
+    for(const j of [0,1])b.block(black,s*.036,.111-.022*j,-.062-.03*j,.014,.005,.026,0,-.42-.3*j,0,-s*.3)
     b.block(c.goggles,s*.113,.012,-.03,.006,.022,.03,0,0,-s*.3)
   }
   b.on(bone,.2).line(black,.0045,[.086,-.06,.01],[.066,-.098,-.02],[0,-.114,-.04],[-.066,-.098,-.02],[-.086,-.06,.01])
@@ -322,6 +332,11 @@ function lensMaterial(env,color){
         vec3 base=mix(mix(tint,.62*tint+.21,U.y),m.rgb*tint*1.65+vec3(.014,.012,.02),.82*m.a);
         base+=.28*pow(1.-abs(dot(normalize(N),normalize(V))),2.);
         base+=vec3(1.,.93,.87)*pow(max(0.,dot(r,normalize(vec3(-.42,.46,.84)))),94.);
+        // The inner lens stays clear. Crystals gather along the cold lower rim.
+        float ice=fract(sin(dot(floor(U*vec2(189.,82.)),vec2(28.37,73.11)))*1739.91);
+        float rim=min(min(U.x,1.-U.x)*2.1,min(U.y,(1.-U.y)*1.9));
+        float frost=(1.-smoothstep(.0,.085,rim))*(.19+.64*smoothstep(.58,.96,ice));
+        base=mix(base,vec3(.76,.89,.98),frost);
         gl_FragColor=vec4(base,1.);
         #include <colorspace_fragment>
       }`
@@ -405,6 +420,11 @@ function suit(){
       float line=1.-smoothstep(.00,.093,min(ring.x,ring.y));
       float gap=(1.-smoothstep(.0023,.0065,length(fwidth(p))))*(1.-smoothstep(.0,.25,vGloss));
       float pile=fract(sin(dot(floor(p*357.),vec2(11.231,7.845)))*5248.123);
+      // The buff has its own textile gloss. Breath freezes near its top edge.
+      if(abs(vGloss-.073)<.0005){
+        float edge=smoothstep(-.091,-.058,vTextile.y)*smoothstep(.054,.09,-vTextile.z);
+        diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.62,.74,.88),edge*(.075+.43*smoothstep(.79,.99,pile)));
+      }
       diffuseColor.rgb*=1.+gap*((pile-.50)*.104-.084*line);
     `).replace('#include <roughnessmap_fragment>',`
       #include <roughnessmap_fragment>
@@ -489,7 +509,7 @@ export class Rider {
     // Riders further down the hill are drawn from a lighter copy of the figure.
     figure.onBeforeRender=(renderer,scene,cam)=>{
       const e=figure.matrixWorld.elements,f=cam.matrixWorld.elements
-      this.use(this.detail>0&&Math.hypot(f[12]-e[12],f[13]-e[13],f[14]-e[14])<(this.fine?17:13))
+      this.use(Math.hypot(f[12]-e[12],f[13]-e[13],f[14]-e[14])<(this.detail===0?10:this.detail===1?32:46)+(this.fine?5:0))
     }
     this.lens=put(this.head,lensShape(true),lensMaterial(env,color.goggles))
     this.lens.castShadow=false
