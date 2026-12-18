@@ -1026,6 +1026,11 @@ kbd{white-space:nowrap}
 @media (max-width:590px) and (max-aspect-ratio:89/100){
  .hud-route{font-size:13.5px;max-width:52vw}
  .run-card{top:var(--top);min-height:96px;max-width:calc(100% - var(--left) - var(--right) - 25vw - 34px);background:#091f36}
+ .run-card strong{font-size:clamp(18px,6.4vw,26px);overflow-wrap:anywhere}
+ .run-card small{font-size:11.5px}
+}
+@media (min-aspect-ratio:89/100) and (max-height:392px){
+ .run-card{top:calc(var(--top) + 6.4em);max-width:calc(50vw - var(--left) - 130px)}
 }
 /* Frosted glass is blurred again for every frame of a moving picture, and a tablet cannot afford it. None while riding or on a lift, on any device; none anywhere on a touch screen or once automatic graphics has stepped down (html.plain, set in main.js). A little more ink in the background does the same job. */
 .play .timing,.play .speed,.play .steer-pad,.play .held-key,.play .round,.play .glass,.play .switch,.gate,.lift-skip,.boarding,.boarding *{backdrop-filter:none;-webkit-backdrop-filter:none}

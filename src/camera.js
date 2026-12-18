@@ -40,7 +40,7 @@ function dodge(trees,x,d,room=.9,sides=null){
 }
 // How much of the slope's pitch each view cancels. All of it made a black
 // run look no steeper than a blue one.
-export const slope={eyes:.8,chase:.85,lift:.2}
+export const slope={eyes:.8,chase:.85,lift:0}
 export function chase(s,r,c,aspect,dt){
   const v=s.shot??={x:0,y:0,z:0,pitch:0,yaw:0,roll:0,fov:55}
   // A new run, a restart, a move to another place or another view: nothing
@@ -112,7 +112,7 @@ export function chase(s,r,c,aspect,dt){
     const dir=atan((y-glide(s,m,'seenY',r.y,rate,dt)-.90)/reach)-(portrait?.105:.111)
     // Look a little ahead of the rider into the turn.
     const lead=s.calm?0:clamp(.25*(r.yaw-a),-.09,.09)
-    // and looks a little further out than the slope line, more so the steeper it is.
+    // (slope.lift can raise the aim on steeps; at 0 the skis stay clear of the speed dial on phones.)
     v.pitch=-dir+slope.lift*tilt+.003*rough*sin(t*6.7+2)
     v.yaw=-atan2(r.x-x,r.d+z)-lead
     v.roll=-lean*.04+.0025*rough*sin(t*5.1)

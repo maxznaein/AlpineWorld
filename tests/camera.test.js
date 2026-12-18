@@ -229,6 +229,14 @@ test('a steep run looks steep: neither view cancels the whole pitch, and the rid
       const y=upward(v,r.x,r.y+.9,r.d)
       assert.ok(y>-.75&&y<.6,`${c.m.name} ${c.name} ${mode} rider at ${y.toFixed(2)} up the screen at ${r.d.toFixed(0)} m`)
     }
+    // The skis sit no lower in the chase picture than in 2.8, when the view cancelled the
+    // whole pitch: lower and they slip behind the speed dial in a phone's bottom corner.
+    const lowest=()=>Math.min(...play(tape,c,camera('follow')).filter(q=>q.r.time>1&&q.r.contact).map(({v,r})=>upward(v,r.x,r.y+.05,r.d)))
+    const was=JSON.stringify(slope),now=lowest()
+    Object.assign(slope,{eyes:1,chase:1,lift:0})
+    const old=lowest()
+    Object.assign(slope,JSON.parse(was))
+    assert.ok(now>old-.04,`${c.m.name} ${c.name} ${mode} skis down to ${now.toFixed(3)} up the screen, ${old.toFixed(3)} in 2.8`)
     for(const {v,r} of play(tape,c,camera('eyes')).filter(q=>q.r.time>1&&q.r.contact)){
       const d=r.d+12,y=upward(v,c.center(d),c.heightAt(c.center(d),d),d)
       assert.ok(y>-.9&&y<.8,`${c.m.name} ${c.name} ${mode} helmet sees the snow 12 m ahead at ${y.toFixed(2)}`)
