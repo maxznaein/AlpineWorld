@@ -9,7 +9,7 @@ import {modes} from './config.js'
 import {elapsedText} from './physics.js'
 import {medalNames} from './goals.js'
 import {icon} from './icons.js'
-import {store,board,jumps,who,nameOf,setName,askName,nameHint,nameMax,dateText,dayNote,valueText,heightText,earlierLine,keptMedal} from './boards.js'
+import {store,board,jumps,who,nameOf,setName,askName,nameHint,nameMax,dateText,dayNote,valueText,heightText,earlierLine,keptMedal,keptKnown,keptSoon} from './boards.js'
 
 export const esc=v=>String(v).replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';')
 const btn=(a,i,txt='',cls='',attrs='')=>`<button type="button" data-do="${a}" class="${cls}" ${attrs}>${i?icon(i):''}${txt?'<span>'+txt+'</span>':''}</button>`
@@ -23,12 +23,18 @@ const sportName=b=>b?'Snowboard':'Skis'
 // What the dialog is showing. Opened on the piste the player has chosen.
 const state={tab:'runs',n:0,route:0,mode:'race',board:false,scope:'peak',editing:false}
 
+// Earlier-line rows whose 2.9 reference is still to be ridden: drawn with
+// no medal, and drawn again with it once it is ridden in the background
+// (fillLater), so opening a board never waits on a reference ride.
+let later=[]
 // A row: the place, the name, what sets it apart, the medal and the time.
 function runRow(e,mode,s){
   const note=[e.t?dateText(e.t):e.old?'Before the boards':'',e.a?'Steering assist':'',e.k?'Trick assist':'',dayNote(e.d)].filter(Boolean).join(' · ')
-  const medal=e.m>=0?e.m:e.old&&mode!=='free'?keptMedal({mountain:state.n,mode,route:state.route,dayKey:e.d},state.board,e.v,-1):-1
+  const at={mountain:state.n,mode,route:state.route,dayKey:e.d},wait=e.m<0&&e.old&&mode!=='free'&&!keptKnown(at,state.board,s)
+  if(wait)later.push({e,mode,at,board:state.board})
+  const medal=wait?-1:e.m>=0?e.m:e.old&&mode!=='free'?keptMedal(at,state.board,e.v,-1,s):-1
   const value=valueText(mode,e.v,elapsedText)
-  return `<li class="bd-row${e.a||e.k?' assist':''}" aria-label="${place(e.rank)}. ${esc(who(e,s))}, ${value}${medal>=0?', '+medalNames[medal]+' medal':''}${note?'. '+note:''}"><b class="bd-rank" aria-hidden="true">${e.rank}</b><span aria-hidden="true"><b>${esc(who(e,s))}</b><small>${note}</small></span><em aria-hidden="true">${medalMark(medal)}</em><strong aria-hidden="true">${value}</strong></li>`
+  return `<li class="bd-row${e.a||e.k?' assist':''}"${wait?` data-later="${later.length-1}"`:''} aria-label="${place(e.rank)}. ${esc(who(e,s))}, ${value}${medal>=0?', '+medalNames[medal]+' medal':''}${note?'. '+note:''}"><b class="bd-rank" aria-hidden="true">${e.rank}</b><span aria-hidden="true"><b>${esc(who(e,s))}</b><small>${note}</small></span><em aria-hidden="true">${medalMark(medal)}</em><strong aria-hidden="true">${value}</strong></li>`
 }
 function jumpRow(e,s){
   const m=mountains[e.mountain],where=[state.scope==='all'?m.name:'',m.all[e.r][0],modes[e.o]].filter(Boolean).join(' · ')
@@ -38,7 +44,15 @@ function jumpRow(e,s){
 const list=(rows,label)=>`<ol class="bd-list" aria-label="${label}">${rows.join('')}</ol>`
 const stepper=label=>`<div class="bd-peak" role="group" aria-label="Mountain">${btn('bd:peak:-1','left','','round','aria-label="Previous mountain"')}<p><i class="flag flag-${mountains[state.n].id}" aria-hidden="true"></i><b>${mountains[state.n].name}</b></p>${btn('bd:peak:1','right','','round','aria-label="Next mountain"')}</div>`
 
+function fillLater(root,s=store){
+  later.forEach((w,i)=>{
+    const row=root.querySelector(`.boards [data-later="${i}"]`)
+    if(row)keptSoon(w.at,w.board,()=>row.isConnected,s).then(()=>{if(row.isConnected)row.outerHTML=runRow(w.e,w.mode,s)},()=>{})
+  })
+  later=[]
+}
 function runsBody(s){
+  later=[]
   const m=mountains[state.n],run=m.all[state.route][0],sport=sportName(state.board).toLowerCase()
   const v=board(s,state),title=`${run}, ${modes[state.mode]}, ${sport}`
   return `${stepper()}
@@ -111,6 +125,7 @@ function redraw(ctx,keep){
   ctx.dialogs[ctx.dialogs.length-1]=html
   ctx.pop.innerHTML=html
   centre(ctx.pop)
+  fillLater(ctx.pop)
   const body=ctx.pop.querySelector('.bd-body')
   if(body&&keep!=='bd:peak'&&!/^bd:(tab|scope)/.test(keep||''))body.scrollTop=scroll
   // Focus stays on the control that was used, or the box when it opened.
@@ -129,6 +144,7 @@ export function act(key,a,b,ctx){
     keepBelow(ctx)
     ctx.overlay(screen())
     centre(ctx.pop)
+    fillLater(ctx.pop)
     return
   }
   if(key==='name'){keepBelow(ctx);ctx.overlay(nameDialog());ctx.pop.querySelector('#bd-name')?.focus();return}
