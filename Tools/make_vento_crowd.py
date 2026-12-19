@@ -1247,7 +1247,7 @@ def make_pants(base, bco, bn, sp, name):
         segs += [(np.array(hp), np.array(kn)), (np.array(kn), np.array(an))]
         joints += [[(1.0, 0.08, 1.2), (0.0, 0.07, 0.6)], [(0.0, 0.07, 1.0), (0.80, 0.07, 1.4)]]
     ob = voxel_union(name, pieces, 0.0085)
-    planes = [((0, 0, 1.035), (0, 0, 1), None), ((0, 0, 0.105), (0, 0, -1), None)]
+    planes = [((0, 0, min(1.035, sp['hem'] + 0.05)), (0, 0, 1), None), ((0, 0, 0.105), (0, 0, -1), None)]   # no seat under a long jacket to poke through
     bm = bmesh.new()
     bm.from_mesh(ob.data)
     bmesh.ops.delete(bm, geom=[v for v in bm.verts if abs(v.co.x) > 0.34], context='VERTS')
@@ -1907,7 +1907,7 @@ def make_textures():
             if tag in 'BG':
                 hair = np.maximum(hair, sstep_np((-.012 - dz) / .02) * sstep_np((np.abs(x) - .045) / .015) * (np.abs(az) < 1.9))
             hair *= (1 - lips * .9) * (.75 + .5 * np.abs(fine) / np.abs(fine).max())
-            rgb += (np.array([.46, .46, .47] if tag == 'G' else [.17, .13, .11]) - rgb) * np.clip(hair * stub * (.62 if tag == 'M' else .95), 0, .96)[..., None]
+            rgb += (np.array([.33, .33, .34] if tag == 'G' else [.17, .13, .11]) - rgb) * np.clip(hair * stub * (.62 if tag == 'M' else .95), 0, .96)[..., None]
         rgb += (np.array(lipc) - rgb) * (lips * lipk)[..., None]
         rgb *= (1 - .45 * g(dz + .0664, .0016) * g(x, .025) * frontm)[..., None]
         rgb *= (1 - .3 * (g(x - .0085, .0036) + g(x + .0085, .0036)) * g(dz + .0500, .0024) * frontm)[..., None]
@@ -1953,26 +1953,28 @@ def fold_bump(nt, b, layers, dist, arms):
         mask = N('ShaderNodeMapRange')
         mask.inputs['From Min'].default_value, mask.inputs['From Max'].default_value = .215, .265
         L(absx, mask.inputs['Value'])
-        mix = N('ShaderNodeMix')
-        mix.data_type = 'VECTOR'
-        L(mask.outputs[0], mix.inputs[0]), L(vec, mix.inputs[4]), L(arm.outputs[0], mix.inputs[5])
-        vec = mix.outputs[1]
-    h = None
-    for scale, rot, amp in layers:
-        vr = N('ShaderNodeVectorRotate')
-        vr.rotation_type = 'Y_AXIS'
-        vr.inputs['Angle'].default_value = radians(rot)
-        L(vec, vr.inputs['Vector'])
-        mp = N('ShaderNodeMapping')
-        mp.inputs['Scale'].default_value = scale
-        L(vr.outputs[0], mp.inputs['Vector'])
-        nz = N('ShaderNodeTexNoise')
-        nz.inputs['Scale'].default_value = 1
-        nz.inputs['Detail'].default_value = 2
-        nz.inputs['Distortion'].default_value = .7
-        L(mp.outputs[0], nz.inputs['Vector'])
-        ridge = math('MULTIPLY', math('POWER', math('MULTIPLY', math('PINGPONG', nz.outputs[0], .5), 2), 3), amp)
-        h = ridge if h is None else math('ADD', h, ridge)
+    def height(vec):
+      h = None
+      for scale, rot, amp in layers:
+          vr = N('ShaderNodeVectorRotate')
+          vr.rotation_type = 'Y_AXIS'
+          vr.inputs['Angle'].default_value = radians(rot)
+          L(vec, vr.inputs['Vector'])
+          mp = N('ShaderNodeMapping')
+          mp.inputs['Scale'].default_value = scale
+          L(vr.outputs[0], mp.inputs['Vector'])
+          nz = N('ShaderNodeTexNoise')
+          nz.inputs['Scale'].default_value = 1
+          nz.inputs['Detail'].default_value = 2
+          nz.inputs['Distortion'].default_value = .7
+          L(mp.outputs[0], nz.inputs['Vector'])
+          ridge = math('MULTIPLY', math('POWER', math('MULTIPLY', math('PINGPONG', nz.outputs[0], .5), 2), 3), amp)
+          h = ridge if h is None else math('ADD', h, ridge)
+      return h
+    h = height(vec)
+    if arms:                                           # blend heights, not coordinates: blended coordinates squeeze the noise into pebbles
+        ha = height(arm.outputs[0])
+        h = math('ADD', math('MULTIPLY', h, math('SUBTRACT', 1, mask.outputs[0])), math('MULTIPLY', ha, mask.outputs[0]))
     bp = N('ShaderNodeBump')
     bp.inputs['Distance'].default_value = dist
     L(h, bp.inputs['Height'])

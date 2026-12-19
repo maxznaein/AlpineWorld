@@ -1,0 +1,8 @@
+# Codex: people that look human up close. Unreal 5.9 Python only (NO Blender, do not rebuild the meshes). Project C:\AlpineWorld\Unreal. Do NOT launch Unreal: the lead runs your script headless (Docs/agent-notes/run_ue.cmd; never call recompile_material) and renders.
+You own ONLY: Tools/upgrade_vento_people_mats.py (keep whatever marker it logs), new texture files under SourceArt/Vento/Crowd/Textures/v4/, and Docs/agent-notes/codex_people_result.md.
+the owner: "Make the people that skiing and on the chairlifts and etc. look more realistic", priorities "realistic faces/clothing/fingers/boots/bindings". Look at SourceArt/Vento/Renders/r39_people_close.png and r90_chair_people.png against SourceArt/Vento/Reference/target_rider_outfit.webp and target_gondola_queue.webp. Today the 14 crowd people (Content/AlpineWorld/Characters/Crowd/SK_Ppl_*, master material M_PplV3, source data SourceArt/Vento/Crowd/people.json) read as plastic with weak faces.
+Do, through the material and textures only:
+1. Faces: generate better face textures in plain Python (numpy/PIL if installed, else stdlib): skin tone variation, eyes with highlights, brows, nose/lip shading, cold-flushed cheeks; subsurface-like warmth in the material. Different per person.
+2. Goggles/helmets: mirrored lens with a sky gradient and a bright sun glint, glossy helmet shell with a matte strap.
+3. Clothing: fabric weave/nylon micro-normal, stitched seam and zip lines, cuffs; roughness variation so jackets are not flat colour; gloves and boots darker and rougher, metal buckles shiny.
+4. Read the script and the people.json UV/slot layout first; do not change mesh UVs or slot names. py_compile must pass. Write codex_people_result.md: what changed per slot, what you could not verify without Unreal.

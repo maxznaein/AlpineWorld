@@ -1,4 +1,4 @@
-"""Takes real Unreal renders of L_Suncrest without the editor GUI: run the level with -game, off screen, and this
+﻿"""Takes real Unreal renders of L_Suncrest without the editor GUI: run the level with -game, off screen, and this
 script via "-ExecCmds=py <this file>". It waits for the level and for shaders to settle, moves the view with BugItGo,
 takes a HighResShot per view, then quits. Screenshots land in Saved/Screenshots/<platform>/.
   UnrealEditor-Cmd.exe AlpineWorld.uproject /Game/AlpineWorld/Mountains/Vento/Suncrest/L_Suncrest -game
@@ -14,15 +14,26 @@ SETTLE_S = 20.0          # after each view change
 AFTER_SHOT_S = 6.0
 GIVE_UP_S = 1500.0
 # name, BugItGo x y z (cm), pitch yaw roll (deg)
-SHOTS = [('base_station_up_the_run', (118000, 2500, -22600), (7, 185, 0)),
+SHOTS = [('hero_demo_1', (97100, -1070, -21766), (-8, 0, 0), (-15, 142)), ('hero_demo_2', (98300, -420, -22028), (-8, 0, 0), (-15, 142)),
+         ('hero_demo_3', (99600, -570, -22243), (-8, 0, 0), (-15, 142)),
+         ('groomer_close', (105300, 9300, -23080), (-5, 33, 0)),
+         ('huts_close', (107600, -9400, -22700), (-4, 48, 0)), ('people_close', (109200, -9100, -22890), (-2, 54, 0)),
+         ('base_closeup', (101500, -7400, -21650), (-3, 12, 0)),
+         ('base_station_up_the_run', (118000, 2500, -22600), (7, 185, 0)),
          ('start_gate_downhill', (-1500, 0, 500), (-15, 0, 0)),
          ('aerial_overview', (60000, 110000, 50000), (-28, -92, 0)),
          # target_suncrest_piste.webp: 1.7 m above the piste (strip row 940) looking down to the base station,
          # low sun front-left (pitch -15). Last, because it turns the sun for the rest of the run.
-         ('target_piste_to_base', (94000, -768, -20639), (-6, -11, 0), (-15, 134)),
-         ('piste_corduroy_close', (94000, -768, -20639), (-32, -11, 0), (-15, 134)),
-         ('skier_third', (93300, -768, -20560), (-7, -11, 0), (-15, 134)),
-         ('fp_eye_height', (100500, -700, -21650), (-4, -11, 0), (-15, 134))]
+         ('target_piste_to_base', (94000, -768, -20639), (-6, -11, 0), (-15, 142)),
+         ('piste_corduroy_close', (94000, -768, -20639), (-32, -11, 0), (-15, 142)),
+         ('skier_third', (94500, -865, -20900), (-8, 0, 0), (-15, 142)),
+         ('fp_eye_height', (100500, -700, -22376), (-14, -11, 0), (-15, 142), 105),
+         ('board_line', (98900, -1500, -21980), (-16, 0, 0), (-15, 142)),
+    ('cam_far_chase', (93700, -945, -20209), (-22, 0, 0), (-15, 142)),
+    ('gondola_people', (106217, -5471, -22330), (-4, -108.4, 0), (-15, 142)),   # side of a gondola cabin near the base
+    ('cannon', (41000, -1900, -8760), (10, -37, 0), (-15, 142)),   # a snow lance at the piste edge
+    ('chair_people', (71080, 5300, -15110), (2, 152, 0), (-15, 142)),   # close on a chairlift chair (ChairPerson 40) from in front
+         ('cam_side', (94850, -1750, -20950), (-6, 85, 0), (-15, 142))]   # optional 5th item: horizontal FOV
 
 # Optional -VentoShots=name1+name2 on the command line renders only those shots.
 _only = [a.split('=', 1)[1] for a in unreal.SystemLibrary.get_command_line().split() if a.startswith('-VentoShots=')]
@@ -84,6 +95,7 @@ def tick(dt):
         name, (x, y, z), (p, yaw, r) = SHOTS[state['i']][:3]
         if len(SHOTS[state['i']]) > 3:
             set_sun(*SHOTS[state['i']][3])
+        cmd('fov %g' % (SHOTS[state['i']][4] if len(SHOTS[state['i']]) > 4 else 90))
         cmd('BugItGo %g %g %g %g %g %g' % (x, y, z, p, yaw, r))
         log('view %s at=(%g, %g, %g) rot=(%g, %g, %g)' % (name, x, y, z, p, yaw, r))
         state.update(phase='settle', mark=now)

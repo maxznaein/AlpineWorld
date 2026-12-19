@@ -1,0 +1,1073 @@
+{
+ "_comment": "Suncrest-pilot parameters per resort. TODO_INSPECT = value must be read in Unreal (or the level does not exist yet); rollout_resort.py refuses steps that need one. Sources: Docs/RESORT-ART-BIBLE.md, Web/src/trails.js, Kit Mountains.csv/Runs.csv, Tools/*vento*.py.",
+ "defaults": {
+  "snow": {
+   "src_dir": "SourceArt/Vento/SnowV3",
+   "pilot_rock_light": "#c9b190"
+  },
+  "light": {
+   "yaw_offset_from_bible": -75,
+   "fog_density_scale": 2.0833,
+   "sun_source_angle": 0.35,
+   "sky_intensity": 1.25,
+   "sky_color": [
+    205,
+    225,
+    255
+   ],
+   "bloom": 0.35,
+   "vignette": 0.25,
+   "grade": {
+    "saturation": 1.12,
+    "contrast": 1.1,
+    "shadow_gain": [
+     0.9,
+     0.97,
+     1.12
+    ]
+   }
+  },
+  "kits": {
+   "lift": {
+    "src": "SourceArt/Vento/Lift",
+    "dest": "/Game/AlpineWorld/Props/Lift"
+   },
+   "pisteprops": {
+    "src": "SourceArt/Vento/PisteProps",
+    "dest": "/Game/AlpineWorld/Props/PisteProps"
+   },
+   "rocks": {
+    "src": "SourceArt/Vento/Rocks",
+    "dest": "/Game/AlpineWorld/Props/Rocks"
+   },
+   "crowd": {
+    "src": "SourceArt/Vento/Crowd",
+    "dest": "/Game/AlpineWorld/Characters/Crowd"
+   },
+   "trees": {
+    "root": "/Game/AlpineWorld/Trees/V2/SM_",
+    "conifers": [
+     "Spire",
+     "Drift",
+     "Ridge",
+     "Frost"
+    ],
+    "larches": [
+     "Amber",
+     "Ochre"
+    ]
+   }
+  }
+ },
+ "resorts": {
+  "vento": {
+   "name": "Vento",
+   "area": "Dolomites",
+   "country": "Italy",
+   "summit_m": 2840,
+   "seed": 131,
+   "forest_density": 1.0,
+   "treeline_m": 2000,
+   "level": "/Game/AlpineWorld/Mountains/Vento/Suncrest/L_Suncrest",
+   "level_proposed": null,
+   "level_exists": true,
+   "prefix": "Vento",
+   "mountain_label": "Vento_Mountain",
+   "backdrop_label": "Vento_Backdrop",
+   "strip_label": "Suncrest_Strip",
+   "station_label": "BaseStation",
+   "runs": [
+    [
+     "Suncrest",
+     1020
+    ],
+    [
+     "Falcon Ridge",
+     1490
+    ],
+    [
+     "La Rocca",
+     1670
+    ],
+    [
+     "Canalone",
+     1760
+    ],
+    [
+     "Strada del Bosco",
+     2620
+    ]
+   ],
+   "more_runs": [
+    [
+     "Lariceto",
+     1840
+    ],
+    [
+     "Giro del Sasso",
+     2160
+    ]
+   ],
+   "art": {
+    "rock_dark": "#6e5a43",
+    "rock_light": "#c9b190",
+    "silhouette": "Dolomite towers, jagged crown",
+    "buildings": "Tyrolean-Ladin timber chalets with stone base, copper-glulam station",
+    "cabin": "red 8-seat rounded box, cream every 4th",
+    "tower": "tubular grey, orange base sleeve",
+    "larch_share": 0.15,
+    "tree_count_formula": "round(10000*forest_density)"
+   },
+   "light": {
+    "sun_elevation_bible": 28,
+    "sun_azimuth_bible": 220,
+    "sun_kelvin": 5800,
+    "sun_intensity": 11.0,
+    "sky_zenith": "#2f6fd6",
+    "sky_horizon": "#cfe0f0",
+    "fog_color": null,
+    "fog_density_bible": 0.0012,
+    "mood": "clear cobalt, low warm sun, long blue shadows",
+    "values_status": "sun_intensity/grade are proposals (pilot values for vento only): tune in Unreal",
+    "sun_rotation_rpy": [
+     0,
+     -30,
+     145
+    ],
+    "sun_color_rgb": [
+     255,
+     241,
+     218
+    ],
+    "fog_density": 0.0025
+   },
+   "layout": {
+    "x_end_m": 1020,
+    "level_drop_m": 228.28,
+    "strip_width_m": 23.4,
+    "strip_length_m": 1020,
+    "piste_along_x": true,
+    "forest": {
+     "run_offsets_m": [
+      -258,
+      -191,
+      -126,
+      82,
+      159,
+      236
+     ],
+     "run_radii_m": [
+      16,
+      14,
+      16,
+      17,
+      15,
+      18
+     ],
+     "spread": {
+      "base": 0.34,
+      "gain": 0.66,
+      "rise_m": 265,
+      "fade": 0.88,
+      "fade_start_m": 660,
+      "fade_len_m": 360
+     },
+     "bend": {
+      "a1": 20,
+      "p1": 73,
+      "ph1": 0.72,
+      "a2": 8,
+      "p2": 39,
+      "ph2": 0.45
+     },
+     "building_keepouts_m": [
+      [
+       1028,
+       1130,
+       -90,
+       133
+      ]
+     ],
+     "apron": {
+      "x_min_m": 1135,
+      "x_max_m": 1380,
+      "y_centre_m": -10,
+      "lane_lo_m": 53,
+      "lane_hi_m": 175,
+      "lane_mid_m": 109,
+      "lane_amp_m": 16,
+      "lane_period_m": 37,
+      "lane_half_width_m": 18,
+      "seed": 313
+     },
+     "treeline": {
+      "z0_m": 55,
+      "span_m": 202,
+      "penalty": 1.65
+     },
+     "tree_csv": "SourceArt/Vento/vento_trees.csv",
+     "tree_seed": 18359,
+     "crown_margin_m": 5,
+     "shrub_extra_to": 3200,
+     "shrub_p_near": 0.28,
+     "shrub_p_far": 0.025
+    },
+    "rocks": {
+     "count": 220,
+     "ring_cm": [
+      1300,
+      2600
+     ],
+     "seed": 77,
+     "cull_cm": 90000,
+     "scales": [
+      0.3,
+      0.45,
+      0.6,
+      0.8,
+      1.2,
+      1.8
+     ],
+     "edge_box_pad_cm": 900
+    },
+    "pisteprops": {
+     "half_cm": 1350,
+     "x_min_cm": 9500,
+     "x_max_cm": 118000,
+     "net_from_cm": 80000,
+     "seed": 21,
+     "yard": [
+      {
+       "mesh": "SM_FenceRail_Timber",
+       "x": 113400,
+       "y": [
+        -4200,
+        700,
+        300
+       ],
+       "yaw": 90
+      },
+      {
+       "mesh": "SM_DrystoneWall_Section",
+       "x": [
+        113400,
+        115600,
+        300
+       ],
+       "y": -4400,
+       "yaw": 0
+      },
+      {
+       "mesh": "SM_FlagPole_Red",
+       "x": 113000,
+       "y": -1500,
+       "yaw": 0
+      },
+      {
+       "mesh": "SM_FlagPole_Red",
+       "x": 113000,
+       "y": 800,
+       "yaw": 0,
+       "scale": 0.8
+      },
+      {
+       "mesh": "SM_Lantern_Post",
+       "x": 113700,
+       "y": [
+        -3600,
+        -1500,
+        500
+       ],
+       "yaw": 0
+      },
+      {
+       "mesh": "SM_Bench_Timber",
+       "x": 113900,
+       "y": [
+        -2600,
+        -500
+       ],
+       "yaw": 90
+      }
+     ]
+    },
+    "lift": {
+     "start_cm": 106500,
+     "end_cm": 5000,
+     "side_y_cm": 4800,
+     "span_cm": 11000,
+     "arm_cm": 350,
+     "cable_z_cm": 1380,
+     "wiggle_cm": 600,
+     "tower_b_every": 3,
+     "seed": 5
+    },
+    "people": {
+     "spots": [
+      [
+       "A_ManCarver",
+       94900,
+       -945,
+       0
+      ],
+      [
+       "B_WomanSkier",
+       97800,
+       -150,
+       10
+      ],
+      [
+       "C_ManTourer",
+       101500,
+       420,
+       -5
+      ],
+      [
+       "D_WomanBoarder",
+       99800,
+       -1500,
+       8
+      ],
+      [
+       "E_TeenSkier",
+       104500,
+       -300,
+       0
+      ],
+      [
+       "A_ManCarver",
+       108000,
+       650,
+       12
+      ],
+      [
+       "B_WomanSkier",
+       90800,
+       900,
+       -8
+      ],
+      [
+       "E_TeenSkier",
+       86000,
+       -1200,
+       5
+      ]
+     ]
+    }
+   },
+   "tree_count": 10000
+  },
+  "arolla": {
+   "name": "Arolla",
+   "area": "Valais",
+   "country": "Switzerland",
+   "summit_m": 3420,
+   "seed": 362,
+   "forest_density": 0.45,
+   "treeline_m": 2200,
+   "level": "TODO_INSPECT",
+   "level_proposed": "/Game/AlpineWorld/Mountains/Arolla/GlacierView/L_GlacierView",
+   "level_exists": false,
+   "prefix": "Arolla",
+   "mountain_label": "TODO_INSPECT",
+   "backdrop_label": "TODO_INSPECT",
+   "strip_label": "TODO_INSPECT",
+   "station_label": "TODO_INSPECT",
+   "runs": [
+    [
+     "Glacier View",
+     1190
+    ],
+    [
+     "Blue Ice",
+     1380
+    ],
+    [
+     "La Face",
+     2080
+    ],
+    [
+     "Sérac",
+     2240
+    ],
+    [
+     "Chemin des Mayens",
+     2840
+    ]
+   ],
+   "more_runs": [
+    [
+     "La Valse",
+     2240
+    ],
+    [
+     "Le Bisse",
+     1960
+    ]
+   ],
+   "art": {
+    "rock_dark": "#544c45",
+    "rock_light": "#a39582",
+    "silhouette": "Glaciated pyramid horns, serac fields",
+    "buildings": "Valais mayen stone-base grain barns, dark larch chalets, concrete+corrugated terminal",
+    "cabin": "boxy blue 8-seat, red every 4th",
+    "tower": "heavy grey lattice, sheave train",
+    "larch_share": 0.2,
+    "tree_count_formula": "round(10000*forest_density)"
+   },
+   "light": {
+    "sun_elevation_bible": 45,
+    "sun_azimuth_bible": 190,
+    "sun_kelvin": 6800,
+    "sun_intensity": 11.0,
+    "sky_zenith": "#1d56b8",
+    "sky_horizon": "#b9d0e8",
+    "fog_color": "#c8d8ea",
+    "fog_density_bible": 0.0006,
+    "mood": "hard deep blue, thin air, high contrast, blue-violet shadows",
+    "values_status": "sun_intensity/grade are proposals (pilot values for vento only): tune in Unreal"
+   },
+   "layout": "TODO_INSPECT",
+   "layout_todo": [
+    "strip centre line + length/width",
+    "run lane offsets (y, m)",
+    "building keep-out boxes",
+    "apron box",
+    "lift start/end/side_y",
+    "chalet yard coords",
+    "people spots",
+    "tree csv or vertex fallback",
+    "mountain/backdrop/strip/station actor labels",
+    "level path"
+   ],
+   "tree_count": 4500
+  },
+  "kestrel": {
+   "name": "Kestrel",
+   "area": "Rockies",
+   "country": "Canada",
+   "summit_m": 2580,
+   "seed": 571,
+   "forest_density": 1.1,
+   "treeline_m": 2100,
+   "level": "TODO_INSPECT",
+   "level_proposed": "/Game/AlpineWorld/Mountains/Kestrel/GoldenMile/L_GoldenMile",
+   "level_exists": false,
+   "prefix": "Kestrel",
+   "mountain_label": "TODO_INSPECT",
+   "backdrop_label": "TODO_INSPECT",
+   "strip_label": "TODO_INSPECT",
+   "station_label": "TODO_INSPECT",
+   "runs": [
+    [
+     "Golden Mile",
+     1530
+    ],
+    [
+     "Cedar Run",
+     1820
+    ],
+    [
+     "Grizzly Bowl",
+     1910
+    ],
+    [
+     "Avalanche Path",
+     2050
+    ],
+    [
+     "Homesteader",
+     2760
+    ]
+   ],
+   "more_runs": [
+    [
+     "Bighorn Bend",
+     1980
+    ],
+    [
+     "Chinook",
+     2310
+    ]
+   ],
+   "art": {
+    "rock_dark": "#5c5143",
+    "rock_light": "#b3a288",
+    "silhouette": "Layered castle peaks, horizontal strata",
+    "buildings": "Log lodges, boardwalk, trestle, log-and-timber terminal with green roof",
+    "cabin": "squared teal 6-seat, gold accent",
+    "tower": "timber-clad A-frame on concrete plinth",
+    "larch_share": 0.09,
+    "tree_count_formula": "round(10000*forest_density)"
+   },
+   "light": {
+    "sun_elevation_bible": 6,
+    "sun_azimuth_bible": 270,
+    "sun_kelvin": 3600,
+    "sun_intensity": 7.0,
+    "sky_zenith": "#4a3a7a",
+    "sky_horizon": "#ff9a52",
+    "fog_color": "#f0b080",
+    "fog_density_bible": 0.002,
+    "mood": "sunset alpenglow, amber haze, purple/magenta shadow",
+    "values_status": "sun_intensity/grade are proposals (pilot values for vento only): tune in Unreal",
+    "grade": {
+     "shadow_gain": [
+      1.0,
+      0.9,
+      1.1
+     ]
+    }
+   },
+   "layout": "TODO_INSPECT",
+   "layout_todo": [
+    "strip centre line + length/width",
+    "run lane offsets (y, m)",
+    "building keep-out boxes",
+    "apron box",
+    "lift start/end/side_y",
+    "chalet yard coords",
+    "people spots",
+    "tree csv or vertex fallback",
+    "mountain/backdrop/strip/station actor labels",
+    "level path"
+   ],
+   "tree_count": 11000
+  },
+  "asahi": {
+   "name": "Asahi",
+   "area": "Nagano",
+   "country": "Japan",
+   "summit_m": 2180,
+   "seed": 446,
+   "forest_density": 1.28,
+   "treeline_m": 1800,
+   "level": "TODO_INSPECT",
+   "level_proposed": "/Game/AlpineWorld/Mountains/Asahi/BirchPath/L_BirchPath",
+   "level_exists": false,
+   "prefix": "Asahi",
+   "mountain_label": "TODO_INSPECT",
+   "backdrop_label": "TODO_INSPECT",
+   "strip_label": "TODO_INSPECT",
+   "station_label": "TODO_INSPECT",
+   "runs": [
+    [
+     "Birch Path",
+     870
+    ],
+    [
+     "Snow Garden",
+     1470
+    ],
+    [
+     "White Fox",
+     1660
+    ],
+    [
+     "Kitakaze",
+     1790
+    ],
+    [
+     "Yukimichi",
+     2480
+    ]
+   ],
+   "more_runs": [
+    [
+     "Tsuzura",
+     1560
+    ],
+    [
+     "Hayate",
+     1940
+    ]
+   ],
+   "art": {
+    "rock_dark": "#3a3837",
+    "rock_light": "#77706a",
+    "silhouette": "Soft volcanic domes buried in snow",
+    "buildings": "Dark-timber machiya, irimoya tiled pavilion station, lanterns",
+    "cabin": "small round cream 4-seat lantern cabin, red accent",
+    "tower": "slim round dark mast, snow cap",
+    "larch_share": 0.08,
+    "tree_count_formula": "round(10000*forest_density)"
+   },
+   "light": {
+    "sun_elevation_bible": 30,
+    "sun_azimuth_bible": 0,
+    "sun_kelvin": 6200,
+    "sun_intensity": 3.5,
+    "sky_zenith": "#c4c8cc",
+    "sky_horizon": "#e6e8ea",
+    "fog_color": "#dfe3e6",
+    "fog_density_bible": 0.012,
+    "mood": "heavy snowfall, diffuse overcast, no hard sun, lantern glow",
+    "values_status": "sun_intensity/grade are proposals (pilot values for vento only): tune in Unreal",
+    "grade": {
+     "saturation": 0.85,
+     "contrast": 1.0
+    }
+   },
+   "layout": "TODO_INSPECT",
+   "layout_todo": [
+    "strip centre line + length/width",
+    "run lane offsets (y, m)",
+    "building keep-out boxes",
+    "apron box",
+    "lift start/end/side_y",
+    "chalet yard coords",
+    "people spots",
+    "tree csv or vertex fallback",
+    "mountain/backdrop/strip/station actor labels",
+    "level path"
+   ],
+   "tree_count": 12800
+  },
+  "lumiere": {
+   "name": "Lumière",
+   "area": "Chamonix",
+   "country": "France",
+   "summit_m": 3210,
+   "seed": 237,
+   "forest_density": 0.74,
+   "treeline_m": 2000,
+   "level": "TODO_INSPECT",
+   "level_proposed": "/Game/AlpineWorld/Mountains/Lumiere/Rosee/L_Rosee",
+   "level_exists": false,
+   "prefix": "Lumiere",
+   "mountain_label": "TODO_INSPECT",
+   "backdrop_label": "TODO_INSPECT",
+   "strip_label": "TODO_INSPECT",
+   "station_label": "TODO_INSPECT",
+   "runs": [
+    [
+     "Rosée",
+     940
+    ],
+    [
+     "Vallon Blanc",
+     1720
+    ],
+    [
+     "Aiguille",
+     2280
+    ],
+    [
+     "Couloir Nord",
+     2360
+    ],
+    [
+     "Route du Lac",
+     2900
+    ]
+   ],
+   "more_runs": [
+    [
+     "Le Toboggan",
+     2060
+    ],
+    [
+     "L’Écharpe",
+     2420
+    ]
+   ],
+   "art": {
+    "rock_dark": "#6b4f3a",
+    "rock_light": "#c29f7c",
+    "silhouette": "Granite needles, comb skyline",
+    "buildings": "Belle Epoque stone facades, iron balconies, mansard slate; sculpted concrete+glass station",
+    "cabin": "sleek gold 10-seat bubble, blue accent",
+    "tower": "rusty iron A-frame pylon",
+    "larch_share": 0.17,
+    "tree_count_formula": "round(10000*forest_density)"
+   },
+   "light": {
+    "sun_elevation_bible": 3,
+    "sun_azimuth_bible": 100,
+    "sun_kelvin": 3200,
+    "sun_intensity": 6.0,
+    "sky_zenith": "#3a4a8a",
+    "sky_horizon": "#ffb59a",
+    "fog_color": "#e6b8c0",
+    "fog_density_bible": 0.0018,
+    "mood": "sunrise pink-gold alpenglow on spires, blue valley shadow, mist",
+    "values_status": "sun_intensity/grade are proposals (pilot values for vento only): tune in Unreal",
+    "grade": {
+     "shadow_gain": [
+      0.95,
+      0.95,
+      1.15
+     ]
+    }
+   },
+   "layout": "TODO_INSPECT",
+   "layout_todo": [
+    "strip centre line + length/width",
+    "run lane offsets (y, m)",
+    "building keep-out boxes",
+    "apron box",
+    "lift start/end/side_y",
+    "chalet yard coords",
+    "people spots",
+    "tree csv or vertex fallback",
+    "mountain/backdrop/strip/station actor labels",
+    "level path"
+   ],
+   "tree_count": 7400
+  },
+  "boreal": {
+   "name": "Boreal",
+   "area": "Lyngen",
+   "country": "Norway",
+   "summit_m": 1280,
+   "seed": 769,
+   "forest_density": 0.82,
+   "treeline_m": 300,
+   "level": "TODO_INSPECT",
+   "level_proposed": "/Game/AlpineWorld/Mountains/Boreal/NorthStar/L_NorthStar",
+   "level_exists": false,
+   "prefix": "Boreal",
+   "mountain_label": "TODO_INSPECT",
+   "backdrop_label": "TODO_INSPECT",
+   "strip_label": "TODO_INSPECT",
+   "station_label": "TODO_INSPECT",
+   "runs": [
+    [
+     "North Star",
+     1130
+    ],
+    [
+     "Polar Line",
+     1370
+    ],
+    [
+     "Midnight",
+     1700
+    ],
+    [
+     "Fjordfall",
+     1880
+    ],
+    [
+     "Lantern Trail",
+     2540
+    ]
+   ],
+   "more_runs": [
+    [
+     "Reindeer Bend",
+     1760
+    ],
+    [
+     "Snow Owl",
+     1620
+    ]
+   ],
+   "art": {
+    "rock_dark": "#343a44",
+    "rock_light": "#77818e",
+    "silhouette": "Low fjord wedge into the sea",
+    "buildings": "Red rorbu fishing cabins on stilts, falu-red turf-roof terminal",
+    "cabin": "compact oxblood egg 6-seat, porthole windows",
+    "tower": "slim tubular H-pole, lit",
+    "larch_share": 0.0,
+    "tree_count_formula": "round(10000*forest_density)"
+   },
+   "light": {
+    "sun_elevation_bible": 20,
+    "sun_azimuth_bible": 330,
+    "sun_kelvin": 9000,
+    "sun_intensity": 1.2,
+    "sky_zenith": "#150a30",
+    "sky_horizon": "#7a3a80",
+    "fog_color": "#4a3a6a",
+    "fog_density_bible": 0.0016,
+    "mood": "aurora, polar twilight, cold bluish-violet moon key",
+    "values_status": "sun_intensity/grade are proposals (pilot values for vento only): tune in Unreal",
+    "grade": {
+     "shadow_gain": [
+      0.9,
+      1.0,
+      1.2
+     ]
+    }
+   },
+   "layout": "TODO_INSPECT",
+   "layout_todo": [
+    "strip centre line + length/width",
+    "run lane offsets (y, m)",
+    "building keep-out boxes",
+    "apron box",
+    "lift start/end/side_y",
+    "chalet yard coords",
+    "people spots",
+    "tree csv or vertex fallback",
+    "mountain/backdrop/strip/station actor labels",
+    "level path"
+   ],
+   "tree_count": 8200
+  },
+  "tasman": {
+   "name": "Tasman",
+   "area": "Southern Alps",
+   "country": "New Zealand",
+   "summit_m": 2310,
+   "seed": 905,
+   "forest_density": 0.36,
+   "treeline_m": 1300,
+   "level": "TODO_INSPECT",
+   "level_proposed": "/Game/AlpineWorld/Mountains/Tasman/Tussock/L_Tussock",
+   "level_exists": false,
+   "prefix": "Tasman",
+   "mountain_label": "TODO_INSPECT",
+   "backdrop_label": "TODO_INSPECT",
+   "strip_label": "TODO_INSPECT",
+   "station_label": "TODO_INSPECT",
+   "runs": [
+    [
+     "Tussock",
+     1210
+    ],
+    [
+     "Kea Traverse",
+     1640
+    ],
+    [
+     "Icefall",
+     2150
+    ],
+    [
+     "The Nor’wester",
+     2420
+    ],
+    [
+     "Musterer’s Track",
+     2700
+    ]
+   ],
+   "more_runs": [
+    [
+     "Merino",
+     2120
+    ],
+    [
+     "The Southerly",
+     2280
+    ]
+   ],
+   "art": {
+    "rock_dark": "#4b4c4d",
+    "rock_light": "#989a98",
+    "silhouette": "Long diagonal fault ridge, braided valley",
+    "buildings": "Corrugated-iron cottages, woolshed terminal with red-oxide roof, tin huts",
+    "cabin": "squared blue 8-seat, cream accent",
+    "tower": "galvanised portal twin-leg",
+    "larch_share": 0.03,
+    "tree_count_formula": "round(10000*forest_density)"
+   },
+   "light": {
+    "sun_elevation_bible": 4,
+    "sun_azimuth_bible": 80,
+    "sun_kelvin": 3800,
+    "sun_intensity": 6.0,
+    "sky_zenith": "#2f4f9a",
+    "sky_horizon": "#ffd0a0",
+    "fog_color": "#d8c8b0",
+    "fog_density_bible": 0.001,
+    "mood": "first light peach-gold over blue shadow, nor'wester, golden tussock",
+    "values_status": "sun_intensity/grade are proposals (pilot values for vento only): tune in Unreal"
+   },
+   "layout": "TODO_INSPECT",
+   "layout_todo": [
+    "strip centre line + length/width",
+    "run lane offsets (y, m)",
+    "building keep-out boxes",
+    "apron box",
+    "lift start/end/side_y",
+    "chalet yard coords",
+    "people spots",
+    "tree csv or vertex fallback",
+    "mountain/backdrop/strip/station actor labels",
+    "level path"
+   ],
+   "tree_count": 3600
+  },
+  "cairn": {
+   "name": "Cairn",
+   "area": "Cairngorms",
+   "country": "Scotland",
+   "summit_m": 1245,
+   "seed": 1187,
+   "forest_density": 0.16,
+   "treeline_m": 600,
+   "level": "TODO_INSPECT",
+   "level_proposed": "/Game/AlpineWorld/Mountains/Cairn/HeatherWay/L_HeatherWay",
+   "level_exists": false,
+   "prefix": "Cairn",
+   "mountain_label": "TODO_INSPECT",
+   "backdrop_label": "TODO_INSPECT",
+   "strip_label": "TODO_INSPECT",
+   "station_label": "TODO_INSPECT",
+   "runs": [
+    [
+     "Heather Way",
+     980
+    ],
+    [
+     "The Corrie",
+     1350
+    ],
+    [
+     "Ptarmigan",
+     1580
+    ],
+    [
+     "Headwall",
+     1690
+    ],
+    [
+     "Drovers’ Road",
+     2380
+    ]
+   ],
+   "more_runs": [
+    [
+     "Burnside",
+     1460
+    ],
+    [
+     "Stalkers’ Path",
+     1780
+    ]
+   ],
+   "art": {
+    "rock_dark": "#5d4c48",
+    "rock_light": "#a8928a",
+    "silhouette": "Flat plateau top with corries and tors",
+    "buildings": "Whitewashed cottages, drystone dykes, bothy, drystone-and-corrugated hut terminal",
+    "cabin": "small boxy teal 4-seat, red accent, rime",
+    "tower": "stocky guyed lattice, dark red-brown",
+    "larch_share": 0.03,
+    "tree_count_formula": "round(10000*forest_density)"
+   },
+   "light": {
+    "sun_elevation_bible": 30,
+    "sun_azimuth_bible": 0,
+    "sun_kelvin": 6500,
+    "sun_intensity": 3.0,
+    "sky_zenith": "#9aa0a6",
+    "sky_horizon": "#cfd3d6",
+    "fog_color": "#cfd3d6",
+    "fog_density_bible": 0.02,
+    "mood": "blizzard whiteout, flat grey-white, driven snow",
+    "values_status": "sun_intensity/grade are proposals (pilot values for vento only): tune in Unreal",
+    "grade": {
+     "saturation": 0.8,
+     "contrast": 0.95
+    }
+   },
+   "layout": "TODO_INSPECT",
+   "layout_todo": [
+    "strip centre line + length/width",
+    "run lane offsets (y, m)",
+    "building keep-out boxes",
+    "apron box",
+    "lift start/end/side_y",
+    "chalet yard coords",
+    "people spots",
+    "tree csv or vertex fallback",
+    "mountain/backdrop/strip/station actor labels",
+    "level path"
+   ],
+   "tree_count": 1600
+  },
+  "condor": {
+   "name": "Cóndor",
+   "area": "Andes",
+   "country": "Chile",
+   "summit_m": 3670,
+   "seed": 1466,
+   "forest_density": 0.05,
+   "treeline_m": null,
+   "level": "TODO_INSPECT",
+   "level_proposed": "/Game/AlpineWorld/Mountains/Condor/Altiplano/L_Altiplano",
+   "level_exists": false,
+   "prefix": "Condor",
+   "mountain_label": "TODO_INSPECT",
+   "backdrop_label": "TODO_INSPECT",
+   "strip_label": "TODO_INSPECT",
+   "station_label": "TODO_INSPECT",
+   "runs": [
+    [
+     "Altiplano",
+     1360
+    ],
+    [
+     "Las Águilas",
+     1810
+    ],
+    [
+     "Cornisa",
+     2190
+    ],
+    [
+     "El Embudo",
+     2480
+    ],
+    [
+     "Camino del Valle",
+     3100
+    ]
+   ],
+   "more_runs": [
+    [
+     "Curva del Puma",
+     2380
+    ],
+    [
+     "Viento Blanco",
+     2640
+    ]
+   ],
+   "art": {
+    "rock_dark": "#6a4636",
+    "rock_light": "#b98a68",
+    "silhouette": "Big sawtooth fan massif over high plain",
+    "buildings": "Adobe/stone refugio, mining headframe, corrals, shrine",
+    "cabin": "cylinder-ish orange 6-seat, navy accent",
+    "tower": "tubular teal pole, grey crossarm",
+    "larch_share": 0.0,
+    "tree_count_formula": "round(10000*forest_density)"
+   },
+   "light": {
+    "sun_elevation_bible": 5,
+    "sun_azimuth_bible": 250,
+    "sun_kelvin": 3400,
+    "sun_intensity": 6.0,
+    "sky_zenith": "#1d2a6a",
+    "sky_horizon": "#ff8a5a",
+    "fog_color": "#f0a080",
+    "fog_density_bible": 0.0008,
+    "mood": "alpenglow, orange-pink rock, deep blue-violet sky, dry thin air",
+    "values_status": "sun_intensity/grade are proposals (pilot values for vento only): tune in Unreal",
+    "grade": {
+     "saturation": 1.25
+    }
+   },
+   "layout": "TODO_INSPECT",
+   "layout_todo": [
+    "strip centre line + length/width",
+    "run lane offsets (y, m)",
+    "building keep-out boxes",
+    "apron box",
+    "lift start/end/side_y",
+    "chalet yard coords",
+    "people spots",
+    "tree csv or vertex fallback",
+    "mountain/backdrop/strip/station actor labels",
+    "level path"
+   ],
+   "tree_count": 500
+  }
+ }
+}

@@ -1,0 +1,3 @@
+@echo off
+rem Playable test of Suncrest. Keys: A/D steer, W tuck or push, S brake, C camera, E board a lift, Shift fast-forward the ride, R back to top, P snow park, B skis or snowboard, T steering assist on/off (starts off = manual), V weather (clear, hazy, flat light), Space hop, Esc quit. In the air: A/D spin, S backflip, W frontflip, W+A/D cork, S+A/D rodeo.
+start "" "C:\Users\Max\Epic Games\UE_5.9\Engine\Binaries\Win64\UnrealEditor.exe" "C:\AlpineWorld\Unreal\AlpineWorld.uproject" /Game/AlpineWorld/Mountains/Vento/Suncrest/L_Suncrest -game -fullscreen -nosplash "-ExecCmds=py C:/AlpineWorld/Unreal/Tools/play_vento.py" -abslog=C:\AlpineWorld\Unreal\Saved\Logs\play.log

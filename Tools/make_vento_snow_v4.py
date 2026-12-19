@@ -46,6 +46,7 @@ def spec(seed, lo, hi, beta=1., shape=(N, N), stretch=None):
     amp = np.maximum(k, .5)**-beta*np.exp(-(k/hi)**4)*(1-np.exp(-(k/lo)**4))
     amp[0, 0] = 0
     f = np.fft.rfft2(np.random.default_rng(seed).standard_normal(shape, dtype='f'))
+    f /= np.maximum(abs(f), 1e-9)                       # random phase only: the power spectrum is exactly `amp`
     a = np.fft.irfft2(f*amp, shape).astype('f')
     return a/a.std()
 
@@ -150,44 +151,48 @@ def powder():
     # left nearly empty on purpose: on a flat shaded plane that band is what foreshortens into smeared streaks.
     px = SIZE['PowderIsotropic']/N
     rng = np.random.default_rng(31)
-    drift = .030*spec(1, 1, 4.5, 2)+.010*billow(2, 2, 7, 1.5)
-    chunky = sat(.5+.65*spec(3, 1.5, 5, 1.5))          # wind-smoothed areas vs clumpy areas
-    lump = billow(4, 20, 120, 1.1)
+    drift = .030*spec(1, 1, 4, 2.2)
+    chunky = sat(.45+.7*spec(3, 2, 7, 1.3))            # wind-smoothed areas vs clumpy areas
+    soft = spec(2, 12, 45, 1.5)                         # 13-50 cm soft lumps
+    lump = blur(billow(4, 40, 200, 1.), 1.2)            # 3-15 cm cauliflower clumps, creases softened
     grain = spec(5, 160, 900, .2)
-    crumbs = blur(clods(rng, (N, N), 900, 2.5, 9, .0015, .008, chunky), 1.)
-    h = drift+.0040*lump*(.22+.78*chunky)+.0008*spec(6, 70, 260, .8)+.00030*grain+crumbs
+    crumbs = blur(clods(rng, (N, N), 5000, 3, 13, .002, .011, chunky**2), 1.2)   # real chunks, 2-8 cm
+    h = (drift+(.0045*soft+.0016*lump)*(.3+.7*chunky)+.0007*spec(6, 70, 260, .8)+.00030*grain+crumbs)
     cav = cavity(h, px, (.03, .006), (.6, .05))
     tile('PowderIsotropic', h, albedo(cav*.85, grain, 900*crumbs), 208-18*chunky+9*grain, sparkle(7, .011))
     # Micro tile: 1-5 cm lumps and millimetre crystals, blended on top of any macro snow up close.
     px = SIZE['PowderMicro']/N
     grain = spec(8, 100, 430, .3)
-    h = .0008*billow(9, 6, 42, 1.2)+.00009*grain+.00025*spec(10, 30, 110, .7)
+    h = .0005*blur(billow(9, 6, 42, 1.2), 2)+.0004*spec(10, 8, 40, 1.2)+.00006*grain+.00018*spec(12, 30, 110, .7)
     tile('PowderMicro', h, albedo(cavity(h, px, (.004, .001))*.7, grain), 205+10*grain, sparkle(11, .004, sigma=1.3))
 
 
 def crust():
     px = SIZE['CrustWind']/N
     rng = np.random.default_rng(41)
-    field = sat(.42+.8*spec(12, 1.5, 5, 1.5))          # sastrugi fields between polished flats
+    field = sat(.55+.8*spec(12, 1.5, 5, 1.5))          # sastrugi fields between polished flats
     sast = np.zeros((N, N), 'f')
-    for _ in range(1500):
+    for _ in range(2600):
         x, y = rng.random(2)*N
-        if rng.random() > field[int(y), int(x)]**1.5:
+        if rng.random() > field[int(y), int(x)]**1.2:
             continue
-        lm = .12*(.62/.12)**rng.random()                # 12-62 cm long: short and varied
-        L, W, H = lm/px, lm*rng.uniform(.16, .34)/px, lm*rng.uniform(.03, .06)
-        a = WIND+rng.normal(0, .33)
+        lm = .16*(.95/.16)**rng.random()                # 16-95 cm long: short and varied
+        L, W, H = lm/px, lm*rng.uniform(.09, .22)/px, min(lm*rng.uniform(.03, .055), .035)
+        a = WIND+rng.normal(0, .28)
         c, s = np.cos(a), np.sin(a)
 
         def tongue(dx, dy):
             u = (dx*c+dy*s)/L+.5                        # 0 = sharp upwind nose, 1 = downwind tail
             t = (dy*c-dx*s)/W
-            width = np.sqrt(sat(u/.3))*(1-.45*sat(u))+1e-3
-            return H*sat(u/.05)*sat(1-u)**1.3*sat(1-(t/width)**2)**.6
+            width = sat(u/.4)**.8*(1-.5*sat(u))+1e-3     # pointed prow, slowly narrowing tail
+            return H*sat(u/.04)*sat(1-u)**1.2*sat(1-(t/width)**2)**.3   # flat top, steep undercut sides
         splat(sast, x, y, .55*L+W, tongue)
     grain = spec(13, 160, 900, .2)
     polish = sat(.55+.5*spec(14, 2, 12, 1.2)-25*sast)
-    h = (.012*spec(15, 1, 4, 2)+blur(sast, 1.2)+.0004*spec(16, 50, 400, .6, stretch=(WIND, 4))
+    k = .012/px                                         # ragged edges: ~1 cm domain warp, then wind-cut flutes
+    sast = warp(sast, k*spec(19, 25, 90, 1), k*spec(9, 25, 90, 1))
+    sast *= 1-.3*sat(spec(8, 60, 300, .8, stretch=(WIND, 6))-.3)
+    h = (.012*spec(15, 1, 4, 2)+blur(sast, 1.)+.0004*spec(16, 50, 400, .6, stretch=(WIND, 4))
          + .0007*billow(17, 30, 160, 1)*(1-polish)+.00022*grain)
     cav = cavity(h, px, (.025, .006), (.25, .03))
     tile('CrustWind', h, albedo(cav*.8, grain), 178-62*polish+8*grain, sparkle(18, .016)*(.55+.45*polish))
@@ -240,8 +245,8 @@ def tracks():
                   B=lambda t: .66*np.cos(np.pi*(t-.5))-.36,           # long arc bulging right
                   C=lambda t: .42-.80*np.sin(np.pi*t**1.35),          # tighter arc bulging left
                   D=lambda t: .10*np.sin(tau*1.4*t)+.30*(t-.5))       # near-straight glide
-    end = sat(np.minimum(t, 1-t)/.05)
-    end = end*end*(3-2*end)*sat((TRACK_M[0]/2-abs(xm))/.06)
+    end = sat((np.minimum(t, 1-t)-.004)/.05)
+    end = end*end*(3-2*end)*sat((TRACK_M[0]/2-abs(xm)-.01)/.06)
     for i, (key, f) in enumerate(curves.items()):
         rng = np.random.default_rng(60+i)
         c = f(t)
@@ -249,28 +254,29 @@ def tracks():
         side = -np.tanh(np.gradient(dc[:, 0], TRACK_M[1]/H)[:, None]/.07)   # +1 = outside of the turn is +x
         edge = abs(side)                                                    # edge-angle proxy
         scale = np.sqrt(1+dc*dc)
-        crumb = spec(70+i, 60, 420, .5, (H, W))
+        crumb = spec(70+i, 40, 220, .5, (H, W))
         chatter = .004*spec(80+i, 2, 9, 1, (H, 1))
         hd = np.zeros((H, W), 'f')
         groove = np.zeros((H, W), 'f')
         cover = np.zeros((H, W), 'f')
         white = np.zeros((H, W), 'f')
         for j in (-1, 1):
-            d = (xm-c-j*(.18+.025*edge))/scale+chatter+.0015*j*crumb*0
-            w = .088-.03*edge                           # edged ski cuts a narrower, deeper slot
+            d = (xm-c-j*(.19+.025*edge))/scale+chatter
+            w = .110-.03*edge                           # edged ski cuts a narrower, deeper slot
             o = side*d                                  # > 0 towards the outside of the turn
             g = sat((w/2-abs(d))/.006)
             floor = (.009+.015*edge)*(1+.6*edge*np.clip(o/(w/2), -1, 1))
-            bank = (.004+.010*edge)*np.exp(-((o-w/2-.014)/.012)**2)+.003*np.exp(-((o+w/2+.010)/.008)**2)
+            bank = (.006+.012*edge)*np.exp(-((o-w/2-.018)/.016)**2)+.004*np.exp(-((o+w/2+.012)/.010)**2)
             thrown = edge*np.exp(-np.maximum(o-w/2, 0)/.13)*(o > w/2)       # snow ejected outwards
-            bits = sat(crumb-1.75+1.5*thrown+.9*np.exp(-((abs(d)-w/2-.02)/.02)**2))
-            hd += -floor*g+bank*(.75+.25*crumb)+.0045*bits+.0003*g*(np.sin(d*900)+.6*np.sin(d*2100+1.3))
+            zone = 1.5*thrown+.9*np.exp(-((abs(d)-w/2-.02)/.02)**2)
+            bits = sat(crumb-1.45+zone)*sat(zone*6-.3)
+            hd += -floor*g+bank*(.75+.25*crumb)+.007*bits+.0003*g*(np.sin(d*300)+.6*np.sin(d*700+1.3))
             groove = np.maximum(groove, g)
             cover = np.maximum(cover, np.maximum(sat((w/2+.034-abs(d))/.014), sat(bits*1.6)))
             white = np.maximum(white, sat(bank/.008+bits))
         alpha = cover*end
         hd = blur(hd*end, .7)
-        col = np.array([244, 247, 251], 'f')+groove[..., None]*.8*(np.array([205, 221, 242], 'f')-np.array([244, 247, 251], 'f'))
+        col = np.array([244, 247, 251], 'f')+groove[..., None]*.55*(np.array([205, 221, 242], 'f')-np.array([244, 247, 251], 'f'))
         col += (white*(1-groove))[..., None]*np.array([9, 7, 4], 'f')
         decal('SkiTrackPair_'+key, hd, alpha, col, 205-105*groove, px)
 
@@ -314,7 +320,7 @@ def boots():
 def spray():
     F = 512
     rng = np.random.default_rng(90)
-    jets, P = 46, 60000
+    jets, P = 46, 90000
     jet_a, jet_s = rng.normal(0, .5, jets), rng.lognormal(0, .3, jets)
     j = rng.integers(0, jets, P)
     ang = jet_a[j]+rng.normal(0, .15, P)
@@ -335,8 +341,8 @@ def spray():
         bins = [np.linspace(0, 1, F+1)]*2
         fine = np.histogram2d(y, x, bins, weights=wgt*(1-big))[0].astype('f')
         chunk = np.histogram2d(y, x, bins, weights=wgt*big)[0].astype('f')
-        mist = blur(fine, 2.5+15*T)*(.75+.35*spec(100+i//2, 3, 14, 1.2, (F, F)))
-        dens = .16*mist+.5*blur(fine, .9)*(1-.5*T)+2.2*blur(chunk, 1.1)
+        mist = blur(fine, 2.5+11*T)*sat(.7+.45*spec(100+i//2, 3, 14, 1.2, (F, F)))
+        dens = .07*mist+.55*blur(fine, .75)+2.6*blur(chunk, 1.1)
         a = (1-np.exp(-dens))*edge*sat(1.25*(1-T)**.6)*sat(T*6)
         soft = blur(dens, 5)
         lit = sat(.6+3.5*(soft-np.roll(soft, (5, 5), (0, 1)))/(soft.max()+1e-6))   # key light from upper left
@@ -355,10 +361,9 @@ def drift():
     n = 4096
     px = SIZE['SnowDrift']/n
     f = spec(70, 1.5, 7, 2.2, (n, n))                   # 3.4-16 m drifts
-    lee = .55*f/px                                      # shift downwind with height: gentle windward, steeper lee
+    lee = .9*f/px                                       # shift downwind with height: gentle windward, steeper lee
     f = warp(f, -lee*np.cos(WIND), -lee*np.sin(WIND))
-    h = (.085*f+.018*billow(71, 3, 12, 1.6, (n, n))+.007*spec(72, 12, 60, 1.3, (n, n))
-         + .0022*billow(73, 80, 420, 1.1, (n, n)))
+    h = .10*f+.012*spec(71, 6, 20, 2, (n, n))+.003*spec(72, 20, 90, 1.3, (n, n))+.0012*spec(73, 90, 420, 1., (n, n))
     h -= h.mean()
     save('SnowDrift_Height', height16(h, DRIFT_FULL))
     print(f"SnowDrift: relief {np.ptp(h)*100:.1f} cm of {DRIFT_FULL*100:.0f} cm range")
@@ -391,7 +396,7 @@ def streak(path, sigma):
 
 def verify():
     names = sorted(p for p in out.glob("*.png"))
-    assert len(names) == 5*5+4*4+4+1+1, len(names)
+    assert len(names) == 4*5+4*4+4+1+1, len(names)
     for path in names:
         im = Image.open(path)
         a = np.asarray(im, dtype='f')
@@ -410,7 +415,7 @@ def verify():
             for r in range(4):
                 for c in range(4):
                     fr = a[r*512:(r+1)*512, c*512:(c+1)*512, 3]
-                    assert not (fr[[0, -1]].any() or fr[:, [0, -1]].any()) and fr.max() > 40, (r, c, fr.max())
+                    assert not (fr[[0, -1]].any() or fr[:, [0, -1]].any()) and (fr.max() > 40 or r == 3), (r, c, fr.max())   # last row fades out
         elif is_decal:
             if a.ndim == 3:
                 al = a[..., 3]
@@ -485,8 +490,8 @@ class Decal:
         self.px = size[0]/c.shape[1]
 
 
-SUN = np.array([-.55, .62, .44])/np.linalg.norm([-.55, .62, .44])
-SUNC, SKYC = np.array([1.55, 1.42, 1.22]), np.array([.30, .43, .70])
+SUN = np.array([-.55, .62, .31])/np.linalg.norm([-.55, .62, .31])
+SUNC, SKYC = np.array([2.3, 2.08, 1.75]), np.array([.26, .40, .72])
 
 
 def shade(col, n, rough, spark, V):
@@ -500,7 +505,7 @@ def shade(col, n, rough, spark, V):
     F = .04+.96*(1-sat((V*Hv).sum(1)))**5
     specular = D*F*sat(nl)/(4*np.maximum((n*V).sum(1), .12))
     glint = spark*nh**18*9
-    return (col*(SUNC*sat((nl+.18)/1.18)[:, None]+SKYC*(.55+.45*n[:, 2:3]))
+    return (col*(SUNC*sat((nl+.08)/1.08)[:, None]+SKYC*(.55+.45*n[:, 2:3]))
             + SUNC*np.minimum(specular+glint, 4)[:, None])
 
 
@@ -516,7 +521,7 @@ def graze(name, layers, decals=(), cam_h=1.65, pitch=13., fov=76., size=(960, 54
     dx = xc[None, :]+0*dz
     img = np.zeros((H*taps, W, 3), 'f')
     up = sat(dz/np.sqrt(dx*dx+dy*dy+dz*dz))
-    img[:] = (np.array([.62, .78, .96])*(1-up[..., None])**6+np.array([.10, .30, .68])*(1-(1-up[..., None])**6))
+    img[:] = (np.array([.50, .70, .96])*(1-up[..., None])**4+np.array([.05, .20, .58])*(1-(1-up[..., None])**4))
     g = dz < -1e-4
     t = cam_h/-dz[g]
     X, Y = dx[g]*t, dy[g]*t
@@ -549,7 +554,7 @@ def graze(name, layers, decals=(), cam_h=1.65, pitch=13., fov=76., size=(960, 54
         slope = slope*(1-a)+n[:, :2]/np.maximum(n[:, 2:3], .05)*a
         rough = rough*(1-a[:, 0])+tex(d.rough, u, v, lod)[:, 0]*a[:, 0]
         spark = spark*(1-a[:, 0])
-    n = np.dstack((slope, np.ones(len(X), 'f')))[0]
+    n = np.column_stack((slope, np.ones(len(X), 'f')))
     n /= np.linalg.norm(n, axis=1)[:, None]
     lit = shade(col, n, rough, spark, V)
     fog = (1-np.exp(-dist/900))[:, None]
@@ -574,7 +579,7 @@ def top(name, L, metres, origin=(0, 0), res=768, layers=()):
         col = c if col is None else col*c/Lr.color[-1][0, 0]
         spark = np.maximum(spark, tex(Lr.spark, X/Lr.m, Y/Lr.m, lod)[:, 0])
         rough = tex(Lr.rough, X/Lr.m, Y/Lr.m, lod)[:, 0] if rough is None else rough
-    n = np.dstack((slope, np.ones(len(X), 'f')))[0]
+    n = np.column_stack((slope, np.ones(len(X), 'f')))
     n /= np.linalg.norm(n, axis=1)[:, None]
     low = np.array([-.80, .45, .40])/np.linalg.norm([-.80, .45, .40])
     global SUN
@@ -611,7 +616,7 @@ def decal_top(name, base, d, metres_w):
     a = (c[..., 3:]/255).reshape(-1, 1)
     dn = (load(out/f"{d}_NormalGL.png")[..., :3]/127.5-1).reshape(-1, 3)
     slope = bn[:, :2]/bn[:, 2:3]*(1-a)+dn[:, :2]/dn[:, 2:3]*a
-    n = np.dstack((slope, np.ones(X.size, 'f')))[0]
+    n = np.column_stack((slope, np.ones(X.size, 'f')))
     n /= np.linalg.norm(n, axis=1)[:, None]
     col = bc*(1-a)+lin(c[..., :3]).reshape(-1, 3)*a
     rough = .8*(1-a[:, 0])+(load(out/f"{d}_Roughness.png")/255).ravel()*a[:, 0]
@@ -632,10 +637,15 @@ def preview():
     pw = Layer(out, "PowderIsotropic", SIZE['PowderIsotropic'])
     old = Layer(v3, "PowderOffPiste", 2.6, .55)            # exactly as import_vento_snow_v3.py uses it
     a = graze("Graze_V3_Powder_asUE", [old])
-    b = graze("Graze_V4_Powder", [pw, micro])
+    hd = load(out/"SnowDrift_Height.png")
+    dl = Layer.__new__(Layer)                           # SnowDrift as a shading-normal layer (no occlusion here)
+    dl.m, dl.k, dl.px = SIZE['SnowDrift'], 1., SIZE['SnowDrift']/2048
+    dl.normal = mips(normal((hd.reshape(2048, 2, 2048, 2).mean((1, 3))/65535-.5)*DRIFT_FULL, dl.px))
+    dl.color, dl.rough, dl.spark = mips(np.ones((2, 2, 3), 'f')), mips(np.zeros((2, 2), 'f')), mips(np.zeros((2, 2), 'f'))
+    b = graze("Graze_V4_Powder", [pw, micro, dl])
     del old
     cr = Layer(out, "CrustWind", SIZE['CrustWind'])
-    c = graze("Graze_V4_Crust", [cr, micro])
+    c = graze("Graze_V4_Crust", [cr, micro, dl])
     t_cr = top("Top_V4_Crust_3m", cr, 3.0)
     del cr
     oldp = Layer(v3, "GroomedPiste", 5.12, 1.2)
@@ -647,22 +657,23 @@ def preview():
     t_pw1 = top("Top_V4_Powder_60cm", pw, .6, layers=(micro,))
     t_tile = top("Top_V4_Powder_18m_tiling", pw, 18.0)
     t_ps = top("Top_V4_Piste_2m", ps, 2.0, origin=(.9, 0), layers=(micro,))
+    t_ps5 = top("Top_V4_Piste_5m", ps, 5.12, res=1024)
     tr = [decal_top("Top_Track_"+k, ps, "SkiTrackPair_"+k, TRACK_M[0]) for k in "ABCD"]
     bt = decal_top("Top_BootTrack", pw, "BootTrack", BOOT_M[0])
     fl = load(out/"SnowSpray_Flipbook4x4.png")
     bg = np.array([38, 70, 120], 'f')
     fl = Image.fromarray((fl[..., :3]*fl[..., 3:]/255+bg*(1-fl[..., 3:]/255)).astype('uint8'))
     fl.save(prev/"Spray_Flipbook_on_blue.png")
-    hd = load(out/"SnowDrift_Height.png")
-    n = normal((hd[::4, ::4]/65535-.5)*DRIFT_FULL, SIZE['SnowDrift']/1024)
+    n = normal((hd.reshape(1024, 4, 1024, 4).mean((1, 3))/65535-.5)*DRIFT_FULL, SIZE['SnowDrift']/1024)
     dr = Image.fromarray((255*sat(.25+.9*(n@np.array([-.75, .45, .48])))).astype('uint8'))
     dr.save(prev/"SnowDrift_hillshade.png")
     board("Board_Graze", [("UE now (r14)", root/"Renders/r14_piste_to_base.png"), ("V3 powder, UE setup (2.6 m, x0.55)", a),
                           ("V4 PowderIsotropic 6 m + PowderMicro 0.5 m", b), ("V4 CrustWind 4 m", c),
                           ("target first person", ref/"target_first_person.webp"), ("V4 GroomedPiste + SkiTrackPair_A", e),
-                          ("real snow photo", root/"RealSnow/real_snow_photo.jpg"), ("V3 GroomedPiste", d)], 2, 640, 360)
+                          ("real snow photo", root/"RealSnow/real_snow_photo.jpg"), ("V3 GroomedPiste", d)]
+          + [(f.stem, f) for f in sorted(prev.glob("Cycles_*.png"))], 2, 640, 360)   # from Previews/render_cycles.py
     board("Board_Top", [("Powder 3 m", t_pw), ("Powder 60 cm", t_pw1), ("Powder 18 m (3x3 tiles)", t_tile),
-                        ("Crust 3 m", t_cr), ("Piste 2 m at seam", t_ps), ("BootTrack on powder", bt),
+                        ("Crust 3 m", t_cr), ("Piste 2 m at seam", t_ps), ("Piste full 5.12 m tile", t_ps5), ("BootTrack on powder", bt),
                         ("Spray flipbook", fl), ("SnowDrift 24 m hillshade", dr)]
           + [("SkiTrackPair_"+k, im) for k, im in zip("ABCD", tr)], 4, 400, 400)
 
