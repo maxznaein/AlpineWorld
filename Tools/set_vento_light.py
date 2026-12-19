@@ -1,0 +1,30 @@
+"""Warm sun, thinner haze, colour grade with blue shadows for Suncrest. Marker VENTO_LIGHT_SET."""
+import unreal as u
+levels = u.get_editor_subsystem(u.LevelEditorSubsystem); actors = u.get_editor_subsystem(u.EditorActorSubsystem)
+levels.load_level('/Game/AlpineWorld/Mountains/Vento/Suncrest/L_Suncrest')
+by = {a.get_actor_label(): a for a in actors.get_all_level_actors()}
+sun = by['Sun']; c = sun.get_component_by_class(u.DirectionalLightComponent)
+c.set_editor_property('intensity', 11.0); c.set_editor_property('light_color', u.Color(255, 241, 218, 255))
+c.set_editor_property('light_source_angle', 0.35)
+sun.set_actor_rotation(u.Rotator(0, -30, 145), False)
+fog = by['HeightFog'].get_component_by_class(u.ExponentialHeightFogComponent)
+fog.set_editor_property('fog_density', 0.0025)
+sky = by['SkyLight'].get_component_by_class(u.SkyLightComponent)
+sky.set_editor_property('intensity', 1.25); sky.set_editor_property('light_color', u.Color(205, 225, 255, 255))
+for old in [a for a in actors.get_all_level_actors() if a.get_actor_label() == 'Vento_Grade']:
+    actors.destroy_actor(old)
+pp = actors.spawn_actor_from_class(u.PostProcessVolume, u.Vector(0, 0, 0)); pp.set_actor_label('Vento_Grade')
+pp.set_editor_property('unbound', True)
+s = pp.get_editor_property('settings')
+def setp(k, v, flag=None):
+    s.set_editor_property(k, v); s.set_editor_property('override_' + (flag or k), True)
+setp('auto_exposure_bias', 0.0)
+setp('bloom_intensity', 0.35)
+setp('color_saturation', u.Vector4(1.12, 1.12, 1.12, 1.0))
+setp('color_contrast', u.Vector4(1.10, 1.10, 1.10, 1.0))
+setp('color_gain_shadows', u.Vector4(0.90, 0.97, 1.12, 1.0), 'color_gain_shadows')
+setp('vignette_intensity', 0.25)
+setp('film_slope', 0.9, 'film_slope'); setp('film_toe', 0.55, 'film_toe')
+pp.set_editor_property('settings', s)
+assert levels.save_current_level()
+u.log('VENTO_LIGHT_SET')

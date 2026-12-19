@@ -19,7 +19,10 @@ SHOTS = [('base_station_up_the_run', (118000, 2500, -22600), (7, 185, 0)),
          ('aerial_overview', (60000, 110000, 50000), (-28, -92, 0)),
          # target_suncrest_piste.webp: 1.7 m above the piste (strip row 940) looking down to the base station,
          # low sun front-left (pitch -15). Last, because it turns the sun for the rest of the run.
-         ('target_piste_to_base', (94000, -768, -20639), (-6, -11, 0), (-15, 134))]
+         ('target_piste_to_base', (94000, -768, -20639), (-6, -11, 0), (-15, 134)),
+         ('piste_corduroy_close', (94000, -768, -20639), (-32, -11, 0), (-15, 134)),
+         ('skier_third', (93300, -768, -20560), (-7, -11, 0), (-15, 134)),
+         ('fp_eye_height', (100500, -700, -21650), (-4, -11, 0), (-15, 134))]
 
 # Optional -VentoShots=name1+name2 on the command line renders only those shots.
 _only = [a.split('=', 1)[1] for a in unreal.SystemLibrary.get_command_line().split() if a.startswith('-VentoShots=')]
