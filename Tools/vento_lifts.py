@@ -14,16 +14,23 @@ Ported line for line:
 - lift-plan.js: `radius`, `sag`, `spanLength`, `height`, `clearance`, `legacy`, `limits`, `eased` and
   liftPlan() -> lift_plan(): where the chairlift on a run stands (side, top and bottom stations, towers,
   rope heights), the same candidate search, costs and words as the JS.
+- The JS built-ins whose last bits show: Math.sin (lift-plan.js `hash`, times 43758) is V8's, fdlibm's sin ported
+  as js_sin() (the C library's sin, Python's math.sin, differs in the last bit for about one argument in 40), and
+  Math.hypot is V8's Kahan sum (_js_hypot). Number(), String(), JSON.stringify key order, Math.round and toFixed(2)
+  are rebuilt the same way, digits being ASCII digits only, as in JS.
 shortcut: the button and lift pictures, the boarding button and its sounds (boardview.js, chairlift.js) are
 not here; boarding.js and lifts.js have no drawing in them. lift-plan.js line 13 imports `reach` from
 trails.js: copied below as REACH (trails.js line 373), trails.js itself is not ported.
-shortcut: liftPlan caches on a WeakMap keyed by the course object (lift-plan.js line 42); here the cache is a
-dict keyed by id(course) that also holds the course, so the id is never reused while the cache lives.
+shortcut: liftPlan caches on a WeakMap keyed by the course object (lift-plan.js lines 39-45), so a plan lives as long
+as its course. A Python dict can't be a weak key, so here the cache keeps the last 32 courses asked about (an LRU keyed
+by id(course) that also holds the course, so the id is never reused while it is cached), and memory stays bounded in
+a long session. Asking again for a course that has dropped out plans it afresh: an equal plan, not the same object.
 
 Data shapes:
-- create_boarding(kind='chair', assist=True, seed=1, gap=None) returns the state as a dict with the JS
-  property names (kind, phase, x, speed, travel, n, t, since, misses, presses, slowed, queued, auto, spent,
-  free, grade, clean, err, timer, note, noteFor, noteOf, gap), plus the JS methods as callables under their JS
+- create_boarding(kind='chair', assist=True, seed=1, gap=None): kind is a string; an unknown one is a chair, and
+  one naming an inherited member such as 'toString' raises TypeError, as the JS throws at k.first[0]. Returns the
+  state as a dict with the JS property names (kind, phase, x, speed, travel, n, t, since, misses, presses, slowed,
+  queued, auto, spent, free, grade, clean, err, timer, note, noteFor, noteOf, gap), plus the JS methods as callables under their JS
   names: s['step'](dt) -> list of events, s['press']() -> event or None, s['force'](grade) -> event or None,
   s['cue'](), s['win'](), s['pace'](), s['canMove'](). The JS getters can / label / hint are zero-argument
   callables s['can'](), s['label'](), s['hint'](); snapshot(s) gives the state as JSON.stringify shows it.
@@ -32,8 +39,14 @@ Data shapes:
   kind, metres), clean(). `storage` is a dict (str -> str) or an object with getItem(key) / setItem(key, value)
   (either may raise, as localStorage can); `peaks` a list of dicts with 'id'; `now()` returns milliseconds.
   Counts stay Python ints while a double holds them exactly and turn into the double JS has past 2^53; rides are
-  keyed by String(id), as a JS object is. shortcut: scan() takes metres only as a number; JS would also take a
-  numeric string and then string-concatenate it onto `climbed` (lifts.js line 59), which no caller does.
+  keyed by String(id), as a JS object is. A peak id that names what every JS object inherits ('toString',
+  'constructor', ...; an array's 'length' too, where the saved rides are an array) finds that inherited member, as
+  v.rides[id] and s.rides[id] do in the JS: a saved pass then fails to load, and a fresh one lists that peak as
+  ridden, never saves its rides and counts `here` as NaN. Real mountain ids never do this.
+  shortcut: scan() takes metres only as a number; JS would also take a numeric string and then string-concatenate
+  it onto `climbed` (lifts.js line 59), which no caller does.
+  shortcut: a peak id '__proto__' is an ordinary key here; JS reaches Object.prototype itself and so either re-parents
+  the rides object or puts NaN on every object in the page (lifts.js lines 32, 57-58).
 - drag_kind(c) / lift_for(c): c is a dict with 'mountain' (index), 'route' (0-6) and 'm': {'summit': metres}.
 - lift_plan(c): c is a dict holding what liftPlan reads of a trails.js makeCourse course:
     'length' (m), 'seed' (number), 'mode' ('race', 'park', ...),
@@ -46,7 +59,9 @@ Data shapes:
 import json
 import math
 import re
+import struct
 import time
+from collections import OrderedDict
 from decimal import Decimal, ROUND_HALF_UP
 from types import SimpleNamespace
 
@@ -91,7 +106,7 @@ def _num(x):
 
 
 _JS_SPACE = ' \t\n\v\f\r\u00a0\u1680\u2000\u2001\u2002\u2003\u2004\u2005\u2006\u2007\u2008\u2009\u200a\u2028\u2029\u202f\u205f\u3000\ufeff'
-_DECIMAL = re.compile(r'[+-]?(\d+\.?\d*|\.\d+)([eE][+-]?\d+)?')
+_DECIMAL = re.compile(r'[+-]?([0-9]+\.?[0-9]*|\.[0-9]+)([eE][+-]?[0-9]+)?')     # ASCII digits only, as JS: Number('٣') is NaN
 
 
 def _js_number(v):
@@ -144,8 +159,9 @@ def _includes(lst, x):
 
 
 def _is_index(k):
-    """A property key JS treats as an array index, which own-key order lists first, in numeric order."""
-    return k.isdigit() and (k == '0' or k[0] != '0') and int(k) < 2 ** 32 - 1
+    """A property key JS treats as an array index, which own-key order lists first, in numeric order. Only ASCII
+    digits: '٣' and '²' are ordinary keys to JS (str.isdigit() alone would take them)."""
+    return k.isascii() and k.isdigit() and (k == '0' or k[0] != '0') and int(k) < 2 ** 32 - 1
 
 
 def _own_keys(d):
@@ -225,12 +241,248 @@ def _js_max(*a):
     return max(a)
 
 
+# What a plain object and an array inherit (Object.getOwnPropertyNames of Object.prototype and Array.prototype in
+# node 24): obj['toString'] finds a function and arr['length'] a number even where the JSON has no such key.
+# '__proto__' is left out: it reaches the prototype itself (see create_pass's shortcut).
+_OBJECT_MEMBERS = frozenset(('constructor', '__defineGetter__', '__defineSetter__', 'hasOwnProperty', '__lookupGetter__', '__lookupSetter__',
+                             'isPrototypeOf', 'propertyIsEnumerable', 'toString', 'valueOf', 'toLocaleString'))
+_ARRAY_MEMBERS = _OBJECT_MEMBERS | frozenset((
+    'length', 'at', 'concat', 'copyWithin', 'fill', 'find', 'findIndex', 'findLast', 'findLastIndex', 'lastIndexOf', 'pop', 'push', 'reverse',
+    'shift', 'unshift', 'slice', 'sort', 'splice', 'includes', 'indexOf', 'join', 'keys', 'entries', 'values', 'forEach', 'filter', 'flat',
+    'flatMap', 'map', 'every', 'some', 'reduce', 'reduceRight', 'toReversed', 'toSorted', 'toSpliced', 'with'))
+
+
+class _Inherited:
+    """What obj[key] finds on the prototype: a function (or an array's length), never null, never a plain object."""
+    def __repr__(self): return '<inherited member>'
+
+
+_INHERITED = _Inherited()
+
+
 def _prop(obj, key):
-    """obj[key] for parsed JSON: a dict by key, an array by its index string, anything else has nothing."""
-    if isinstance(obj, dict): return obj.get(key)
-    if isinstance(obj, list) and isinstance(key, str) and key.isdigit() and (key == '0' or key[0] != '0') and int(key) < len(obj):
-        return obj[int(key)]
+    """obj[key] for parsed JSON: a dict by key, an array by its index string, an inherited member's name finds
+    _INHERITED, anything else has nothing."""
+    if isinstance(obj, dict):
+        if key in obj: return obj[key]
+        return _INHERITED if key in _OBJECT_MEMBERS else None
+    if isinstance(obj, list) and isinstance(key, str):
+        if _is_index(key): return obj[int(key)] if int(key) < len(obj) else None
+        return _INHERITED if key in _ARRAY_MEMBERS else None
     return None
+
+
+# ---------------------------------------------------------------- Math.sin and Math.hypot as V8 computes them
+# lift-plan.js `hash` scales sin by 43758, so the last bit of sin shows. The C library's sin (Python's math.sin)
+# differs from V8's in the last bit for about 1 argument in 40; V8 ships fdlibm's sin, ported here line for line
+# (s_sin.c, k_sin.c, k_cos.c, e_rem_pio2.c, k_rem_pio2.c as in V8's src/base/ieee754.cc). Math.hypot is V8's
+# Kahan sum over max-scaled squares, which Python's math.hypot rounds differently in a third of cases.
+
+def _hi(x):
+    """The high 32 bits of a double, as a signed int (fdlibm's GET_HIGH_WORD)."""
+    return struct.unpack('>q', struct.pack('>d', x))[0] >> 32
+
+
+def _with_hi(x, h):
+    """x with its high word replaced (SET_HIGH_WORD)."""
+    lo = struct.unpack('>Q', struct.pack('>d', x))[0] & 0xFFFFFFFF
+    return struct.unpack('>d', struct.pack('>Q', ((h & 0xFFFFFFFF) << 32) | lo))[0]
+
+
+def _bits_of_pi(n):
+    """floor(pi * 2^n), by Machin's formula in integers."""
+    one = 1 << (n + 64)
+    def atan_inv(k):
+        s = t = one // k; i = 1
+        while t: t //= k * k; i += 2; s += -(t // i) if i % 4 == 3 else t // i
+        return s
+    return (16 * atan_inv(5) - 4 * atan_inv(239)) >> 64
+
+
+_PI = _bits_of_pi(1800)
+# fdlibm's two_over_pi: 2/pi in 24-bit chunks after the point; PIo2: pi/2 in 24-bit pieces (pi/2 = sum PIo2[i]).
+# Worked out from pi rather than copied; they are fdlibm's tables (0xA2F983, 0x6E4E44, ... 0xC08C6B and
+# 1.57079625129699707031e+00, 7.54978941586159635335e-08, ...), which the self-check below asserts.
+_IPIO2 = [((2 << 1800 + 24 * 66) // _PI >> 24 * (65 - i)) & 0xFFFFFF for i in range(66)]
+_PIO2 = [math.ldexp((_PI >> 1800 - (23 + 24 * i) + 1) & 0xFFFFFF, -(23 + 24 * i)) for i in range(8)]
+
+
+def _kernel_rem_pio2(x, e0, nx):
+    """fdlibm __kernel_rem_pio2(x, y, e0, nx, prec=2, ipio2): returns (n & 7, y0, y1)."""
+    two24, twon24 = 16777216.0, 5.9604644775390625e-08
+    jk = jp = 4                                   # init_jk[2]
+    jx = nx - 1
+    jv = max(0, (e0 - 3) // 24)                   # C's (e0-3)/24 truncates, then jv<0 is 0: the same
+    q0 = e0 - 24 * (jv + 1)
+    f, q, iq, fq = [0.0] * 20, [0.0] * 20, [0] * 20, [0.0] * 20
+    j = jv - jx
+    for i in range(jx + jk + 1):
+        f[i] = 0.0 if j < 0 else float(_IPIO2[j]); j += 1
+    for i in range(jk + 1):
+        fw = 0.0
+        for j in range(jx + 1): fw += x[j] * f[jx + i - j]
+        q[i] = fw
+    jz = jk
+    while True:                                   # recompute:
+        i, j, z = 0, jz, q[jz]
+        while j > 0:
+            fw = float(int(twon24 * z))
+            iq[i] = int(z - two24 * fw)
+            z = q[j - 1] + fw
+            i += 1; j -= 1
+        z = math.ldexp(z, q0)
+        z -= 8.0 * math.floor(z * 0.125)
+        n = int(z)
+        z -= float(n)
+        ih = 0
+        if q0 > 0:
+            i = iq[jz - 1] >> (24 - q0)
+            n += i
+            iq[jz - 1] -= i << (24 - q0)
+            ih = iq[jz - 1] >> (23 - q0)
+        elif q0 == 0: ih = iq[jz - 1] >> 23
+        elif z >= 0.5: ih = 2
+        if ih > 0:
+            n += 1
+            carry = 0
+            for i in range(jz):
+                j = iq[i]
+                if carry == 0:
+                    if j != 0: carry = 1; iq[i] = 0x1000000 - j
+                else: iq[i] = 0xFFFFFF - j
+            if q0 == 1: iq[jz - 1] &= 0x7FFFFF
+            elif q0 == 2: iq[jz - 1] &= 0x3FFFFF
+            if ih == 2:
+                z = 1.0 - z
+                if carry != 0: z -= math.ldexp(1.0, q0)
+        if z == 0.0:
+            j = 0
+            for i in range(jz - 1, jk - 1, -1): j |= iq[i]
+            if j == 0:
+                k = 1
+                while jk >= k and iq[jk - k] == 0: k += 1
+                for i in range(jz + 1, jz + k + 1):
+                    f[jx + i] = float(_IPIO2[jv + i])
+                    fw = 0.0
+                    for j in range(jx + 1): fw += x[j] * f[jx + i - j]
+                    q[i] = fw
+                jz += k
+                continue
+        break
+    if z == 0.0:
+        jz -= 1; q0 -= 24
+        while iq[jz] == 0: jz -= 1; q0 -= 24
+    else:
+        z = math.ldexp(z, -q0)
+        if z >= two24:
+            fw = float(int(twon24 * z))
+            iq[jz] = int(z - two24 * fw)
+            jz += 1; q0 += 24
+            iq[jz] = int(fw)
+        else: iq[jz] = int(z)
+    fw = math.ldexp(1.0, q0)
+    for i in range(jz, -1, -1):
+        q[i] = fw * iq[i]; fw *= twon24
+    for i in range(jz, -1, -1):
+        fw = 0.0; k = 0
+        while k <= jp and k <= jz - i: fw += _PIO2[k] * q[i + k]; k += 1
+        fq[jz - i] = fw
+    fw = 0.0
+    for i in range(jz, -1, -1): fw += fq[i]
+    y0 = fw if ih == 0 else -fw
+    fw = fq[0] - fw
+    for i in range(1, jz + 1): fw += fq[i]
+    y1 = fw if ih == 0 else -fw
+    return n & 7, y0, y1
+
+
+_NPIO2_HW = [_hi(n * math.pi / 2) for n in range(1, 33)]      # high words of n*pi/2, as fdlibm's npio2_hw table
+
+
+def _rem_pio2(x):
+    """fdlibm __ieee754_rem_pio2: (n, y0, y1) with x = n*pi/2 + y0 + y1."""
+    pio2_1, pio2_1t = 1.57079632673412561417e+00, 6.07710050650619224932e-11
+    pio2_2, pio2_2t = 6.07710050630396597660e-11, 2.02226624879595063154e-21
+    pio2_3, pio2_3t = 2.02226624871116645580e-21, 8.47842766036889956997e-32
+    hx = _hi(x); ix = hx & 0x7FFFFFFF
+    if ix <= 0x3FE921FB: return 0, x, 0.0
+    if ix < 0x4002D97C:                           # |x| < 3pi/4: n is +-1
+        if hx > 0:
+            z = x - pio2_1
+            if ix != 0x3FF921FB: y0 = z - pio2_1t; return 1, y0, (z - y0) - pio2_1t
+            z -= pio2_2; y0 = z - pio2_2t; return 1, y0, (z - y0) - pio2_2t
+        z = x + pio2_1
+        if ix != 0x3FF921FB: y0 = z + pio2_1t; return -1, y0, (z - y0) + pio2_1t
+        z += pio2_2; y0 = z + pio2_2t; return -1, y0, (z - y0) + pio2_2t
+    if ix <= 0x413921FB:                          # |x| up to 2^19 pi/2
+        t = abs(x)
+        n = int(t * 6.36619772367581382433e-01 + 0.5); fn = float(n)
+        r = t - fn * pio2_1
+        w = fn * pio2_1t
+        y0 = r - w
+        if not (n < 32 and ix != _NPIO2_HW[n - 1]):
+            j = ix >> 20
+            i = j - ((_hi(y0) >> 20) & 0x7FF)
+            if i > 16:
+                t = r; w = fn * pio2_2; r = t - w; w = fn * pio2_2t - ((t - r) - w); y0 = r - w
+                i = j - ((_hi(y0) >> 20) & 0x7FF)
+                if i > 49:
+                    t = r; w = fn * pio2_3; r = t - w; w = fn * pio2_3t - ((t - r) - w); y0 = r - w
+        y1 = (r - y0) - w
+        return (-n, -y0, -y1) if hx < 0 else (n, y0, y1)
+    e0 = (ix >> 20) - 1046
+    z = _with_hi(x, ix - (e0 << 20))
+    tx = [0.0, 0.0, 0.0]
+    for i in range(2):
+        tx[i] = float(int(z)); z = (z - tx[i]) * 16777216.0
+    tx[2] = z
+    nx = 3
+    while tx[nx - 1] == 0.0: nx -= 1
+    n, y0, y1 = _kernel_rem_pio2(tx, e0, nx)
+    return (-n, -y0, -y1) if hx < 0 else (n, y0, y1)
+
+
+def _kernel_sin(x, y, iy):
+    S1, S2, S3 = -1.66666666666666324348e-01, 8.33333333332248946124e-03, -1.98412698298579493134e-04
+    S4, S5, S6 = 2.75573137070700676789e-06, -2.50507602534068634195e-08, 1.58969099521155010221e-10
+    if (_hi(x) & 0x7FFFFFFF) < 0x3E400000 and int(x) == 0: return x
+    z = x * x; v = z * x; r = S2 + z * (S3 + z * (S4 + z * (S5 + z * S6)))
+    return x + v * (S1 + z * r) if iy == 0 else x - ((z * (0.5 * y - v * r) - y) - v * S1)
+
+
+def _kernel_cos(x, y):
+    C1, C2, C3 = 4.16666666666666019037e-02, -1.38888888888741095749e-03, 2.48015872894767294178e-05
+    C4, C5, C6 = -2.75573143513906633035e-07, 2.08757232129817482790e-09, -1.13596475577881948265e-11
+    ix = _hi(x) & 0x7FFFFFFF
+    if ix < 0x3E400000 and int(x) == 0: return 1.0
+    z = x * x; r = z * (C1 + z * (C2 + z * (C3 + z * (C4 + z * (C5 + z * C6)))))
+    if ix < 0x3FD33333: return 1.0 - (0.5 * z - (z * r - x * y))
+    qx = 0.28125 if ix > 0x3FE90000 else _with_hi(0.0, ix - 0x00200000)
+    return (1.0 - qx) - ((0.5 * z - qx) - (z * r - x * y))
+
+
+def js_sin(x):
+    """Math.sin as V8 computes it (fdlibm's sin, which V8 ships as base::ieee754::sin), not the C library's."""
+    x = float(x)
+    ix = _hi(x) & 0x7FFFFFFF
+    if ix <= 0x3FE921FB: return _kernel_sin(x, 0.0, 0)
+    if ix >= 0x7FF00000: return math.nan
+    n, y0, y1 = _rem_pio2(x)
+    n &= 3
+    return _kernel_sin(y0, y1, 1) if n == 0 else _kernel_cos(y0, y1) if n == 1 else -_kernel_sin(y0, y1, 1) if n == 2 else -_kernel_cos(y0, y1)
+
+
+def _js_hypot(*a):
+    """Math.hypot as V8 computes it (builtins math.tq): Infinity wins over NaN, then a Kahan sum of (|x|/max)^2."""
+    a = [abs(float(x)) for x in a]
+    if any(math.isinf(x) for x in a): return math.inf
+    if any(x != x for x in a): return math.nan
+    m = max(a, default=0.0)
+    if m == 0: return 0.0
+    s = c = 0.0
+    for x in a:
+        n = x / m; sm = n * n - c; p = s + sm; c = (p - s) - sm; s = p
+    return math.sqrt(s) * m
 
 
 # ---------------------------------------------------------------- boarding.js
@@ -275,6 +527,9 @@ _UNSET = object()
 
 def create_boarding(kind='chair', assist=True, seed=1, gap=None):
     """boarding.js createBoarding({kind, assist, seed, gap}). Returns the state dict described in the module docstring."""
+    if isinstance(kind, str) and (kind in _OBJECT_MEMBERS or kind == '__proto__'):
+        # lifts[kind] finds what every object inherits, so JS keeps the kind and then k.first[0] throws.
+        raise TypeError(f"createBoarding: lifts[{kind!r}] is an inherited member, not a lift")
     if kind not in lifts: kind = 'chair'
     k = lifts[kind]
     fs = _js_floor(seed)                                       # Math.floor(null) and Math.floor('') are 0
@@ -470,7 +725,7 @@ def create_pass(storage, peaks, key='alpineworld.pass.v1', now=lambda: time.time
             rides = {}
             for i in ids:
                 r = _prop(rides_in, _js_string(i))                      # v.rides[id]: the id as a property key
-                if r is None: continue
+                if r is None: continue                                  # (an inherited member is a function: it throws below)
                 if not isinstance(r, (dict, list)) or any(_prop(r, k) is not None and not (_integer(_prop(r, k)) and _prop(r, k) >= 0) for k in _kinds): raise ValueError()
                 rides[_js_string(i)] = {k: (_prop(r, k) or 0) for k in _kinds}
             # Passes from before boarding was timed have no count of clean boardings.
@@ -484,9 +739,15 @@ def create_pass(storage, peaks, key='alpineworld.pass.v1', now=lambda: time.time
         try: set_item(key, _js_json(st)); saved = True
         except Exception: saved = False
 
+    # s.rides[id]: own rides, or for an id like 'toString' the function every object inherits (truthy, never saved).
+    def ride(key):
+        r = st['rides'].get(key)
+        return _INHERITED if r is None and key in _OBJECT_MEMBERS else r
+
     # Sums as the JS reduce adds: left to right, in own-key order, each step a double (sum() of floats is not that
     # on Python 3.12+, and Python ints never round).
     def here(r):
+        if r is _INHERITED: return math.nan                     # undefined + undefined ...: NaN
         m = 0
         for k in _kinds: m = _num(m + r[k])
         return m
@@ -513,19 +774,19 @@ def create_pass(storage, peaks, key='alpineworld.pass.v1', now=lambda: time.time
         number = ('AW ' + str(_to_int32(1e6 + _js_mod(iss, 9e5)))[1:4] + ' ' + str(int(1e6 + _js_mod(_to_int32(iss / 9e5), 9e5)))[-3:]) if iss and iss == iss else ''
         return {'number': number, 'issued': iss, 'total': n, 'climbed': _js_round(st['climbed']), 'tier': tier['name'], 'level': i,
                 'next': {'name': nxt['name'], 'left': nxt['rides'] - n} if nxt else None,
-                'resorts': [x for x in ids if st['rides'].get(_js_string(x))], 'count': len(ids),
+                'resorts': [x for x in ids if ride(_js_string(x))], 'count': len(ids),
                 'by': {k: by(k) for k in _kinds}, 'clean': st['clean'], 'saved': saved}
 
     # One ride through the gate. Returns what the reader would show.
     def scan(peakId, kind, metres):
         if not _includes(ids, peakId) or kind not in _kinds or not isinstance(metres, (int, float)) or not (0 < metres < 5000): return {'ok': False}
         key = _js_string(peakId)
-        before = tier_of(total()); first = not st['rides'].get(key)
+        before = tier_of(total()); first = not ride(key)
         if not st['issued'] or st['issued'] != st['issued']:
             st['issued'] = _js_max(1, _js_floor(now()))                # Math.floor(null) is 0, so a null clock gives 1
-        r = st['rides'].get(key)
+        r = ride(key)
         if r is None: r = st['rides'][key] = {k: 0 for k in _kinds}
-        r[kind] = _num(r[kind] + 1)
+        if r is not _INHERITED: r[kind] = _num(r[kind] + 1)      # (JS sets NaN on the inherited function: nothing saved)
         st['climbed'] = _num(st['climbed'] + metres)
         save()
         after = tier_of(total())
@@ -562,20 +823,23 @@ limits = {'foot': {'low': -.45, 'high': 1.15, 'range': 2.8}, 'station': {'across
 eased = 1.3
 # The summit gondola's ropes (scenery.js Lift): tower at (-69, 87), end at (51, -7), 2.76 m either side.
 _summit = {'x': -69, 'd': 87, 'ex': 120, 'ed': -94, 'gap': 2.76}
-_plans = {}
+_plans = OrderedDict()          # id(course) -> (course, plan), the most recently asked last
+_PLANS_KEPT = 32
 
 
 def _hash(a, b):
-    v = math.sin(a * 12.9898 + b * 78.233) * 43758.5453
+    v = js_sin(a * 12.9898 + b * 78.233) * 43758.5453
     return v - math.floor(v)
 
 
 def lift_plan(c):
-    """lift-plan.js liftPlan(c): the plan for a course, cached on it."""
+    """lift-plan.js liftPlan(c): the plan for a course, cached on it (here: on the last _PLANS_KEPT courses asked about)."""
     got = _plans.get(id(c))
     if got is None or got[0] is not c:
         p = _plan(c, 1) or _plan(c, eased) or _plan(c, 0)
         got = _plans[id(c)] = (c, p)
+        while len(_plans) > _PLANS_KEPT: _plans.popitem(last=False)
+    _plans.move_to_end(id(c))
     return got[1]
 
 
@@ -609,7 +873,7 @@ def _plan(c, e):
     def to_summit(x, d):
         sm = _summit
         t = _clamp(((x - sm['x']) * sm['ex'] + (d - sm['d']) * sm['ed']) / (sm['ex'] ** 2 + sm['ed'] ** 2))
-        return math.hypot(sm['x'] + sm['ex'] * t - x, sm['d'] + sm['ed'] * t - d) - sm['gap']
+        return _js_hypot(sm['x'] + sm['ex'] * t - x, sm['d'] + sm['ed'] * t - d) - sm['gap']
 
     # A tower at (x, d) on side s: 0 is good, more is worse, and where it cannot stand, what is in the way (a string).
     def tower(s, x, d):
@@ -860,5 +1124,18 @@ if __name__ == '__main__':                      # python -I vento_lifts.py : han
     assert all(abs(p['x']) - 16 - radius > REACH for p in plan['nodes']) and plan['why'] == 'its own left side', plan     # seed 131: lean left
     wall = dict(c, heightAt=lambda x, d: -.3 * d + 3 * abs(x))
     assert lift_plan(wall)['why'] == 'nothing else fits' and lift_plan(wall)['from'] == 52
+    # The cache keeps the last 32 courses, the newest asked about included, and no more.
+    shorts = [dict(c, length=300) for _ in range(40)]
+    first = [lift_plan(x) for x in shorts]
+    assert len(_plans) == _PLANS_KEPT and lift_plan(shorts[-1]) is first[-1]
+    assert lift_plan(shorts[0]) is not first[0] and lift_plan(shorts[0]) == first[0]
+    # fdlibm's tables, and V8's last bits: Math.sin(-4965*.317*12.9898 + 4.1*78.233)*43758.5453 % 1 in node 24.
+    assert _IPIO2[:3] + _IPIO2[-2:] == [0xA2F983, 0x6E4E44, 0x1529FC, 0x60E27B, 0xC08C6B] and _PIO2[:2] == [1.57079625129699707031, 7.54978941586159635335e-08]
+    assert _hash(-4965 * .317, 4.1) == 0.8954029827800696 and js_sin(1e22) == -0.8522008497671888 and js_sin(-0.0) == 0 and _js_hypot(3, 4) == 5
+    # Only ASCII digits are digits to JS; and what every object inherits is found by name.
+    assert _js_number('٣') != _js_number('٣') and _js_number('３') != _js_number('３') and not _is_index('²') and _own_keys({'٣': 1, '3': 2}) == ['3', '٣']
+    p = create_pass({}, [{'id': 'toString'}, {'id': '²'}], now=lambda: 5)
+    assert p.view()['resorts'] == ['toString'] and p.scan('toString', 'chair', 10)['here'] != p.scan('²', 'chair', 10)['here']
+    assert not create_pass({'alpineworld.pass.v1': '{"issued":1,"rides":{},"climbed":0}'}, [{'id': 'valueOf'}]).view()['saved']
     print('vento_lifts self-check ok: plan left side from %g m to %g m, %d towers; three misses then helped on every lift; pass tiers at 8/30/100'
           % (plan['from'], plan['to'], len(plan['nodes'])))

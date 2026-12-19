@@ -23,6 +23,10 @@ stand-ins that score nothing: arrival says 'clean', land/grind return None, take
 grind's `fell` is a bool here; park.js line 501 passes `how==='slip'&&(high>1||r.crash)`, which can be false,
 undefined, true or the r.crash object, and tricks.js only tests it for truth.
 Nothing here draws: park-view.js (the meshes) and the boards' DOM are left out.
+Numbers: Math.hypot is V8's (hypot() below), so a layout is the JS's bit for bit, except each item's `dir`: atan2 is
+the C library's here and fdlibm's in V8, which differ by one ulp on about one feature in six (park.js only turns
+or compares with dir, never takes the sign of a difference from it). sin, cos, exp and the rest are the C library's
+too: the same to 1e-9 over hours of riding, not always to the last bit.
 
 Data shapes:
   layout(c, natural, narrow=None)  c: {'seed': int, 'length': m, 'tuning': {'jumps': %} or None,
@@ -42,9 +46,27 @@ Data shapes:
 import math
 
 abs_, min_, max_ = abs, min, max
-sin, cos, sqrt, atan, atan2, asin, hypot, exp, floor = (math.sin, math.cos, math.sqrt, math.atan, math.atan2,
-                                                        math.asin, math.hypot, math.exp, math.floor)
+sin, cos, sqrt, atan, atan2, asin, exp, floor = (math.sin, math.cos, math.sqrt, math.atan, math.atan2,
+                                                 math.asin, math.exp, math.floor)
 PI = math.pi
+
+
+def hypot(*a):
+    """Math.hypot as V8 (node, Chrome) computes it: the largest magnitude factored out and the squared ratios
+    Kahan-summed (v8 src/builtins/math.tq MathHypot). Python's math.hypot rounds differently (on about a quarter of
+    the pairs a park asks, by an ulp), which moved a feature's len / ex / ed and so the sign of a rider's
+    near-zero offset `e` across it, which bail() and aside() turn into a side."""
+    m, nan = 0.0, False
+    for x in a:
+        if x != x: nan = True
+        elif abs(x) > m: m = abs(x)
+    if m == math.inf: return math.inf
+    if nan: return math.nan
+    if m == 0: return 0.0
+    s = comp = 0.0
+    for x in a:
+        n = abs(x) / m; summand = n * n - comp; pre = s + summand; comp = (pre - s) - summand; s = pre
+    return sqrt(s) * m
 
 
 def clamp(v, a=0, b=1): return a if v < a else b if v > b else v
@@ -743,6 +765,9 @@ def pilot(c, r, line=1, out=None):
 
 
 if __name__ == '__main__':                      # python vento_park.py : hand-made checks, no node
+    # hypot as V8's (values node gives; Python's math.hypot gives the first two an ulp off).
+    assert hypot(3, 4) == 5 and hypot(0, 0) == 0 and hypot(-3, 0) == 3 and hypot(math.inf, math.nan) == math.inf
+    assert hypot(.25, 1.25) == 1.2747548783981963 and hypot(.25, 1.5) == 1.5206906325745546 and hypot(1e300, 1e300) == 1.4142135623730952e300
     # A straight, even run: 14 m half width, falling 0.2 per metre, the snow flat across.
     half = lambda d: 14.0
     center = lambda d: 0.0

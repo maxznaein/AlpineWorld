@@ -10,8 +10,10 @@ rider, controls, events and run state are compared after every step. The course'
 makeCourse ones sampled every metre and interpolated the same way on both sides (node rides on that course too);
 the grooming runs use a made-up ground heightAt(x, d) written identically on both sides. check_scripted_runs swaps the
 real physics for a script (rider fields and events a step, given as data) to reach the job branches real rides seldom
-do (a bank, a tree or rough snow under the sled, a bump in the air, class turns either side of the swing limit); the
-recorder hands those steps to the Python run the same way."""
+do (a bank, a tree or rough snow under the sled, a bump in the air, class turns either side of the swing limit, the
+carry pilot across both edges of a roll's window, stopping a hair either side of 7 m from the casualty); the
+recorder hands those steps to the Python run the same way. check_hypot holds js_hypot to node's Math.hypot bit for
+bit, and the random streams are compared exactly."""
 import sys, os, math; sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from vento_jsref import run_js, same, rand, main, Skip, has_three
 import vento_jobs as v
@@ -249,7 +251,9 @@ out({rep,pay,posts:lengths.map(RS.posts),plans:seeds.map(RS.routePlan),sides:see
 def check_random_site_lane_darkness():
     cases = [[m, rt, day] for m in range(9) for rt in range(7) for day in ([None, '4-0'] if (m + rt) % 3 == 0 else ['2-1'])]
     js = run_js(COMMON + r"""
-const seeds=[0,1,17,131,655,4294967295,-1,-7,2**31,123456789];
+// The last ones: the JS adds 0x6D2B79F5 to the seed as a double and truncates after (fractions below 0, past 2**53).
+const seeds=[0,1,17,131,655,4294967295,-1,-7,2**31,123456789,-.5,-7.5,2**53+2,2.5,.25,1e15+.5,-(2**40)-.75,-0x6D2B79F5+.5,
+  -0x6D2B79F5-.5,-1e-300,2**60+3,1e300,-1e300,undefined,NaN,Infinity,-Infinity];
 const streams=seeds.map(s=>{const g=random(s);return Array.from({length:12},g)});
 const res=[];
 for(const [m,rt,day] of input){
@@ -266,10 +270,12 @@ for(const m of [{weather:5},{weather:5,dark:true},{weather:5,dark:false},{weathe
 out({streams,res,darks,dark2,cat:G.cat,reach:R.reach,knock:R.knock,kinds:D.dutyKinds,
   roles:['crew','rescue','school','scout','supplies','survey','groom','',null].map(W.workFor)});
 """, cases)
-    seeds = [0, 1, 17, 131, 655, 4294967295, -1, -7, 2 ** 31, 123456789]
+    seeds = [0, 1, 17, 131, 655, 4294967295, -1, -7, 2 ** 31, 123456789, -.5, -7.5, 2 ** 53 + 2, 2.5, .25, 1e15 + .5, -(2 ** 40) - .75,
+             -0x6D2B79F5 + .5, -0x6D2B79F5 - .5, -1e-300, 2 ** 60 + 3, 1e300, -1e300, None, math.nan, math.inf, -math.inf]
     streams = []
     for s in seeds:
         g = v.random(s); streams.append([g() for _ in range(12)])
+    same(js['streams'], streams, 0)
     res = []
     for e in js['res']:
         c = course_py(e['course'])
@@ -291,6 +297,27 @@ out({streams,res,darks,dark2,cat:G.cat,reach:R.reach,knock:R.knock,kinds:D.dutyK
     same(js, {'streams': streams, 'res': res, 'darks': darks, 'dark2': dark2, 'cat': v.cat, 'reach': v.reach, 'knock': v.knock,
               'kinds': v.dutyKinds, 'roles': [v.work_for(x) for x in ['crew', 'rescue', 'school', 'scout', 'supplies', 'survey', 'groom', '', None]]})
     print('     ', len(cases), 'courses: random, site, lane, darkness, afterDark')
+
+
+def check_hypot():
+    """js_hypot against node's Math.hypot bit for bit: the job compares hypot with 7 m (rescue reach) and 1 m (the
+    corduroy path) and normalises the corduroy rows with it. Python's math.hypot differs in the last bit for about a
+    third of these inputs."""
+    import random as pyrandom
+    g = pyrandom.Random(7)
+    cases = []
+    for i in range(40000):
+        scale = 10 ** g.uniform(-4, 4)
+        cases.append([g.uniform(-1, 1) * scale for _ in range(2 + i % 2)])
+    cases += [[], [0], [-0.0, 0], [3, 4], [-3, -4, -12], [1e308, 1e308], [5e-324, 5e-324], [1e-200, 1e-200, 1e-200], [7, 0], [0, 1, 0],
+              ['NaN', 1], [1, 'Infinity'], ['NaN', '-Infinity'], ['NaN', 0], [2, 3], [1.5, 2.5]]
+    js = run_js("out(input.map(a=>Math.hypot(...a.map(x=>typeof x==='string'?Number(x):x))))", cases)
+    num = {'NaN': math.nan, 'Infinity': math.inf, '-Infinity': -math.inf}
+    py = [v.js_hypot(*[num.get(x, x) if isinstance(x, str) else x for x in a]) for a in cases]
+    same(js, py, 0)
+    off = sum(1 for a, j in zip(cases, js) if not any(isinstance(x, str) for x in a) and math.hypot(*a) != j)
+    assert off > 1000, off                          # the check would see math.hypot's last bit
+    print('     ', len(cases), 'hypot cases bit for bit (math.hypot differs in', off, 'of them)')
 
 
 def check_duty_runs():
@@ -353,6 +380,22 @@ def script(n, at):
 def messages(j): return [e[1]['text'] for st in j['steps'] for e in st['ev'] if e[0] == 'work']
 
 
+def reach_edges():
+    """Two rider points beside Mountain 0 run 0's casualty: one where V8's hypot is under 7 m and Python's
+    math.hypot is not, one the other way round."""
+    c = course_py(run_js(COMMON + "out(exportCourse(course(0,0,null)))"))
+    s = v.site(c)
+    found = {}
+    for i in range(200000):
+        a = .3 + i * 1e-4
+        x, d = s['x'] + 7 * math.cos(a), s['d'] - 7 * math.sin(a)
+        dx, left = x - s['x'], s['d'] - d
+        j, p = v.js_hypot(dx, left) < 7, math.hypot(dx, left) < 7
+        if j != p: found.setdefault(j, (x, d))
+        if len(found) == 2: return [found[True], found[False]]
+    raise AssertionError('no point found where the two hypots disagree at 7 m')
+
+
 def check_scripted_runs():
     """Job branches a real ride seldom reaches, ridden with scripted rider physics on both sides."""
     calm = {'set': {'contact': True, 'down': 0, 'edge': 0, 'wobble': 0, 'vy': 0, 'falls': 0}}
@@ -388,8 +431,31 @@ def check_scripted_runs():
     # The scout past the posts on chosen sides, and one ride with the posts passed down in the snow.
     sc.append(dict(duty, kind='scout', m=6, route=3, at=.25, speed=30, steps=1200, script=script(1200, {0: dict(calm, off=-.5), 300: {'off': .5}, 600: {'off': -.5}})))
     sc.append(dict(duty, kind='scout', m=6, route=3, at=.25, speed=30, steps=1200, script=script(1200, {0: dict(calm, off=.4, set={**calm['set'], 'down': 1})})))
+    # The carry pilot steering round a roll (care 1) on a course with rolls: the roll counts from 60 m ahead
+    # until 4 m behind. Ridden from 70 m above the first roll of Mountain 0 run 0 (d 186) to 15 m past it, and over
+    # Mountain 3 run 0's second roll (d 393), held a fifth of the half width off the middle and pointing straight
+    # down so that the pilot's steer is never at its limit (it would hide where the aim changes).
+    held = lambda off, n: [dict(calm, off=off)] + [{'off': off, 'set': {'yaw': 0}}] * (n - 1)
+    sc.append(dict(carry, m=0, route=0, at=116, steps=1800, script=held(.2, 1800)))
+    sc.append(dict(carry, m=3, route=0, at=310, speed=7, steps=1700, script=held(-.2, 1700)))
+    # Stopping beside the casualty a hair either side of 7 m, where V8's Math.hypot and Python's differ in the last
+    # bit: one is loaded, one is not (the points are found below, from the real site).
+    near = reach_edges()
+    for x, d in near:
+        sc.append(dict(kind='rescue', m=0, route=0, day=None, care=1, speed=0, at=d, steps=1,
+                       script=[{'set': {**calm['set'], 'x': x, 'd': d, 'speed': .5}}]))
     js, n = compare_rides(sc)
     said = [messages(j) for j in js]
+    # The roll window was crossed at both edges by the pilot (it steers from the rider of the step before).
+    for k in (-2 - len(near), -1 - len(near)):
+        j = js[k]; ds = [j['r0']['d']] + [st['r']['d'] for st in j['steps']][:-1]
+        for roll in j['course']['rolls']:
+            if any(4 < d - roll['d'] <= 5 for d in ds): break
+        else: raise AssertionError('the carry never passed 4-5 m beyond a roll')
+        assert any(59 <= roll['d'] - d < 60 for roll in j['course']['rolls'] for d in ds), 'the carry never came 60 m from a roll'
+        assert all(abs(st['pilot']['steer']) < 1 for st, d in zip(j['steps'], ds) if 3 < d - roll['d'] < 6), 'the pilot steer is at its limit'
+    loads = [js[k]['steps'][0]['run']['phase'] for k in range(-len(near), 0)]
+    assert loads == ['load', 'reach'], loads
     for k, want in [(0, 'Into the bank · jolt 1'), (0, 'Tree · jolt 2'), (0, 'Rough snow · jolt 3'), (0, 'Rough snow · jolt 4'),
                     (0, 'Bump · jolt 5'), (0, 'Hard landing · jolt 6'), (0, 'You fell with the sled'), (3, 'Tree · knock 1'),
                     (3, 'Into the bank · knock 2'), (3, 'Fall · knock 3'), (3, 'Hard landing · knock 4'), (7, 'Enough samples. Keep going for a better survey')]:
@@ -870,5 +936,5 @@ def check_snowcat_three():
 
 
 if __name__ == '__main__':
-    main([check_resort_scoring, check_random_site_lane_darkness, check_duty_runs, check_rescue_runs, check_groom_runs,
+    main([check_resort_scoring, check_random_site_lane_darkness, check_hypot, check_duty_runs, check_rescue_runs, check_groom_runs,
           check_start_resume_debrief, check_mate, check_scripted_runs, check_resume_on_the_line, check_odd_inputs, check_snowcat_state, check_snowcat_three])

@@ -15,24 +15,31 @@ Units: metres, seconds, decibels (dB SPL). Positions are [x, y, z] in metres, an
    max(LINE_MIN_S = 2 s, characters / CHARS_PER_S = 15) seconds, then the call ends.  decline() sends the caller
    to voicemail at once.  While a timed race or a lesson drill is on (set_activity('race' | 'drill'),
    activity_for() tells which a script item is: trails.js timed() modes race / slalom / downhill, or a saga
-   lesson) nothing rings: a due call waits in the queue, and a call that is ringing or being talked is cut
-   off and goes back to the front of the queue (it rings first after the run, from its first line).  A call
-   back you are making is cut off too, and the missed call stays missed, to be rung back later.  When the run
-   ends the held calls ring AFTER_ACTIVITY_S = 4 s later.  Two calls never ring at once: after one ends
-   (answered, declined, rung out, or sent to voicemail by do-not-disturb) the next waits BETWEEN_CALLS_S = 3 s.
-   Do-not-disturb (set_dnd) never rings: a call that comes due goes straight to voicemail, silently, and counts
-   as missed.  callback(phone, who) rings back the latest missed, declined or do-not-disturb caller: it rings
-   for CALLBACK_RING_S = 6 s, then they pick up with their `back` lines; it is refused during a race or drill.
-   Times do not depend on the step: a call starts ringing when it falls due (the 'ring' event says when, in
-   'at'), rings out RING_S after that, and the gap is counted from when a call really ended inside a step.
-   While the phone rings the music is ducked DUCK_DB = 15 dB; during a call it is held and picks up again after.
+   lesson) nothing rings: a due call waits in the queue, and an 'after' call that is ringing or being talked
+   is cut off and goes back to the front of the queue (it rings first after the run, from its first line).
+   A 'before' call is for the brief: once a run starts it is too late, so one still waiting or ringing goes
+   to voicemail (missed) and one being talked is cut off; none of them rings after the run.  A call back you
+   are making is cut off too, and the missed call stays missed, to be rung back later; so does a call back
+   you hang up before they pick up.  When the run ends the held calls ring AFTER_ACTIVITY_S = 4 s later.
+   Two calls never ring at once: after one ends (answered, declined, rung out, or sent to voicemail by
+   do-not-disturb) the next waits BETWEEN_CALLS_S = 3 s.  Do-not-disturb (set_dnd) never rings: a call that
+   comes due goes straight to voicemail, silently, and counts as missed.  callback(phone, who) rings back the
+   latest missed, declined or do-not-disturb caller: it rings for CALLBACK_RING_S = 6 s, then they pick up
+   with their `back` lines; it is refused during a race or drill.  Times do not depend on the step: a call
+   starts ringing when it falls due (the 'ring' event says when, in 'at'), rings out RING_S after that, and
+   the gap is counted from when a call really ended inside a step.  step(dt) takes a finite dt >= 0 only.
+   While the phone rings the music is ducked DUCK_DB = 15 dB; while a call is talked or dialled it is held
+   (also if play is pressed during the call) and plays on from the moment the call ends, inside a step too,
+   so its position does not depend on the step either.
 2. Music.  An original catalogue (TRACKS: made-up titles and made-up bands, no real songs or artists), a
    playlist, play / pause, skip, back (restarts the track if more than BACK_RESTART_S = 3 s in, otherwise
-   goes to the previous one), shuffle (Fisher-Yates with the rng; switching it on keeps the playing track
+   goes to the previous one; skip, back, set_playlist and step all report a change of track, or a restart,
+   as a 'track' event, and the end of the music as 'stopped'), shuffle (Fisher-Yates with the rng; switching it on keeps the playing track
    first; when a shuffled playlist wraps it is shuffled again and never starts with the track that just
    ended), repeat (on: wrap to the start; off: stop at the end), volume 0..1 in VOLUME_STEP = 1/16 steps
    (a press moves to the next mark up or down, so from between two marks it never jumps more than one step)
    with gain 20*log10(volume) dB (half volume is -6 dB, zero is silent), and output 'earbuds' or 'speaker'.
+   The ringer has its own volume (set_ring_volume, 0..1, same gain) and one of RINGTONES (set_ringtone).
 3. Who can hear it.  audience(phone, sound, me, people, env) for sound 'music' or 'ring':
      level at 1 m  music SPEAKER_DB_1M = 72 dB (a phone speaker flat out), ringtone RING_DB_1M = 78 dB,
                    plus the volume gain; earbuds: nobody but you hears anything (the list is empty).
@@ -60,7 +67,9 @@ ringtone is treated as one steady tone), no reflections off the snow or building
 wind is one speed for everyone.  Texts, camera, map and the other phone apps are not part of this module.
 
 Data shapes:
-  phone       new_phone(): a plain dict, JSON-safe (see new_phone for every field).
+  phone       new_phone(): a plain dict, JSON-safe (see new_phone for every field).  load_phone(json.loads(saved))
+              checks a save: missing fields get their new_phone() value, unknown call / track ids and broken
+              values are dropped or put back in range; a valid save comes back unchanged.
   me, people  {'id': str, 'pos': [x, y, z], 'cabin': cabin id or None}  ('cabin' may be left out).
   env         {'wind': m/s, 'sources': [{'pos': [x, y, z], 'db': dB at 1 m, 'cabin': id or None}, ...]}.
   story item  a career.js / saga.js script entry: only 'mode' and 'lesson' are read (activity_for).
@@ -107,7 +116,8 @@ TIMED = ('race', 'slalom', 'downhill')     # trails.js timed(mode)
 
 # -- who rings ---------------------------------------------------------------------------------------------------
 # [name, role] exactly as career.js `cast` and saga.js `people` have them. Only the people who ring are here.
-# A 'before' call never comes from somebody who speaks in that item's brief (they are there in person), and an
+# No call comes from somebody who speaks in that item's brief (they are there in person, before or after it),
+# nobody rings before the story has brought them in (spoken in, or been named in, an earlier item), and an
 # 'after' call never assumes how the run went: story_moment() is not told.
 CALLERS = {
     'career': {
@@ -130,16 +140,16 @@ def _call(id, story, moment, when, delay, who, lines, voicemail, back):
 
 
 # A line is [speaker, text]; the speaker is the caller's key or 'you'. `moment` is the id of a script item of
-# that story; 'before' rings while its brief is up, 'after' once it is done. Saga calls start at 13, when the
-# rider would have a phone.
+# that story; 'before' rings while its brief is up (and is too late once the run starts), 'after' once it is
+# done. Saga calls start at 13, when the rider would have a phone.
 CALLS = (
-    _call('margit-first', 'career', 'first', 'after', 25.0, 'margit',
-          [['margit', 'It’s Margit. Tower six. I’ve told the snowmaking lads. They say it’s been leaking since November.'],
-           ['margit', 'You didn’t have to find it. You just had to slow down where it was wrong. That’s the job.'],
-           ['you', 'Thanks.'],
-           ['margit', 'Lunch is at half eleven. Hannes eats at ten and calls it breakfast.']],
-          'Margit. Tower six, well spotted. Ring me back when you’re off the hill. Not on it.',
-          [['margit', 'Margit.'], ['you', 'You rang.'], ['margit', 'I did. Tower six. Good eyes. That was all. Go and have lunch.']]),
+    _call('margit-sweep', 'career', 'sweep', 'after', 25.0, 'margit',
+          [['margit', 'It’s Margit. Davide’s still on the radio, so I’m ringing instead.'],
+           ['margit', 'The cats go out at six. If anybody’s still on La Rocca after that, Hannes won’t stop for them. He says he will. He won’t.'],
+           ['you', 'I’m down.'],
+           ['margit', 'Good. Then that’s the day. Go home.']],
+          'Margit. The cats go out at six. Be off La Rocca before then.',
+          [['margit', 'Margit.'], ['you', 'You rang.'], ['margit', 'I did. You’re off the hill. That was all. Go home.']]),
     _call('hannes-poles', 'career', 'poles', 'before', 10.0, 'hannes',
           [['hannes', 'Hannes. I’m going to bed.'],
            ['hannes', 'The poles on the sledge. The blue ones go on the turns. The red ones bend.'],
@@ -148,11 +158,11 @@ CALLS = (
           [['hannes', 'Hannes.'], ['you', 'About the poles.'], ['hannes', 'Blue. I said. I was asleep.']]),
     _call('hannes-sweep', 'career', 'sweep', 'before', 10.0, 'hannes',
           [['hannes', 'Hannes. I’m in the snowcat shed.'],
-           ['hannes', 'On the sweep, look at the fence by the trough. The wind had it last night.'],
+           ['hannes', 'On the sweep, look behind the big larches at the bottom. People sit there out of the wind and fall asleep.'],
            ['hannes', 'That’s all. I don’t like phones.']],
-          'Fence by the trough. H.',
+          'Behind the big larches. People sit there. H.',
           [['hannes', 'Hannes.'], ['you', 'You left a message.'], ['hannes', 'I know. I was there.']]),
-    _call('ilaria-christmas', 'career', 'christmas', 'after', 40.0, 'ilaria',
+    _call('ilaria-december', 'career', 'december', 'after', 40.0, 'ilaria',
           [['ilaria', 'It’s Ilaria at the ticket office. The Christmas week numbers are in.'],
            ['ilaria', 'I won’t read them to you on the phone. Come by. Bring biscuits, Margit ate mine.']],
           'Ilaria. Numbers are in. Biscuits, please.',
@@ -163,9 +173,9 @@ CALLS = (
           'Davide. Nobody had to come and get you this morning. In my job that’s a good day.',
           [['davide', 'Patrol, Davide.'], ['you', 'It’s me. You called.'],
            ['davide', 'I did. Nothing’s wrong. I like to ring people when nothing’s wrong. It makes a change.']]),
-    _call('dad-club', 'saga', 'club', 'after', 30.0, 'dad',
+    _call('dad-spray', 'saga', 'spray', 'after', 30.0, 'dad',
           [['dad', 'It’s Dad. From the shop.'],
-           ['dad', 'I heard the club had you in the gates. I didn’t come up. I thought you’d ski better without me at the bottom.'],
+           ['dad', 'First Tuesday. I didn’t come up. I thought you’d ski better without me at the bottom.'],
            ['dad', 'Did you?'],
            ['you', 'A bit.'],
            ['dad', 'Good. Come by after. I’ll do your edges.']],
@@ -176,17 +186,19 @@ CALLS = (
            ['mum', 'He hasn’t sat down since. I say your knees looked fine. That’s my department.']],
           'Mum. We watched. Ring when you’re at the hotel, not from the bus.',
           [['mum', 'Hello, love.'], ['you', 'You called.'],
-           ['mum', 'Twice. Your father made me ring the second time. He’s right here pretending he isn’t.']]),
+           ['mum', 'I did. Your father made me. He’s right here pretending he isn’t.']]),
     _call('dad-inspect', 'saga', 'inspect', 'before', 10.0, 'dad',
           [['dad', 'It’s Dad. Your mum said ring, so I’m ringing.'],
-           ['dad', 'Look at the Verrou from the side, not from above. Then stop looking at it.']],
-          'Dad. From the side, not from above. That’s all.',
-          [['dad', 'Rainer.'], ['you', 'You rang.'], ['dad', 'Your mum said ring. I rang. Did you look at it from the side?']]),
-    _call('marta-ward', 'saga', 'ward', 'after', 60.0, 'marta',
-          [['marta', 'Marta Deluca. I’m the physio. I’ll see you on Thursday.'],
-           ['marta', 'Don’t look it up on the internet. Whatever you read, it’s somebody else’s knee.']],
-          'Marta. Thursday, ten o’clock. Don’t look it up.',
-          [['marta', 'Marta.'], ['you', 'About Thursday.'], ['marta', 'Ten o’clock. Bring shorts. And the other knee. I like to compare.']]),
+           ['dad', 'Did you find the note?'],
+           ['you', 'Green wax. Minus eight.'],
+           ['dad', 'Good. Go on, then.']],
+          'Dad. Your mum said ring. Did you find the note? That’s all.',
+          [['dad', 'Rainer.'], ['you', 'You rang.'], ['dad', 'Your mum said ring. I rang. Did you find the note?']]),
+    _call('marta-coppa', 'saga', 'coppa', 'after', 60.0, 'marta',
+          [['marta', 'Marta. I wasn’t there. I don’t do downhills, I do what comes after them.'],
+           ['marta', 'Ice, twenty minutes, now, whatever the clock says. Leg up, higher than your heart.']],
+          'Marta. Ice, twenty minutes. Leg up. Whatever the clock says.',
+          [['marta', 'Marta.'], ['you', 'About the ice.'], ['marta', 'Twenty minutes. Then tell me how it feels. Not how the race went. How it feels.']]),
     _call('marta-tasman', 'saga', 'tasman', 'before', 10.0, 'marta',
           [['marta', 'Marta. Lena says you’re on a wind hold.'],
            ['marta', 'Don’t stand still in the cold with that knee. Walk about, boots loose, ten squats every quarter of an hour.']],
@@ -245,6 +257,67 @@ def new_phone():
     )
 
 
+def _num(x, default, lo=-math.inf, hi=math.inf):
+    """x as a finite number clamped to [lo, hi], or default if it is not one."""
+    return min(hi, max(lo, float(x))) if isinstance(x, (int, float)) and not isinstance(x, bool) and math.isfinite(x) else default
+
+
+def _known(x, table):
+    return isinstance(x, str) and x in table
+
+
+def load_phone(data):
+    """A phone from saved data (json.loads of a saved phone), checked: anything missing gets new_phone()'s value,
+    and anything this version does not know (a call or track id from another version, a broken field) is
+    dropped or put back in range, so a save never makes step() fail. A valid save comes back unchanged."""
+    ph = new_phone()
+    d = data if isinstance(data, dict) else {}
+    ph['t'] = _num(d.get('t'), 0.0)
+    ph['activity'] = d.get('activity') if d.get('activity') in ACTIVITIES else None
+    ph['dnd'] = bool(d.get('dnd', False))
+    ph['output'] = d.get('output') if d.get('output') in ('speaker', 'earbuds') else 'speaker'
+    ph['ring_volume'] = _num(d.get('ring_volume'), 1.0, 0.0, 1.0)
+    ph['ringtone'] = d.get('ringtone') if d.get('ringtone') in RINGTONES else RINGTONES[0]
+    ph['free_at'] = _num(d.get('free_at'), 0.0)
+    ph['done'] = [i for i in d['done'] if _known(i, CALL_BY_ID)] if isinstance(d.get('done'), list) else []
+    ph['queue'] = [dict(id=q['id'], due=_num(q.get('due'), ph['t'])) for q in d.get('queue', []) if isinstance(q, dict) and _known(q.get('id'), CALL_BY_ID)] \
+        if isinstance(d.get('queue'), list) else []
+    keep = {}                                       # old log index -> new, for a call back's undo list
+    for k, e in enumerate(d.get('log', []) if isinstance(d.get('log'), list) else []):
+        if isinstance(e, dict) and _known(e.get('id'), CALL_BY_ID):
+            c = CALL_BY_ID[e['id']]
+            keep[k] = len(ph['log'])
+            ph['log'].append(dict(id=c['id'], story=c['story'], who=c['who'], at=_num(e.get('at'), ph['t']),
+                                  outcome=e.get('outcome'), returned=bool(e.get('returned', False))))
+    for v in d.get('voicemail', []) if isinstance(d.get('voicemail'), list) else []:
+        if isinstance(v, dict) and _known(v.get('id'), CALL_BY_ID):
+            c = CALL_BY_ID[v['id']]
+            ph['voicemail'].append(dict(id=c['id'], story=c['story'], who=c['who'], at=_num(v.get('at'), ph['t']),
+                                        text=v['text'] if isinstance(v.get('text'), str) else c['voicemail'], heard=bool(v.get('heard', False))))
+    c = d.get('call')
+    if isinstance(c, dict) and _known(c.get('id'), CALL_BY_ID) and c.get('phase') in ('ringing', 'dialling', 'talking'):
+        src = CALL_BY_ID[c['id']]
+        back = bool(c.get('back', False))
+        lines = _lines(src['back'] if back else src['lines'])
+        call = dict(id=src['id'], story=src['story'], who=src['who'], phase=c['phase'],
+                    left=_num(c.get('left'), 0.0), line=int(_num(c.get('line'), 0, 0, len(lines) - 1)), lines=lines, back=back)
+        if back: call['undo'] = [keep[k] for k in (c.get('undo') if isinstance(c.get('undo'), list) else []) if isinstance(k, int) and k in keep]
+        ph['call'] = call
+    m, sm = ph['music'], d.get('music') if isinstance(d.get('music'), dict) else {}
+    if isinstance(sm.get('playlist'), list):
+        m['playlist'] = [i for i in sm['playlist'] if _known(i, TRACK_BY_ID)]
+    n = len(m['playlist'])
+    order = sm.get('order')
+    m['order'] = list(order) if isinstance(order, list) and all(isinstance(i, int) for i in order) and sorted(order) == list(range(n)) and len(sm['playlist']) == n else list(range(n))
+    m['pos'] = int(_num(sm.get('pos'), 0, 0, max(n - 1, 0)))
+    m['at'] = _num(sm.get('at'), 0.0, 0.0, now_playing(ph)[3] if n else 0.0)
+    m['playing'] = bool(sm.get('playing', False)) and n > 0
+    for k in ('shuffle', 'repeat'): m[k] = bool(sm.get(k, m[k]))
+    m['volume'] = _num(sm.get('volume'), m['volume'], 0.0, 1.0)
+    _hold(ph)
+    return ph
+
+
 def caller_name(story, who):
     return CALLERS[story][who][0]
 
@@ -273,6 +346,11 @@ def story_moment(phone, story, moment, when='after'):
     return got
 
 
+def _lines(lines):
+    """A copy of a call's lines for the phone, so nothing done to the call in progress changes CALLS."""
+    return [list(l) for l in lines]
+
+
 def _log(phone, c, outcome, at=None):
     phone['log'].append(dict(id=c['id'], story=c['story'], who=c['who'], at=phone['t'] if at is None else at,
                              outcome=outcome, returned=False))
@@ -290,17 +368,23 @@ def _gap(phone, at=None):
     phone['free_at'] = max(phone['free_at'], (phone['t'] if at is None else at) + BETWEEN_CALLS_S)
 
 
+def _hold(phone):
+    """The music is held while a call is being talked or dialled, whenever play was pressed."""
+    c, m = phone['call'], phone['music']
+    m['held'] = bool(m['playing'] and c and c['phase'] in ('talking', 'dialling'))
+
+
 def _end(phone, events, reason, at=None):
     c = phone['call']; phone['call'] = None
     _gap(phone, at)
-    phone['music']['held'] = False
+    _hold(phone)
     events.append(dict(type='end', id=c['id'], who=c['who'], reason=reason))
 
 
 def _talk(phone, events):
     c = phone['call']
     c['phase'] = 'talking'; c['line'] = 0; c['left'] += line_seconds(c['lines'][0][1])
-    phone['music']['held'] = phone['music']['playing']
+    _hold(phone)
     events.append(dict(type='line', id=c['id'], who=c['lines'][0][0], text=c['lines'][0][1]))
 
 
@@ -327,12 +411,19 @@ def decline(phone):
 
 
 def hang_up(phone):
-    """End the call being talked or dialled. Returns the events, or None if there is none."""
+    """End the call being talked or dialled. Returns the events, or None if there is none. A call back you give up
+    on before they pick up has not reached them: the missed call stays missed, to be rung back later."""
     c = phone['call']
     if not c or c['phase'] == 'ringing': return None
+    if c['phase'] == 'dialling': _reopen(phone, c)
     events = []
     _end(phone, events, 'hung up')
     return events
+
+
+def _reopen(phone, c):
+    """A call back that did not get through: the missed calls it was ringing back are missed again."""
+    for k in c.get('undo', ()): phone['log'][k]['returned'] = False
 
 
 def missed(phone):
@@ -352,8 +443,8 @@ def callback(phone, who):
                     x['returned'] = True; undo.append(k)
             _log(phone, c, 'callback')
             phone['call'] = dict(id=c['id'], story=c['story'], who=who, phase='dialling', left=CALLBACK_RING_S, line=0,
-                                 lines=c['back'], back=True, undo=undo)
-            phone['music']['held'] = phone['music']['playing']
+                                 lines=_lines(c['back']), back=True, undo=undo)
+            _hold(phone)
             return True
     return False
 
@@ -384,14 +475,23 @@ def set_activity(phone, kind):
     c = phone['call']
     if kind and c:
         if c.get('back'):                               # your own call back: cut off, and still to ring back
-            for k in c['undo']: phone['log'][k]['returned'] = False
+            _reopen(phone, c)
             _end(phone, events, kind)
+        elif CALL_BY_ID[c['id']]['when'] == 'before':   # a call for the brief: too late now the run is on
+            if c['phase'] == 'ringing':
+                phone['call'] = None
+                _voicemail(phone, CALL_BY_ID[c['id']], events, 'missed')
+            else: _end(phone, events, kind)
         else:                                           # theirs: stop it and ring again, first, after the run
             if c['phase'] == 'ringing': phone['call'] = None
             else: _end(phone, events, kind)
             first = min([q['due'] for q in phone['queue']] + [phone['t']])
             phone['queue'].insert(0, dict(id=c['id'], due=first))
             events.append(dict(type='held', id=c['id'], who=c['who']))
+    if kind:                                            # 'before' calls not yet rung are too late as well
+        for q in [q for q in phone['queue'] if CALL_BY_ID[q['id']]['when'] == 'before']:
+            phone['queue'].remove(q)
+            _voicemail(phone, CALL_BY_ID[q['id']], events, 'missed')
     if was and not kind:
         phone['free_at'] = max(phone['free_at'], phone['t'] + AFTER_ACTIVITY_S)
     return events
@@ -407,13 +507,14 @@ def _ring_next(phone, events):
         start = max(q['due'], phone['free_at'])     # when it began to ring, inside this step
         if phone['dnd']:
             _voicemail(phone, c, events, 'dnd', start)
+            _gap(phone, start)
             continue
         if start + RING_S <= phone['t']:            # a long step: it rang out inside it
             _voicemail(phone, c, events, 'missed', start + RING_S)
             _gap(phone, start + RING_S)
             continue
         phone['call'] = dict(id=c['id'], story=c['story'], who=c['who'], phase='ringing', left=start + RING_S - phone['t'],
-                             line=0, lines=c['lines'], back=False)
+                             line=0, lines=_lines(c['lines']), back=False)
         events.append(dict(type='ring', id=c['id'], who=c['who'], name=caller_name(c['story'], c['who']), at=start))
 
 
@@ -431,21 +532,36 @@ def _shuffled(idx, rng):
     return idx
 
 
+def _track(phone, events):
+    """The track to play changed, or starts again from 0: tell whoever plays the sound."""
+    events.append(dict(type='track', id=now_playing(phone)[0]))
+
+
 def set_playlist(phone, ids, rng=random.random):
+    """A new playlist, from its first track (shuffled if shuffle is on). Returns the events: 'track', or
+    'stopped' when the new playlist is empty."""
     for i in ids: assert i in TRACK_BY_ID, i
     m = phone['music']
     m['playlist'] = list(ids); m['pos'] = 0; m['at'] = 0.0
     m['order'] = _shuffled(range(len(ids)), rng) if m['shuffle'] else list(range(len(ids)))
-    if not ids: m['playing'] = False
+    events = []
+    if ids: _track(phone, events)
+    else:
+        m['playing'] = False; _hold(phone)
+        events.append(dict(type='stopped'))
+    return events
 
 
 def play(phone):
+    """Play (held at once if a call is on). True if there is anything to play."""
     m = phone['music']; m['playing'] = bool(m['playlist'])
+    _hold(phone)
     return m['playing']
 
 
 def pause(phone):
     phone['music']['playing'] = False
+    _hold(phone)
 
 
 def set_shuffle(phone, on, rng=random.random):
@@ -467,9 +583,9 @@ def _next(phone, rng, events):
             if len(m['order']) > 1 and m['order'][0] == last: m['order'][0], m['order'][1] = m['order'][1], m['order'][0]
         m['pos'] = 0
     else:
-        m['pos'] = 0; m['playing'] = False
+        m['pos'] = 0; m['playing'] = False; _hold(phone)
         events.append(dict(type='stopped')); return
-    events.append(dict(type='track', id=now_playing(phone)[0]))
+    _track(phone, events)
 
 
 def skip(phone, rng=random.random):
@@ -480,12 +596,16 @@ def skip(phone, rng=random.random):
 
 
 def back(phone):
-    m = phone['music']
-    if not m['playlist']: return
-    if m['at'] > BACK_RESTART_S: m['at'] = 0.0
-    elif m['pos'] > 0: m['pos'] -= 1; m['at'] = 0.0
-    elif m['repeat']: m['pos'] = len(m['order']) - 1; m['at'] = 0.0
-    else: m['at'] = 0.0
+    """Back to the start of the track, or to the one before. Returns the events (a 'track', also when the same
+    track starts again)."""
+    m = phone['music']; events = []
+    if not m['playlist']: return events
+    if m['at'] > BACK_RESTART_S: pass
+    elif m['pos'] > 0: m['pos'] -= 1
+    elif m['repeat']: m['pos'] = len(m['order']) - 1
+    m['at'] = 0.0
+    _track(phone, events)
+    return events
 
 
 def set_volume(phone, v):
@@ -507,19 +627,29 @@ def set_output(phone, output):
     phone['output'] = output
 
 
+def set_ring_volume(phone, v):
+    """The ringer, 0..1 like the music volume (0 rings silently)."""
+    phone['ring_volume'] = clamp(v)
+
+
+def set_ringtone(phone, name):
+    assert name in RINGTONES, name
+    phone['ringtone'] = name
+
+
 # -- the clock ---------------------------------------------------------------------------------------------------
 def step(phone, dt, rng=random.random):
     """Moves the phone on dt seconds: the song plays on, calls ring out, lines are spoken, held calls ring.
-    Returns a list of events, each a dict with 'type' ring / line / end / voicemail / held / track / stopped."""
+    Returns a list of events, each a dict with 'type' ring / line / end / voicemail / held / track / stopped.
+    dt must be a finite number of seconds, 0 or more (ValueError otherwise; the phone is left as it was)."""
+    if not (isinstance(dt, (int, float)) and 0 <= dt < math.inf):
+        raise ValueError('step: dt must be finite and >= 0, not %r' % (dt,))
     events = []
+    t0 = phone['t']
     phone['t'] += dt
     m = phone['music']
-    if m['playing'] and not m['held'] and m['playlist']:
-        m['at'] += dt
-        while m['playing'] and m['at'] >= now_playing(phone)[3]:
-            over = m['at'] - now_playing(phone)[3]
-            _next(phone, rng, events)
-            if m['playing']: m['at'] = over
+    _hold(phone)
+    held_from = t0 if m['held'] else None           # the music is held from t0 until the call ends
     c = phone['call']
     if c:
         c['left'] -= dt
@@ -534,9 +664,17 @@ def step(phone, dt, rng=random.random):
             while c['left'] <= 0:
                 c['line'] += 1
                 if c['line'] >= len(c['lines']):
-                    _end(phone, events, 'done', phone['t'] + c['left']); break
+                    _end(phone, events, 'done', phone['t'] + c['left'])
+                    if held_from is not None and not m['held']: held_from = phone['t'] + c['left']
+                    break
                 c['left'] += line_seconds(c['lines'][c['line']][1])
                 events.append(dict(type='line', id=c['id'], who=c['lines'][c['line']][0], text=c['lines'][c['line']][1]))
+    if m['playing'] and not m['held'] and m['playlist']:     # the music plays the part of the step it was not held
+        m['at'] += dt if held_from is None else phone['t'] - held_from
+        while m['playing'] and m['at'] >= now_playing(phone)[3]:
+            over = m['at'] - now_playing(phone)[3]
+            _next(phone, rng, events)
+            if m['playing']: m['at'] = over
     _ring_next(phone, events)
     return events
 
@@ -647,12 +785,12 @@ if __name__ == '__main__':                      # python -I vento_phone.py : eve
         assert {s for s, _ in c['lines'] + c['back']} <= {c['who'], 'you'}, c['id']
     # ringing, answer, lines, end
     ph = new_phone()
-    assert story_moment(ph, 'career', 'first', 'after') == ['margit-first']
-    assert story_moment(ph, 'career', 'first', 'after') == []            # once only
+    assert story_moment(ph, 'career', 'sweep', 'after') == ['margit-sweep']
+    assert story_moment(ph, 'career', 'sweep', 'after') == []            # once only
     assert run(ph, 24.5) == [] and ph['call'] is None
     ev = run(ph, .5); assert kinds(ev) == ['ring'] and ev[0]['name'] == 'Margit Kofler'
     ev = answer(ph); assert kinds(ev) == ['answer', 'line'] and ph['call']['phase'] == 'talking'
-    talk = sum(line_seconds(t) for _, t in CALL_BY_ID['margit-first']['lines'])
+    talk = sum(line_seconds(t) for _, t in CALL_BY_ID['margit-sweep']['lines'])
     ev = run(ph, math.ceil(talk / .5) * .5)
     assert kinds(ev) == ['line'] * 3 + ['end'] and ph['call'] is None and ph['log'][-1]['outcome'] == 'answered'
     assert line_seconds('Yes.') == LINE_MIN_S and line_seconds('x' * 45) == 3.0
@@ -664,27 +802,38 @@ if __name__ == '__main__':                      # python -I vento_phone.py : eve
     assert not callback(ph, 'dad') and callback(ph, 'mum') and ph['call']['phase'] == 'dialling' and missed(ph) == []
     ev = run(ph, CALLBACK_RING_S); assert kinds(ev) == ['answer', 'line'] and ev[1]['text'] == 'Hello, love.'
     run(ph, 60); assert ph['call'] is None and ph['log'][-1]['outcome'] == 'callback'
+    ph = new_phone(); story_moment(ph, 'saga', 'face', 'after'); run(ph, 65)       # hung up before they pick up
+    assert callback(ph, 'mum') and missed(ph) == [] and kinds(hang_up(ph)) == ['end'] and [e['who'] for e in missed(ph)] == ['mum']
+    assert callback(ph, 'mum'); run(ph, CALLBACK_RING_S + 1); hang_up(ph); assert missed(ph) == []   # they had picked up
+    assert ph['call'] is None and story_moment(ph, 'saga', 'again', 'after') and run(ph, 33) and ph['call']['lines'] is not CALL_BY_ID['gamper-again']['lines']
     # decline
-    ph = new_phone(); story_moment(ph, 'saga', 'club', 'after'); run(ph, 30)
+    ph = new_phone(); story_moment(ph, 'saga', 'spray', 'after'); run(ph, 30)
     assert kinds(decline(ph)) == ['voicemail'] and ph['log'][-1]['outcome'] == 'declined' and missed(ph)[0]['who'] == 'dad'
     assert decline(ph) is None and answer(ph) is None and hang_up(ph) is None
-    # no ringing during a race or a drill: held, then rings AFTER_ACTIVITY_S after
+    # no ringing during a race or a drill: an 'after' call is held, then rings AFTER_ACTIVITY_S after
     for kind in ('race', 'drill'):
-        ph = new_phone(); story_moment(ph, 'career', 'poles', 'before'); set_activity(ph, kind)
-        assert not callback(ph, 'hannes')
+        ph = new_phone(); story_moment(ph, 'saga', 'spray', 'after'); set_activity(ph, kind)
+        assert not callback(ph, 'dad')
         assert run(ph, 120) == [] and ph['queue'] and ph['call'] is None
         set_activity(ph, None); assert run(ph, AFTER_ACTIVITY_S - .5) == []
         assert kinds(run(ph, .5)) == ['ring']
-    ph = new_phone(); story_moment(ph, 'career', 'poles', 'before'); run(ph, 12)    # ringing when the gate opens
-    assert kinds(set_activity(ph, 'race')) == ['held'] and ph['queue'][0]['id'] == 'hannes-poles'
-    set_activity(ph, None); run(ph, AFTER_ACTIVITY_S); assert ph['call']['id'] == 'hannes-poles' and ph['call']['left'] == RING_S
+    ph = new_phone(); story_moment(ph, 'saga', 'spray', 'after'); run(ph, 32)      # ringing when the gate opens
+    assert kinds(set_activity(ph, 'race')) == ['held'] and ph['queue'][0]['id'] == 'dad-spray'
+    set_activity(ph, None); run(ph, AFTER_ACTIVITY_S); assert ph['call']['id'] == 'dad-spray' and ph['call']['left'] == RING_S
     answer(ph); assert kinds(set_activity(ph, 'race')) == ['end', 'held'] and ph['call'] is None  # a call is put away...
-    set_activity(ph, None); ev = run(ph, AFTER_ACTIVITY_S); assert kinds(ev) == ['ring'] and ev[0]['id'] == 'hannes-poles'  # ...and comes back
+    set_activity(ph, None); ev = run(ph, AFTER_ACTIVITY_S); assert kinds(ev) == ['ring'] and ev[0]['id'] == 'dad-spray'  # ...and comes back
+    # a 'before' call is for the brief: once the run starts it goes to voicemail (or is cut off) and never rings after
+    for brief, pick_up in ((5, False), (12, False), (12, True)):
+        ph = new_phone(); story_moment(ph, 'saga', 'games', 'before'); run(ph, brief)
+        if pick_up: answer(ph)
+        assert kinds(set_activity(ph, 'race')) == (['end'] if pick_up else ['voicemail']) and ph['call'] is None and ph['queue'] == []
+        run(ph, 90); set_activity(ph, None); assert run(ph, 60) == []
+        assert [e['who'] for e in missed(ph)] == ([] if pick_up else ['mum'])
     # held calls keep their place: the one that was ringing rings first after the run
-    ph = new_phone(); story_moment(ph, 'saga', 'tasman', 'before'); run(ph, 1); story_moment(ph, 'saga', 'games', 'before')
-    run(ph, 11); assert ph['call']['id'] == 'marta-tasman' and ph['queue'][0]['due'] == 11
+    ph = new_phone(); story_moment(ph, 'saga', 'spray', 'after'); run(ph, 1); story_moment(ph, 'saga', 'again', 'after')
+    run(ph, 31); assert ph['call']['id'] == 'dad-spray' and ph['queue'][0]['due'] == 31
     set_activity(ph, 'race'); run(ph, 30); set_activity(ph, None); ev = run(ph, AFTER_ACTIVITY_S)
-    assert [(e['type'], e['id']) for e in ev] == [('ring', 'marta-tasman')]
+    assert [(e['type'], e['id']) for e in ev] == [('ring', 'dad-spray')]
     # a run cuts off a call back you are making: the missed call can still be rung back
     ph = new_phone(); story_moment(ph, 'saga', 'face', 'after'); run(ph, 65); assert [e['who'] for e in missed(ph)] == ['mum']
     callback(ph, 'mum'); assert missed(ph) == [] and kinds(set_activity(ph, 'race')) == ['end'] and [e['who'] for e in missed(ph)] == ['mum']
@@ -699,14 +848,19 @@ if __name__ == '__main__':                      # python -I vento_phone.py : eve
         stop(ph); assert run(ph, BETWEEN_CALLS_S - .5) == [] and kinds(run(ph, .5)) == ['ring']
     # the step size changes when events are reported, not when things happen
     for dt in (.5, 7.0, 30.0, 100.0):
-        ph = new_phone(); story_moment(ph, 'career', 'first', 'after'); story_moment(ph, 'career', 'christmas', 'after')
+        ph = new_phone(); story_moment(ph, 'career', 'sweep', 'after'); story_moment(ph, 'career', 'december', 'after')
         ev = run(ph, 140, dt)
         assert [e['at'] for e in ev if e['type'] == 'ring'][:1] in ([25.0], []) and [(v['id'], v['at']) for v in ph['voicemail']] == [
-            ('margit-first', 45.0), ('ilaria-christmas', 68.0)], (dt, ph['voicemail'])
+            ('margit-sweep', 45.0), ('ilaria-december', 68.0)], (dt, ph['voicemail'])
     # do not disturb: straight to voicemail, silently, counted as missed
-    ph = new_phone(); set_dnd(ph, True); story_moment(ph, 'saga', 'ward', 'after'); story_moment(ph, 'saga', 'again', 'after')
+    ph = new_phone(); set_dnd(ph, True); story_moment(ph, 'saga', 'coppa', 'after'); story_moment(ph, 'saga', 'again', 'after')
     ev = run(ph, 60); assert kinds(ev) == ['voicemail', 'voicemail'] and {e['outcome'] for e in ev} == {'dnd'}
     assert [e['who'] for e in missed(ph)] == ['marta', 'gamper'] and ph['call'] is None
+    ph = new_phone(); set_dnd(ph, True); story_moment(ph, 'saga', 'tasman', 'before'); story_moment(ph, 'saga', 'games', 'before')
+    run(ph, 10.5); set_dnd(ph, False); assert [v['at'] for v in ph['voicemail']] == [10.0] and run(ph, 2) == [] and kinds(run(ph, .5)) == ['ring']
+    for bad in (-1, math.nan, math.inf):         # the clock only goes forward
+        try: step(ph, bad); assert False, bad
+        except ValueError: pass
     ph = new_phone(); story_moment(ph, 'saga', 'inspect', 'before'); run(ph, 10)
     assert kinds(set_dnd(ph, True)) == ['voicemail'] and ph['call'] is None
     # music: play, track change carries the overflow, skip, back, repeat off, volume, playlist
@@ -714,9 +868,9 @@ if __name__ == '__main__':                      # python -I vento_phone.py : eve
     ev = run(ph, 185); assert kinds(ev) == ['track'] and now_playing(ph)[0] == 't02' and abs(ph['music']['at'] - 1) < 1e-9
     pause(ph); run(ph, 10); assert abs(ph['music']['at'] - 1) < 1e-9; play(ph)
     skip(ph); assert now_playing(ph)[0] == 't03' and ph['music']['at'] == 0
-    run(ph, 5); back(ph); assert now_playing(ph)[0] == 't03' and ph['music']['at'] == 0
-    back(ph); assert now_playing(ph)[0] == 't02'
-    set_playlist(ph, ['t04', 't05']); play(ph); ph['music']['repeat'] = False
+    run(ph, 5); assert back(ph) == [{'type': 'track', 'id': 't03'}] and ph['music']['at'] == 0
+    assert back(ph) == [{'type': 'track', 'id': 't02'}]
+    assert set_playlist(ph, ['t04', 't05']) == [{'type': 'track', 'id': 't04'}]; play(ph); ph['music']['repeat'] = False
     assert kinds(skip(ph)) == ['track'] and kinds(skip(ph)) == ['stopped'] and not ph['music']['playing']
     ph['music']['repeat'] = True; play(ph); skip(ph); assert now_playing(ph)[0] == 't05'; skip(ph); assert now_playing(ph)[0] == 't04'
     back(ph); assert now_playing(ph)[0] == 't05'
@@ -737,10 +891,20 @@ if __name__ == '__main__':                      # python -I vento_phone.py : eve
         last = m['order'][-1]; m['pos'] = 9; skip(ph, rng); assert m['order'][0] != last and sorted(m['order']) == list(range(10))
     cur = now_playing(ph); set_shuffle(ph, False); assert now_playing(ph) == cur and m['order'] == list(range(10))
     # music ducks while ringing and is held during a call, then plays on
-    ph = new_phone(); play(ph); set_volume(ph, 1); story_moment(ph, 'career', 'first', 'after'); run(ph, 25)
+    ph = new_phone(); play(ph); set_volume(ph, 1); story_moment(ph, 'career', 'sweep', 'after'); run(ph, 25)
     assert source_db(ph, 'music') == SPEAKER_DB_1M - DUCK_DB and source_db(ph, 'ring') == RING_DB_1M
     at = ph['music']['at']; answer(ph); run(ph, 10); assert ph['music']['at'] == at and source_db(ph, 'music') == -math.inf
     run(ph, 60); assert ph['call'] is None and ph['music']['at'] > at
+    for dt in (.5, 7.5, 100.0):                  # and plays on from the moment the call ends, at any step size
+        ph = new_phone(); play(ph); story_moment(ph, 'career', 'sweep', 'after'); run(ph, 25); answer(ph); run(ph, 300, dt)
+        assert now_playing(ph)[0] == 't02' and abs(ph['music']['at'] - (325 - talk - 184)) < 1e-9, (dt, ph['music'])
+    ph = new_phone(); story_moment(ph, 'career', 'sweep', 'after'); run(ph, 25); answer(ph); play(ph)  # play pressed during a call
+    assert ph['music']['held'] and source_db(ph, 'music') == -math.inf; run(ph, 3); assert ph['music']['at'] == 0
+    set_ring_volume(ph, 2); set_ringtone(ph, RINGTONES[2]); assert ph['ring_volume'] == 1 and ph['ringtone'] == 'Ticket Office Bell'
+    import json                                  # a save loads back as it was; a broken one loads and runs
+    assert load_phone(json.loads(json.dumps(ph))) == ph
+    bad = json.loads(json.dumps(ph)); bad['queue'] = [{'id': 'nope', 'due': 1}]; del bad['free_at']; bad['music']['pos'] = 99
+    bad['call']['id'] = 'nope'; ph2 = load_phone(bad); run(ph2, 400); assert now_playing(ph2) and ph2['call'] is None
     # who can hear it: inverse square, wind masking, lift and crowd, earbuds, cabins
     ph = new_phone(); play(ph); set_volume(ph, 1); me = {'id': 'you', 'pos': [0, 0, 0]}
     near = [{'id': 'p%d' % d, 'pos': [d, 0, 0]} for d in (1, 2, 4, 8, 16, 32, 64, 128, 256)]

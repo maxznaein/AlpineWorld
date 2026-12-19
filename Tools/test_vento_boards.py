@@ -59,6 +59,11 @@ def check_text():
               [r() * 30 for _ in range(60)] + [round(r() * 1000) / 100 + .005 for _ in range(40)]
     values = [.4, -.4, -.5, .5, 1234.5, 2.5, -2.5, 999999.5, 1e21, 1e23, 123456789.49, 'Infinity', 'NaN', 0, -1234567.5] + [r() * 1e6 for _ in range(40)]
     stamps = [0, 1766102400000, 1766145599999, 1766145600000, 951782400000, -86400000 * 400, 1e12, 4102444800000] + [int(r() * 4e12) for _ in range(40)]
+    # new Date(ms) keeps whole milliseconds, cut toward zero (TimeClip): half a millisecond before this time zone's
+    # 31 Dec 1969 is still the 31st. Not finite, or past 8.64e15 ms: an Invalid Date, 'NaN-NaN-NaN'.
+    import datetime as dt
+    eve = dt.datetime(1969, 12, 31).timestamp() * 1000
+    stamps += [eve - .5, eve + .5, eve - 1, -.5, .999, -1.5, 1766145599999.9, 'NaN', 'Infinity', '-Infinity', 8.640000000000002e15, -8.640000000000002e15]
     lines = [{'line': 2}, {'line': 0}, {'line': -3}, {'line': 2.5, 'layout': 1}, {'layout': {}}, {'layout': 0}, None, {}, {'line': '2'},
              {'line': 7.0}, {'layout': ''}, {'layout': []}]
     keys = ['aw2.best.vento.0.race.0.0.19.100.100.100.100.100.100', 'a.l2', 'b.l10', 'c.l', 'd.l0', 'e.l2x', 'f.L2']
@@ -79,7 +84,7 @@ def check_text():
 const I = input;
 out(safe({names: I.names.map(x => B.cleanName(x)), dates: I.dates.map(x => B.dateText(x)), notes: I.notes.map(x => B.dayNote(x)),
      heights: I.heights.map(x => B.heightText(num(x))), values: I.values.map(x => [B.valueText('park', num(x)), B.valueText('race', num(x), v => 't' + v)]),
-     today: I.stamps.map(t => B.today(new Date(t))), lines: I.lines.map(c => B.lineOf(c)),
+     today: I.stamps.map(t => B.today(new Date(num(t)))), lines: I.lines.map(c => B.lineOf(c)),
      ghosts: I.ghosts.map(([l, k, most]) => [B.keepGhosts(l, k), B.keepGhosts(l, k, most)]),
      stringify: I.tricky.map(x => JSON.stringify(x)), restringify: I.texts.map(t => JSON.stringify(JSON.parse(t))),
      tops: I.tops.map(([n, r, m, b]) => [B.topKey(n, r, m, b), B.jumpKey(T.mountains[n].id, b)]),
@@ -87,12 +92,13 @@ out(safe({names: I.names.map(x => B.cleanName(x)), dates: I.dates.map(x => B.dat
 """, data))
     py = dict(names=[v.clean_name(x) for x in names], dates=[v.date_text(x) for x in dates], notes=[v.day_note(x) for x in notes],
               heights=[v.height_text(num(x)) for x in heights], values=[[v.value_text('park', num(x)), v.value_text('race', num(x), lambda t: 't' + v._js_str(t))] for x in values],
-              today=[v.today(t) for t in stamps], lines=[v.line_of(c) for c in lines],
+              today=[v.today(num(t)) for t in stamps], lines=[v.line_of(c) for c in lines],
               ghosts=[[v.keep_ghosts(l, k), v.keep_ghosts(l, k, most)] for l, k, most in ghosts],
               stringify=data['texts'], restringify=data['texts'],
               tops=[[v.top_key(n, r_, m, b), v.jump_key(v.MOUNTAINS[n]['id'], b)] for n, r_, m, b in data['tops']],
               consts=[v.NAME_KEY, v.NAME_MAX, v.REF_KEY, v.REF_MOST, v.LEAST_JUMP, v.EARLIER_LINE, v.line_now(), v.MEDAL_NAMES])
     same(js, py)
+    assert py['today'][-12:-9] == ['1969-12-31', '1969-12-31', '1969-12-30'] and py['today'][-5:] == ['NaN-NaN-NaN'] * 5, py['today'][-12:]
     for t in js['stringify']: assert v.dumps(v.loads(t)) == t, t                 # Python reads JS's text and writes it back unchanged
     try: v.value_text('race', 5)                                                  # no elapsed: JS throws a TypeError too
     except TypeError: pass
@@ -592,5 +598,81 @@ out(safe(runs))
     assert sum(1 for k in b if k == "k") > 140000 and sum(1 for k in b if k and k[0] == 'x') > 100
 
 
+def check_edges():
+    """Branches the random runs above can leave untested: board() leaving out studio-piste bests and dropping only an
+    old best that is the same run as a board entry (value, assist, trick, line AND day); the 2.9 bronze of a studio
+    or snow-report park (100 points a jump); a jump equal to the Highest Jump (a mountain record, not a new highest)."""
+    tun, studio = '19.100.100.100.100.100.100', '19.100.120.100.100.100.100'
+    ktun, kstudio = '27.100.100.100.100.100.100', '27.100.100.100.60.100.100'
+    seed = [['aw2.top.vento.0.race.0', '[{"v":58,"n":"A","t":"2026-12-01","a":false,"l":2,"d":"1-2","m":0},'
+             '{"v":59,"n":"B","t":"2026-12-02","a":false,"l":1,"d":"","m":1},{"v":57,"n":"C","t":"2026-12-03","a":true,"l":2,"d":"","m":2}]'],
+            ['aw2.best.vento.0.race.0.0.' + studio + '.l2', '50'],               # studio piste: never on a board
+            ['aw2.best.vento.0.race.0.0.19.80.100.100.100.100.100.day1-2.l2', '51'],
+            ['aw2.best.vento.0.race.0.0.' + tun + '.l2', '58'],                   # A's value and line, no day: its own row
+            ['aw2.best.vento.0.race.0.0.' + tun + '.day1-2.l2', '58'],            # A itself: dropped
+            ['aw2.best.vento.0.race.0.1.' + tun + '.day1-2.l2', '58'],            # A's but with assist: its own row
+            ['aw2.best.vento.0.race.0.0.' + tun + '.day1-2', '58'],               # A's but line 1: its own row
+            ['aw2.best.vento.0.race.0.0.' + tun, '59'],                           # B: dropped
+            ['aw2.best.vento.0.race.0.0.' + tun + '.day0-0', '59'],               # B's but a day: its own row
+            ['aw2.best.vento.0.race.0.1.' + tun + '.l2', '57'],                   # C: dropped
+            ['aw2.best.vento.0.race.1.0.' + tun + '.l2', '55'], ['aw2.best.vento.0.race.1.0.' + studio + '.l2', '54'],
+            ['aw2.top.kestrel.0.park.0', '[{"v":1500,"n":"K","t":"2026-12-04","a":false,"l":2,"d":"","m":0,"k":true},'
+             '{"v":1500,"n":"L","t":"2026-12-05","a":false,"l":2,"d":"3-1","m":1}]'],
+            ['aw2.best.kestrel.0.park.0.0.' + ktun + '.trick.l2', '1500'],         # K: dropped
+            ['aw2.best.kestrel.0.park.0.0.' + ktun + '.l2', '1500'],               # K's but no trick: its own row
+            ['aw2.best.kestrel.0.park.0.0.' + ktun + '.day3-1.l2', '1500'],        # L: dropped
+            ['aw2.best.kestrel.0.park.0.0.' + ktun + '.day3-1.trick.l2', '1500'],  # L's but a trick: its own row
+            ['aw2.best.kestrel.0.park.0.0.' + kstudio + '.trick.l2', '3000'], ['aw2.best.kestrel.0.park.0.0.' + kstudio + '.day3-1.l2', '2900']]
+    pistes = [[0, 0, 'race', b, l] for b in (False, True) for l in (1, 2, 3)] + [[2, 0, 'park', b, l] for b in (False, True) for l in (1, 2)]
+    # Studio and snow-report parks: mountain, route, studio patch, day, board.
+    parks = [(2, 0, {'jumps': 60}, '', False), (7, 1, {}, '4-2', True), (3, 0, {}, '1-1n', False), (8, 4, {'jumps': 140}, '', True),
+             (0, 3, {'pitch': 90}, '0-4', False), (8, 5, {'jumps': 140}, '', True)]     # the last: a route 2.9 did not have
+    lands = [[0, 1, 4.25, 4.3, 4.5, 4.5], [2, 1, 4.5, 4.49, 4.7], [3, 0, 4.7], [4, 1, 2.25, 1, 4.6]]   # mountain, route, peaks
+    js = run_js(HEAD + r"""
+const {seed, pistes, parks, lands} = input;
+const bd = pistes.map(([n, route, mode, board, l]) => B.board(mk(seed), {n, route, mode, board}, l));
+const kept = parks.map(([n, r, patch, day, b]) => { const c = T.makeCourse(n, r, patch, 'park', D.parseDay(day.replace(/n$/, '')), 1);
+  const old = {rolls: c.rolls.length, kicker: !!c.kicker}, j = old.rolls + (old.kicker ? 2 : 0);
+  const at = {mountain: n, route: r, mode: 'park', tuning: {...c.tuning}, dayKey: day, m: T.mountains[n]};
+  const vals = [j * 100 - 1, j * 100, j * 99.5, j * 60, j * 80, j * 200 - .5, j * 200, j * 330 - 1, j * 330];
+  return {old, vals, kept: vals.map(x => B.keptMedal(at, b, x, -1, mk())), known: B.keptKnown(at, b, mk())} });
+// Jumps against the Highest Jump: Arolla 4.25 m, Vento 2 m on skis.
+const s = mk([['aw2.jumps.arolla.0', '[{"h":4.25,"r":0,"t":"x"}]'], ['aw2.jumps.vento.0', '[{"h":2,"r":0,"t":"y"}]']]), said = [];
+for (const [i, [n, route, ...hs]] of lands.entries()) {
+  const j = B.jumpRun(s, {c: {mountain: n, m: T.mountains[n], route, mode: 'race', line: 2}, board: false, id: 'q' + i, date: 'd' + i});
+  said.push([{...j}, ...hs.map(h => [j.land({peak: h}), {...j}])]) }
+out({bd, kept, said, store: s.dump()})
+""", dict(seed=seed, pistes=pistes, parks=parks, lands=lands))
+    bd = [v.board(dict(seed), {'n': n, 'route': route, 'mode': mode, 'board': b}, l) for n, route, mode, b, l in pistes]
+    v.BEFORE.clear()
+    kept = []
+    for (n, route, patch, day, b), o in zip(parks, js['kept']):
+        tuning = dict(powder=v.MOUNTAINS[n]['snow'], trees=100, pitch=100, bends=100, jumps=100, moguls=100, gates=100); tuning.update(patch)
+        at = dict(mountain=n, route=route, mode='park', tuning=tuning, dayKey=day, m=v.MOUNTAINS[n])
+        old = {'rolls': [0] * o['old']['rolls'], 'kicker': o['old']['kicker']}
+        make_old = lambda *a, old=old: old
+        kept.append({'old': o['old'], 'vals': o['vals'], 'kept': [v.kept_medal(at, b, x, -1, {}, None, make_old) for x in o['vals']],
+                     'known': v.kept_known(at, b, {}, make_old)})
+    s = {'aw2.jumps.arolla.0': '[{"h":4.25,"r":0,"t":"x"}]', 'aw2.jumps.vento.0': '[{"h":2,"r":0,"t":"y"}]'}
+    said = []
+    for i, [n, route, *hs] in enumerate(lands):
+        j = v.jump_run(s, dict(mountain=n, m=v.MOUNTAINS[n], route=route, mode='race', line=2), False, id='q%d' % i, date='d%d' % i)
+        said.append([dict(j)] + [[j.land({'peak': h}), dict(j)] for h in hs])
+    same(js, {'bd': bd, 'kept': kept, 'said': said, 'store': dump(s)})
+    # The branches are really taken (so a change to any of them shows above).
+    rows = lambda b: sorted((e['v'], e['a'], e['d'], bool(e.get('k')), bool(e.get('old'))) for e in b['now'] + b['earlier'])
+    assert rows(bd[1]) == [(57, True, '', False, False), (58, False, '', False, True), (58, False, '1-2', False, False),
+                           (58, False, '1-2', False, True), (58, True, '1-2', False, True), (59, False, '', False, False),
+                           (59, False, '0-0', False, True)], rows(bd[1])
+    assert [e['v'] for e in bd[4]['now']] == [55], bd[4]
+    assert rows(bd[7]) == [(1500, False, '', False, True), (1500, False, '', True, False), (1500, False, '3-1', False, False),
+                           (1500, False, '3-1', True, True)], rows(bd[7])
+    assert all(x['kept'] == [-1, 2, -1, -1, -1, 2, 1, 1, 0] and x['known'] for x in kept[:-1]), [x['kept'] for x in kept]
+    assert kept[-1]['kept'] == [-1] * 9 and kept[-1]['known'], kept[-1]
+    assert [x[0] for x in said[0][1:]] == ['Highest jump on Vento · 4.3 m', '', 'New highest jump · 4.5 m', ''], said[0]
+    assert [x[0] for x in said[1][1:]] == ['Highest jump on Kestrel · 4.5 m', '', 'New highest jump · 4.7 m'], said[1]
+    assert said[2][1][0] == 'Highest jump on Asahi · 4.7 m' and said[3][-1][0] == 'Highest jump on Lumière · 4.6 m', said
+
+
 if __name__ == '__main__': main([check_text, check_names, check_keys_and_best_of, check_boards, check_jumps, check_medals, check_ref29_seed,
-                                 check_goals_and_dates, check_name_chars])
+                                 check_goals_and_dates, check_name_chars, check_edges])

@@ -31,7 +31,7 @@ shortcut: SnowFX particles are not flown: the shader text and particles() (lines
   in tick() the contact shadow (lines 431-434), mesh visibility (lines 436-437), each spray particle's
   position/velocity/size and what only they use (ca/sa, deep, mistShare: lines 455, 460, 462, 465-494, 506-520,
   527-537, 539-557), the per-flake and per-grain positions (lines 560-561, 565-582, 584, 586, 589-606) and the clumps
-  (lines 607-625). SnowFX keeps no rng, so the counts it reports are the JS counts but no particle is drawn.
+  (lines 607-625), and dispose() (line 627, frees the meshes). SnowFX keeps no rng, so the counts it reports are the JS counts but no particle is drawn.
 shortcut: JavaScript's string-to-number coercion is not modelled: pass numbers (a numeric string such as '2' for an
   hour, sky, weather or detail level is looked up as a key, not converted). None stands for JS null where it is
   passed explicitly (drop, seed, exposure, settle's k, as the JS treats null: 0), and a missing argument for the
@@ -40,11 +40,12 @@ shortcut: JavaScript's string-to-number coercion is not modelled: pass numbers (
 Data shapes (plain dicts, JS property names):
   mountain m: {'temp', 'weather', 'summit', 'snow', optional 'wind': [mean, amp, bearing], 'snowing'}
               (trails.js `mountains` rows; a course's m after makeCourse for SnowFX/Tracks).
-  day: {'hour': 0..4, 'sky': 0..4} or None.
+  day: {'hour': 0..4, 'sky': 0..4} or None (any other value, as in the JS, gives no conditions).
   course c (Tracks, SnowFX): {'m': mountain, 'seed': int, 'heightAt': f(x, d) -> y, 'exposure': f(d) -> 0..1,
               'wind': make_wind(m, seed), 'mode': 'race' | 'free' | ...} (trails.js makeCourse fields used here).
   rider r: physics.js state, keys x, d, y, yaw, pitch, bank, speed, length, contact, board, edge, carve, load, skid,
-              slip, land, off, brake, ice, soft, sink, wet, down, ground, jump (missing optional keys count as 0).
+              slip, land, off, brake, ice, soft, sink, wet, down, ground, jump (missing or NaN optional keys count as
+              0, a missing, 0 or NaN load as 1, as the JS `||` does).
   stance st: stance.js stance() output: {'contact', 'board', 'travel', 'skis': [{'side', 'heading', 'skid', 'edge',
               'bite', 'width', 'length', 'tip': {'x', 'd'}, 'tail': {'x', 'd'}}, ...]}.
   camera cam: {'position': {'x', 'y', 'z'}, 'fov': degrees}.
@@ -208,6 +209,7 @@ def conditions(m, day, drop=400):
     """day.js conditions(m, day, drop): the snow, light, wind and piste report for an hour and sky, or None.
     The result's 'at'(k, out=None) samples the wet and refrozen shares at k = 0 (top station) .. 1 (bottom)."""
     if not _truthy(day): return None
+    if not isinstance(day, dict): return None               # 3, 'x', [1], true: day.hour is undefined, so null
     h, sky = _index(hours, day.get('hour')), _index(skies, day.get('sky'))
     if not h or not sky: return None
     hour = int(day['hour'])                                 # a whole number by now (2.0 counts as 2, as in the JS)
@@ -619,7 +621,7 @@ class SnowFX:
             # How much snow the edges move.
             ice, soft, slip = _num(r.get('ice')), _num(r.get('soft')), _num(r.get('slip'))
             down = 1 if _gt(r.get('down'), 0) else 0; wet = _num(r.get('wet')); skid = abs(_num(r.get('skid'))); sink = _num(r.get('sink'))
-            rl = r.get('load') or 1
+            rl = r.get('load') if _truthy(r.get('load')) else 1   # `r.load||1`: a NaN or 0 load counts as 1
             p = clamp(.5 * r['carve'] + .3 * abs(r['edge']) * rl + r['land'] * 1.19 + r['off'] * .82 + .35 * skid + .62 * slip + down)
             depth = (.6 + load * .8) * (1.37 if c.get('mode') == 'free' else 1) * (1 + .9 * soft + .5 * r['off'] + 1.6 * sink) * (1 - .72 * ice) * (1 - .3 * wet)
             rate = (108 + 598 * p + 315 * r['land'] + 500 * down) * k * (1.22 if r.get('board') else 1) * (1 if high else .55) * (.59 + depth * .51) * (1 - .45 * ice)
@@ -634,11 +636,11 @@ class SnowFX:
             turn = clamp(.8 * abs(r['edge']) * rl + .8 * wall + .3 * r['carve'])
             deepK = clamp(.75 * soft + 4 * sink + .5 * r['off']) * dry
             puffs = k * ((10 + 38 * turn) * deepK + 22 * turn * (1 - deepK) * (1 - .7 * ice) * (1 - wet)) if r.get('contact') and enabled else 0
-            self.billow = (self.billow or 0) + puffs * share * dt
+            self.billow = _num(self.billow) + puffs * share * dt
             while self.billow >= 1: self.billow -= 1; self.i += 1
             # Sunk in loose snow, the legs push a bow wave that boils up round the shins.
             sunk = clamp(sink * 7) * clamp(r['speed'] / 5) if r.get('contact') and enabled else 0
-            self.wake = (self.wake or 0) + sunk * 150 * share * dt
+            self.wake = _num(self.wake) + sunk * 150 * share * dt
             while self.wake >= 1: self.wake -= 1; self.i += 1
             out.update(p=p, depth=depth, rate=rate, wall=wall, turn=turn, deepK=deepK, sunk=sunk)
         out['spray'] = self.i - i0
@@ -657,6 +659,7 @@ if __name__ == '__main__':                      # python vento_weather.py : hand
     vento = {'temp': -6, 'snow': 19, 'weather': 0, 'summit': 2840}
     assert parse_day('2-3') == {'hour': 2, 'sky': 3} and parse_day('5-1') is None and parse_day('2-3\n') is None and parse_day(23) is None
     assert day_key({'hour': 2, 'sky': 3}) == '2-3' and day_key(None) == '' and conditions(vento, None) is None
+    assert conditions(vento, 3) is None and conditions(vento, [1]) is None and conditions(vento, 'x') is None
     assert conditions(vento, {'hour': 5, 'sky': 0}) is None
     # Whole-number floats work as in the JS, an explicit null drop is no lapse, NaN stays NaN in the snowpack.
     assert conditions(dict(vento, weather=1.0), {'hour': 2.0, 'sky': 1.0})['look'] == 3 and conditions(dict(vento, weather=0.0), {'hour': 1.0, 'sky': 0})['set'] == lights[0]
@@ -703,5 +706,8 @@ if __name__ == '__main__':                      # python vento_weather.py : hand
     rider = {'speed': 15, 'carve': .5, 'edge': .4, 'load': 1.3, 'land': 0, 'off': 0, 'brake': 0, 'contact': True, 'x': 0, 'd': 50, 'y': 0}
     got = [fx.tick(1 / 60, k / 60, {'position': {'x': 0, 'y': 2, 'z': -45}, 'fov': 60}, rider, True, 0, 1080) for k in range(120)]
     assert fx.i > 100 and 0 <= fx.residue < 1 and got[-1]['flakes'] == js_round(210 * (.82 + 19 / 83) * .5) and got[-1]['cap'] == 140
+    fn = SnowFX(c, tracks=False); fn.set_detail(0)           # `r.load||1`, `this.billow||0`: a NaN load counts as 1
+    for k in range(60): fn.tick(1 / 60, k / 60, {'position': {'x': 0, 'y': 2, 'z': -45}, 'fov': 60}, dict(rider, load=math.nan, speed=math.nan if k == 5 else 15), True, 0, 1080)
+    assert fn.i > 8 and fn.billow == fn.billow and fn.wake == fn.wake and fn.residue != fn.residue   # residue has no `||`: NaN stays
     print('vento_weather self-check ok: noon air %d C, thaw notes %d, wind %.2f m/s, %d mogul bands, %d coarse track vertices, %d spray in 2 s'
           % (noon['air'], len(thaw['notes']), w['sample'](0, 0, 0)['speed'], len(mg['bands']), tr.written, fx.i))

@@ -1,6 +1,7 @@
 """Ski Passes that open the mountains: a NEW feature for the Unreal playable, not a port. Nothing like it is in
 AlpineWorld 2.10 (src/); it is designed here from how 2.10 decides what is open (home.js freeSkiOpen and played,
-saga.js firstLessonPassed, roam.js unlocked, tour.js, trails.js mountains, lifts.js createPass).
+saga.js firstLessonPassed, roam.js unlocked, tour.js, trails.js mountains, identity.js levelOf, lifts.js
+createPass, backup.js).
 
 Pure data and functions, no units beyond piste lengths in metres (copied from trails.js `runs`/`more`).
 Plain dicts and lists; JSON in and out. Python 3.11, standard library only.
@@ -13,24 +14,32 @@ exactly as the web game judges it):
   the story, One winter at Vento, the Winter Atlas, the lift pass, free roam, technique or an online room).
   Ported here as free_ski_open(), played(), first_lesson_passed().
 - Free roam opens when Fall Line is won ('alpineworld.roam.v1' == '1', roam.js unlocked) -> roam_unlocked().
-- The Winter Atlas (tour.js) has 18 chapters on the first three runs of the six Atlas peaks; it never changes
-  what is open. The lift pass (lifts.js createPass, 'alpineworld.pass.v1') only counts rides and never gates a
-  lift. Ski Passes are a separate card under a separate key and never touch either.
+- The Winter Atlas (tour.js) has 18 chapters on the six Atlas peaks (Vento first). A chapter offers every one of
+  its peak's five `runs` (routes 0-4: ui.js atlas draws a button for each, main.js chapterRun takes any of them),
+  or only the route it names (Front line, Ridge light, Clockwork). It never changes what is open. main.js
+  chapterRun sets the Free ski selection (player.n, player.r) to the piste ridden and, unlike story jobs and free
+  roam (`away`), does not put it back. The lift pass (lifts.js createPass, 'alpineworld.pass.v1') only counts
+  rides and never gates a lift. Ski Passes are a separate card under a separate key and never touch either.
+- Run levels are identity.js levelOf (trails.js `grades`, "kept for old callers", is not used): LEVELS below.
+  Routes 2 and 3 are Expert and Itinerary on every mountain, routes 4 and 5 Very easy and Easy on every
+  mountain; route 0 is Very easy at Vento, Asahi and Lumiere (Easy elsewhere), route 1 Easy at Asahi and Lumiere
+  (Intermediate elsewhere), route 6 Intermediate everywhere.
 
 The design (new):
 - Five passes. Every one of the 63 pistes is opened by exactly one of them (the test checks this against the
-  mountain table read from trails.js in node). Routes are trails.js route numbers: 0 Easy, 1 Intermediate,
-  2 Expert, 3 Itinerary, 4 Home run, 5 and 6 the two runs only this copy knows (`more`).
+  mountain table read from trails.js in node). Routes are trails.js route numbers (0-4 `runs`, 5 and 6 the two
+  runs only this copy knows, `more`). "Gentle" is Very easy or Easy (levelOf green or blue), "steep" the rest
+  (Intermediate, Expert, Itinerary).
     valley   Valley pass      held by everyone from the first day, can never be lost. Opens all 7 pistes at
-                              Vento and routes 0-2 on Arolla, Kestrel, Asahi, Lumiere and Boreal: 22 pistes,
-                              which include all 18 Winter Atlas runs (routes 0-2 of the six Atlas peaks), so the
-                              Atlas can always be played.
-    glacier  Glacier pass     routes 3-6 on Arolla and Lumiere: 8 pistes.
-    forest   Forest pass      routes 3-6 on Kestrel and Asahi: 8 pistes.
-    north    North Wind pass  routes 3-6 on Boreal and all 7 at Cairn: 11 pistes.
+                              Vento and the gentle runs of the other five Atlas peaks (routes 0, 4, 5 at Arolla,
+                              Kestrel and Boreal; 0, 1, 4, 5 at Asahi and Lumiere): 24 pistes. Every Home run
+                              (route 4) of the six Atlas peaks is in it.
+    glacier  Glacier pass     the steep runs of Arolla (1, 2, 3, 6) and Lumiere (2, 3, 6): 7 pistes.
+    forest   Forest pass      the steep runs of Kestrel (1, 2, 3, 6) and Asahi (2, 3, 6): 7 pistes.
+    north    North Wind pass  the steep runs of Boreal (1, 2, 3, 6) and all 7 at Cairn: 11 pistes.
     south    Other Winter pass  all 7 at Tasman and all 7 at Condor (the southern winter of Fall Line part 6):
                               14 pistes.
-  22 + 8 + 8 + 11 + 14 = 63.
+  24 + 7 + 7 + 11 + 14 = 63.
 - Passes are earned, never bought (there is no money anywhere in this module). Any ONE way earns a pass, and a
   pass once held is never taken away. The ways, with every number:
     glacier: Fall Line past "Bib 41" (the junior race at Arolla, story item `juniors`, step 17)
@@ -55,26 +64,39 @@ The design (new):
   has moved on). Medals count the medal held on each record (any colour), as the Records panel counts them.
 - Nobody loses access (migrate): a 2.10 save in which Free ski was open (free_ski_open() true, for any of its
   reasons) had all 63 pistes, so it gets every pass, marked "Carried over from 2.10". A save in which Free ski
-  was still shut had no piste open in Free ski and now gets the Valley pass (22 pistes) plus whatever its story,
-  career and atlas progress earn. Vento and the 18 Atlas runs are open for everyone, always. The carry-over is
-  done once, the first time a save without a pass card is migrated; the card stored then marks the save as
-  moved, and after that only progress earns passes (the 2.10 reasons, such as passing the first lesson, keep
-  being written by the game, so reading them again would give a new player every pass at once).
+  was still shut had no piste open in Free ski and now gets the Valley pass (24 pistes) plus whatever its story,
+  career and atlas progress earn. Vento is open for everyone, always. The carry-over is done once, the first time
+  a save without a pass card is migrated; migrate() then writes the card into the storage it was given, and that
+  card marks the save as moved: after that only progress earns passes (the 2.10 reasons, such as passing the
+  first lesson, keep being written by the game, so reading them again would give a new player every pass).
+- Backups: 2.10's backup.js only carries the keys its `localKey` names, and the card is not one of them, so a
+  backup written by 2.10 itself has no card and is read as a 2.10 save (carried over): right for a 2.10
+  player, and the reason a backup of a save made after the move must carry the card. backup_key() is that
+  `localKey`, ported, plus PASSES_KEY; the Unreal backup must use it (a post-move save sent through 2.10's own
+  format would lose its card and be carried over). 2.10's importer (decode) refuses a backup with the card in it.
 - What the passes gate: only the piste picker in Free ski. The story, One winter at Vento, the Winter Atlas,
   a co-op room and free roam take the rider where they go, as in 2.10. The Free ski lock of 2.10 (first lesson,
-  home.js) stays as it is: a signpost for a first-time player, separate from the passes.
-- Progress to the next pass: next_pass() picks the pass not yet held whose best way is furthest along (story and
-  career by step / (milestone step + 1), atlas by chapters / needed, medals by medals / needed; ties go to the
-  order above) and next_text() says it in one plain line.
+  home.js) stays as it is: a signpost for a first-time player, separate from the passes. After an Atlas ride the
+  Free ski selection can be a piste the passes keep shut (see the Atlas above); nearest_open() gives the piste to
+  show instead: the same one when open, else the gentlest open run on that mountain, else Vento's Suncrest.
+- Progress to the next pass: next_pass() picks the pass not yet held that is closest: one already due first
+  (how_earned() not empty, e.g. Fall Line won before earn() ran), then the way furthest along (story and career
+  by step / (milestone step + 1), atlas by chapters / needed, medals by medals / needed). Ties go to Fall Line,
+  then One winter at Vento, the Winter Atlas, medals; within one of them to the nearer milestone (so with
+  nothing done the next pass is North Wind: Twinning comes before Bib 41); then to the order above.
+  next_text() says it in one plain line ("Due now: ..." for a pass already due).
 
 Data shapes:
-  save      dict of localStorage key -> raw string, as the web game wrote it (a 2.10 save).
+  save      dict (any mapping) of localStorage key -> raw string, as the web game wrote it (a 2.10 save).
   progress  {'saga': Fall Line step (int, 0..48), 'career': One winter at Vento step (int, 0..21),
-             'atlas': Winter Atlas chapters mapped (int, 0..18), 'medals': {mountain id: medals held there},
-             'won': Fall Line won (bool)}. Missing keys count as nothing done.
+             'atlas': Winter Atlas chapters mapped (int, 0..18), 'medals': {mountain id or index 0-8: medals
+             held there; an id wins over an index for the same mountain}, 'won': Fall Line won (bool)}.
+             Missing keys count as nothing done.
+  passes    what held(), is_open() and the like take: a state, a list of pass ids, or one pass id.
   state     {'passes': [pass ids held, in PASSES order], 'how': {pass id: how it was earned},
              'from210': why a 2.10 save was carried over ('' if not), 'saved': whether the last load/save worked}.
-             Stored as JSON under PASSES_KEY (without 'saved').
+             Stored as JSON under PASSES_KEY (without 'saved'). A state built by hand may leave out 'how',
+             'from210' and 'saved'.
 
 Reading JSON: js_parse() is JSON.parse: every number is a double (a 400-digit integer is inf, as JS reads it),
   nesting of any depth parses (V8 parses without recursion), and String/Number of arrays are computed without
@@ -85,10 +107,12 @@ Reading JSON: js_parse() is JSON.parse: every number is a double (a 400-digit in
 shortcut: medals can't be read from a 2.10 save without riding each piste's reference run (home.js medalFor,
   goals.js); progress_from_save() leaves 'medals' empty and the game passes the counts in from its Records.
 shortcut: no drawing, padlocks or DOM (ui.js freeSlide, roamEntry); locked_text() gives the words only.
+shortcut: backup.js snapshot/decode/restore and the file picker are not ported; backup_key() is the key test.
 """
 import json
 import math
 import re
+from collections.abc import Mapping, MutableMapping
 
 PASSES_KEY = 'alpineworld.skipasses.v1'      # new key; 'alpineworld.pass.v1' stays the lift pass of lifts.js
 
@@ -118,6 +142,22 @@ MOUNTAINS = [
 IDS = [m[0] for m in MOUNTAINS]
 ATLAS_PEAKS = IDS[:6]                         # trails.js atlasPeaks = mountains.slice(0,6)
 SHARED = 5                                    # trails.js `shared`: routes 5 and 6 are this copy's own
+ATLAS_RUNS = 5                                # routes 0-4 (each peak's `runs`): what a Winter Atlas chapter offers
+# identity.js levelOf(n, r).level for every piste, and identity.js `levels` labels. GENTLE: Very easy and Easy.
+LEVELS = {
+    'vento':   ['green', 'red', 'black', 'itinerary', 'green', 'blue', 'red'],
+    'arolla':  ['blue', 'red', 'black', 'itinerary', 'green', 'blue', 'red'],
+    'kestrel': ['blue', 'red', 'black', 'itinerary', 'green', 'blue', 'red'],
+    'asahi':   ['green', 'blue', 'black', 'itinerary', 'green', 'blue', 'red'],
+    'lumiere': ['green', 'blue', 'black', 'itinerary', 'green', 'blue', 'red'],
+    'boreal':  ['blue', 'red', 'black', 'itinerary', 'green', 'blue', 'red'],
+    'tasman':  ['blue', 'red', 'black', 'itinerary', 'green', 'blue', 'red'],
+    'cairn':   ['blue', 'red', 'black', 'itinerary', 'green', 'blue', 'red'],
+    'condor':  ['blue', 'red', 'black', 'itinerary', 'green', 'blue', 'red'],
+}
+LEVEL_LABEL = {'green': 'Very easy', 'blue': 'Easy', 'red': 'Intermediate', 'black': 'Expert', 'itinerary': 'Itinerary'}
+LEVEL_ORDER = ['green', 'blue', 'red', 'black', 'itinerary']     # gentlest first (nearest_open)
+GENTLE = ('green', 'blue')
 TOUR_KEY = TOUR_PREFIX + '.' + json.dumps(ATLAS_PEAKS, separators=(',', ':'))
 # tour.js chapters: distinct runs each needs (need.routes || 1); 18 chapters, three acts of six.
 ATLAS_ROUTES = [1, 1, 1, 1, 2, 1, 1, 1, 2, 1, 1, 1, 3, 3, 3, 3, 3, 3]
@@ -154,22 +194,26 @@ CAREER_MILESTONES = {'december': ('December accounts', None), 'exchange': ('Exch
                      'march': ('March accounts', None)}
 
 ALL7 = [0, 1, 2, 3, 4, 5, 6]
-FIRST3 = [0, 1, 2]
-REST = [3, 4, 5, 6]
+
+
+def _gentle(m): return [r for r, lv in enumerate(LEVELS[m]) if lv in GENTLE]
+def _steep(m): return [r for r, lv in enumerate(LEVELS[m]) if lv not in GENTLE]
+
+
 PASSES = [
-    dict(id='valley', name='Valley pass', blurb='Everyone’s first pass. Vento, and the first three runs on the five Atlas peaks.',
-         opens={'vento': ALL7, 'arolla': FIRST3, 'kestrel': FIRST3, 'asahi': FIRST3, 'lumiere': FIRST3, 'boreal': FIRST3},
+    dict(id='valley', name='Valley pass', blurb='Everyone’s first pass. All of Vento, and every Very easy and Easy run on the other five Atlas peaks.',
+         opens=dict({'vento': ALL7}, **{m: _gentle(m) for m in ATLAS_PEAKS[1:]}),
          ways=[]),
-    dict(id='glacier', name='Glacier pass', blurb='The high faces of Arolla and Lumière, and the long roads home.',
-         opens={'arolla': REST, 'lumiere': REST},
+    dict(id='glacier', name='Glacier pass', blurb='The steep side of Arolla and Lumière: the Intermediate and Expert runs and the Itineraries.',
+         opens={'arolla': _steep('arolla'), 'lumiere': _steep('lumiere')},
          ways=[dict(kind='saga', item='juniors'), dict(kind='atlas', chapters=6),
                dict(kind='medals', on=['arolla', 'lumiere'], count=3), dict(kind='career', item='december')]),
-    dict(id='forest', name='Forest pass', blurb='Deep trees at Kestrel and Asahi, all the way down.',
-         opens={'kestrel': REST, 'asahi': REST},
+    dict(id='forest', name='Forest pass', blurb='The steep side of Kestrel and Asahi: the Intermediate and Expert runs and the Itineraries.',
+         opens={'kestrel': _steep('kestrel'), 'asahi': _steep('asahi')},
          ways=[dict(kind='saga', item='asahi'), dict(kind='atlas', chapters=9),
                dict(kind='medals', on=['kestrel', 'asahi'], count=3), dict(kind='career', item='exchange')]),
-    dict(id='north', name='North Wind pass', blurb='The rest of Boreal, and the whole of Cairn.',
-         opens={'boreal': REST, 'cairn': ALL7},
+    dict(id='north', name='North Wind pass', blurb='The steep side of Boreal, and the whole of Cairn.',
+         opens={'boreal': _steep('boreal'), 'cairn': ALL7},
          ways=[dict(kind='saga', item='cairn'), dict(kind='atlas', chapters=12),
                dict(kind='medals', on=['boreal'], count=3), dict(kind='career', item='wind')]),
     dict(id='south', name='Other Winter pass', blurb='Tasman and Cóndor, where it snows in August.',
@@ -180,7 +224,8 @@ PASSES = [
 PASS_IDS = [p['id'] for p in PASSES]
 BY_ID = {p['id']: p for p in PASSES}
 FREE = 'valley'
-PISTE_COUNT = {'valley': 22, 'glacier': 8, 'forest': 8, 'north': 11, 'south': 14}
+PISTE_COUNT = {'valley': 24, 'glacier': 7, 'forest': 7, 'north': 11, 'south': 14}
+KINDS = ['saga', 'career', 'atlas', 'medals']   # ties in next_pass go to the earlier kind
 
 
 # ---- the 2.10 rules, ported (home.js played/freeSkiOpen, saga.js firstLessonPassed, roam.js unlocked) ----
@@ -457,9 +502,12 @@ def pass_for(mountain, route):
 
 
 def held(passes):
-    """The pass ids held, from a state dict or any list of ids; the Valley pass always."""
+    """The pass ids held, in PASSES order; the Valley pass always. `passes` is a state (its 'passes' is read), a
+    list (tuple, set) of ids or one id; a state's 'passes' may also be one id. Anything else holds nothing more,
+    and entries that aren't pass ids are skipped."""
+    if isinstance(passes, dict): passes = passes.get('passes')
     if isinstance(passes, str): passes = [passes]           # one pass id on its own
-    ids = {i for i in (passes.get('passes') if isinstance(passes, dict) else passes) or () if isinstance(i, str)}
+    ids = {i for i in passes if isinstance(i, str)} if isinstance(passes, (list, tuple, set, frozenset)) else set()
     return [i for i in PASS_IDS if i == FREE or i in ids]
 
 
@@ -482,7 +530,20 @@ def opens(pass_id):
 
 
 def open_pistes(passes):
+    """[(mountain index, route)] open in Free ski with these passes, in game order."""
     return [(n, r) for n, m in enumerate(MOUNTAINS) for r in range(len(m[3])) if is_open(n, r, passes)]
+
+
+def nearest_open(mountain, route, passes):
+    """The Free ski piste to show, (mountain index, route): the one given when it is open; else the gentlest open
+    run on that mountain (LEVEL_ORDER, then route number); else Vento's Suncrest (0, 0), open for everyone. For a
+    selection left on a shut piste, e.g. by a Winter Atlas ride (main.js chapterRun keeps player.n, player.r)."""
+    n = mountain_index(mountain)
+    if is_open(n, route, passes): return (n, route)
+    if n >= 0:
+        ok = sorted((LEVEL_ORDER.index(LEVELS[IDS[n]][r]), r) for r in range(len(MOUNTAINS[n][3])) if is_open(n, r, passes))
+        if ok: return (n, ok[0][1])
+    return (0, 0)
 
 
 def _names(ids):
@@ -491,7 +552,7 @@ def _names(ids):
 
 
 def opens_text(pass_id):
-    """What a pass opens, in a line: 'Glacier pass: 8 pistes, 19.0 km. Arolla: Sérac, ... Lumière: ...'"""
+    """What a pass opens, in a line: 'Glacier pass: 7 pistes, 14.7 km. Arolla: Blue Ice, ... Lumière: ...'"""
     p, parts, metres = BY_ID[pass_id], [], 0
     for m in MOUNTAINS:
         rs = p['opens'].get(m[0])
@@ -520,8 +581,14 @@ def _n(progress, k):
 
 
 def medals_on(progress, on):
-    got = _get(progress, 'medals')
-    return sum(_n(got, i) for i in (on if on is not None else IDS))
+    """Medals held on the mountains `on` (ids; None: all nine). progress['medals'] is keyed by mountain id or
+    index 0-8; when both are given for one mountain the id's count is used."""
+    got, per = _get(progress, 'medals'), {}
+    if not isinstance(got, dict): return 0
+    for k, x in got.items():
+        n = mountain_index(k)
+        if n >= 0 and (isinstance(k, str) or n not in per): per[n] = int(x) if is_integer(x) and x > 0 else 0
+    return sum(per.get(IDS.index(i), 0) for i in (on if on is not None else IDS))
 
 
 def way_part(way, progress):
@@ -538,16 +605,17 @@ def way_text(way, progress=None):
     """One way to earn a pass, in plain words, with what is left when progress is given."""
     k = way['kind']
     done, have, need = way_part(way, progress)
+    done = done and progress is not None                     # met: said in the past tense
     if k in ('saga', 'career'):
         title, n = (SAGA_MILESTONES if k == 'saga' else CAREER_MILESTONES)[way['item']]
         book = 'Fall Line' if k == 'saga' else 'One winter at Vento'
-        return 'Finish “%s”%s in %s' % (title, ' at ' + MOUNTAINS[n][1] if n is not None else '', book)
+        return '%s “%s”%s in %s' % ('Finished' if done else 'Finish', title, ' at ' + MOUNTAINS[n][1] if n is not None else '', book)
     if k == 'atlas':
-        text = 'Map %d chapters of the Winter Atlas' % need
-        return text if progress is None or done else 'Map %d more %s of the Winter Atlas (%d of %d)' % (need - have, 'chapter' if need - have == 1 else 'chapters', have, need)
+        if done or progress is None: return '%s %d chapters of the Winter Atlas' % ('Mapped' if done else 'Map', need)
+        return 'Map %d more %s of the Winter Atlas (%d of %d)' % (need - have, 'chapter' if need - have == 1 else 'chapters', have, need)
     where = 'anywhere' if way['on'] is None else 'on ' + _names(way['on']).replace(' and ', ' or ') + ' pistes'
-    text = 'Win %d medals %s' % (need, where)
-    return text if progress is None or done else 'Win %d more %s %s (%d of %d)' % (need - have, 'medal' if need - have == 1 else 'medals', where, have, need)
+    if done or progress is None: return '%s %d medals %s' % ('Won' if done else 'Win', need, where)
+    return 'Win %d more %s %s (%d of %d)' % (need - have, 'medal' if need - have == 1 else 'medals', where, have, need)
 
 
 def how_earned(pass_id, progress):
@@ -569,9 +637,13 @@ def fresh():
 
 
 def grant(state, pass_id, how):
-    """Adds a pass (never removes one). True if it is new."""
-    if pass_id not in BY_ID or pass_id in state['passes']: return False
-    state['passes'] = [i for i in PASS_IDS if i in state['passes'] or i == pass_id]
+    """Adds a pass to a state dict (never removes one). True if it is new. A state built by hand without 'how'
+    (or with a 'passes' of another shape, read as held() reads it) gets them filled in."""
+    if not isinstance(pass_id, str) or pass_id not in BY_ID: return False
+    have = held(state)
+    if pass_id in have: return False
+    state['passes'] = [i for i in PASS_IDS if i in have or i == pass_id]
+    if not isinstance(state.get('how'), dict): state['how'] = {}
     state['how'][pass_id] = how
     return True
 
@@ -587,48 +659,72 @@ def earn(state, progress):
 
 
 def next_pass(state, progress):
-    """The pass not yet held that is closest, and its best way: (pass id, way) or (None, None) when all are held."""
-    best = (None, None, -1.0)
-    for p in PASSES:
-        if p['id'] in held(state): continue
+    """The pass not yet held that is closest, and its best way: (pass id, way) or (None, None) when all are held.
+    A pass already due (how_earned) comes first; then the way furthest along; ties: KINDS order, the nearer
+    milestone, PASSES order (see the module docstring)."""
+    best, top, have_ids = (None, None), None, held(state)
+    for pi, p in enumerate(PASSES):
+        if p['id'] in have_ids: continue
+        due = bool(how_earned(p['id'], progress))
         for w in p['ways']:
-            _, have, need = way_part(w, progress)
-            f = 1.0 if have >= need else have / need      # (have may be too big for a float)
-            if f > best[2]: best = (p['id'], w, f)
-    return best[0], best[1]
+            done, have, need = way_part(w, progress)
+            f = 1.0 if done else have / need             # (have may be too big for a float)
+            key = (due, f, -KINDS.index(w['kind']), -need, -pi)
+            if top is None or key > top: best, top = (p['id'], w), key
+    return best
 
 
 def next_text(state, progress):
     """One plain line about the next pass."""
     pid, way = next_pass(state, progress)
     if pid is None: return 'Every pass is yours. All nine mountains are open.'
-    p = BY_ID[pid]
-    return 'Next: the %s. %s %s.' % (p['name'], p['blurb'], way_text(way, progress))
+    p, how = BY_ID[pid], how_earned(pid, progress)
+    return 'Next: the %s. %s %s.' % (p['name'], p['blurb'], 'Due now: ' + how if how else way_text(way, progress))
 
 
-def migrate(save):
-    """The passes for a save (dict of localStorage key -> raw string), each time the game starts.
+def migrate(storage):
+    """The passes for a save (a mapping of localStorage key -> raw string), each time the game starts; the card
+    is written back into `storage` (save()) before it returns, so a second call never carries over again.
     The carry-over from 2.10 happens ONCE, for a save that has no pass card yet (PASSES_KEY missing, or so broken
     that load() can't read it): if 2.10 had Free ski open it gets every pass, so nobody loses a piste. A save
     that already has a card keeps it and only earns more from its progress: the 2.10 reasons (first lesson,
     "Open it now", any play) are written by the game after the move too, so reading them again would hand a
-    new player everything. The caller must store the card migrate returns (save(state, storage)) before the
-    next call; that card is what marks the save as moved."""
-    raw = save.get(PASSES_KEY)
+    new player everything. A backup must carry the card (backup_key). `storage` that isn't a mapping reads as
+    an empty save; one that can't be written to (not a MutableMapping, or it raises) leaves state['saved']
+    False."""
+    data = storage if isinstance(storage, Mapping) else {}
+    raw = data.get(PASSES_KEY)
     state = load(raw)
     first = raw is None or not state['saved']
     if not state['saved']: state = fresh()
-    why = why_open_210(save) if first else ''
+    why = why_open_210(data) if first else ''
     if why:
         state['from210'] = why
         for i in PASS_IDS: grant(state, i, 'Carried over from 2.10')
-    earn(state, progress_from_save(save))
+    earn(state, progress_from_save(data))
+    if isinstance(storage, MutableMapping): save(state, storage)
+    else: state['saved'] = False
     return state
 
 
+# backup.js localKey (a JS RegExp without flags: \w is ASCII and $ is the very end, hence re.ASCII and \Z)
+BACKUP_210 = re.compile(r'^(?:aw2\.(?:player|board|skier|slide|settings|skitip|tune|ghosts|name|(?:ghost|best|top|jumps)\.[\w.-]+)|'
+                        r'alpineworld\.(?:career|saga|technique|lesson|freeski|pass|roam|roamlog|tour)\.v1(?:\.\[[\w",.-]+\])?)\Z', re.ASCII)
+
+
+def backup_key(key):
+    """Whether a backup carries this key: 2.10's backup.js localKey, plus the pass card (PASSES_KEY), which 2.10's
+    own backup leaves out (see the module docstring)."""
+    return isinstance(key, str) and (key == PASSES_KEY or BACKUP_210.match(key) is not None)
+
+
 def to_json(state):
-    return json.dumps({'passes': held(state), 'how': {i: state['how'].get(i, '') for i in held(state)},
-                       'from210': state.get('from210', '')}, ensure_ascii=False, separators=(',', ':'))
+    """The card as stored: a state (or anything held() reads) -> JSON text."""
+    s = state if isinstance(state, dict) else {'passes': state}
+    how = s.get('how') if isinstance(s.get('how'), dict) else {}
+    pick = lambda i: how.get(i) if isinstance(how.get(i), str) else how_earned(FREE, None) if i == FREE else ''
+    return json.dumps({'passes': held(s), 'how': {i: pick(i) for i in held(s)},
+                       'from210': s.get('from210') if isinstance(s.get('from210'), str) else ''}, ensure_ascii=False, separators=(',', ':'))
 
 
 def save(state, storage):
@@ -664,13 +760,20 @@ if __name__ == '__main__':                   # python3 -I vento_passes.py : chec
         assert len(opens(p)) == PISTE_COUNT[p], (p, len(opens(p)))
     assert sorted(cover) == every and all(len(v) == 1 for v in cover.values())          # each piste: exactly one pass
     assert sum(PISTE_COUNT.values()) == 63
-    atlas18 = [(n, r) for n in range(6) for r in range(3)]
-    assert all(is_open(n, r, []) for n, r in atlas18) and all(is_open('vento', r, None) for r in range(7))
-    assert len(open_pistes([])) == 22 and not mountain_open('cairn', []) and mountain_open('arolla', [])
+    gentle = [(n, r) for n in range(6) for r in range(7) if LEVELS[IDS[n]][r] in GENTLE]
+    assert all(is_open(n, r, []) for n, r in gentle) and all(is_open('vento', r, None) for r in range(7))
+    assert all(is_open(n, 4, []) for n in range(6)) and not any(is_open(n, r, []) for n in range(1, 9) for r in (2, 3))
+    assert len(open_pistes([])) == 24 and not mountain_open('cairn', []) and mountain_open('arolla', [])
+    assert nearest_open('arolla', 3, []) == (1, 4) and nearest_open('lumiere', 1, []) == (4, 1) and nearest_open('cairn', 2, []) == (0, 0)
+    assert nearest_open(5, 3, ['north']) == (5, 3) and nearest_open('nowhere', 0, PASS_IDS) == (0, 0) and nearest_open(1, 2.0, []) == (1, 4)
+    assert held({'passes': 'north'}) == ['valley', 'north'] and held({'passes': {'north': 1}}) == ['valley'] and held(123) == ['valley']
     assert not is_open(9, 0, PASS_IDS) and not is_open(0, 7, PASS_IDS) and not is_open(-1, 0, PASS_IDS) and not is_open('x', 0, PASS_IDS)
     assert not is_open(True, 0, PASS_IDS) and not is_open(0, 1.0, PASS_IDS) and is_open('cairn', 0, 'north') and not is_open('cairn', 0, 'south')
     assert len(open_pistes(PASS_IDS)) == 63
-    assert migrate({})['passes'] == ['valley']                                            # a brand-new player
+    assert migrate({})['passes'] == ['valley'] and migrate(None)['passes'] == ['valley'] and migrate(None)['saved'] is False
+    store = {}; migrate(store); store[LESSON_KEY] = '1'                                    # migrate stores the card itself
+    assert PASSES_KEY in store and migrate(store)['passes'] == ['valley']
+    assert backup_key(PASSES_KEY) and backup_key(LESSON_KEY) and backup_key(TOUR_KEY) and not backup_key(LESSON_KEY + '\n') and not backup_key('aw2.room')
     for k, v in ((LESSON_KEY, '1'), (OPEN_KEY, '1'), (ROAM_KEY, '1'), ('aw2.best.vento.0.race.0.0.19.100.100.100.100.100.100', '61.2'),
                  (SAGA_KEY, '{"step":1,"at":"button"}'), ('aw2.nickname', '"Pip"'), (LIFT_PASS_KEY, '{"issued":0,"climbed":3,"rides":{}}')):
         s = migrate({k: v})
@@ -713,6 +816,9 @@ if __name__ == '__main__':                   # python3 -I vento_passes.py : chec
     for _ in range(5000): deep = [deep]
     assert to_number(deep) == 3
     assert locked_text('cairn', 1) == 'The Corrie opens with the North Wind pass.'
-    assert opens_text('glacier').startswith('Glacier pass: 8 pistes, 19.0 km. Arolla: Sérac')
+    assert opens_text('glacier').startswith('Glacier pass: 7 pistes, 14.7 km. Arolla: Blue Ice, La Face, Sérac, Le Bisse. Lumière: Aiguille')
+    assert next_text(fresh(), {}).endswith('Finish “Twinning” at Cairn in Fall Line.') and next_text(fresh(), {'won': True}).endswith('Due now: Fall Line won.')
+    assert earn(fresh(), {'medals': {5: 3}})[0]['id'] == 'north' and earn({'passes': ['valley']}, {'won': True})[-1]['id'] == 'south'
+    assert load(to_json(['north']))['passes'] == ['valley', 'north']
     print('vento_passes self-check ok: %d pistes, %s, %d open on day one; %s' % (
         len(every), ' + '.join('%s %d' % (p, PISTE_COUNT[p]) for p in PASS_IDS), len(open_pistes([])), next_text(fresh(), {'atlas': 3})))

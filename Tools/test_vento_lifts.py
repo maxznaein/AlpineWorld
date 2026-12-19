@@ -368,6 +368,52 @@ def check_lift_plan_park_and_modes():
     assert any('park: the 2.9 line' in p['plan']['why'] for p in js) and any('park' not in p['plan']['why'] for p in js[:9])
 
 
+PLAN_MORE = RECORD + r"""
+const {makeCourse} = await src('trails'), {parseDay} = await src('day');
+const res = [];
+for (const [n, r, mode, patch, day, ver] of input)
+  res.push(record(ver === null ? makeCourse(n, r, patch, mode, parseDay(day)) : makeCourse(n, r, patch, mode, parseDay(day), ver)));
+out(res);
+"""
+
+
+def check_lift_plan_more_modes():
+    """Every mode the game builds courses in (bumps and glade too), tuning patches (pitch, bends, jumps), days and
+    makeCourse's line version 1."""
+    cases = [[n, (2 * n + k) % 7, mode, {}, None, None] for mode in ('bumps', 'glade') for n in range(9) for k in (0, 3)]
+    cases += [[n, (n + k) % 7, mode, {}, None, None] for k, mode in enumerate(('slalom', 'downhill', 'cross', 'free')) for n in (1, 3, 5, 8)]
+    cases += [[n, (n * 3 + 1) % 7, 'race', {'pitch': 80 + 10 * (n % 5), 'bends': 55 + 15 * (n % 7), 'jumps': 150 if n % 2 else 0}, None, None] for n in range(0, 9, 2)]
+    cases += [[n, n % 7, ['race', 'free', 'park', 'bumps'][n % 4], {}, f'{n % 5}-{(n * 2) % 5}', None] for n in (0, 3, 6, 7)]
+    cases += [[n, (n + 2) % 7, ['race', 'park', 'bumps', 'glade'][n % 4], {}, None, 1] for n in (1, 2, 4, 6, 8)]
+    js = run_js(PLAN_MORE, cases)
+    compare_plans(js, [f'mountain {n} route {r} {mode} patch {pa} day {d} version {ver}' for n, r, mode, pa, d, ver in cases])
+
+
+def check_plan_cache():
+    """liftPlan's WeakMap lets a plan go with its course. The port keeps the last _PLANS_KEPT courses: a long session
+    that builds a course for every run must not hold them all (nor their heightAt closures)."""
+    import gc, weakref
+    class Course(dict): pass                       # a dict that can be weakly referenced, to see what the cache holds
+    base = dict(length=300, seed=131, mode='race', identity=None, tow=None, lift=None,
+                center=lambda d: 0, half=lambda d: 16, middle=lambda d: -.3 * d, heightAt=lambda x, d: -.3 * d + .12 * abs(x))
+    refs, plans = [], []
+    for i in range(200):
+        c = Course(base, seed=131 + i)
+        p = v.lift_plan(c)
+        assert v.lift_plan(c) is p, 'cached on the course'
+        refs.append(weakref.ref(c)); plans.append(p)
+    del c
+    gc.collect()
+    alive = sum(r() is not None for r in refs)
+    assert alive <= 64, f'{alive} of 200 courses still held by the plan cache'
+    kept = v._PLANS_KEPT
+    assert alive <= kept and len(v._plans) <= kept, (alive, len(v._plans), kept)
+    assert all(r() is not None for r in refs[-kept:]), 'the newest are kept'
+    # Asking again for a dropped course plans it afresh, the same plan.
+    again = v.lift_plan(Course(base, seed=131))
+    same(plans[0], again, tol=0)
+
+
 MADE_UP = RECORD + r"""
 const H = {
   even: (x, d) => -.3 * d + .12 * Math.abs(x),
@@ -412,6 +458,35 @@ def made_up_cases():
     return cases
 
 
+REACH_JS = RECORD + r"""
+const make = o => { const mid = d => o.a * Math.sin(d / o.p) + (o.a2 ?? 0) * Math.sin(d / (o.p2 ?? 7));
+  return {length: 1200, seed: o.seed ?? 131, mode: 'race', identity: null, tow: null, lift: null, center: mid,
+    half: d => 16 + (o.h ?? 0) * Math.sin(d / (o.hp ?? 9)), middle: d => -.3 * d,
+    heightAt: (x, d) => -.3 * d + (o.k ?? .12) * Math.abs(x - mid(d))}; };
+out(input.map(o => record(make(o))));
+"""
+
+
+def check_lift_plan_reach_band():
+    """Courses that wind or narrow faster than short()'s 15 samples per span see, so a span's chair track dips into
+    the band a rider can reach between towers: check()'s 'the band a rider can reach' (strict and last-resort)."""
+    cases = [{'a': 8, 'p': 3, 'seed': 190}, {'a': 15, 'p': 5, 'seed': 241}, {'a': 4, 'p': 3, 'seed': 162}, {'a': 0, 'p': 1, 'h': 10, 'hp': 1.1},
+             {'a': 3, 'p': 2.1, 'a2': 3, 'p2': 1.3}, {'a': 30, 'p': 12, 'k': 2.5}, {'a': 1, 'p': .9, 'h': 12, 'hp': .7, 'k': 3}]
+    js = run_js(REACH_JS, cases)
+    line = next(i for i, t in enumerate(open(v.__file__, encoding='utf-8'), 1) if "k['fault'] = 'the band a rider can reach'" in t)
+    hits = [0]
+    def local(frame, event, arg):
+        if event == 'line' and frame.f_lineno == line: hits[0] += 1
+        return local
+    def tracer(frame, event, arg):
+        return local if frame.f_code.co_name == 'check' and frame.f_code.co_filename == v.__file__ else None
+    sys.settrace(tracer)
+    try: compare_plans(js, [f'reach band {c}' for c in cases])
+    finally: sys.settrace(None)
+    assert hits[0] > 100, hits[0]
+    assert any(p['plan']['why'] == 'nothing else fits' for p in js) and any(not p['plan']['eased'] for p in js)
+
+
 def check_lift_plan_made_up():
     """Made-up courses for every branch: eased limits, the last-resort 2.9 line, park, dam, run-out, uphill, tow, gondola."""
     cases = made_up_cases()
@@ -434,7 +509,29 @@ def check_plan_helpers():
     same(js['fixed'], [v._to_fixed2(x) for x in xs])
     same(js['str'], [v._js_num(x) for x in nums])
     same(js['round'], [v._js_round(x) for x in (-2.5, -0.5, 0.5, 1.5, 2.5, -1.4999)])
-    same(js['hash'], [v._hash(a, b) for a, b in ((1, 4.1), (131 * .317, 4.1), (1466 * .317, 4.1), (-369 * .317, 4.1))], tol=1e-8)   # sin may differ in its last bit, times 43758
+    same(js['hash'], [v._hash(a, b) for a, b in ((1, 4.1), (131 * .317, 4.1), (1466 * .317, 4.1), (-369 * .317, 4.1))], tol=0)
+
+
+def check_js_sin_and_hypot():
+    """Math.sin and Math.hypot to the last bit. lift-plan.js `hash` multiplies sin by 43758, so with the C library's
+    sin (math.sin) one seed in 40 gives a `place` off by up to 7e-12 (seed -4965 among them). Every seed a course can
+    have and far beyond, random arguments of every size (fdlibm's large-argument reduction too), and the hypot of
+    toSummit, all at tol 0."""
+    r = rand(4242)
+    seeds = list(range(-5000, 60000)) + [int((r() - .5) * 2e9) for _ in range(4000)]
+    xs = [(r() - .5) * 10 ** (r() * 7) for _ in range(30000)] + [(r() - .5) * 10 ** (r() * 300) for _ in range(15000)]
+    xs += [n * math.pi / 2 + e for n in range(-40, 41) for e in (0, 1e-12, -1e-9)] + [0.0, 5e-324, 1e-8, 0.7853981633974483, 2.356194490192345,
+                                                                                         823549.6, 823550, 1e22, 1.7976931348623157e308]
+    ps = [[(r() - .5) * 400, (r() - .5) * 600] for _ in range(30000)] + [[3, 4], [0, 0], [1e-300, 1e-300], [1e300, 1e300], [-0.0, 2]]
+    js = run_js("""const h = (a, b) => { const v = Math.sin(a * 12.9898 + b * 78.233) * 43758.5453; return v - Math.floor(v); };
+      out({hash: input.seeds.map(s => h(s * .317, 4.1)), sin: input.xs.map(Math.sin), hyp: input.ps.map(([a, b]) => Math.hypot(a, b))});""",
+                {'seeds': seeds, 'xs': xs, 'ps': ps})
+    same(js['hash'], [v._hash(s * .317, 4.1) for s in seeds], tol=0, path='hash')
+    same(js['sin'], [v.js_sin(x) for x in xs], tol=0, path='sin')
+    same(js['hyp'], [v._js_hypot(a, b) for a, b in ps], tol=0, path='hypot')
+    # Without the port these would differ (so the check has teeth): math.sin and math.hypot do, here.
+    assert sum(j != math.sin(x) for j, x in zip(js['sin'], xs)) > 100 and sum(j != math.hypot(*p) for j, p in zip(js['hyp'], ps)) > 1000
+    assert v.js_sin(float('inf')) != v.js_sin(float('inf')) and v._js_hypot(float('inf'), float('nan')) == math.inf
 
 
 # ---------------------------------------------------------------- JS numbers and types at the edges
@@ -479,6 +576,49 @@ def check_pass_big_numbers():
         pt = run_pass_py(sc)
         assert len(jt) == len(pt)
         for j, (a, b) in enumerate(zip(jt, pt)): same(a, b, tol=0, path=f'big[{i}] raw={sc["raw"]!r} step {j}')
+
+
+def check_pass_odd_ids():
+    """Ids and strings JS reads differently from Python. Digits are ASCII digits only: '٣' (Arabic-Indic three), '３'
+    (full-width) and '²' are not array indices (so not listed first among own keys) and Number() of them is NaN.
+    And an id naming what every object inherits ('toString', 'constructor', ...; an array's 'length' or 'map')
+    finds that member through v.rides[id] / s.rides[id], so a saved pass with it fails to load and a fresh pass
+    lists it as ridden with `here` NaN."""
+    def sc(raw, ids, ops=None):
+        return {'raw': raw, 'peaks': [{'id': i} for i in ids], 'nows': [5], 'ops': ops if ops is not None else [['scan', i, 'chair', 1] for i in ids] + [['clean']]}
+    scs = [sc(None, ['²', 'vento']), sc(None, ['٣', '3', 'a']), sc(None, ['３', '١٢', '12', 'z', '0']),
+           sc('{"issued":1,"rides":{"٣":{"chair":2},"3":{"tbar":1},"²":{"button":4}},"climbed":0}', ['٣', '3', '²']),
+           sc('{"issued":1,"rides":[{"chair":2},{"tbar":1}],"climbed":0}', [0, '1', 'vento'], [['scan', 0, 'chair', 1], ['scan', 'vento', 'tbar', 1]]),
+           sc('{"issued":1,"rides":[{"chair":2},{"tbar":1}],"climbed":0}', ['٠', '01', '2']),
+           sc('{"issued":1,"rides":[{"chair":2}],"climbed":0}', ['length']), sc('{"issued":1,"rides":[{"chair":2}],"climbed":0}', ['map', '0']),
+           sc('{"issued":1,"rides":{},"climbed":0}', ['toString']), sc('{"issued":1,"rides":{"vento":{"chair":3}},"climbed":0}', ['vento', 'hasOwnProperty']),
+           sc('{"issued":1,"rides":{"constructor":{"chair":3},"valueOf":{"gondola":1}},"climbed":0}', ['constructor', 'valueOf', 'vento']),
+           sc('{"issued":1,"rides":{"vento":{"chair":3}},"climbed":0}', ['vento', 'length', 'map']),
+           sc(None, ['constructor', 'vento', 'toString', 'isPrototypeOf', '__lookupGetter__', 'toLocaleString', 'length']),
+           sc(None, ['valueOf'], [['scan', 'valueOf', k, 10] for k in v.liftNames] * 3)]
+    js = run_js(PASS_JS, scs)
+    for i, (c, jt) in enumerate(zip(scs, js)):
+        pt = run_pass_py(c)
+        assert len(jt) == len(pt)
+        for j, (a, b) in enumerate(zip(jt, pt)): same(a, b, tol=0, path=f'odd ids {[p["id"] for p in c["peaks"]]} raw={c["raw"]} step {j}')
+    assert js[12][0][0]['resorts'] == ['constructor', 'toString', 'isPrototypeOf', '__lookupGetter__', 'toLocaleString'] and not js[8][0][0]['saved']
+    # Number() of strings: seeds, mountains, and the names every object and array inherits, as node lists them.
+    strs = ['٣', '３', '²', '١٢', '3', ' 3 ', '0x1F', '0x١', '1e٣', '.5', '5.', '+.5e-3', '-0', '1_0', '\u00a07\u3000', '0b2', 'Infinity', '-Infinity', '+inf']
+    js = run_js("""const {createBoarding} = await src('boarding'), {dragKind} = await src('lifts');
+      out({num: input.map(t => { const n = Number(t); return Number.isNaN(n) ? 'NaN' : n; }), x: input.map(t => createBoarding({kind: 'gondola', seed: t}).x),
+        drag: input.map(t => dragKind({mountain: t})), keys: Object.keys(Object.fromEntries(input.map((t, i) => [t, i]))),
+        obj: Object.getOwnPropertyNames(Object.prototype), arr: Object.getOwnPropertyNames(Array.prototype),
+        kinds: ['toString', 'constructor', '__proto__', 'valueOf', 'sofa', 'chair'].map(kind => { try { return createBoarding({kind}).kind; } catch (e) { return e.name; } })});""", strs)
+    same(js['num'], ['NaN' if x != x else x for x in map(v._js_number, strs)], tol=0, path='Number()')
+    same(js['x'], [v.create_boarding(kind='gondola', seed=t)['x'] for t in strs], tol=0, path='seed')
+    same(js['drag'], [v.drag_kind({'mountain': t}) for t in strs], tol=0, path='dragKind')
+    same(js['keys'], v._own_keys({t: i for i, t in enumerate(strs)}), tol=0, path='own keys')
+    assert set(js['obj']) == v._OBJECT_MEMBERS | {'__proto__'} and set(js['arr']) | set(js['obj']) - {'__proto__'} == v._ARRAY_MEMBERS, \
+        (set(js['obj']) ^ (v._OBJECT_MEMBERS | {'__proto__'}), (set(js['arr']) | set(js['obj']) - {'__proto__'}) ^ v._ARRAY_MEMBERS)
+    def kind_of(kind):
+        try: return v.create_boarding(kind=kind)['kind']
+        except TypeError: return 'TypeError'
+    same(js['kinds'], [kind_of(k) for k in ['toString', 'constructor', '__proto__', 'valueOf', 'sofa', 'chair']], tol=0, path='createBoarding kind')
 
 
 def check_pass_clock_types():
@@ -551,5 +691,5 @@ def check_liftie_words():
 
 if __name__ == '__main__':
     main([check_tables, check_lift_for, check_pass, check_pass_dict_storage, check_boarding, check_boarding_outcomes, check_plan_helpers,
-          check_math_round, check_pass_big_numbers, check_pass_clock_types,
-          check_lift_for_types, check_boarding_seed_types, check_liftie_words, check_lift_plan_made_up, check_lift_plan_park_and_modes, check_lift_plan_runs_0_2, check_lift_plan_runs_3_5, check_lift_plan_runs_6_8])
+          check_math_round, check_pass_big_numbers, check_pass_odd_ids, check_pass_clock_types, check_js_sin_and_hypot, check_plan_cache,
+          check_lift_for_types, check_boarding_seed_types, check_liftie_words, check_lift_plan_made_up, check_lift_plan_reach_band, check_lift_plan_more_modes, check_lift_plan_park_and_modes, check_lift_plan_runs_0_2, check_lift_plan_runs_3_5, check_lift_plan_runs_6_8])

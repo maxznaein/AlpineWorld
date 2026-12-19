@@ -24,12 +24,17 @@ Data shapes:
     (the mountain: {'id','name'}), route, mode, tuning (the 7 studio values in makeCourse's order: powder, trees,
     pitch, bends, jumps, moguls, gates), dayKey ('' or 'h-s', 'h-sn' at night), line, layout (park; truthy for a
     2.10 park, {'jumps': n} for goals.targets), rolls (list; park), kicker (park). keptMedal also takes an object
-    with `m` (one of MOUNTAINS, by identity, as the JS uses indexOf) instead of `mountain`.
+    with `m` (one of MOUNTAINS, by identity, as the JS uses indexOf) instead of `mountain`. Give the same tuning
+    wherever one piste's medal is asked: a 2.9 reference is kept under a key holding the tuning values, so a
+    course without tuning (as the JS leaderboard asks, boards-view.js 33) and the full makeCourse one (home.js 110,
+    117) ride and keep it twice.
   player: {'board': bool, 'prefs': {'assist': bool, 'trickassist': bool}} (main.js player).
   get(key) for best_of: reads a best, as main.js read() does; here it is handed the whole store key ('aw2.best...',
     record_key adds the 'aw2.' that save.js write/read add) and returns the stored number, or None.
   dates: today(now) takes `now` as a datetime/date or JS milliseconds since 1970 (read as local time, as new
-    Date(ms)); add_run / jump_run take `now` for their default date (and jump_run its default id, ms in base 36).
+    Date(ms): whole milliseconds, cut toward zero; NaN, an infinity or past 8.64e15 ms is an Invalid Date, shown
+    'NaN-NaN-NaN'); add_run / jump_run take `now` for their default date (and jump_run its default id, ms in base
+    36, where a `now` that is no time raises ValueError).
 Injected, because they ride the reference rider (goals.js / physics.js are not ported here):
   par(course, board) -> seconds or 0: goals.js par(). Needed for a timed course's current-line medal (when
     keptMedal's `now` is not given) and for a 2.9 reference that must be ridden (a studio piste or a snow report).
@@ -45,12 +50,16 @@ Injected, because they ride the reference rider (goals.js / physics.js are not p
   par_soon(c, board, live): goals.js parSoon(), for medal_soon; default nothing.
   make_course(n, route, tuning, mode) for line_now(): default: LINE_VERSION (identity.js lineVersion), which is
     what lineOf(makeCourse(0, 4, {}, 'free')) gives.
-shortcut: the module-level `store` getter wrapper and its private-window try/catch (boards.js lines 15-23) are a
-  dict here; a store that raises is still caught as the JS catches it.
-shortcut: String.prototype.localeCompare (the tie-break on dates in order/byHeight, boards.js 197, 255) is plain
+shortcut: the module-level `store` getter wrapper and its private-window try/catch (boards.js lines 16-24: store,
+  json, put, keys) are a dict here; a store that raises is still caught as the JS catches it.
+shortcut: String.prototype.localeCompare (the tie-break on dates in order/byHeight, boards.js 182, 250) is plain
   code-point order. The game only writes today()'s 'YYYY-MM-DD' dates (or '') there, where the two agree; any other
   `t` (a date passed to add_run/jump_run, or found in a store) may order differently from ICU collation (e.g. 'a'
   vs 'E', 'B' vs '_x', accented letters), and the top ten and its stored text then differ from the JS.
+shortcut: today() reads local time through the OS's time-zone rules (Python's datetime.fromtimestamp) where node
+  uses ICU's. From 1970 on they agree in every zone tried; before that they can differ where the two hold different
+  old rules (e.g. Europe/Amsterdam before 1937). Dates outside years 1-9999 (JS goes to 275760) raise, and so do
+  times before 1970 on Windows (its fromtimestamp refuses them). The game only asks for now.
 shortcut: Promises (keptSoon, medalSoon, goals.js soon/parSoon) are plain calls: kept_soon returns what soon()
   returns, or None where the JS resolves at once; medal_soon returns the two results in a list.
 shortcut: cleanName's \\p{C} uses Python's unicodedata (Unicode 14.0 on 3.11, 15.1 on 3.13) where the browser
@@ -328,15 +337,26 @@ def _keys(s):
 
 
 # ---- dates ----
+def _clip(ms):
+    """new Date(ms)'s TimeClip: whole milliseconds, toward zero; None for an Invalid Date (not finite, or past
+    8.64e15 ms either side of 1970)."""
+    if not math.isfinite(ms) or abs(ms) > 8.64e15: return None
+    return int(ms)
+
+
 def _date_of(t):
     if t is None: return _dt.datetime.now()
     if isinstance(t, _dt.date): return t
-    return _dt.datetime.fromtimestamp(t / 1000)
+    ms = _clip(t)
+    if ms is None: return None
+    sec, ms = divmod(ms, 1000)
+    return _dt.datetime.fromtimestamp(sec) + _dt.timedelta(milliseconds=ms)
 
 
 def today(t=None):
     """Today on this device, as 2026-12-18. Only ever shown, never simulated."""
     t = _date_of(t)
+    if t is None: return 'NaN-NaN-NaN'          # an Invalid Date: getFullYear() and the rest are NaN
     return str(t.year) + '-' + str(t.month).zfill(2) + '-' + str(t.day).zfill(2)
 
 
@@ -769,7 +789,9 @@ def _ms(now):
     if now is None: return int(time.time() * 1000)
     if isinstance(now, _dt.datetime): return int(now.timestamp() * 1000)
     if isinstance(now, _dt.date): return int(_dt.datetime(now.year, now.month, now.day).timestamp() * 1000)
-    return int(math.floor(now))
+    ms = _clip(now)
+    if ms is None: raise ValueError('now is not a time: %r' % (now,))
+    return ms
 
 
 class JumpRun(dict):
@@ -846,6 +868,8 @@ if __name__ == '__main__':                      # python -I vento_boards.py : ha
     assert said == ['', 'New highest jump · 1.2 m', '', 'New highest jump · 2.0 m', 'New highest jump · 3.3 m', ''], said   # 3.25 m shows 3.3 (toFixed)
     assert highest(s, 0, False) == 3.25 and len(loads(s['aw2.jumps.vento.0'])) == 1 and summary(s) == 'Playing as Ada Lovelace co, · Highest jump 3.3 m'
     assert keep_ghosts(['g%d' % i for i in range(13)] + ['x.l2'], 'new')['gone'] == ['g0', 'g1']
+    eve = _dt.datetime(1969, 12, 31).timestamp() * 1000          # new Date(ms) cuts to whole ms toward zero
+    assert today(eve - .5) == '1969-12-31' and today(float('nan')) == today(8.640000000000002e15) == 'NaN-NaN-NaN'
     assert day_note('1-2n') == '10:30 snowing · night' and date_text('2026-12-18') == '18 Dec 2026' and value_text('park', 12345.5, str) == '12,346 pts'
     assert dumps({'b': 1.0, '2': [1e21, 1e-7, .1], 'a': 'x\u2028"'}) == '{"2":[1e+21,1e-7,0.1],"b":1,"a":"x\u2028\\""}'
     print('vento_boards self-check ok: top ten places %s, Suncrest 2.9 gold under %.3f s, jump calls %d' % (places, PAR29['vento'][0][0] * .965, sum(1 for x in said if x)))

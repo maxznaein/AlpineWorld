@@ -16,12 +16,50 @@ Ports that pass tricks.js a wrong argument are replayed too and must fail (MUTAN
 Layouts are compared for every park course (9 mountains x 7 routes) at several Studio tunings, with the lane
 spacing forced both ways; geometry and the snow are compared on grids; the riding functions on grids of states,
 in every call of full pilot rides through the real physics.js tick, on riders put on every feature and in the pipe
-with random input under every trick-assist setting (and crashed part-way), and in a park-only driver where the Python
-rider evolves on its own for thousands of steps.
+with random input under every trick-assist setting (and crashed part-way), on hand-placed riders for the branches
+those don't reach (check_branches, where ports wrong in one line each must fail: SOURCE_MUTANTS), and in a park-only
+driver where the Python rider evolves on its own for thousands of steps. hypot() is checked bit for bit against
+Math.hypot, and each layout bit for bit but for its features' atan2 dir.
+Run as a script, all the node runs start at once in the background (ahead()); the whole file takes under a minute.
 """
-import sys, os, math; sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import sys, os, math, json, types; sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from concurrent.futures import ThreadPoolExecutor
 from vento_jsref import run_js, same, rand, main, Skip, has_three
 import vento_park as v
+
+# ---------------------------------------------------------------- node runs started ahead ---
+# Node takes about half of this file's time. Run as a script, every check's one node run is started at once in the
+# background (ahead()), so each check's Python compares while node works on the checks after it. A check gets its
+# answer through js_run(), which is run_js() itself when nothing was started ahead (a check called on its own).
+_AHEAD = {}          # (script, data as JSON) -> Future of run_js(script, data)
+_capture = None      # while ahead() looks: the list the js_run() calls go to
+
+
+class _Asked(Exception):
+    """Raised by js_run() while ahead() is finding out what each check will ask node."""
+
+
+def js_run(script, data=None):
+    """run_js(script, data), or the answer ahead() already started for the same script and data."""
+    if _capture is not None: _capture.append((script, data)); raise _Asked
+    fut = _AHEAD.pop((script, json.dumps(data)), None)
+    return fut.result() if fut is not None else run_js(script, data)
+
+
+def ahead(checks):
+    """Starts the node run of each check, in order, a few at a time. Each check is called once with js_run() recording
+    its arguments and stopping it there: every check's first act is its one js_run() call."""
+    global _capture
+    asked = []
+    for f in checks:
+        _capture = []
+        try: f()
+        except _Asked: asked += _capture
+        except Exception: pass          # it fails again, and is reported, when main() runs it
+        finally: _capture = None
+    pool = ThreadPoolExecutor(max(1, min(3, (os.cpu_count() or 2) - 1)))
+    for script, data in asked: _AHEAD[(script, json.dumps(data))] = pool.submit(run_js, script, data)
+    pool.shutdown(wait=False)
 
 # ---------------------------------------------------------------- the JavaScript side's recorder ---
 HARNESS = r"""
@@ -322,7 +360,7 @@ def courses(tunings):
 def check_constants():
     """park.js's tables and constants, and the tricks.js constants it reads: TRICKS holds exactly the values / grindValues
     park.js reads (found in its source), no fewer and no more, each the same as tricks.js's."""
-    js = run_js(r"""
+    js = js_run(r"""
       const p = await src('park'), t = await src('tricks');
       const text = (await import('node:fs')).readFileSync(new URL('park.js', __src), 'utf8');
       const names = re => [...new Set([...text.matchAll(re)].map(m => m[1]))].sort();
@@ -344,7 +382,7 @@ def check_constants():
 
 def check_random():
     seeds = [0, 1, 131, 362, -5, 2 ** 31 - 1, 1466 * 7919 + 4111, 905 + 6 * 123]
-    js = run_js("""
+    js = js_run("""
       function random(seed){return ()=>{seed=(seed+0x6D2B79F5)|0;let t=Math.imul(seed^(seed>>>15),1|seed);t=(t+Math.imul(t^(t>>>7),61|t))^t;return ((t^(t>>>14))>>>0)/4294967296}}
       out(input.map(s => { const g = random((s*7919+4111)|0); return Array.from({length: 50}, g) }))""", seeds)
     py = []
@@ -357,7 +395,7 @@ TUNINGS = [{}, {'jumps': 0}, {'jumps': 150, 'pitch': 125}, {'jumps': 50, 'pitch'
 
 def check_layouts_every_course():
     """Every park course (9 mountains x 7 routes) at five Studio tunings: the whole park, item by item."""
-    js = run_js(HARNESS + """
+    js = js_run(HARNESS + """
       R.on = true;
       for (const [m, r, t] of input) T.makeCourse(m, r, t, 'park');
       out(R.layouts.map(l => ({c: l.c, calls: l.calls, P: l.P})))""", courses(TUNINGS))
@@ -366,13 +404,38 @@ def check_layouts_every_course():
     for rec in js:
         P = layout_of(rec)
         same(rec['P'], P, path='layout %s' % rec['c'])
+        # And bit for bit (hypot as V8's: a feature's len / ex / ed one ulp off moved the sign of a rider's e across
+        # it), all but each item's dir: atan2 is libm's in Python and fdlibm's in V8, which differ by an ulp at times.
+        same(no_dir(rec['P']), P, tol=0, path='layout %s exactly' % rec['c'])
         thin += P['thin']
     assert sum(len(r['P']['features']) for r in js) > 1000
 
 
+def no_dir(P):
+    """A JS layout without its items' dir (`same` compares only the keys the JS side has)."""
+    return {**P, 'items': [{k: x for k, x in it.items() if k != 'dir'} for it in P['items']],
+            'features': [{k: x for k, x in f.items() if k != 'dir'} for f in P['features']]}
+
+
+def check_hypot():
+    """hypot() bit for bit against node's Math.hypot: the pairs a park asks (a feature's run across and down, 1 and a
+    slope, the pipe's two speeds), signs, zeros, the very small and very large, NaN and Infinity."""
+    js = js_run(r"""
+      seed(77);
+      const R = (a, b) => a + (b - a) * Math.random(), pairs = [];
+      for (let i = 0; i < 6000; i++) pairs.push([R(-8, 8), R(3, 12)], [1, R(-.6, .6)], [R(0, 20), R(-20, 20)], [R(-1, 1) * 10 ** R(-300, 300), R(-1, 1) * 10 ** R(-300, 300)]);
+      pairs.push([0, 0], [-0, 0], [3, 4], [-3, -4], [0, -7], [5e-324, 5e-324], [1e-310, 3e-310], [1e300, 1e300], [1.7e308, 1.7e308], [1, 1e-17],
+                 [NaN, 1], [Infinity, NaN], [-Infinity, 2], [NaN, NaN], [0, NaN]);
+      out(pairs.map(([a, b]) => [a, b, Math.hypot(a, b), Math.hypot(a)]))""")
+    py = [[a, b, v.hypot(a, b), v.hypot(a)] for a, b, _, _ in js]
+    same(js, py, tol=0, path='hypot')
+    # (Python's own math.hypot differs from these on about a quarter of the first 4000 pairs.)
+    check_hypot.cases = len(js)
+
+
 def check_layouts_narrow_and_wide():
     """The lane spacing forced both ways (narrow: True / False) on every course."""
-    js = run_js(HARNESS + """
+    js = js_run(HARNESS + """
       R.on = true;
       for (const [m, r, t] of input) T.makeCourse(m, r, t, 'park');
       const made = R.layouts.slice(); R.layouts.length = 0;
@@ -397,7 +460,7 @@ def same_flat(js, py, tol=1e-9, path='$'):
 def check_terrain_and_geometry():
     """P.terrain over grids down every park and around every item, and topAt / slopeAt / local on every feature,
     wall / across / arcOf and the pipe's base and depth, on every course (and the courses without kickers)."""
-    js = run_js(HARNESS + """
+    js = js_run(HARNESS + """
       R.on = true;
       const res = [];
       for (const [m, rt, t] of input.courses) {
@@ -461,7 +524,7 @@ def check_terrain_and_geometry():
 
 def check_lane_and_inpipe():
     """lane() for every line, narrow or not, and inPipe() across and along the pipe, on every course."""
-    js = run_js(HARNESS + """
+    js = js_run(HARNESS + """
       R.on = true;
       const res = [];
       for (const [m, rt, t] of input) {
@@ -500,7 +563,7 @@ RIDES = [[0, 2, 1, False], [5, 2, 2, False], [3, 4, 0, True], [8, 0, 1, True], [
 def check_full_rides():
     """Every park call (and the pilot) of full rides down a line through the real physics.js tick: lines S, M and L, ski and
     board, from the top to the end of the big air. Each recorded call is replayed from the JS rider before it."""
-    js = run_js(HARNESS + """
+    js = js_run(HARNESS + """
       const res = [];
       R.every = {mount: 23, ride: 3, pilot: 29, height: 11, hold: 2, impact: 1, landed: 1};
       for (const [m, rt, line, board] of input) {
@@ -535,7 +598,7 @@ def check_full_rides():
 def check_mount_grid():
     """mount() on a grid of riders around features: on the line or off it, turned, above or below the top, rolling on
     or coming down from the air with clean, sketchy and fallen tricks (real tricks.js grading), and into the side fast and slow."""
-    js = run_js(HARNESS + """
+    js = js_run(HARNESS + """
       const res = [];
       R.keepAll = true;
       for (const [m, rt, board] of input) {
@@ -594,7 +657,7 @@ def check_ride_grid():
     every trick-assist setting the game passes (o undefined, null, {}, {trickassist: false}, {trickassist: true}), and
     crashed or knocked down part-way along a feature or the pipe (off it with a slip). The tricks.js calls' arguments
     are checked by the replay; a port passing them wrong must fail it."""
-    js = run_js(HARNESS + """
+    js = js_run(HARNESS + """
       const res = [];
       R.keepAll = true;
       let s = 12345; const rnd = () => { s = (s * 1103515245 + 12345) % 2147483648; return s / 2147483648 };
@@ -665,7 +728,7 @@ def check_ride_grid():
 
 def check_air_grid():
     """hold(), height(), impact() and landed() on a grid of riders over, beside and in the pipe, and off it."""
-    js = run_js(HARNESS + """
+    js = js_run(HARNESS + """
       const res = [];
       R.keepAll = true;
       for (const [m, rt] of input) {
@@ -697,6 +760,120 @@ def check_air_grid():
         total += len(course['rec'])
     assert seen.get('into pipe')
     check_air_grid.cases = total
+
+
+# Ports wrong in one line each, on branches only check_branches runs: each must fail its replay. (name, the tags of
+# the calls that run the branch, the line as the port has it, the wrong line). The last is Python's own math.hypot.
+SOURCE_MUTANTS = [
+    ('pipe: held at the top of the wall coming back down', 'D', "        p['s'] = side_ * S\n", "        pass\n"),
+    ('lock: a half-turn onto it rides switch', 'B', "math.fmod(jsround(r['spin'] / PI), 2)", "False"),
+    ('mount: from the air only under .45', 'A', "dy < .45 and dy > -.5", "dy < .9 and dy > -.5"),
+    ('lock: press from tuck and brake', 'C', "1 if u.get('tuck') else -1 if u.get('brake') else 0", "-1 if u.get('tuck') else 1 if u.get('brake') else 0"),
+    ('bail: the side from e when the spin is whole half-turns', 'E', "or sign(o['e']) or 1\n", "or -sign(o['e']) or 1\n"),
+    ('pilot: a crashed rider', 'F', "if r.get('crash'): out['steer'] = 1; return out", "if r.get('crash'): out['steer'] = -1; return out"),
+    ('hypot: math.hypot', 'BE', "    return sqrt(s) * m\n", "    return math.hypot(*a)\n"),
+]
+
+
+def mutant(old, new):
+    """vento_park with one piece of its source changed, as a fresh module."""
+    src = open(v.__file__).read()
+    assert src.count(old) == 1, ('not once in vento_park.py', old)
+    m = types.ModuleType('vento_park_mutant'); m.__file__ = v.__file__
+    exec(compile(src.replace(old, new), v.__file__, 'exec'), m.__dict__)
+    return m
+
+
+def check_branches():
+    """Branches the rides and grids above don't reach, each run on both sides and compared call by call: mount from the
+    air just under and over .45 above the top (A); onto it from the air with whole half-turns of spin, ridden switch
+    or not (B); rolled on pressing with tuck, brake or both (C); a fall onto its very line (e 0 or near: its sign picks
+    the side when the spin is whole half-turns) (E); in the pipe at and past the top of the vertical, going up and coming
+    back down (D); the pilot of a crashed rider (F); pilot, hold, height and landed on courses with no park (G). Then
+    SOURCE_MUTANTS: each wrong port must fail."""
+    global v
+    js = js_run(HARNESS + """
+      const res = []; R.keepAll = true;
+      for (const [m, rt, board] of input) {
+        R.on = true; R.calls.length = 0; R.layouts.length = 0;
+        const c = T.makeCourse(m, rt, {}, 'park'), l = R.layouts.at(-1), P = c.layout, pipe = P.pipe, tag = [];
+        const W = (name, fn, args, t) => { tag.push(t); R.wrap(name, fn, args) };
+        const put = (f, t, e) => { const r = physics.spawn(c, board), q = t * f.len; r.x = f.xa + f.ex * q + f.ed * e; r.d = f.d0 + f.ed * q - f.ex * e; r.yaw = f.dir; r.time = 50; return r };
+        for (const f of P.features) {
+          for (const dy of [.3, .44, .46, .6, 1.2]) for (const vy of [-4, 0, .29, .31, 2]) {
+            const r = put(f, .3, 0); r.y = park.topAt(f, .3) + dy; r.speed = 8; r.contact = false; r.vy = vy; r.air = .5; r.spin = 0;
+            W('mount', park.mount, [r, c, {steer: 0}, () => {}, physics.tumble, physics.step], 'A');
+          }
+          for (const spin of [Math.PI, -Math.PI, 3 * Math.PI, 2 * Math.PI, -2 * Math.PI, Math.PI * .97, Math.PI * 1.04]) for (const flip of [0, 2 * Math.PI, Math.PI]) {
+            const r = put(f, .2, 0); r.y = park.topAt(f, .2) + .1; r.speed = 8; r.contact = false; r.vy = -2; r.air = 1.1;
+            r.spin = spin; r.flip = flip; r.axis = flip ? 1 : 0; r.switch = !!(f.fi % 2);
+            W('mount', park.mount, [r, c, {steer: 0}, () => {}, physics.tumble, physics.step], 'B');
+          }
+          for (const u of [{steer: 0, tuck: true}, {steer: .4, brake: true}, {steer: -.2, tuck: true, brake: true}, {steer: .6, tuck: true}]) {
+            const r = put(f, .01, 0); r.yaw = f.dir + .1; r.y = park.topAt(f, .01); r.speed = 8; r.contact = true;
+            W('mount', park.mount, [r, c, u, () => {}, physics.tumble, physics.step], 'C');
+          }
+          for (const spin of [0, Math.PI, 2 * Math.PI, .2]) for (const e of [0, .1, -.1]) {
+            const r = put(f, .4, e); r.y = park.topAt(f, .4) + .05; r.speed = 9; r.contact = false; r.vy = -3; r.air = 1;
+            r.spin = spin; r.flip = Math.PI; r.axis = 1;
+            W('mount', park.mount, [r, c, {steer: 0}, () => {}, physics.tumble, physics.step], 'E');
+          }
+        }
+        for (const s of [pipe.S, -pipe.S, pipe.S + .3, -pipe.S - .2, pipe.S - .001]) for (const vs of [-3, -.01, 0, .01, 3]) {
+          const r = physics.spawn(c, board); r.d = (pipe.p0 + pipe.p1) / 2; r.y = pipe.base(r.d); r.speed = 8; r.time = 60; r.pipe = {s, vs, va: 7};
+          W('ride', park.ride, [r, c, {steer: .3, tuck: true}, 1/120, () => {}, {trickassist: true}, physics.tumble], 'D');
+        }
+        { const r = physics.spawn(c, board); r.crash = {kind: 'x'}; W('pilot', park.pilot, [c, r, 1, {steer: 0}], 'F') }
+        res.push({c: l.c, calls: l.calls, rec: R.calls.slice(), tag});
+      }
+      const nopark = [];
+      for (const mode of ['race', 'free', 'slalom']) {
+        R.calls.length = 0; const c = T.makeCourse(2, 1, {}, mode);
+        if (c.layout) throw new Error(mode + ' has a park');
+        for (let k = 0; k < 6; k++) {
+          const r = physics.spawn(c, k % 2 === 0); r.d = 200 + 40 * k; r.x = c.center(r.d) + k - 2; r.y = c.heightAt(r.x, r.d) + (k % 3); r.jump = k % 3; r.contact = k % 3 === 0;
+          r.speed = 5 + k; r.yaw = .1 * k; if (k === 4) r.pipeAir = {side: 1};
+          R.wrap('pilot', park.pilot, [c, r, k % 3, {steer: 0}]); R.wrap('hold', park.hold, [r, c]); R.wrap('height', park.height, [r, c]); R.wrap('landed', park.landed, [r, c, -3]);
+        }
+        nopark.push({mode, rec: R.calls.slice()});
+      }
+      R.keepAll = false;
+      out({res, nopark})""", [[0, 1, False], [4, 3, True], [7, 5, True]])
+    seen, total = {}, 0
+    def count(k): seen[k] = seen.get(k, 0) + 1
+    for course in js['res']:
+        assert len(course['tag']) == len(course['rec'])
+        P = layout_of(course)
+        for i, (t, rec) in enumerate(zip(course['tag'], course['rec'])):
+            replay_call(rec, P, 'branches %s %s #%d %s' % (course['c']['seed'], t, i, rec['fn']))
+            r0, set_ = rec['r0'], rec['r1']['set']
+            if t == 'A': count('A on' if rec['ret'] else 'A not on')
+            if t == 'B' and rec['ret'] and 'switch' in set_: count('B switch toggled')
+            if t == 'C' and set_.get('grind'): count('C press %s' % set_['grind']['press'])
+            if t == 'E' and rec['tumbles'] and r0['spin'] - math.pi * v.jsround(r0['spin'] / math.pi) == 0: count('E side from e')
+            if t == 'D': count('D launch' if set_.get('pipeAir') else 'D held' if 'pipe' in set_ and set_['pipe'] and abs(set_['pipe']['s']) == P['pipe']['S'] else 'D')
+        total += len(course['rec'])
+    for g in js['nopark']:
+        for i, rec in enumerate(g['rec']):
+            replay_call(rec, None, 'no park %s #%d %s' % (g['mode'], i, rec['fn']))
+            count('G ' + rec['fn'])
+        total += len(g['rec'])
+    for k in ('A on', 'A not on', 'B switch toggled', 'C press 1', 'C press -1', 'E side from e', 'D launch', 'D held',
+              'G pilot', 'G hold', 'G height', 'G landed'):
+        assert seen.get(k), (k, seen)
+    real = v
+    for name, tags, old, new in SOURCE_MUTANTS:
+        v = mutant(old, new)
+        try:
+            for course in js['res']:
+                P = layout_of(course)
+                for i, (t, rec) in enumerate(zip(course['tag'], course['rec'])):
+                    if t in tags: replay_call(rec, P, 'mutant')
+        except AssertionError: count('mutants caught')
+        else: raise AssertionError(f'a port with "{name}" wrong replays clean')
+        finally: v = real
+    check_branches.cases = total
+    check_branches.seen = seen
 
 
 # The park-only driver: the same few lines in both languages. On a feature or in the pipe park.ride moves the rider;
@@ -771,7 +948,7 @@ DRIVES = [[0, 2, 0, False, 'lines'], [0, 2, 1, True, 'lines'], [0, 2, 2, False, 
 def check_driven_sequences():
     """Both riders stepped through the same thousands of steps (pilot, ride, mount, hold, height, impact, landed), the
     Python one on its own; state compared after every step."""
-    js = run_js(HARNESS + DRIVER_JS + """
+    js = js_run(HARNESS + DRIVER_JS + """
       // The rider's park calls are made through the recorder so the course and tricks answers are kept, in one stream.
       const res = [];
       for (const [m, rt, line, board, where] of input) {
@@ -810,6 +987,10 @@ def check_driven_sequences():
     check_driven_sequences.cases = steps
 
 
+CHECKS = [check_constants, check_random, check_hypot, check_layouts_every_course, check_layouts_narrow_and_wide,
+          check_terrain_and_geometry, check_lane_and_inpipe, check_full_rides, check_mount_grid, check_ride_grid, check_air_grid,
+          check_branches, check_driven_sequences]
+
 if __name__ == '__main__':
-    main([check_constants, check_random, check_layouts_every_course, check_layouts_narrow_and_wide, check_terrain_and_geometry,
-          check_lane_and_inpipe, check_full_rides, check_mount_grid, check_ride_grid, check_air_grid, check_driven_sequences])
+    ahead([f for f in CHECKS if (sys.argv[sys.argv.index('-k') + 1] if '-k' in sys.argv else '') in f.__name__])
+    main(CHECKS)

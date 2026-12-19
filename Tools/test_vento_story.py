@@ -8,12 +8,14 @@ broken and pre-lesson saves) with the view, the return value, the save text and 
 after every action; every lesson in the story ridden in node with the real physics.js and its pilot, done well and
 with each fault the original tests use, then replayed through the Python LessonRun with the pilot's controls, the
 coach's lines, the counter and the drill's state compared on every tick; and the drills fed made-up rides that
-reach the branches a pilot never does. The physics step itself is not compared (vento_physics.py has its own test):
+reach the branches a pilot never does; saves and arguments the game never makes (nesting deeper than Python's
+recursion limit, huge numbers, == but not === values, fractional steps); and the JavaScript lines the module
+docstring cites. The physics step itself is not compared (vento_physics.py has its own test):
 the lesson replay takes the rider's state after each JS physics tick, and the course's centre, half width and
 heading at exactly the points the lesson asked node for.
 """
 import sys, os, json, math; sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from vento_jsref import run_js, same, rand, main, Skip, has_three
+from vento_jsref import run_js, same, rand, main, Skip, has_three, js_src
 import vento_story as v
 
 HEAD = """
@@ -310,6 +312,11 @@ def check_saga_playthroughs():
 
 
 # ---------------------------------------------------------------------------------------------------------------
+# Steps and floors stageAt() is never given by the game: slice() cuts a fraction toward zero, NaN is 0, Infinity the
+# whole script; Math.max() reads a string or true as a number.
+ODD_STEPS = [[2.5], [1e9], ['inf'], ['-inf'], ['nan'], [7.9999], [-0.5], ['3'], [' 12 '], [True], [None], [[9]], ['x'], [12.99, 2.5],
+             [12, '3'], [12, True], [3, None], [40, 1.5], [9.5, '1']]
+
 def check_stage_at_and_first_lesson():
     raws = [None, '', '{', 'null', '[]', '5', '{"step":0}', '{"step":0,"stage":"debrief"}', '{"step":1}', '{"step":-1}', '{"step":2}', '{"step":0.5}',
             '{"step":0,"at":"box","stage":"debrief"}', '{"step":0,"at":"button"}', '{"step":9,"at":"box"}', '{"step":9,"at":"nope"}', '{"step":0,"tiers":{"box":"ok"}}',
@@ -317,11 +324,15 @@ def check_stage_at_and_first_lesson():
             '{"step":"1"}', '{"step":true}', '{"step":0,"stage":"fail","tiers":{"box":[]}}']
     js = run_js(HEAD + """
 const steps=[];for(let s=-2;s<=G.script.length+2;s++)for(let f=0;f<=4;f++)steps.push(G.stageAt(s,f))
-out({steps,first:G.firstLesson,passed:input.map(raw=>G.firstLessonPassed(memory(raw==null?{}:{[G.sagaKey]:raw}))),
-  broken:G.firstLessonPassed({getItem(){throw Error('x')}})})""", raws)
+const num=x=>typeof x==='string'&&/^-?(inf|nan)$/.test(x)?Number(x.replace('inf','Infinity').replace('nan','NaN')):x
+const odd=ODD.map(([s,f])=>f===undefined?G.stageAt(num(s)):G.stageAt(num(s),num(f)))
+out({steps,odd,first:G.firstLesson,passed:input.map(raw=>G.firstLessonPassed(memory(raw==null?{}:{[G.sagaKey]:raw}))),
+  broken:G.firstLessonPassed({getItem(){throw Error('x')}})})""".replace('ODD', json.dumps(ODD_STEPS)), raws)
     class Broken:
         def getItem(self, k): raise RuntimeError('x')
+    num = lambda x: float(x.replace('inf', 'Infinity')) if isinstance(x, str) and x.strip('-') in ('inf', 'nan') else x
     py = {'steps': [v.stage_at(s, f) for s in range(-2, len(v.script) + 3) for f in range(5)], 'first': v.first_lesson,
+          'odd': [v.stage_at(num(st[0])) if len(st) < 2 else v.stage_at(num(st[0]), num(st[1])) for st in ODD_STEPS],
           'passed': [v.first_lesson_passed(v.Memory({} if raw is None else {v.sagaKey: raw})) for raw in raws], 'broken': v.first_lesson_passed(Broken())}
     same(js, py)
     assert True in py['passed'] and False in py['passed']
@@ -442,7 +453,7 @@ const bads={
   fall:(u,r,run)=>{if(!run.fell&&run.drill.station&&r.d>run.drill.station.d0+10){run.fell=1;r.falls++}return u}, sit:(u,r,run)=>({...u,brake:true})}
 function ride({id,board=false,form=.6,bad=null,area=0,care=1,assist=true}){
   const base=G.script.find(i=>i.id===id),it=area?{...base,area}:base,c=courseOf(it),r=P.spawn(c,board)
-  r.form=form;r.tech=G.stageAt(G.script.indexOf(it))
+  r.form=form;r.tech=G.stageAt(G.script.indexOf(base))
   const {w,log}=wrap(c),run=new L.LessonRun(w,it,{board}).begin(r)
   const r0=snap(r),ticks=[];let prev=r0.slice(),hud0=run.hud(r)
   for(let i=0;i<120*300&&!r.ended;i++){
@@ -501,7 +512,8 @@ RIDES_BAD = [dict(id='box', bad='over'), dict(id='box', bad='over', board=True),
              dict(id='arcs', bad='skid'), dict(id='pitch', bad='straight'), dict(id='stopagain', bad='early', board=True), dict(id='edges', bad='skid', board=True),
              dict(id='trap', bad='stood'), dict(id='together', bad='brake'), dict(id='same', bad='fastturn'), dict(id='cones', bad='fall'),
              dict(id='spray', bad='sit'), dict(id='corridor', care=0), dict(id='trap', bad='stood', board=True, form=.35),
-             dict(id='box', area=.18), dict(id='snake', area=.5, board=True), dict(id='rocca', assist=False), dict(id='same', bad='fall', board=True)]
+             dict(id='box', area=.18), dict(id='snake', area=.5, board=True), dict(id='rocca', assist=False), dict(id='same', bad='fall', board=True),
+             dict(id='spray', bad='fastturn', area=.6), dict(id='trap', area=.45, board=True)]     # area rides past the first lessons: ridden at the story's stage
 
 
 def rides(specs, label):
@@ -620,20 +632,39 @@ out(input.rides.map(([k],n)=>{const d=new L.Drill(L.drills[k],c,{board:n%%2===1}
     print('     made up: %d rides, %d ticks, faults reached %s' % (len(rides), n, sorted(faults)))
 
 # ---------------------------------------------------------------------------------------------------------------
+DEEP_LIST = '[' * 3000 + ']' * 3000
+DEEP_DICT = '{"a":' * 2500 + '{"b":"\\udc00"}' + '}' * 2500
+# JSON.parse then JSON.stringify, as _parse/_stringify (and the no-recursion reader) do it: deep, odd and broken texts.
+JSON_TEXTS = [DEEP_LIST, DEEP_DICT, '[' * 2000 + '1,{"x":[2,3]},-0,1e400,"\\ud83d\\ude00"' + ']' * 2000, '{"a":' * 1500 + '[]' + '}' * 1500,
+              '[' * 3000 + ']' * 2999, '{"a":' * 1500 + '[}' + '}' * 1500, '[' * 2500 + 'NaN' + ']' * 2500, '[' * 2500 + '01' + ']' * 2500,
+              '{}', '[]', ' [1, 2.5 , -0, 1E+2,1e-7, 12345678901234567890, 1e400,-1e400 ] ', ' { "b" : 1 , "a":[true,false,null], "b":2, "1":0 } ',
+              '"\\ud800"', '["\\udc00x\\ud83d\\ude00", "\\u0001\\n\\"\\\\", "é"]', '[01]', '[1,]', '{"a":1,}', 'NaN', '[Infinity]', '"\x01"', '1 2',
+              '', '[', '{"a"}', '-', '1.', '.5', '\ufeff1', ' 7 ', 'true', 'nul', '[\u00a01]', '{"__a":{"2":1,"0":2,"x":3,"10":4}}']
+
 GOOD_RUN = {'finished': True, 'misses': 0, 'hits': 0, 'falls': 0, 'top': 1, 'landings': 9, 'points': 9e9, 'trap': 99, 'medal': 0, 'cover': 100, 'jolts': 0, 'time': 1}
 
 def check_js_edges():
     """Inputs the game never makes, where Python and JS differ unless the port does JS's own thing: numbers too big
     for a double or with thousands of digits in a save, JSON's way of writing numbers, odd argument types to
-    choose(), Number() on strings, r.tech that isn't a number, an arc of no time, String() of tiny numbers."""
+    choose(), Number() on strings, r.tech that isn't a number, an arc of no time, String() of tiny numbers, saves
+    nested thousands deep, JSON.parse/JSON.stringify of odd texts, begin() with == but not === fields, createCareer
+    with a book and no key."""
     old = lambda n, extra: '{"step":%d,"stage":"brief","tier":"","pick":-1,"form":60,"points":0,"picks":{},"tiers":{}%s}' % (n, extra)
     big = '1' * 5000
     saga_raws = [old(5, ''), old(5, ',"junk":1e400'), old(5, ',"at":"cairn","junk":1e400'), old(12, ',"note":1e999'), old(5, ',"floor":1e400'),
                  old(5, ',"junk":-1e400,"x":[1.0,2.50,1e-7,1E21,0.1]'), old(3, ',"at":"cones","floor":1,"junk":' + big),
-                 old(3, ',"at":"cones","floor":1.0,"5":1,"0":2,"junk":1e400'), old(9007199254740993, ''), old(2, ',"pick2":12345678901234567890')]
+                 old(3, ',"at":"cones","floor":1.0,"5":1,"0":2,"junk":1e400'), old(9007199254740993, ''), old(2, ',"pick2":12345678901234567890'),
+                 # nesting deeper than Python's recursion limit (V8 reads and writes it): read by its `at`, not its old step
+                 old(3, ',"at":"cones","junk":' + DEEP_LIST), old(3, ',"at":"cones","floor":2,"junk":' + DEEP_DICT),
+                 old(3, ',"tiers":' + DEEP_DICT + ',"junk":"\\ud800"')]
     start = {'step': 3, 'stage': 'brief', 'tier': '', 'pick': -1, 'cash': 100, 'guests': 600, 'votes': 9, 'picks': {}, 'tiers': {}}
     career_raws = [json.dumps(start)[:-1] + ',"junk":' + big + '}', json.dumps(start)[:-1] + ',"junk":1e400}',
-                   json.dumps({**start, 'cash': 1e400}), json.dumps(start).replace('"votes": 9', '"votes": 9.0')]
+                   json.dumps({**start, 'cash': 1e400}), json.dumps(start).replace('"votes": 9', '"votes": 9.0'),
+                   json.dumps(start)[:-1] + ',"junk":' + DEEP_LIST + '}', json.dumps(start).replace('"picks": {}', '"picks": ' + DEEP_DICT)]
+    # begin() with run fields that are == but not === to the item's (the first item is n 0, r 0 or 4, mode free)
+    runs = [{'n': False, 'r': 4, 'mode': 'free'}, {'n': 0.0, 'r': 4.0, 'mode': 'free'}, {'n': 0, 'r': True, 'mode': 'free'}, {'n': '0', 'r': 4, 'mode': 'free'},
+            {'r': 4, 'mode': 'free'}, {'n': 0, 'r': 4, 'mode': 'free'}, {'n': 0, 'r': 0, 'mode': 'free'}, {'n': 0, 'r': False, 'mode': 'free'},
+            {'n': None, 'r': 0, 'mode': 'free'}, {'n': 0, 'r': 0, 'mode': ['free']}, {'n': [0], 'r': 4, 'mode': 'free'}]
     picks = [1, 1.0, '1', '01', '1.0', True, 1.5, -0.0, 0, '0', 9, None, [1], '']
     strs = ['inf', 'nan', '1_0', ' 0x10 ', '0X1f', '0b1', '0o7', '-0x1', '1e1', 'Infinity', '+Infinity', '-Infinity', 'infinity', '  ', '\u00a05', '\ufeff3',
             '\x1c3', '\u2028 2 ', '５', '.5', '5.', '.', 'e5', '1e', '+-1', '3', '-2']
@@ -656,7 +687,11 @@ const judge=input.res.map(r=>[C.judge({need:{misses:2,top:5}},r),C.judge({need:{
 const tech=input.techs.map(t=>{const r={tech:t};new L.LessonRun(c,G.script[13]).begin(r);const q={tech:t};new L.LessonRun(c,G.script[0]).begin(q);return [r.tech,q.tech]})
 const arcs=input.arcs.map(a=>{const d=new L.Drill(L.drills.link,c);d.clock=9;d.judge({...a});return [d.count,d.why,d.say,d.arcs.length,d.idle]})
 const hints=input.nums.flatMap(x=>[C.hint({need:{time:x}}),C.hint({need:{top:x}}),C.hint({need:{misses:x}}),C.hint({need:{cover:x}})])
-out({saga,career,choose,judge,tech,arcs,hints})""", dict(sagaRaws=saga_raws, careerRaws=career_raws, picks=picks, run=GOOD_RUN, res=res, techs=techs, arcs=arcs, nums=nums))
+const begin=input.runs.map(a=>[C.createCareer(memory()).begin(a),G.createSaga(memory()).begin(a)])
+const keyed=(()=>{const mem=memory(),m=C.createCareer(mem,undefined,G.book);m.reset();return [[...mem.data.keys()],pv(m.view())]})()
+const texts=input.texts.map(t=>{try{return JSON.stringify(JSON.parse(t))}catch{return 'throw'}})
+out({saga,career,choose,judge,tech,arcs,hints,begin,keyed,texts})""", dict(sagaRaws=saga_raws, careerRaws=career_raws, picks=picks, run=GOOD_RUN, res=res,
+                                                               techs=techs, arcs=arcs, nums=nums, runs=runs, texts=JSON_TEXTS))
 
     c = {'length': 600, 'rolls': [], 'center': lambda d: 0, 'half': lambda d: 9, 'direction': lambda d: 0}
     pv = lambda w: [w['step'], w['item']['id'], w['stage'], w['pick'], w['saved'], w.get('tech')]
@@ -684,20 +719,55 @@ out({saga,career,choose,judge,tech,arcs,hints})""", dict(sagaRaws=saga_raws, car
     for a in arcs:
         d = v.Drill(v.drills['link'], c); d.clock = 9; d.judge(dict(a)); arcs_py.append([d.count, d.why, d.say, len(d.arcs), d.idle])
     hints = [h for x in nums for h in (v.hint({'need': {'time': x}}), v.hint({'need': {'top': x}}), v.hint({'need': {'misses': x}}), v.hint({'need': {'cover': x}}))]
-    py = dict(saga=saga, career=career, choose=choose, judge=judge, tech=tech, arcs=arcs_py, hints=hints)
+    begin = [[v.create_career(v.Memory()).begin(dict(a)), v.create_saga(v.Memory()).begin(dict(a))] for a in runs]
+    mem = v.Memory(); m = v.create_career(mem, None, v.book); m.reset()
+    keyed = [list(mem.data), pv(m.view())]
+    def text(t, parse):
+        try: return v._stringify(parse(t))
+        except ValueError: return 'throw'
+    texts = [text(t, v._parse) for t in JSON_TEXTS]
+    # The no-recursion reader (what _parse falls back to past Python's recursion limit) on every text, shallow too.
+    assert texts == [text(t, v._parse_deep) for t in JSON_TEXTS]
+    py = dict(saga=saga, career=career, choose=choose, judge=judge, tech=tech, arcs=arcs_py, hints=hints, begin=begin, keyed=keyed, texts=texts)
     for k in py: same(js[k], py[k], path='$.' + k)
     # The save text is compared byte for byte (same() would let 1 and 1.0 pass).
     for k, i in (('saga', 2), ('choose', 4), ('choose', 6)):
         for n, (a, b) in enumerate(zip(js[k], py[k])):
             assert a[i] == b[i], '%s[%d] save text\n js %s\n py %s' % (k, n, a[i], b[i])
     for n, (a, b) in enumerate(zip(js['hints'], py['hints'])): assert a == b, (n, a, b)
+    for n, (a, b) in enumerate(zip(js['texts'], py['texts'])): assert a == b, (n, JSON_TEXTS[n][:80], a[:80], b[:80])
+    assert any(x for x, _ in begin) and any(x for _, x in begin) and None in [x for x, _ in begin], begin
+    assert py['saga'][-3][1][0] == v.script.index(next(i for i in v.script if i['id'] == 'cones')), py['saga'][-3]  # by `at`, saved
     # The default physics step's note names all it leaves out.
-    for words in ('cos(r.pitch)', '283-290', 'learning stages', "r['tech']"): assert words in v.__doc__, words
-    print('     JS edges: %d saga saves, %d career saves, %d choose() args, %d results, %d tech values, %d arcs, %d hints'
-          % (len(saga_raws), len(career_raws), len(picks), len(res), len(techs), len(arcs), len(hints)))
+    for words in ('cos(r.pitch)', '285-299', 'learning stages', "r['tech']"): assert words in v.__doc__, words
+    print('     JS edges: %d saga saves, %d career saves, %d choose() args, %d results, %d tech values, %d arcs, %d hints, %d begin() runs, %d JSON texts'
+          % (len(saga_raws), len(career_raws), len(picks), len(res), len(techs), len(arcs), len(hints), len(runs), len(JSON_TEXTS)))
+
+
+def check_doc_lines():
+    """The JavaScript lines the module docstring names hold what it says they do."""
+    src = js_src()
+    at = {n: (src / (n + '.js')).read_text(encoding='utf-8').split('\n') for n in ('physics', 'lesson', 'saga')}
+    line = lambda f, n: at[f][n - 1].strip()
+    cited = [  # (file, words in the docstring, first line, what it starts with, last line, what it starts with)
+        ('physics', 'physics.js lines 79-80 for the slope', 79, 'const fall=(c.heightAt', 80, 'const cross=(c.heightAt'),
+        ('physics', '280-281 for the move', 280, 'r.x+=sin(r.yaw)*ds', 281, 'r.d+=cos(r.yaw)*ds'),
+        ('physics', '(line 279; it moves r.speed*dt)', 279, 'const ds=r.speed*dt*(traveling?cos(r.pitch):1)', 279, 'const ds='),
+        ('physics', 'piste edge that holds or bounces the rider (lines 285-299)', 285, 'const edge=r.x-c.center(r.d)', 299, '}'),
+        ('physics', 'learning stages (line 93)', 93, 'const stage=r.tech>=0', 93, 'const stage='),
+        ('physics', 'story form (lines 86-92)', 86, '// A rider short of form', 92, 'if(weak&&r.contact'),
+        ('lesson', 'LessonRun.debrief() (lines 362-373)', 362, 'debrief(panel){', 373, '}'),
+        ('saga', 'saga.js line 811 sends `alpineworld:first-lesson`', 811, "if(now&&!passed)try{globalThis.dispatchEvent?.(new Event('alpineworld:first-lesson'))", 811, 'if(now')]
+    doc = ' '.join(v.__doc__.split())
+    for f, words, a, sa, b, sb in cited:
+        assert words in doc, words
+        assert line(f, a).startswith(sa) and line(f, b).startswith(sb), (f, a, line(f, a), b, line(f, b))
+    assert line('physics', 284).startswith('//') and line('physics', 300).startswith('//')     # the bank's block is all of 285-299
+    assert 'physics.js lines 79-80 and 280-281' in ' '.join(v.snow_tick.__doc__.split())
+    print('     %d places in the docstring checked against the JavaScript lines they name' % (len(cited) + 1))
 
 
 if __name__ == '__main__':
     main([check_data, check_judge_and_hint, check_month_tally_finale, check_vento_playthroughs, check_saga_playthroughs,
           check_stage_at_and_first_lesson, check_cut, check_lines_and_lift, check_layout, check_lessons_ridden_well, check_lessons_ridden_badly,
-          check_drills_made_up, check_js_edges])
+          check_drills_made_up, check_js_edges, check_doc_lines])

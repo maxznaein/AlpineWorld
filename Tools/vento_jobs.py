@@ -15,8 +15,16 @@ Ported line for line:
   lights dimmed at dusk, and the chase / far / seat camera.
 - work.js: afterDark, workFor, startWork, resumeWork, Mate (minus its view), debrief (on a plain dict panel).
 - From resort.js, only what the jobs are scored with: roles, marks, posts, routePlan, sides, blank, checkpoint,
-  payment, reportWork (cleanWork, liveTask and the rules-2 resort economy are not jobs logic and stay out).
-- From trails.js, random(seed) (mulberry32, the seeded stream lane() and site() draw from).
+  payment, reportWork.
+- From trails.js, random(seed) (mulberry32, the seeded stream lane() and site() draw from). Its first step adds to
+  the seed as a JS number and truncates after, as `(seed + 0x6D2B79F5) | 0` does, so fractional, negative and
+  huge seeds give the original's stream too; None stands for undefined (NaN, so the first step's state is 0).
+- Math.hypot as V8 computes it (js_hypot: Kahan sum of squares scaled by the largest, sqrt times it), not
+  Python's correctly rounded math.hypot, which differs in the last bit for about a third of inputs.
+shortcut: the rest of resort.js is not jobs logic and stays out: projects, legacy, messages, goal and
+  resortLifetime (lines 23-53), cleanWork (lines 82-96, the server's check of a reported counter set), liveTask
+  (lines 97-105, a crewmate's status line such as 'Sled · 2 jolts') and the rules-2 resort economy (lines
+  139-194: weathers, troubles, shiftPay, nextProject).
 shortcut: no three.js meshes, materials, textures or scene objects: rescue.js figure/sled/bundle/casualty/
   fixtures and RescueView (lines 152-279), groomer.js model/glowMap/cordMap (lines 160-228) and the Snowcat's
   meshes, lights, materials and night shader (lines 231-317; only the numbers they are built from are kept:
@@ -52,7 +60,7 @@ from array import array
 from vento_physics import clamp, mix, damp, smooth, sign
 
 abs_ = abs
-sin, cos, atan, floor, hypot = math.sin, math.cos, math.atan, math.floor, math.hypot
+sin, cos, atan, floor = math.sin, math.cos, math.atan, math.floor
 
 
 # ----------------------------------------------------------------------------------------------- JS helpers
@@ -96,12 +104,38 @@ def u32(x):
     return x & 0xFFFFFFFF
 
 
+def js_hypot(*a):
+    """Math.hypot as V8 computes it: NaN unless an argument is infinite, else the arguments scaled by the largest,
+    their squares Kahan-summed, and the square root times the largest (src/builtins/math.tq MathHypot)."""
+    if not a: return 0
+    vals, nan, top = [], False, 0.0
+    for x in a:
+        x = float(x)
+        if x != x: nan = True; vals.append(0.0); continue
+        x = abs_(x); vals.append(x)
+        if x > top: top = x
+    if top == math.inf: return math.inf
+    if nan: return math.nan
+    if top == 0: return 0
+    total = comp = 0.0
+    for x in vals:
+        n = x / top; summand = n * n - comp; pre = total + summand
+        comp = (pre - total) - summand; total = pre
+    return math.sqrt(total) * top
+
+
+hypot = js_hypot
+
+
 def random(seed):
-    """trails.js random(seed): mulberry32, the same stream as the original's."""
-    a = [u32(seed)]
+    """trails.js random(seed): mulberry32, the same stream as the original's. The first step is
+    `(seed + 0x6D2B79F5) | 0` on a JS number: the addition rounds as a double, then truncates to 32 bits, so a
+    fractional, negative or huge seed gives the original's stream. None stands for undefined (NaN: state 0)."""
+    a = [math.nan if seed is None else float(seed)]
     def imul(p, q): return ((p & 0xFFFFFFFF) * (q & 0xFFFFFFFF)) & 0xFFFFFFFF
     def nxt():
-        s = (a[0] + 0x6D2B79F5) & 0xFFFFFFFF
+        s = a[0]
+        s = (s + 0x6D2B79F5) & 0xFFFFFFFF if isinstance(s, int) else u32(s + 0x6D2B79F5)
         a[0] = s
         t = imul(s ^ (s >> 15), 1 | s)
         t = ((t + imul(t ^ (t >> 7), 61 | t)) & 0xFFFFFFFF) ^ t
@@ -898,6 +932,10 @@ if __name__ == '__main__':                      # python vento_jobs.py : hand-de
                 'heightAt': lambda x, d: -.25 * d, 'middle': lambda d: -.25 * d}
     rnd = random(5)
     assert abs_(rnd() - 0.21334223286248744) > 0 and 0 <= rnd() < 1
+    g = random(-.5)                                     # (seed + 0x6D2B79F5) | 0: add first, then truncate
+    assert [g(), g()] == [0.8964226141106337, 0.189478256739676]
+    assert js_hypot(2, 3) == 3.6055512754639896 != math.hypot(2, 3) and js_hypot(1.5, 2.5) == 2.91547594742265
+    assert js_hypot() == 0 and js_hypot(math.nan, -math.inf) == math.inf and js_hypot(math.nan, 1) != js_hypot(math.nan, 1)
     assert js_round(2.5) == 3 and js_round(-2.5) == -2 and js_round(.49999999999999994) == 0
     assert js_str(60.0) == '60' and js_str(87.5) == '87.5'
     assert posts(1020) == [306, 561, 816] and route_plan(7) == 'RRL' and sides('LRL') == 'left, right, left'

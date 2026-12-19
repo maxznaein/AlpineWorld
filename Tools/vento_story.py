@@ -26,17 +26,21 @@ shortcut: saga.js line 811 sends `alpineworld:first-lesson` on window; here crea
 shortcut: lesson.js LessonRun.tick() calls physics.js tick() (the whole of it: position, air, crashes, park). This
   port takes the physics step as LessonRun(..., physics=f) with f(r, c, u, dt, assist, emit, o) changing r in place.
   The default, snow_tick(), runs vento_physics.tick (the on-snow part of physics.js) and moves the rider along
-  (physics.js lines 78-79 for the slope, 279-280 for the move); it never leaves the ground and never falls, so
+  (physics.js lines 79-80 for the slope, 280-281 for the move); it never leaves the ground and never falls, so
   the jump drill can't be passed with it and a fall is only seen when the caller's own physics counts r['falls'].
 shortcut: snow_tick() also leaves out, from physics.js tick(): the `*(traveling?cos(r.pitch):1)` on the step along
-  (line 278; it moves r.speed*dt), the bank at the piste edge that holds or bounces the rider (lines 283-290), and
+  (line 279; it moves r.speed*dt), the bank at the piste edge that holds or bounces the rider (lines 285-299), and
   all vento_physics.py leaves out, among it the learning stages (line 93) and story form (lines 86-92): r['tech'], which
   LessonRun.begin() sets, changes nothing in it, so grip, plough and skid are a full-stage rider's. A lesson judged
   on skid or slip can come out otherwise than in the game; pass the real step as physics= to match it.
 
 Data shapes:
 - storage: any object with getItem(key) -> str or None and setItem(key, str), as window.localStorage
-  (Memory below is a dict-backed one). A save is the same JSON text the web game writes.
+  (Memory below is a dict-backed one). A save is the same JSON text the web game writes. create_career(storage,
+  key, book) saves under vento's key when no key is given, whichever book it runs, as createCareer does.
+  A save is read and written at any depth of nesting, as V8's JSON.parse reads it. One difference is left: V8's
+  JSON.stringify runs out of stack past some thousands of levels (about 4450 in node 24; the limit is the
+  browser's), where saga.js's read() falls back to the raw save; this port writes it out and reads on.
 - course `c` (what trails.js makeCourse gives; only these are read): a dict with 'length' (m), 'rolls' (list of
   {'d','x'} rollers, for the jump drill) and callables 'center'(d) -> x of the middle of the piste, 'half'(d) ->
   half width, 'direction'(d) -> heading of the piste in radians; snow_tick() also reads 'heightAt'(x, d) -> metres.
@@ -148,6 +152,13 @@ def _round(x):
     return int(f + 1 if x - f >= .5 else f)
 
 def _is(v, x): return isinstance(v, (int, float)) and not isinstance(v, bool) and v == x   # v === x for a number x
+def _strict(a, b):
+    """a === b: a boolean is never a number, a number never a string, NaN is not itself; containers by identity."""
+    if isinstance(a, bool) or isinstance(b, bool): return type(a) is type(b) and a == b
+    if isinstance(a, (int, float)) or isinstance(b, (int, float)):
+        return isinstance(a, (int, float)) and isinstance(b, (int, float)) and a == b
+    if isinstance(a, str) or isinstance(b, str): return isinstance(a, str) and isinstance(b, str) and a == b
+    return a is b
 def _sign(x): return (x > 0) - (x < 0)
 def _js_len(text): return len(text.encode('utf-16-le')) // 2
 
@@ -158,25 +169,95 @@ def _js_int(s):
     return int(s) if len(s) <= 15 else float(s)
 
 def _parse(raw):
-    """JSON.parse (no NaN or Infinity; JSON.parse(null) is null; numbers too big for a double are Infinity)."""
+    """JSON.parse (no NaN or Infinity; JSON.parse(null) is null; numbers too big for a double are Infinity), at any
+    depth: json.loads gives up at about 1000 levels of nesting on Python 3.11, V8's JSON.parse never does."""
     if raw is None: return None
-    return json.loads(raw, parse_constant=_no_constants, parse_int=_js_int)
+    try: return json.loads(raw, parse_constant=_no_constants, parse_int=_js_int)
+    except RecursionError: return _parse_deep(raw)
+
+_JSON_WS = re.compile(r'[ \t\n\r]*')
+_JSON_NUM = re.compile(r'(-?(?:0|[1-9][0-9]*))(\.[0-9]+)?([eE][-+]?[0-9]+)?')
+
+def _json_key(s, i):
+    if s[i:i + 1] != '"': raise ValueError('JSON: expected a key at %d' % i)
+    k, i = json.decoder.scanstring(s, i + 1, True)
+    i = _JSON_WS.match(s, i).end()
+    if s[i:i + 1] != ':': raise ValueError('JSON: expected : at %d' % i)
+    return k, _JSON_WS.match(s, i + 1).end()
+
+def _parse_deep(s):
+    """_parse without recursion (the same values as json.loads gives, for nesting of any depth)."""
+    ws = _JSON_WS.match
+    i, stack = ws(s, 0).end(), []          # stack: [container, key it waits a value for]
+    while True:
+        c = s[i:i + 1]
+        if c in ('{', '['):
+            i = ws(s, i + 1).end()
+            if s[i:i + 1] == ('}' if c == '{' else ']'): val, i = ({} if c == '{' else []), i + 1
+            elif c == '{':
+                k, i = _json_key(s, i); stack.append([{}, k]); continue
+            else:
+                stack.append([[], None]); continue
+        elif c == '"': val, i = json.decoder.scanstring(s, i + 1, True)
+        elif s.startswith('true', i): val, i = True, i + 4
+        elif s.startswith('false', i): val, i = False, i + 5
+        elif s.startswith('null', i): val, i = None, i + 4
+        else:
+            m = _JSON_NUM.match(s, i)
+            if not m: raise ValueError('JSON: unexpected %r at %d' % (c, i))
+            whole, frac, exp = m.groups()
+            val, i = (float(whole + (frac or '') + (exp or '')) if frac or exp else _js_int(whole)), m.end()
+        while True:                                       # put the value in its container, closing those that end
+            i = ws(s, i).end()
+            if not stack:
+                if i != len(s): raise ValueError('JSON: extra data at %d' % i)
+                return val
+            top = stack[-1]
+            if isinstance(top[0], list): top[0].append(val)
+            else: top[0][top[1]] = val
+            c = s[i:i + 1]
+            if c == ',':
+                i = ws(s, i + 1).end()
+                if isinstance(top[0], dict): top[1], i = _json_key(s, i)
+                break
+            if c != (']' if isinstance(top[0], list) else '}'): raise ValueError('JSON: unexpected %r at %d' % (c, i))
+            val, i = stack.pop()[0], i + 1
 
 def _key_order(k):
     # A JS object lists the keys that are array indices first, in order, then the rest as they were added.
     return (0, int(k)) if k.isdigit() and k.isascii() and str(int(k)) == k and int(k) < 2 ** 32 - 1 else (1, 0)
 
+_LONE = re.compile('[\ud800-\udbff](?![\udc00-\udfff])|(?<![\ud800-\udbff])[\udc00-\udfff]')
+def _quote(t):
+    """A string as JSON.stringify writes it: as json.dumps, but a lone surrogate written as \\uXXXX (ES2019)."""
+    return _LONE.sub(lambda m: '\\u%04x' % ord(m.group()), json.dumps(t, ensure_ascii=False))
+
 def _stringify(v):
-    """JSON.stringify: numbers as JS writes them (1 for 1.0, 1e-7, null for NaN and Infinity)."""
-    if v is None or isinstance(v, bool): return 'null' if v is None else 'true' if v else 'false'
-    if isinstance(v, (int, float)): return _num_str(v) if math.isfinite(v) else 'null'
-    if isinstance(v, str): return json.dumps(v, ensure_ascii=False)
-    if isinstance(v, (list, tuple)): return '[' + ','.join(_stringify(e) for e in v) + ']'
-    if isinstance(v, dict):
-        keys = sorted((str(k) for k in v), key=_key_order)
-        items = {str(k): x for k, x in v.items()}
-        return '{' + ','.join(json.dumps(k, ensure_ascii=False) + ':' + _stringify(items[k]) for k in keys) + '}'
-    raise TypeError('cannot stringify ' + type(v).__name__)
+    """JSON.stringify: numbers as JS writes them (1 for 1.0, 1e-7, null for NaN and Infinity). No recursion, so
+    nesting of any depth is written (a cycle is a TypeError, as in JS)."""
+    out, todo, open_ = [], [(1, v)], set()     # todo: (0, text) to write, (1, value) to write, (2, id) a container closed
+    while todo:
+        op, x = todo.pop()
+        if op == 0: out.append(x)
+        elif op == 2: open_.discard(x)
+        elif x is None or isinstance(x, bool): out.append('null' if x is None else 'true' if x else 'false')
+        elif isinstance(x, (int, float)): out.append(_num_str(x) if math.isfinite(x) else 'null')
+        elif isinstance(x, str): out.append(_quote(x))
+        elif isinstance(x, (list, tuple, dict)):
+            if id(x) in open_: raise TypeError('Converting circular structure to JSON')
+            open_.add(id(x))
+            todo += [(2, id(x)), (0, ']' if isinstance(x, (list, tuple)) else '}')]
+            if isinstance(x, dict):
+                keys = sorted((str(k) for k in x), key=_key_order)
+                items = {str(k): e for k, e in x.items()}
+                for j in range(len(keys) - 1, -1, -1):
+                    todo += [(1, items[keys[j]]), (0, _quote(keys[j]) + ':')] + ([(0, ',')] if j else [])
+                out.append('{')
+            else:
+                for j in range(len(x) - 1, -1, -1): todo += [(1, x[j])] + ([(0, ',')] if j else [])
+                out.append('[')
+        else: raise TypeError('cannot stringify ' + type(x).__name__)
+    return ''.join(out)
 
 def clamp(x, a=0, b=1): return min(b, max(a, x))      # trails.js clamp
 
@@ -523,7 +604,7 @@ class Career:
     """createCareer's closure as an object: the same methods, and the state as .s, .saved, .active."""
     def __init__(self, storage, key=None, book=None):
         book = vento if book is None else book
-        self.storage, self.key, self.book = storage, (book['key'] if key is None else key), book
+        self.storage, self.key, self.book = storage, (vento['key'] if key is None else key), book   # key=vento.key, whatever the book
         self.script, self.range = book['script'], book['range']
         self.names = list(book['start'])
         self.s, self.saved, self.active = self._fresh(), True, None
@@ -626,7 +707,7 @@ class Career:
     def begin(self, run):
         self.active = None
         item = self.script[self.s['step']]
-        if item['type'] != 'job' or item['n'] != run.get('n') or item['r'] != run.get('r') or item['mode'] != run.get('mode'): return None
+        if item['type'] != 'job' or not all(_strict(item[k], run.get(k, _MISSING)) for k in ('n', 'r', 'mode')): return None
         self.active = {'id': item['id']}
         return self.active
 
@@ -1461,10 +1542,14 @@ def stage_at(step, floor=0):
     """The technique stage a story job is ridden at (physics.js `stages`): what the lessons behind it taught, less
     what the knee took. `floor` is what an older save already had from its age, never taken away."""
     level = 0
-    for it in script[:max(0, step)]:
+    # script.slice(0, Math.max(0, step)): the end as a number, NaN as 0, cut toward zero, Infinity the whole script.
+    end = _number(step)
+    end = 0 if end != end or end <= 0 else len(script) if math.isinf(end) else int(end)
+    for it in script[:end]:
         if it.get('teach') is not None: level = max(level, it['teach'])
         if it.get('drop') is not None: level = min(level, it['drop'])
-    return max(level, floor)
+    floor = _number(floor)
+    return floor if floor != floor else max(level, floor)    # Math.max(level, floor): NaN if floor is
 
 
 def _find(id):
@@ -1852,7 +1937,7 @@ def spawn_rider(board=False):
 
 def snow_tick(r, c, u, dt, assist=True, emit=None, o=None):
     """The default physics step for a LessonRun: vento_physics.tick on the course's own slope, then the move along
-    the piste (physics.js lines 78-79 and 279-280). No air, no falls, no cos(pitch) on the move, no bank at the
+    the piste (physics.js lines 79-80 and 280-281). No air, no falls, no cos(pitch) on the move, no bank at the
     piste edge, no learning stages (r['tech'] is not read): see the shortcuts above."""
     if _truthy(r.get('ended')): return
     x, d = r['x'], r['d']
@@ -2052,6 +2137,12 @@ if __name__ == '__main__':                      # python vento_story.py : plain 
     # Lessons teach 1 (snake, 4), 2 (together, 6), 3 (arcs, 9), 4 (pitch, 13); the knee (ward, 27) drops to 2; edges (34) and rocca (36) win it back.
     assert [stage_at(i) for i in (0, 5, 7, 10, 14, 28, 35, 37, 49)] == [0, 1, 2, 3, 4, 2, 3, 4, 4] and stage_at(28, 3) == 3
     assert first_lesson_passed(mem) and not first_lesson_passed(Memory())
+    assert [stage_at(s) for s in (2.5, 1e9, math.inf, -math.inf, math.nan, 7.9999)] == [0, 4, 4, 0, 0, 2]
+    # A save nested past Python's recursion limit is read as the game reads it: by its `at`, and saved.
+    deep = '{"step":3,"stage":"brief","tier":"","pick":-1,"form":60,"points":0,"picks":{},"tiers":{},"at":"cones","junk":%s}' % ('[' * 3000 + ']' * 3000)
+    assert create_saga(Memory({sagaKey: deep})).view()['step'] == _find('cones') and _stringify(_parse('[' * 3000 + ']' * 3000)) == '[' * 3000 + ']' * 3000
+    assert create_saga(Memory()).begin({'n': 0, 'r': 4, 'mode': 'free'}) == {'id': 'box'} and create_saga(Memory()).begin({'n': False, 'r': 4, 'mode': 'free'}) is None
+    mem = Memory(); create_career(mem, None, book).reset(); assert list(mem.data) == [vento['key']]
     # A lesson ridden by its own pilot on vento_physics (snow_tick), on a straight 10 degree piste.
     slope = math.tan(math.radians(10))
     c = {'length': 1000, 'rolls': [], 'center': lambda d: 0.0, 'half': lambda d: 15.0, 'direction': lambda d: 0.0, 'heightAt': lambda x, d: -d * slope}

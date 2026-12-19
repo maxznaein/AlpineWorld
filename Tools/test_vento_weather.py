@@ -8,10 +8,15 @@ plain Float32Array holders with the same setXYZ/setXY/count, so the vertex array
 real three.js. SnowFX's particle meshes are swapped for holders that record their draw range and uniforms (and, every
 50th frame, the spindrift grains drawn), and its fly() (the SnowFlow engine, not ported) for one that only records its
 arguments and sets flying/seen as fly() does. SnowFX's own Tracks run from tick(); the stance they compute in node is
-handed to the Python tick() as `st`, and the course's exposure() counts the spindrift grains considered.
+handed to the Python tick() as `st` (the riders carry `time`, which stance.js reads, so the stance is a real one), and
+the course's exposure() counts the spindrift grains considered. check_courses runs the same on real courses: trails.js
+makeCourse in node (every mountain, several routes, modes and days), with physics.js spawn() riders; the heights and
+exposures the course answers are recorded in node and replayed to the Python side. check_snowfx_nan feeds NaN, 0 and
+missing rider fields through the JS `||` defaults, and check_coverage asserts every export and class member of the five
+modules is either ported or named in a shortcut: line of the port's docstring.
 """
 import sys, os; sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-import math
+import math, re
 from vento_jsref import run_js, same, rand, main, Skip, has_three
 import vento_weather as v
 
@@ -107,6 +112,7 @@ def check_odd_inputs():
     """Whole-number floats (as Unreal hands numbers over), explicit nulls and NaN behave as in the JS: the same result,
     or a TypeError where the JS throws."""
     days = [{'hour': h + 0.0, 'sky': s + 0.0} for h in range(5) for s in range(5)] + [{'hour': 2, 'sky': 1.0}, {'hour': -0.0, 'sky': 0}]
+    days += [3, 'x', [1], True, 1.5, [], {}, -1, [2, 3]]     # days that are not objects: day.hour is undefined, so null
     cases = []
     for weather in (0.0, 1.0, 2.0, 5.0, -1, None, 1.5, 6, True, 'omit'):
         m = {'temp': -6.0, 'snow': 19.0, 'summit': 3100.0 if weather == 2.0 else 2840}
@@ -468,7 +474,8 @@ def fx_frames(n, seed):
         r = {'x': x, 'd': d, 'y': -.23 * d, 'yaw': .4 * math.sin(s * .02), 'pitch': -.2, 'bank': .1 * math.sin(s * .05), 'ground': -.23 * d,
              'jump': .5 if phase == 2 and s % 150 < 30 else 0, 'speed': speed, 'carve': r_(), 'edge': (r_() - .5) * 1.8,
              'land': land, 'off': [0, .4, 0, 0, 1, 0, .2, 0][phase], 'brake': 1 if phase == 3 else 0,
-             'contact': not (phase == 2 and s % 150 < 30), 'board': phase in (5, 6), 'length': length}
+             'contact': not (phase == 2 and s % 150 < 30), 'board': phase in (5, 6), 'length': length,
+             'time': t % 20}                                    # stance.js reads r.time (a slow start crawls)
         if phase != 7: r['load'] = [1.3, 0, 2.1, 1, .7, 1.8, 1][phase]
         if phase in (1, 4, 5): r['skid'] = (r_() - .5) * 1.4
         if phase in (1, 5): r['slip'] = r_() * .7
@@ -503,7 +510,7 @@ def check_snowfx():
             {'m': mtn('asahi', snowing=False), 'seed': 9, 'mode': 'park', 'length': 870}]
     frames, every = fx_frames(2000, 5), 50
     js = run_js(FX_JS, {'cfgs': cfgs, 'frames': frames, 'drawEvery': every}, timeout=300)
-    totals = {'spray': 0, 'blowing': 0, 'fly': 0, 'bursts': 0, 'draws': 0, 'tracked': 0}
+    totals = {'spray': 0, 'blowing': 0, 'fly': 0, 'bursts': 0, 'draws': 0, 'tracked': 0, 'rows': 0}
     for cfg, run in zip(cfgs, js):
         steps, grains = run['steps'], run['grains']
         m, ln = cfg['m'], cfg['length']
@@ -525,6 +532,8 @@ def check_snowfx():
             want = dict(steps[s + 1]); live = want.pop('snakesLive'); st = want.pop('st'); tracks = want.pop('tracks')
             draws = want.pop('draws'); grains_js = want.pop('grains')
             assert (st is not None) == f['ride'], (m['id'], s)
+            # The stance node hands over must be a real one, or the Tracks comparison below is NaN against NaN.
+            assert st is None or not any(e[a][b] != e[a][b] for e in st['skis'] for a in ('tip', 'tail') for b in ('x', 'd')), (m['id'], s, st)
             got = fx.tick(f['dt'], f['t'], {'position': f['cam'], 'fov': f['fov']}, f['r'], f['ride'], f['angle'], f['height'], f['high'], f['enabled'], st=st)
             assert live <= got['grains'], (m['id'], s, live, got['grains'])
             t = fx.tracks
@@ -535,10 +544,11 @@ def check_snowfx():
                 if draws is not None: same(draws, snake_draws(fx, got, c, grains, f)); same(live, len(draws))
             except AssertionError as e: raise AssertionError(f'{m["id"]} frame {s}: {e}') from None
             totals['draws'] += len(draws or []); totals['tracked'] += t.written
+            if t.last and all(x == x for row in t.last['rows'] for p in row for x in p): totals['rows'] += 1
             totals['spray'] += got['spray']; totals['blowing'] += got['blowing'] > .01; totals['fly'] += got['fly'] is not None
             totals['bursts'] += got['spray'] > 20
     assert totals['spray'] > 5000 and totals['blowing'] > 100 and totals['fly'] > 500 and totals['bursts'] > 5, totals
-    assert totals['draws'] > 1000 and totals['tracked'] > 0, totals
+    assert totals['draws'] > 1000 and totals['tracked'] > 0 and totals['rows'] > 3000, totals
 
 
 def snake_draws(fx, got, c, grains, f):
@@ -562,6 +572,143 @@ def snake_draws(fx, got, c, grains, f):
     return out
 
 
+# NaN and zero in the fields the JS reads with `||` (r.load||1, this.billow||0, this.wake||0, r.sink||0 ...): JS treats
+# NaN as falsy. JSON can't carry NaN, so the frames say 'NaN' and both sides turn it into a NaN.
+NAN_JS = DOC + r"""
+const P = await src('powder'), {makeWind} = await src('wind'), T = await import('three');
+const fake = () => ({mesh: {visible: false, geometry: {drawRange: {start: 0, count: 0}, setDrawRange(a, b) { this.drawRange = {start: a, count: b} }}},
+  position: {setXYZ() {}}, custom: {setXYZ() {}}, material: {uniforms: {focal: {value: 0}, cap: {value: 0}}}});
+const m = {snow: 30, weather: 0}, c = {m, seed: 1, mode: 'free', wind: makeWind(m, 1), exposure: () => 1, heightAt: () => 0};
+const fx = new P.SnowFX(new T.Group(), c, {noise: null}, null, {});
+fx.spray = fake(); fx.drift = fake(); fx.snakes = fake(); fx.shed = fake(); fx.tracks.update = () => {}; fx.setDetail(0);
+const nan = r => Object.fromEntries(Object.entries(r).map(([k, x]) => [k, x === 'NaN' ? NaN : x]));
+out(input.map((r, s) => { fx.tick(1 / 60, s / 60, {position: {x: 0, y: 2, z: -45}, fov: 60}, nan(r), true, 0, 1080);
+  return {i: fx.i, residue: fx.residue, billow: fx.billow, wake: fx.wake, landed: fx.landed} }));
+"""
+
+
+def check_snowfx_nan():
+    base = {'x': 0, 'd': 50, 'y': 0, 'yaw': 0, 'pitch': -.2, 'bank': 0, 'speed': 15, 'carve': .5, 'edge': .5, 'land': 0, 'off': 0,
+            'brake': 0, 'contact': True, 'load': 1.3, 'soft': .6, 'sink': .05}
+    # A NaN speed or edge makes the residue NaN for good (it has no `||`), so those come last; billow and wake recover.
+    odd = [{'load': 'NaN'}, {'load': 0}, {'load': None}, {}, {'sink': 'NaN'}, {'soft': 'NaN'}, {'skid': 'NaN', 'slip': 'NaN'},
+           {'ice': 'NaN', 'wet': 'NaN'}, {'load': .8}, {'edge': 'NaN'}, {'load': 'NaN', 'speed': 'NaN'}, {'load': .8}]
+    frames = []
+    for k, o in enumerate(odd):
+        for s in range(15): r = dict(base, **o); r['carve'] = .3 + .05 * (s % 7); frames.append(r)
+    frames = [{k: x for k, x in r.items() if x is not None} for r in frames]     # None here means the field is missing
+    js = run_js(NAN_JS, frames)
+    m = {'snow': 30, 'weather': 0}
+    fx = v.SnowFX({'m': m, 'seed': 1, 'mode': 'free', 'wind': v.make_wind(m, 1), 'exposure': lambda d: 1, 'heightAt': lambda x, d: 0}, tracks=False)
+    fx.set_detail(0)
+    py = []
+    for s, r in enumerate(frames):
+        fx.tick(1 / 60, s / 60, {'position': {'x': 0, 'y': 2, 'z': -45}, 'fov': 60}, {k: math.nan if x == 'NaN' else x for k, x in r.items()}, True, 0, 1080)
+        py.append({'i': fx.i, 'residue': fx.residue, 'billow': fx.billow, 'wake': fx.wake, 'landed': fx.landed})
+    same(js, py)
+    assert py[134]['i'] > 200 and py[134]['residue'] == py[134]['residue'], py[134]  # still spraying after the NaN loads
+    assert py[-1]['billow'] == py[-1]['billow'] and py[-1]['wake'] == py[-1]['wake'] and py[-1]['i'] > py[-16]['i'], py[-16:]
+
+
+# --- real courses: trails.js makeCourse run in node, its m after the day, seed, mode, wind, exposure and heightAt ----
+COURSE_JS = DOC + r"""
+const {makeCourse} = await src('trails'), P = await src('powder'), T = await import('three');
+// Keyed to a micrometre: the port's sin/cos can land an ulp away from V8's, so exact keys would miss.
+const key = (...a) => a.map(x => Math.round(x * 1e6)).join(',');
+const fake = () => ({mesh: {visible: false, geometry: {drawRange: {start: 0, count: 0}, setDrawRange(a, b) { this.drawRange = {start: a, count: b} }}},
+  position: {setXYZ() {}}, custom: {setXYZ() {}}, material: {uniforms: {focal: {value: 0}, cap: {value: 0}}}});
+class Attr { constructor(n, size) { this.array = new Float32Array(n * size); this.count = n }
+  setXYZ(i, x, y, z) { i *= 3; this.array[i] = x; this.array[i + 1] = y; this.array[i + 2] = z; return this }
+  setXY(i, x, y) { i *= 2; this.array[i] = x; this.array[i + 1] = y; return this } }
+out(input.specs.map(([mtn, route, mode, day]) => {
+  const c = makeCourse(mtn, route, {}, mode, day);
+  // Every heightAt and exposure the course answers is recorded by its exact arguments, for the Python side to replay.
+  const H = {}, E = {}, c2 = Object.create(c); let first = false;
+  c2.heightAt = (x, d) => { const y = c.heightAt(x, d); H[key(x, d)] = y; return y };
+  c2.exposure = d => { const e = c.exposure(d); if (first) E[key(d)] = e; first = false; return e };
+  const fx = new P.SnowFX(new T.Group(), c2, {noise: null}, null, {});
+  fx.spray = fake(); fx.drift = fake(); fx.snakes = fake(); fx.shed = fake();
+  const tr = fx.tracks; tr.pos = new Attr(tr.n * 36, 3); tr.uv = new Attr(tr.n * 36, 2); tr.oldPos = new Attr(tr.kept * 6, 3); tr.oldUV = new Attr(tr.kept * 6, 2); tr.reset();
+  const upd = tr.update.bind(tr); let st = null;
+  tr.update = r => { upd(r); const s = tr.st; st = {contact: s.contact, board: s.board, travel: s.travel, skis: s.skis.map(e => ({...e, tip: {...e.tip}, tail: {...e.tail}}))} };
+  fx.fly = function () { this.flying = true; this.seen = true };
+  const steps = [];
+  for (const f of input.frames) {
+    for (const e of f.events) { if (e[0] === 'detail') e[1] === 'undef' ? fx.setDetail() : fx.setDetail(e[1]); else if (e[0] === 'reset') fx.reset();
+      else if (e[0] === 'windTime') fx.windTime = e[1] === null ? undefined : e[1]; }
+    st = null; first = true;
+    const r = {...f.r, d: f.r.d % (c.length - 10)};
+    fx.tick(f.dt, f.t, {position: {...f.cam, z: -(r.d - 5)}, fov: f.fov}, r, f.ride, f.angle, f.height, f.high, f.enabled);
+    steps.push({st, i: fx.i, residue: fx.residue, billow: fx.billow, wake: fx.wake, landed: fx.landed, blowX: fx.blowX, blowZ: fx.blowZ,
+      air: {...fx.air}, flakes: fx.drift.mesh.geometry.drawRange.count, cap: fx.drift.material.uniforms.cap.value, tint: fx.made.tint, snow: fx.snow,
+      tracks: {i: tr.i, head: tr.head, oi: tr.oi, written: tr.written, mark: tr.mark, ql: tr.queue.length, last: tr.last}});
+  }
+  const n = Math.max(tr.oi, tr.written);
+  return {m: {temp: c.m.temp, summit: c.m.summit, snow: c.m.snow, weather: c.m.weather, snowing: c.m.snowing, wind: c.m.wind},
+    seed: c.seed, mode: c.mode, length: c.length, H, E, steps, pos: tr.pos.array, uv: tr.uv.array,
+    oldPos: tr.oldPos.array.slice(0, 3 * n), oldUV: tr.oldUV.array.slice(0, 2 * n)};
+}));
+"""
+
+
+def check_courses():
+    """SnowFX with its own Tracks on real courses (every mountain; race, free and bumps; no day and five days, so the
+    day's weather, snowing, fresh snow and wind on m are used), ridden by physics.js spawn() riders through
+    fx_frames()' ride. State every frame, the track geometry at the end."""
+    days = [None, {'hour': 0, 'sky': 0}, {'hour': 2, 'sky': 2}, {'hour': 3, 'sky': 3}, {'hour': 4, 'sky': 1}, {'hour': 1, 'sky': 4}]
+    specs = [[mtn, route, mode, days[(mtn + route) % 6]] for mtn in range(9) for route, mode in (((mtn % 3), 'race'), (2, 'bumps'))]
+    frames = fx_frames(700, 3)
+    base = run_js("const {spawn} = await src('physics'); const r = spawn({heightAt: () => 0}); delete r.trace; out(r)")
+    for f in frames: f['r'] = dict(base, **f['r'])
+    js = run_js(COURSE_JS, {'specs': specs, 'frames': frames}, timeout=300)
+    def key(*a): return ','.join('%d' % v.js_round(x * 1e6) for x in a)
+    seen = set()
+    for spec, j in zip(specs, js):
+        m = {k: x for k, x in j['m'].items() if x is not None}
+        H, E = j['H'], j['E']
+        c = {'m': m, 'seed': j['seed'], 'mode': j['mode'], 'wind': v.make_wind(m, j['seed']),
+             'exposure': lambda d, E=E: E[key(d)], 'heightAt': lambda x, d, H=H: H[key(x, d)]}
+        fx = v.SnowFX(c)
+        seen.add((m.get('weather'), m.get('snowing'), j['mode']))
+        for s, (f, want) in enumerate(zip(frames, j['steps'])):
+            for e in f['events']:
+                if e[0] == 'detail': fx.set_detail(None if e[1] == 'undef' else e[1])
+                elif e[0] == 'reset': fx.reset()
+                elif e[0] == 'windTime': fx.windTime = e[1]
+            r = dict(f['r'], d=math.fmod(f['r']['d'], j['length'] - 10))
+            st = want.pop('st')
+            assert (st is not None) == f['ride'] and (st is None or all(e['tip']['x'] == e['tip']['x'] for e in st['skis'])), (spec, s)
+            try:
+                got = fx.tick(f['dt'], f['t'], {'position': dict(f['cam'], z=-(r['d'] - 5)), 'fov': f['fov']}, r, f['ride'], f['angle'], f['height'],
+                              f['high'], f['enabled'], st=st)
+                t = fx.tracks
+                same(want, {'i': fx.i, 'residue': fx.residue, 'billow': fx.billow, 'wake': fx.wake, 'landed': fx.landed, 'blowX': fx.blowX,
+                            'blowZ': fx.blowZ, 'air': fx.air, 'flakes': got['flakes'], 'cap': got['cap'], 'tint': fx.tint, 'snow': fx.snow,
+                            'tracks': {'i': t.i, 'head': t.head, 'oi': t.oi, 'written': t.written, 'mark': t.mark, 'ql': len(t.queue), 'last': t.last}})
+            except (AssertionError, KeyError) as e: raise AssertionError(f'course {spec} frame {s}: {type(e).__name__} {e}') from None
+        n = max(t.oi, t.written)
+        assert n > 100, (spec, n)
+        same({k: j[k] for k in ('pos', 'uv', 'oldPos', 'oldUV')},
+             {'pos': list(t.pos), 'uv': list(t.uv), 'oldPos': list(t.oldPos[:3 * n]), 'oldUV': list(t.oldUV[:2 * n])})
+    assert len({w for w, sn, mode in seen}) >= 4 and any(sn for w, sn, mode in seen), seen
+
+
+# --- every export and class member of the JS modules is ported or named in a shortcut: line ------------------------
+def check_coverage():
+    js = run_js(DOC + """const r = {}; for (const n of ['day', 'wind', 'snowpack', 'powder', 'moguls']) r[n] = Object.keys(await src(n));
+      const P = await src('powder'); for (const k of ['Tracks', 'SnowFX']) r[k] = Object.getOwnPropertyNames(P[k].prototype).filter(n => n !== 'constructor');
+      out(r)""")
+    shortcuts = ' '.join(part.split('\n\n')[0] for part in v.__doc__.split('shortcut:')[1:])
+    def snake(n): return re.sub('([A-Z])', r'_\1', n).lower()
+    missing = []
+    for where, names in js.items():
+        home = getattr(v, where) if where in ('Tracks', 'SnowFX') else v
+        for n in names:
+            if not any(hasattr(home, a) for a in (n, snake(n), '_' + snake(n))) and not re.search(r'\b%s\b' % n, shortcuts):
+                missing.append(f'{where}.{n}')
+    assert not missing, f'neither ported nor named in a shortcut: line: {missing}'
+
+
 def check_cap_for():
     heights = [0, 1, 100, 228, 229, 230, 369, 370, 371, 720, 1080, 1440, 2160, 4000, 159.99, 160.5]
     js = run_js(DOC + """const P = await src('powder'), T = await import('three'), {makeWind} = await src('wind');
@@ -578,4 +725,5 @@ def check_cap_for():
 
 if __name__ == '__main__':
     main([check_tables, check_day_key_and_parse, check_conditions, check_odd_inputs, check_wind_of_and_make_wind, check_wind_over_time,
-          check_snowpack_sequence, check_snowpack_limit, check_moguls, check_tracks, check_snowfx, check_cap_for])
+          check_snowpack_sequence, check_snowpack_limit, check_moguls, check_tracks, check_snowfx, check_snowfx_nan,
+          check_courses, check_cap_for, check_coverage])

@@ -6,8 +6,15 @@ names and starting colours of the people who say them) and that the cues give ba
 The only things taken from the web game are its words and names (through vento_story) and its look:
 - names as the web game prints them: the first word of the person's name (ui.js `scene`, scenes.js `nameOf`),
   "Note in the kit bag" / "Phone" for paper and phone in Fall Line (saga.js `labels`) and "Note under the wiper" /
-  "Staff phone" in One winter at Vento (ui.js `scene`'s default `paper`). A speaker with no entry is their id with a
-  capital, as nameOf does. An empty speaker (lesson.js's plain coach lines, said by whoever coaches) has no name.
+  "Staff phone" in One winter at Vento (ui.js `scene`'s default `paper`). A speaker with no entry is, as nameOf does,
+  their id as JavaScript's String(id) writes it (5 -> '5', True -> 'true') with its first character in capitals, cut
+  at the first space ('someone new' -> 'Someone', True -> 'True'). An empty speaker ('' or None: lesson.js's plain coach lines, said by whoever
+  coaches) has no name.
+- a phone message in Fall Line written 'Sender: message' (1 to 20 UTF-16 units before the first colon, a message
+  after it, none of it on a second line) is shown as the cut scene shows it: the sender as the card's title and the
+  message without the prefix (scenes.js `stage`, `beat.from`; cutscene.js `cardTitle`). Fall Line's phone lines without a sender, and
+  One winter at Vento's, which the web game shows only in ui.js `scene` (cut scenes play Fall Line only, scenes.js
+  `choose`), keep the label and the whole text.
 - the colour each person's name already has on the web game's cut-scene caption (scenes.js `wardrobe` ... `tint`;
   `dress()`'s hash and its four tints for a speaker nobody dressed), lifted lighter where needed (below).
 - the paper and phone cards' colours (style.css .cut-card.paper: #fbf6e4 paper, #2a2416 ink, #7a6c4c label;
@@ -20,8 +27,8 @@ Units: seconds; sizes are shares of the screen height (0.045 = 4.5 % of it, 48.6
 sRGB, '#rrggbb'. No drawing here: this hands the caption widget what to draw and when.
 
 The design, and every number in it:
-- A line is [speaker, text] as the story keeps it. Speaker 'note' is paper (a note, a letter) and 'text' a message
-  on a phone: those are read, not heard, and get their own style (kind 'note' -> style 'paper', 'text' -> 'phone').
+- A line is [speaker, text] as the story keeps it (a text that is None makes no cues; any other non-string is
+  made a string). Speaker 'note' is paper (a note, a letter) and 'text' a message on a phone: those are read, not heard, and get their own style (kind 'note' -> style 'paper', 'text' -> 'phone').
   Everybody else's line is kind and style 'say'.
 - Wrapping: a cue is at most MAX_LINES = 2 lines of at most MAX_CHARS = 42 characters (characters are Python str
   characters; every story character is one of them). A line breaks only at a space, tab or newline, never inside a
@@ -39,25 +46,40 @@ The design, and every number in it:
   Inside a cue the lines are shown with single spaces; `text` keeps the exact characters of the original from the
   cue's first word to its last (the first cue's from the very start of the line, so any whitespace before the first
   word is kept there), and `tail` the exact whitespace after it, so ''.join(text + tail) over a line's cues is the
-  original line, character for character (joined()). Text with nothing but whitespace gives no cues.
+  original line, character for character (joined()); a phone line whose sender is cut off (above) keeps the cut
+  prefix in the first cue's `head`, so ''.join(head + text + tail) is the line. Text with nothing but whitespace gives
+  no cues.
 - Time on screen: the cue's characters (its lines joined by one space) read at CPS = 15 characters a second, held
   at least MIN_SECONDS = 1.5 s and at most MAX_SECONDS = 7 s (a full cue, 42 + 1 + 42 = 85 characters, takes 5.67 s, so 7 s is
   only a guard).
   After every cue the box stays empty for GAP = 0.25 s, so the eye sees a new cue even from the same speaker.
+- Books: every line is cut for a book ('saga', 'vento' or 'lesson'), because paper and phone are labelled by it.
+  There is no default: name it in player(book=...) or in each say() / cues() call; an unknown or missing book raises
+  ValueError, so a Vento note can never quietly get Fall Line's label.
 - The queue (player state, a plain dict): lines are queued as they are said and shown one cue at a time, in order;
   a cue starts at the later of the end of the gap after the cue before and the moment it was queued, so cues never
-  overlap and the times are the same however the clock is stepped (schedule() gives them ahead of time). skip()
+  overlap and the times are the same however the clock is stepped (schedule() gives them ahead of time). tick(dt)
+  takes a finite dt of 0 or more seconds; any other step (negative, NaN, infinite, not a number) moves the clock by
+  nothing, so one bad frame from the engine cannot throw the clock out and take the captions away. skip()
   drops the rest of the line on screen (pressed in the gap between two cues of one line, the rest of that line),
   advance() ends the cue on screen now (or shows a waiting cue at once),
   clear() empties it. The last HISTORY = 50 cues shown are kept for a "what was said" panel.
 - Names: on a cue whose speaker differs from the cue before it, or that starts after the box stood idle; so the
-  rest of a long line, and a second line from the same person, carry none (after clear() the next cue is named). Paper and phone always show their label
-  (it says what the thing is, not who speaks). With names off, a spoken cue's text is drawn in the speaker's colour
-  instead of white, so who is speaking still shows. As that colour is then the only cue to who speaks, the box under
-  it is drawn at least NAMES_OFF_BACKGROUND = 0.8 opaque, the least at which every tint (the web game's and dress()'s
-  four) reads unlifted at MIN_CONTRAST (the thinnest, Lena's #b7a6ff, needs 0.779): on a thinner box the contrast
-  rule would lift every tint to almost white (at 0.6 all of them come out #f2.. to #fe..) and the speakers could not
-  be told apart. Unnamed lines (an empty speaker) stay white on the player's own opacity.
+  rest of a long line, and a second line from the same person, carry none (after clear() the next cue is named).
+  Paper and phone always show their label, or the sender (it says what the thing is or who sent it).
+  With names off, a spoken cue's text is drawn in the speaker's colour instead of white, so who is speaking still
+  shows, and the box under it is drawn at least NAMES_OFF_BACKGROUND = 0.8 opaque, the least at which every tint (the
+  web game's and dress()'s four) reads unlifted at MIN_CONTRAST (the thinnest, Lena's #b7a6ff, needs 0.779): on a
+  thinner box the contrast rule would lift every tint to almost white (at 0.6 they come out #e2f8ff to #fff4d6) and
+  the speakers could not be told apart. Colour cannot be the only sign of a change of speaker, though (WCAG 2.1
+  1.4.1; colour-blind players), and some of the game's own tints are close: in CIE 1976 L*a*b* (delta_e()), Lena
+  #b7a6ff and Mum #d7b3ff are 11.1 apart and talk in the same six items; Dana and Gamper (12.1), Dad and Ilaria
+  (13.5) and Corinne and Hannes (15.5) also share an item (CLOSE_TINTS: every pair under 16 that shares one); and
+  dress()'s four tints are Morag's, Gamper's, Ilaria's and Kenji's. So with names off a spoken cue that would carry
+  the name (a new speaker, or after the box stood idle) also carries TURN_MARK = '\u2013 ' (an en dash and a space,
+  the subtitler's mark for a new speaker), drawn before its first line in the text's colour, hanging in the margin
+  outside the 42 characters. Which person speaks is told for certain only by names, which is why they are on by
+  default. Unnamed lines (an empty speaker) stay white on the player's own opacity (with the mark when names are off).
 - Colours and contrast (WCAG 2.1 relative luminance and contrast ratio, sRGB threshold 0.03928): spoken text is
   white on a dark box BOX = #0d1117 drawn at the player's background opacity (BACKGROUND = 0.75 by default,
   MIN_BACKGROUND = 0.6 to 1). The box is reckoned at its worst: blended over pure white (the snow, the brightest
@@ -72,7 +94,8 @@ The design, and every number in it:
   (the 1080p captions of 40 / 49 / 60 px), name at NAME_SCALE = 0.8 of that, lines LINE_HEIGHT = 1.25 apart;
   'background' the box's opacity, clamped to 0.6..1; 'names' True / False (also 1 / 0 or the strings 'true' /
   'false', any case, as a settings file may give them). Unknown values (anything else, of any type) fall back to the
-  defaults.
+  defaults; options that are not a dict at all count as none (options_of() gives the defaults, set_options() changes
+  nothing).
 
 shortcut: no drawing, fonts or widgets (the caption box itself is the Unreal side's); text is measured in characters,
   not in pixels of a font.
@@ -83,9 +106,16 @@ Data shapes:
 - a story line: [speaker, text] or [speaker, text, rule] (the rule is the engine's business; it is ignored here).
 - book: 'saga' (Fall Line: saga.js people and labels), 'vento' (One winter at Vento: career.js cast and ui.js paper
   names) or 'lesson' (lesson.js plain lines). A Career.view() names its own as view['book'].
-- a cue: {'speaker', 'kind', 'style', 'name', 'colour', 'lines', 'text', 'tail', 'seconds', 'part', 'of'}
-  (`part` counts from 0 within the line's `of` cues; `colour` is for the options it was made with).
-- player state: {'options', 'clock', 'queue', 'cue', 'start', 'until', 'ready', 'idle', 'last', 'lines', 'history'}.
+- a cue (cues()): {'speaker', 'kind', 'style', 'name', 'colour', 'lines', 'head', 'text', 'tail', 'seconds', 'part', 'of'}
+  (`part` counts from 0 within the line's `of` cues; `colour` is for the options it was made with; `head` is '' but
+  on the first cue of a phone line whose sender was cut off). A cue in a player's queue or on screen also has
+  'line' (the number of the line in the player, from 0), 'at' (the clock when it was queued) and, once on screen,
+  'named' (whether it starts a turn: the name, or with names off the mark, is shown).
+- visible(): {'style', 'kind', 'speaker', 'lines', 'line', 'part', 'of', 'start', 'until', 'size', 'nameSize',
+  'lineHeight', 'italic', 'box', 'opacity', 'name', 'nameColour', 'textColour', 'bubble', 'mark'}; 'until' is when the
+  cue is due to end (advance() or skip() can end it sooner).
+- a history entry: {'line', 'part', 'speaker', 'lines', 'start', 'end'}, 'end' being when the cue really left.
+- player state: {'options', 'book', 'clock', 'queue', 'cue', 'start', 'until', 'ready', 'idle', 'last', 'lines', 'history'}.
 """
 import math
 import re
@@ -101,6 +131,9 @@ MIN_CONTRAST, LIFT = 4.5, 0.02
 BOX, SNOW, WHITE = (13, 17, 23), (255, 255, 255), (255, 255, 255)
 BACKGROUND, MIN_BACKGROUND = 0.75, 0.6
 NAMES_OFF_BACKGROUND = 0.8
+TURN_MARK = '\u2013 '
+# Speakers who share an item and whose tints are under 16 apart in CIE 1976 L*a*b* (the docstring's Names paragraph).
+CLOSE_TINTS = (('lena', 'mum'), ('dana', 'gamper'), ('dad', 'ilaria'), ('corinne', 'hannes'))
 SIZES = {'small': 0.037, 'medium': 0.045, 'large': 0.056}
 NAME_SCALE, LINE_HEIGHT = 0.8, 1.25
 DEFAULTS = {'size': 'medium', 'background': BACKGROUND, 'names': True}
@@ -123,6 +156,8 @@ TINTS = {'dad': '#8fe0b0', 'mum': '#d7b3ff', 'lena': '#b7a6ff', 'hannes': '#b9c4
 UNDRESSED = ('#9fd0ff', '#ffc46b', '#8fe4cd', '#f6a6c8')      # scenes.js dress(): tint of a speaker nobody dressed
 PAPER_NAMES = {'saga': dict(story.labels), 'vento': {'note': 'Note under the wiper', 'text': 'Staff phone'}}
 PAPER_NAMES['lesson'] = PAPER_NAMES['saga']
+BOOKS = tuple(PAPER_NAMES)
+SENDER_BOOKS = ('saga', 'lesson')       # Fall Line's phone lines show their sender, as its cut scenes do
 KINDS = {'note': 'note', 'text': 'text'}
 STYLES = {'say': 'say', 'note': 'paper', 'text': 'phone'}
 
@@ -133,15 +168,52 @@ def kind_of(speaker):
     return KINDS.get(speaker, 'say')
 
 
+def _js_str(x):
+    """String(x) as JavaScript writes it, for the plain values a speaker id can be."""
+    if isinstance(x, str): return x
+    if x is None: return 'null'
+    if isinstance(x, bool): return 'true' if x else 'false'
+    if isinstance(x, float) and x.is_integer(): return str(int(x))
+    return str(x)
+
+
+def _book(book):
+    if book not in BOOKS: raise ValueError('book must be one of %s, not %r' % (', '.join(BOOKS), book))
+    return book
+
+
 def display_name(speaker, book='saga'):
     """The name on the caption: a person's first name as the web game prints it, the label for paper or phone,
-    None for an unnamed speaker."""
-    if not speaker: return None
+    None for an unnamed speaker ('' or None)."""
+    if speaker is None or speaker == '': return None
     if speaker in KINDS: return PAPER_NAMES.get(book, PAPER_NAMES['saga'])[speaker]
     who = (story.cast if book == 'vento' else story.people).get(speaker)
     if who is None: who = story.people.get(speaker) or story.cast.get(speaker)
-    if who is None: return 'You' if speaker == 'you' else speaker[0].upper() + speaker[1:]
-    return who[0].split(' ')[0]
+    if who is not None: return who[0].split(' ')[0]
+    if speaker == 'you': return 'You'
+    # scenes.js nameOf: String(id).replace(/^./, c => c.toUpperCase()).split(' ')[0]; /^./ is one UTF-16 unit and no
+    # line break, so a first character outside the BMP or a line break is left as it is.
+    s = _js_str(speaker)
+    if ord(s[0]) < 0x10000 and s[0] not in '\n\r\u2028\u2029': s = s[0].upper() + s[1:]
+    return s.split(' ')[0]
+
+
+# scenes.js stage(): if(kind==='text'){const m=/^([^:]{1,20}):\s*(.*)$/.exec(text);if(m){beat.from=m[1];beat.text=m[2]}}
+_JS_SPACE = '\t\n\v\f\r \u00a0\u1680\u2000\u2001\u2002\u2003\u2004\u2005\u2006\u2007\u2008\u2009\u200a\u2028\u2029\u202f\u205f\u3000\ufeff'
+_JS_BREAKS = '\n\r\u2028\u2029'
+
+
+def _units(s): return len(s.encode('utf-16-le')) // 2
+
+
+def sender(text):
+    """(sender, where the message starts) for a phone line 'Sender: message' as scenes.js reads it, or None."""
+    k = text.find(':')
+    if k < 0 or not 1 <= _units(text[:k]) <= 20: return None
+    j = k + 1
+    while j < len(text) and text[j] in _JS_SPACE: j += 1
+    if any(ch in _JS_BREAKS for ch in text[j:]): return None
+    return text[:k], j
 
 
 def _hash(s):
@@ -155,7 +227,7 @@ def _hash(s):
 
 def base_tint(speaker):
     """The speaker's colour before any lifting: their caption tint in the web game."""
-    return TINTS.get(speaker) or UNDRESSED[(_hash(str(speaker)) >> 22) % 4]
+    return TINTS.get(speaker) or UNDRESSED[(_hash(_js_str(speaker)) >> 22) % 4]
 
 
 # ---- colour and contrast (WCAG 2.1) ----
@@ -181,11 +253,29 @@ def contrast(a, b):
     return (max(la, lb) + 0.05) / (min(la, lb) + 0.05)
 
 
+def lab(c):
+    """CIE 1976 L*a*b* (D65) of an sRGB colour (tuple or '#rrggbb')."""
+    def lin(v):
+        v = v / 255.0
+        return v / 12.92 if v <= 0.04045 else ((v + 0.055) / 1.055) ** 2.4
+    r, g, b = (lin(v) for v in (rgb(c) if isinstance(c, str) else c))
+    x = (0.4124 * r + 0.3576 * g + 0.1805 * b) / 0.95047
+    y = 0.2126 * r + 0.7152 * g + 0.0722 * b
+    z = (0.0193 * r + 0.1192 * g + 0.9505 * b) / 1.08883
+    def f(t): return t ** (1 / 3) if t > 216 / 24389 else (24389 / 27 * t + 16) / 116
+    return 116 * f(y) - 16, 500 * (f(x) - f(y)), 200 * (f(y) - f(z))
+
+
+def delta_e(a, b):
+    """CIE 1976 colour difference of two sRGB colours (about 2.3 is just noticeable side by side)."""
+    return math.dist(lab(a), lab(b))
+
+
 def opacity_for(speaker, options=None):
     """The box's opacity under this speaker's cue: the player's, or at least NAMES_OFF_BACKGROUND when names are off
     and the text is drawn in the speaker's colour."""
     o = options_of(options)
-    if o['names'] or not speaker or kind_of(speaker) != 'say': return o['background']
+    if o['names'] or speaker is None or speaker == '' or kind_of(speaker) != 'say': return o['background']
     return max(o['background'], NAMES_OFF_BACKGROUND)
 
 
@@ -317,7 +407,7 @@ def wrap(text):
 
 def joined(cues):
     """The original text back from a line's cues."""
-    return ''.join(c['text'] + c['tail'] for c in cues)
+    return ''.join(c.get('head', '') + c['text'] + c['tail'] for c in cues)
 
 
 def seconds_for(lines):
@@ -326,25 +416,33 @@ def seconds_for(lines):
 
 
 # ---- cues ----
-def cues(speaker, text, book='saga', options=None):
-    """The cues for one story line."""
+def cues(speaker, text, book, options=None):
+    """The cues for one story line, in `book` ('saga', 'vento' or 'lesson'; there is no default)."""
+    _book(book)
+    if text is None: text = ''
+    elif not isinstance(text, str): text = _js_str(text)
     kind = kind_of(speaker)
     name = display_name(speaker, book)
     colour = speaker_colour(speaker, options) if kind == 'say' else CARDS[STYLES[kind]]['ink']
+    head = ''
+    if kind == 'text' and book in SENDER_BOOKS:
+        m = sender(text)
+        if m and _WORD.search(text, m[1]): name, head, text = m[0], text[:m[1]], text[m[1]:]
     parts = wrap(text)
     return [{'speaker': speaker, 'kind': kind, 'style': STYLES[kind], 'name': name, 'colour': colour, 'lines': p['lines'],
-             'text': p['text'], 'tail': p['tail'], 'seconds': seconds_for(p['lines']), 'part': k, 'of': len(parts)}
+             'head': head if k == 0 else '', 'text': p['text'], 'tail': p['tail'], 'seconds': seconds_for(p['lines']),
+             'part': k, 'of': len(parts)}
             for k, p in enumerate(parts)]
 
 
-def line_cues(line, book='saga', options=None):
+def line_cues(line, book, options=None):
     """Cues for a story line [speaker, text] (a third element, the rule, is ignored)."""
     return cues(line[0], line[1], book, options)
 
 
 def view_cues(view, options=None):
-    """Cues for every line a Career.view() shows (Fall Line or One winter at Vento), line by line."""
-    return [line_cues(l, view.get('book', 'saga'), options) for l in (view.get('lines') or [])]
+    """Cues for every line a Career.view() shows (Fall Line or One winter at Vento: view['book']), line by line."""
+    return [line_cues(l, view.get('book'), options) for l in (view.get('lines') or [])]
 
 
 def coach_line(item, key, n=0, board=False):
@@ -367,18 +465,20 @@ def schedule(cue_list, start=0.0):
 
 
 # ---- the player: a queue that shows one cue at a time ----
-def player(options=None):
-    return {'options': options_of(options), 'clock': 0.0, 'queue': [], 'cue': None, 'start': 0.0, 'until': 0.0, 'ready': 0.0,
+def player(options=None, book=None):
+    """A new caption queue. `book` is the book say() cuts lines for when it is not given one."""
+    return {'options': options_of(options), 'book': None if book is None else _book(book), 'clock': 0.0, 'queue': [], 'cue': None, 'start': 0.0, 'until': 0.0, 'ready': 0.0,
             'idle': True, 'last': None, 'lines': 0, 'history': []}
 
 
 def set_options(state, options):
-    state['options'] = options_of({**state['options'], **(options or {})})
+    """Change the options given (a dict); anything that is not a dict changes nothing."""
+    state['options'] = options_of({**state['options'], **(options if isinstance(options, dict) else {})})
 
 
-def say(state, speaker, text, book='saga'):
-    """Queue a line now. Returns how many cues it made."""
-    made = cues(speaker, text, book, state['options'])
+def say(state, speaker, text, book=None):
+    """Queue a line now, cut for `book` (default the player's book). Returns how many cues it made."""
+    made = cues(speaker, text, state['book'] if book is None else book, state['options'])
     for c in made:
         c['line'] = state['lines']; c['at'] = state['clock']
         state['queue'].append(c)
@@ -387,7 +487,7 @@ def say(state, speaker, text, book='saga'):
     return len(made)
 
 
-def say_lines(state, lines, book='saga'):
+def say_lines(state, lines, book=None):
     return sum(say(state, l[0], l[1], book) for l in lines)
 
 
@@ -418,7 +518,11 @@ def _settle(state):
 
 
 def tick(state, dt):
-    """Move the clock on by dt seconds; returns what to draw (visible())."""
+    """Move the clock on by dt seconds (finite, 0 or more; any other step counts as 0); returns what to draw
+    (visible())."""
+    try: dt = float(dt)
+    except (TypeError, ValueError): dt = 0.0
+    if not 0.0 <= dt < math.inf: dt = 0.0               # negative, NaN or infinite
     state['clock'] += dt
     _settle(state)
     return visible(state)
@@ -469,12 +573,13 @@ def visible(state):
     size = SIZES[o['size']]
     out = {'style': c['style'], 'kind': c['kind'], 'speaker': c['speaker'], 'lines': list(c['lines']), 'line': c['line'], 'part': c['part'],
            'of': c['of'], 'start': state['start'], 'until': state['until'], 'size': size, 'nameSize': size * NAME_SCALE,
-           'lineHeight': LINE_HEIGHT, 'italic': c['style'] == 'paper'}
+           'lineHeight': LINE_HEIGHT, 'italic': c['style'] == 'paper', 'mark': None}
     if c['kind'] == 'say':
         colour = speaker_colour(c['speaker'], o)
         show = o['names'] and c['named'] and c['name'] is not None
         out.update(box=hexed(BOX), opacity=opacity_for(c['speaker'], o), name=c['name'] if show else None, nameColour=colour if show else None,
-                   textColour=hexed(WHITE) if o['names'] or not c['speaker'] else colour, bubble=None)
+                   textColour=hexed(WHITE) if o['names'] or c['speaker'] in (None, '') else colour, bubble=None,
+                   mark=TURN_MARK if not o['names'] and c['named'] else None)
     else:
         card = CARDS[c['style']]
         out.update(box=card['box'], opacity=1.0, name=c['name'], nameColour=card['label'], textColour=card['ink'], bubble=card['bubble'])
@@ -551,7 +656,8 @@ if __name__ == '__main__':                  # python vento_subtitles.py : the ru
     for l in every:
         made = cues(l['speaker'], l['text'], l['book'])
         assert joined(made) == l['text'], l
-        assert len(made) == math.ceil(fewest_lines(_WORD.findall(l['text'])) / MAX_LINES), l   # the fewest cues
+        body = l['text'][len(made[0]['head'] if made else ''):]                                              # after a cut-off sender
+        assert len(made) == math.ceil(fewest_lines(_WORD.findall(body)) / MAX_LINES), l          # the fewest cues
         for c in made: _check_cue(c)
         total += len(made)
     # Contrast: every speaker's colour reads at 4.5:1 on the box at every allowed opacity; the cards pass too.
@@ -569,15 +675,15 @@ if __name__ == '__main__':                  # python vento_subtitles.py : the ru
     assert options_of({'names': 'false', 'size': ['x']}) == {'size': 'medium', 'background': BACKGROUND, 'names': False}
     # The queue: tick in small and big steps, the times are the same; skip and advance.
     scene = [l for l in every if l['item'] == 'box' and l['where'].startswith('brief')]
-    want = schedule([c for l in scene for c in cues(l['speaker'], l['text'])])
+    want = schedule([c for l in scene for c in cues(l['speaker'], l['text'], 'saga')])
     for dt in (1 / 60, 0.1, 0.7, 3.0):
-        p = player()
+        p = player(book='saga')
         say_lines(p, [[l['speaker'], l['text']] for l in scene])
         while p['queue'] or p['cue']: tick(p, dt)
         got = [{'start': h['start'], 'end': h['end']} for h in p['history']]
         assert len(got) == len(want) and all(abs(g['start'] - w['start']) < 1e-9 and abs(g['end'] - w['end']) < 1e-9 for g, w in zip(got, want)), dt
         assert all(b['start'] >= a['end'] + GAP - 1e-9 for a, b in zip(got, got[1:]))
-    p = player({'names': True})
+    p = player({'names': True}, 'saga')
     say(p, 'lena', t); say(p, 'lena', 'Again.'); say(p, 'dad', 'Box.')
     v = visible(p)
     assert v['name'] == 'Lena' and v['part'] == 0 and v['of'] == 2 and v['textColour'] == '#ffffff'
@@ -586,13 +692,31 @@ if __name__ == '__main__':                  # python vento_subtitles.py : the ru
     assert skip(p) and visible(p) is None and tick(p, GAP)['lines'] == ['Again.'] and visible(p)['name'] is None
     assert skip(p) and tick(p, GAP)['name'] == 'Dad'
     clear(p); assert visible(p) is None and not p['queue']
-    p = player(); say(p, 'lena', t); say(p, 'dad', 'Box.'); tick(p, p['until'] + 0.1)           # in the gap inside lena's line
+    p = player(book='saga'); say(p, 'lena', t); say(p, 'dad', 'Box.'); tick(p, p['until'] + 0.1)           # in the gap inside lena's line
     assert visible(p) is None and skip(p) and not any(q['line'] == 0 for q in p['queue'])
     assert tick(p, GAP)['speaker'] == 'dad' and [(h['line'], h['part']) for h in p['history']] == [(0, 0)]
-    p = player({'names': False}); say(p, 'note', 'Saw it from the cat. Not bad. H.', 'vento'); say(p, 'margit', 'Lunch is still at half eleven.', 'vento')
+    p = player({'names': False}, 'saga'); say(p, 'note', 'Saw it from the cat. Not bad. H.', 'vento'); say(p, 'margit', 'Lunch is still at half eleven.', 'vento')
     v = visible(p); assert v['style'] == 'paper' and v['name'] == 'Note under the wiper' and v['italic'] and v['opacity'] == 1.0
     advance(p); advance(p); v = visible(p)
     assert v['name'] is None and v['textColour'] == speaker_colour('margit', p['options'])            # names off: colour on the text
+    assert v['mark'] == TURN_MARK                                                                    # ...and a mark for a new speaker
+    # Names off: close tints are listed, and the mark shows a change of speaker without colour.
+    assert round(delta_e(TINTS['lena'], TINTS['mum']), 1) == 11.1 and all(delta_e(TINTS[a], TINTS[b]) < 16 for a, b in CLOSE_TINTS)
+    lifted = sorted(speaker_colour(s, {'background': MIN_BACKGROUND}) for s in set(TINTS) | {'x%d' % i for i in range(40)})
+    assert (lifted[0], lifted[-1]) == ('#e2f8ff', '#fff4d6'), lifted                               # the docstring's range at 0.6
+    # Phone lines in Fall Line show the sender, as the cut scene does; One winter at Vento keeps the whole text.
+    made = cues('text', 'Mum: We saw. Your father is driving.', 'saga')
+    assert made[0]['name'] == 'Mum' and made[0]['lines'] == ['We saw. Your father is driving.'] and joined(made) == 'Mum: We saw. Your father is driving.'
+    assert cues('text', 'Mum: We saw.', 'vento')[0]['name'] == 'Staff phone' and cues('text', 'no sender here', 'saga')[0]['name'] == 'Phone'
+    # A book must be named; a bad frame step moves nothing; odd values do not crash.
+    for bad in (lambda: cues('dad', 'Box.', 'Vento'), lambda: say(player(), 'note', 'Saw it from the cat.')):
+        try: bad(); raise AssertionError('no book accepted')
+        except ValueError: pass
+    p = player(book='saga')
+    for dt in (math.nan, math.inf, -math.inf, -5.0, None, 'x'): tick(p, dt)
+    assert p['clock'] == 0.0 and say(p, 'dad', 'Box.') == 1 and visible(p)['lines'] == ['Box.'] and say(p, 'dad', None) == 0
+    set_options(p, ['x']); set_options(p, 'abc'); set_options(p, 5); assert p['options'] == DEFAULTS
+    assert display_name('someone new') == 'Someone' and display_name(5) == '5' and display_name(True) == 'True'
     assert display_name('text', 'saga') == 'Phone' and display_name('dad') == 'Dad' and display_name('hannes', 'vento') == 'Hannes'
     print('vento_subtitles self-check ok: %d story lines in %d cues, all within %d x %d characters and %.1f to %.1f s; '
           'names readable at %.1f:1 or better from background %.2f up' % (len(every), total, MAX_LINES, MAX_CHARS, MIN_SECONDS,
