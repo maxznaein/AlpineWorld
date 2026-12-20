@@ -468,7 +468,7 @@ export class SnowFX{
         // Wet snow comes off the edge in heavy clots, not in a cloud.
         const splash=rand()<(.46*(1-.8*ice)+.2*soft)*(1-.65*wet)
         const mist=splash&&rand()<mistShare
-        const offset=s*((r.board?.125:.224)+abs(r.skid||0)*rand()*.54)+down*(rand()-.5)*1.1
+        const offset=s*((r.board?.125:.19)+abs(r.skid||0)*rand()*.54)+down*(rand()-.5)*1.1
         const back=.12+.62*rand()+r.speed*dt*rand()
         v.x=r.x+ca*offset-back*sa;v.z=-r.d+sa*offset+back*ca
         v.y=r.y+.03-back*sin(r.pitch)+r.bank*offset

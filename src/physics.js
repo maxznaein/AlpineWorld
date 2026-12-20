@@ -126,10 +126,12 @@ export function tick(r,c,u,dt,assist=true,emit=()=>{},o=null){
   // slower skier can brake with a wedge and the board uses its uphill edge.
   // A skier's stop is as far across as the speed it began at (r.stopFrom)
   // and stays there until it is over: the skis do not come back round
-  // into a wedge as the speed runs out.
+  // into a wedge as the speed runs out. Only a stop from a jog or less is
+  // a wedge. A learner still in the plough has no other stop: theirs is
+  // the plough turned a little across, squaring up as it slows.
   if(brake&&r.brake<.05){r.skidSide=board?(r.switch?-1:1):(Math.sign(r.turn)||Math.sign(r.edge)||1);r.stopFrom=speed}
   r.brake=damp(r.brake,brake?1:0,8,dt)
-  const check=board?1.10:1.2*smooth(5,13,brake?max(speed,r.stopFrom||0):speed)
+  const check=board?1.10:plough?.91*smooth(5,15,speed):1.2*smooth(3,7.5,brake?max(speed,r.stopFrom||0):speed)
   // When the edges let go the tails step out, so the skis point further
   // into the turn than the rider is travelling. On the hip they go sideways.
   // A beginner holds a plough the whole way, or opens one to start each
@@ -137,7 +139,12 @@ export function tick(r,c,u,dt,assist=true,emit=()=>{},o=null){
   if(stage||r.wedge)r.wedge=damp(r.wedge||0,traveling&&!down?plough*(r.tech<1?1:.3+.7*clamp(abs(r.turn)*1.6)):0,5,dt)
   const slipping=board&&r.wedge?.55*r.wedge*(r.switch?-1:1):0
   const drift=down?crash.skid(r):Math.sign(r.edge)*r.wash*(board?.3:.25)+slipping
-  r.skid=damp(r.skid,brake&&traveling?check*r.skidSide:traveling?drift:0,brake?5:7.1,dt)
+  // Skis left across by a stop (a skid in a turn never passes .25) come
+  // back into line as the skier lets the edges go and moves off, not on
+  // the spot: slowly at first, and no faster than the speed carries the
+  // tips round.
+  const across=board||down?0:smooth(.28,.6,abs(r.skid))
+  r.skid=damp(r.skid,brake&&traveling?check*r.skidSide:traveling?drift:0,brake?5:7.1*mix(1,(1-r.brake)*smooth(.2,4,speed),across),dt)
   r.tuck=damp(r.tuck,tuck?low:0,5,dt)
   r.turn=damp(r.turn,down?0:clamp(u.steer||0,-1,1)*(1-.3*r.wobble),(board?6.4:8.8)*(1-.3*bogged)*(1-.28*weak)*quick,dt)
   const steer=r.turn, side=Math.sign(offset)

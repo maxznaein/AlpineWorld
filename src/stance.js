@@ -75,6 +75,15 @@ export function read(r,k={},board=r?.board){
   k.stroke=max(r?.pumping||0,crawl)*(1-.74*abs(k.edge))
   k.plant=sin(k.elapsed*(r?.pumping>.05?7.82:5.2)-.57)
   k.skew=(r?.skid||0)*k.reversed
+  // A skier's skis set across on purpose: while the brake is on, and
+  // after it for as long as they are still on their way back round (a
+  // skid in a turn never passes .25; a board has only the brake).
+  // `bite` is how hard they are set:
+  // the edges and the lean into the hill hold the skier against the
+  // braking, so they go with the brake and with the speed left to lose.
+  // Stopped, or let go, the skier stands over skis that are nearly flat.
+  k.stop=board?k.brake:max(k.brake,smooth(.28,.9,abs(k.skew))*(1-k.air))
+  k.bite=k.stop*mix(.3,1,smooth(0,1,k.brake)*smooth(.3,4,r?.speed||0))
   k.spinning=clamp((r?.spinVelocity||0)/7.4,-1,1)
   k.spin=(k.reversed<0?PI:0)+(r?.spin||0)-(r?.skid||0)
   // Turned across a rail for a slide (park.js), the whole figure comes round.
@@ -117,6 +126,12 @@ const foot=()=>({x:0,y:0,z:0,rx:0,ry:0,rz:0})
 // snow, -z forward): each base is the sole of a boot, the binding of a ski.
 export function feet(k,f={base:[foot(),foot()],board:foot()}){
   const {air,edge,deep,lean,skew,fallen,brake,plough,speed,tuck,mass,wobble,grab,grabKind,stroke,plant,sit}=k
+  const stop=k.stop??brake,bite=k.bite??brake
+  // The edge angle of a turn. Skidded across in a stop the edges are the
+  // stop's, whichever way the line of travel is still bending. A skid can
+  // flatten the turn's edge and no more: it never tips a flat ski onto its
+  // other edge.
+  const carve=(.55*edge*deep+.082*lean)*(1-.8*stop*clamp(abs(skew)*1.4)),flat=abs(carve)
   const b=f.board
   if(k.board){
     // The board rolls onto its toe or heel edge, and skids by its skew.
@@ -146,7 +161,7 @@ export function feet(k,f={base:[foot(),foot()],board:foot()}){
     // A plough rides the inside edges. A stop sets the uphill edges hard,
     // as far over as the legs lean into the hill; a skid in a turn only
     // flattens them.
-    const amount=-(.55*edge*deep+.082*lean-s*wedge*.22+(.55*Math.tanh(1.4*skew)*brake-.34*skew*(1-brake))*(1-fallen))*(1-air)
+    const amount=-(carve-s*wedge*.22+(.55*Math.tanh(1.4*skew)*bite-clamp(.34*skew*(1-stop),-flat,flat))*(1-fallen))*(1-air)
     // Feet about hip width: the hip joints are .196 apart, and a boot is
     // a little outside its own. Wider at speed, on a high edge (the inside
     // leg needs the room to fold) and in a wedge; closer in a tuck. A
@@ -168,7 +183,7 @@ export function feet(k,f={base:[foot(),foot()],board:foot()}){
     // Level when running straight. In a turn the inside boot leads by up
     // to half a boot, which is what lets that knee fold; in a skidded stop
     // the uphill one does.
-    p.z=s*(-.085*lean-.05*skew*brake+.031*air+.056*stroke*plant)+.12*fold
+    p.z=s*(-.085*lean-.05*skew*stop+.031*air+.056*stroke*plant)+.12*fold
     if(k.walk){
       // On foot after a fall: a step at a time, the lifted boot swinging through.
       const phase=k.stride+(s>0?PI:0),lift=max(0,cos(phase))

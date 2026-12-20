@@ -609,7 +609,7 @@ export class Rider {
     this.clock=now;this.posed=mode
     const sit=k.sit=this.follow('sit',k.sit,9)
     const f=this.f=feet(k,this.f)
-    const {speed,reversed,fallen,fallSide,edge,lean,deep,wobble,grab,grabKind,transfer,mass,pressure,air,brake,plough,elapsed,stroke,plant,skew}=k
+    const {speed,reversed,fallen,fallSide,edge,lean,deep,wobble,grab,grabKind,transfer,mass,pressure,air,brake,plough,elapsed,stroke,plant,skew,stop}=k
     const toe=board?max(0,lean):0, heel=board?max(0,-lean):0
     const tuck=this.follow('tuck',k.tuck,12),land=this.follow('land',k.land,19),prepare=this.follow('pop',k.prepare,22)
     const load=k.load,pop=k.pop
@@ -624,8 +624,23 @@ export class Rider {
     // The jolt of the snow under the skis, and the hop off a lip.
     const jolt=speed*rough+.041*pop
     const bounce=.0055*breathe+.013*quiet+jolt
-    // A skidded stop, as against a wedge: the legs turn across under the hips.
-    const hockey=brake*clamp(abs(skew)*1.4),uphill=Math.sign(skew)*(1-.8*min(1,abs(lean)))
+    // A skidded stop, as against a wedge: the legs turn across under the
+    // hips (k.stop: for as long as the skis are across, stance.js).
+    const hockey=stop*clamp(abs(skew)*1.4),uphill=Math.sign(skew)*(1-.8*min(1,abs(lean)))
+    // The body braced back up the hill against the braking (`lay`, + to
+    // the right of the skis; `edged` is where the edges are this moment).
+    // The knees set the edges and let them go at once; the hips and the
+    // trunk are heavier and take a third of a second to go over and to
+    // come back, so letting go of the brake, or a dab of it, does not
+    // throw the body about.
+    const edged=board?0:k.bite*Math.tanh(1.4*skew),lay=board?0:this.follow('brace',edged,8,true)
+    // With the chest turned to the way down, across the skis, there is no
+    // bowing forward over them: the back comes up as the skis go across,
+    // at the same unhurried rate.
+    const squared=board?0:this.follow('square',hockey,8,true)
+    // A grab let go at the landing (physics.js drops r.grab there) leaves
+    // the hand and the bow of the back to come away over a few frames.
+    const held=board?grab:max(grab,this.follow('grab',grab,16,true))
     // Between two turns, as one edge lets go and before the next has bitten,
     // a skier stands up a little; through the turn they sink again.
     // `shift` is the edges on their way over ahead of the weight: + for
@@ -634,14 +649,27 @@ export class Rider {
     const shift=board||k.rail?0:clamp(2*(edge-lean),-1,1)
     const rise=clamp(1.3*abs(shift))*(1-min(1,abs(lean)))
     // The pole plant that starts a turn is made with the hand on the
-    // inside of the turn to come (+ the right hand): the basket swings
-    // forward as the old edges let go, touches as the hips cross the
-    // skis, and trails again once the weight is on the new edges. Not in
-    // a tuck, a stop, a plough, the air, riding switch or at a crawl.
-    const plantGo=board?0:Math.sign(shift)*smooth(.1,.4,abs(shift))*(1-smooth(-.25,0,Math.sign(shift)*lean))
-      *(1-tuck)*(1-air)*(1-brake)*(1-plough)*(1-rev)*clamp(3*speed)
-    // (It swings in over a fifth of a second and is let go a little quicker.)
-    const planting=board?0:this.follow('plant',plantGo,abs(plantGo)<abs(this.springs.plant?.x||0)?20:14,true)
+    // inside of the turn to come (+ the right hand). `plantGo` is the wish
+    // for one: the old edges letting go and the weight not yet across.
+    // Not in a tuck, a stop, a plough, the air, a fall, riding switch or
+    // at a crawl.
+    const free=(1-tuck)*(1-air)*(1-stop)*(1-plough)*(1-rev)*(1-fallen)
+    const plantGo=board?0:Math.sign(shift)*smooth(.1,.4,abs(shift))*(1-smooth(-.25,0,Math.sign(shift)*lean))*free*clamp(3*speed)
+    // The plant itself is one swing on its own clock (this.swing: t
+    // seconds into it, s the hand), begun when the wish for it is clear
+    // and not begun again until that wish has gone or changed sides: the
+    // basket comes forward in a fifth of a second, touches as the hips
+    // cross the skis, and is taken away again. No more of it than a
+    // thirtieth of a second goes by in one frame, so another rider's
+    // figure, posed at uneven times, does not throw its pole about.
+    const sw=this.swing??={t:-1,s:0,ready:true}
+    if(board||!this.dt&&!this.stalled){sw.t=-1;sw.ready=true}
+    else if(sw.t>=0){sw.t+=min(this.dt,.034);if(sw.t>=.46)sw.t=-1}
+    else if(sw.ready&&abs(plantGo)>.22){sw.t=0;sw.s=Math.sign(plantGo);sw.ready=false}
+    else if(abs(plantGo)<.12||plantGo*sw.s<0)sw.ready=true
+    // `fore` 0..1 is how far the pole has come round to the front, and
+    // `touch` the moment its tip is in the snow.
+    const fore=sw.t<0?0:free*smooth(0,.19,sw.t)*(1-smooth(.21,.46,sw.t)),touch=sw.t<0?0:free*smooth(.16,.19,sw.t)*(1-smooth(.21,.25,sw.t))
     // On skis a tall, ready stance, a little lower at speed and through a turn.
     const stance=board?.09*speed+.049*mass+.041*pressure:.02*speed+.02*mass+.012*pressure
     // Draw the knees up ahead of contact, then spot the landing.
@@ -653,9 +681,9 @@ export class Rider {
     // mogul, a landing, the stretch between two turns. A skier's knees and
     // ankles do that under hips and a back that keep their shape.
     const posture=stance+.052*anticipate+(board?.105:.22-.08*air)*tuck+.087*prepare+(board?.07:.03)*brake+(board?.07:.02)*hockey+.139*air+.026*stroke*plant
-      +.09*heel+.045*toe+.15*grab+.05*wobble
+      +.09*heel+.045*toe+.15*held+.05*wobble
     const soak=.113*(r?.bump||0)+.19*land+.051*load+.05*wobble*shake-.03*rise
-    const deepest=(board?.309:.389)+.14*grab+.05*heel
+    const deepest=(board?.309:.389)+.14*held+.05*heel
     const crouch=clamp(posture+soak,-.014,deepest)
     const upright=board?max(.643+.091*abs(edge)+.03*toe-.21*grab,.93-crouch+bounce):.982-crouch+bounce
     const pelvisY=mix(upright,board?.42:.37,fallen)
@@ -711,7 +739,7 @@ export class Rider {
     // or a bend in the trail leaves nothing twisted. Where the twist is
     // not used at all the line keeps up with the skis. On a clock that
     // has not moved (another rider between two packets) it is kept.
-    const loose=board||!riding?0:clamp(2.5*speed)*(1-tuck)*(1-brake)*(1-air)*(1-rev)
+    const loose=board||!riding?0:clamp(2.5*speed)*(1-tuck)*(1-stop)*(1-air)*(1-rev)*(1-fallen)
     const straight=(1-smooth(.05,.3,abs(lean)))*(1-smooth(.03,.15,abs(edge-lean)))
     const line=this.follow('line',k.travel,mix(12,mix(1.8,6,straight),loose),true)
     const twist=clamp(.85*(line-k.travel),-.42,.42)*loose*(1-.5*plough)
@@ -729,7 +757,7 @@ export class Rider {
       // r.lean, a moment behind r.edge): the knees roll the skis onto
       // their new edges and the hips come across after them, never
       // further behind than a thigh will angle in its socket.
-      const late=.55*(lean*(1+.36*lean*lean)-edge*deep)*(1-air)*(1-(k.rail||0))
+      const late=.55*((lean*(1+.36*lean*lean)-edge*deep)*(1-.8*hockey)+lay-edged)*(1-air)*(1-(k.rail||0))
       const tilt=roll+.45*Math.tanh(late/.45),incline=.86*tilt+.32*lean*(k.rail||0)
       // `tall` is the hip joints above the ankles, measured up the leg, as
       // the posture sets it. The ankle is flexed into the tongue of the
@@ -756,7 +784,7 @@ export class Rider {
       // inside hip joint drops, so the inside leg is the shorter one and
       // the outside leg stays long and carries the weight.
       // In a skidded stop the whole body leans back up the hill.
-      const level=-.09*lean-.28*hockey*Math.sign(skew)+.027*quiet+.07*wobble*sway
+      const level=-.09*lean-.3*lay+.027*quiet+.07*wobble*sway
       const drop=-.098*sin(.42*roll)
       if(fallen){hips.lerp(t5,fallen);sideBend=mix(level,sideBend,fallen);hipLift=mix(drop,hipLift,fallen)}
       else{sideBend=level;hipLift=drop}
@@ -769,10 +797,11 @@ export class Rider {
     if(down)hips.lerp(t5.fromArray(fall.hip),down)
     if(tow){hips.y-=.05;hips.z+=.06}
     // In a stop the hips open to the way down, the uphill one leading as its boot does.
-    const stanceYaw=mix(board?-1.37+.082*lean:lean*.2+transfer*.045+skew*(.35*brake-.5*(1-brake))-.4*twist,0,sit)
+    const stanceYaw=mix(board?-1.37+.082*lean:lean*mix(.2,.238,fallen)+transfer*.045+skew*(.35*stop-.5*(1-stop))-.4*twist,0,sit)
     const pelvisRight=hipLine.set(1,0,0).applyQuaternion(axisY(stanceYaw))
     // How firmly the boots hold the knees in line (solveKnee): on the snow.
-    const planted=board?0:(1-air)*(1-grab)*(1-sit)*(1-down)*(1-fallen)
+    // (On a rail the boots are side by side on it and the knees stand a little apart, as they did.)
+    const planted=board?0:(1-air)*(1-grab)*(1-sit)*(1-down)*(1-fallen)*(1-(k.rail||0))
 
     // Solve both legs against the same pelvis. Neither may be asked to
     // reach further than a leg is long.
@@ -839,8 +868,8 @@ export class Rider {
       // Stood still there is nothing to balance against and a skier can
       // sit back on the cuffs of the boots: the back is as upright as it
       // was (a crouch beside a child, a rest on the poles).
-      const poise=Math.asin(clamp((.045+.775*(max(seat,sat)+.06*wobble-.049*stroke*plant)-.165*.428*sin(flexed))/.221,.1,.92))*(1-.25*air)*(1-.75*hockey)
-      pitch=mix(mix(pitch,poise+.05*speed+.66*tuck+.03*land+.115*prepare+.088*stroke*plant+.36*grab+wobble*(.11*shake-.17),max(moving,hockey)),pitch,fallen)
+      const poise=Math.asin(clamp((.045+.775*(max(seat,sat)+.06*wobble-.049*stroke*plant)-.165*.428*sin(flexed))/.221,.1,.92))*(1-.25*air)*(1-.75*squared)
+      pitch=mix(mix(pitch,poise+.05*speed+.66*tuck+.03*land+.115*prepare+.088*stroke*plant+.36*held+wobble*(.11*shake-.17),max(moving,hockey)),pitch,fallen)
     }
     const bodyPitch=mix(pitch,.04,sit)-(tow?.12:0)
     // Rotate around the fall line as well as the athlete's local waist.
@@ -849,7 +878,9 @@ export class Rider {
     this.body.quaternion.setFromAxisAngle(axisZ,sideBend*(1-sit))
       .multiply(axisY(torsoAngle,bodyPitch))
     if(down)this.body.quaternion.slerp(fallBody.setFromAxisAngle(axisZ,fall.torso[1]).multiply(axisY(fall.torso[2],fall.torso[0])),down)
-    const watch=riding?-(r.gaze||0)-.18*transfer+.49*skew-.058*edge*(1-tuck):tow?.1*sin(time*.41):.55+.15*sin(time*.69)
+    // In a stop the chest is already most of the way back round to the
+    // way down; the eyes go the rest and no further.
+    const watch=riding?-(r.gaze||0)-.18*transfer+(board?.49:mix(.49,.14,stop))*skew-.058*edge*(1-tuck):tow?.1*sin(time*.41):.55+.15*sin(time*.69)
     // The eyes stay where they were looking while the chest turns under them.
     const aim=board?(reversed<0?-1.18:.95)+watch*.57-.17*lean:mix(watch-.043*lean+.035*transfer+twist,1.04,rev)
     // The head stays level to look down the hill, and drops to spot a landing.
@@ -872,25 +903,27 @@ export class Rider {
       const shoulder=part.shoulder.set(.19*s,.443,.011).applyQuaternion(this.body.quaternion).add(hips)
       const leading=board?-s*reversed:s*edge
       const follow=sin(elapsed*3.09+s*.7)*.019+sin(time*1.73+s*2.1)*.012
-      // This hand's share of the pole plant: 0 carried, 1 the basket set
-      // in the snow. `swung` is how far the pole has come round to it.
-      const plantSide=board?clamp(.82*abs(transfer)-s*transfer):max(0,s*planting),swung=min(1,plantSide/.55)
+      // This hand's share of the pole plant: `swung` 0 carried, 1 the pole
+      // round to the front; `stab` its tip in the snow.
+      const mine=!board&&s===sw.s,swung=mine?fore:0,stab=mine?touch:0
       // Hands forward and apart, level with each other, where a tray
       // would be carried: a little wider as the edge comes on.
       const armWidth=board?
          .321+.114*mass+.122*air+.061*brake-.062*tuck+.058*leading*edge:
-         .1+.05*mass+.24*air+.05*brake+.06*hockey+.005*quiet-.3*swung*(1-swung)
+         .1+.05*mass+.24*air+.05*brake+.06*hockey+.005*quiet-.04*swung-.3*swung*(1-swung)
       const forward=board?
          .096-.08*leading+.104*edge+.09*airborneTurn*s+.084*tuck:
-         .33-.06*swung-.036*brake+s*.03*edge-.29*stroke*plant
+         .33-.1*swung-.036*brake+s*.03*edge-.29*stroke*plant
       const palm=glove.position.copy(shoulder).addScaledVector(torsoRight,s*(armWidth+follow)-edge*.024)
         .addScaledVector(torsoFront,forward+follow)
       const drop=board?
         -.374+.111*speed+.205*air+.052*brake-.19*lean*s+.096*airborneTurn*s+.057*leading:
-        mix(-.44,-.3,moving)+.04*speed+.209*air-.02*edge*s+.026*land+.101*stroke*(1-abs(plant))+.03*swung+.4*swung*(1-swung)
+        mix(-.44,-.3,moving)+.04*speed+.209*air-.02*edge*s+.026*land+.101*stroke*(1-abs(plant))+.03*swung+.44*swung*(1-swung)
       palm.y+=s*transfer*(board?.067:.027)*(1-tuck)*(1-air)+drop+.018*breathe+.023*quiet*s
-      // A ski tuck: fists together under the chin, elbows ahead of the knees.
-      if(!board&&tuck)palm.lerp(t4.set(-.105*s,-.09,-.47).add(shoulder),tuck)
+      // A ski tuck: fists together under the chin, elbows ahead of the
+      // knees. Held still (a cut scene's seat on a bench) the hands are
+      // where they always were, up and apart in front of the shoulders.
+      if(!board&&tuck)palm.lerp(t4.set(mix(.11,-.105,moving)*s,mix(.03,-.09,moving),mix(-.36,-.47,moving)).add(shoulder),tuck)
       // During a low carve the trailing hand approaches the snow without
       // dragging the shoulder below the hips. Pull both hands in for a spin.
       if(board){
@@ -918,7 +951,7 @@ export class Rider {
         palm.x+=fallSide*.22*fallen
         palm.y=mix(palm.y,uphillHand?.09:hips.y+.5,fallen)
       }
-      if(grab){
+      if(held){
         let hold=null
         if(board){
           // Indy: back hand, toe edge. Mute: front hand, toe edge. Melon:
@@ -933,11 +966,11 @@ export class Rider {
           if(grabKind===2&&s<0)hold=t4.set(-.07,.085,.14).applyQuaternion(right.quaternion).add(right.position)
           if(grabKind===3&&s>0)hold=t4.set(0,.05,.56).applyQuaternion(right.quaternion).add(right.position)
         }
-        if(hold)palm.lerp(hold,grab)
+        if(hold)palm.lerp(hold,held)
         else{
           // The free arm goes out and up for balance and for style.
-          palm.addScaledVector(torsoRight,s*.16*grab)
-          palm.y+=.2*grab
+          palm.addScaledVector(torsoRight,s*.16*held)
+          palm.y+=.2*held
         }
       }
       // Sat on a chair, the hands rest on the thighs.
@@ -946,7 +979,7 @@ export class Rider {
       palm.y=max(.072,palm.y)
       const delta=t4.copy(palm).sub(shoulder)
       // Short of full reach unless the hand is on a grab or on the snow, so the elbow always shows.
-      palm.copy(shoulder).add(delta.setLength(clamp(delta.length(),.22,mix(.6,.631,max(grab,fallen)))))
+      palm.copy(shoulder).add(delta.setLength(clamp(delta.length(),.22,mix(.6,.631,max(held,fallen)))))
       // Elbows bend out and down; in a tuck they come in ahead of the knees.
       const elbowPole=t4.copy(torsoRight).multiplyScalar(s*(.40-.22*tuck)).addScaledVector(torsoFront,-1+.6*tuck)
       elbowPole.y-=.51+.6*tuck-1.6*down
@@ -963,15 +996,20 @@ export class Rider {
         const contact=.79*stroke*clamp(plant+.32)
         // Tucked, the poles lie back along the ribs under the arms.
         const carried=mix(min(1.62,trail+clear*(1-contact)+.29*stroke*max(0,-plant)),1.47,tuck*(1-air))
-        // A plant is a flick of the wrist: the basket comes round the
-        // outside of the hand, off the snow, to point ahead and a little
-        // out, and is set down beside the front of the ski. The pole is
-        // longer than the hand is high, so it never passes under the hand.
-        // The basket skims round a hand's width off the snow and is
-        // stabbed in at the end of the swing.
-        const basket=mix(palm.y+.018-1.2*cos(carried),.03,min(1,swung/.85))-.06*smooth(.85,1,swung)
-        const poleAng=swung?Math.acos(clamp((palm.y+.018-basket)/1.2,.05,.997)):carried
-        pole.rotation.set(-mix(poleAng,.5,sit),s*mix(mix(.268+.13*brake+.3*smooth(.5,1,s*edge),.3,tuck),PI-.85,swung)+.119*edge*(1-swung)+PI*rev,0,'YXZ')
+        // A plant is a flick of the wrist: the tip comes round the
+        // outside of the hand to point ahead and a little out, and is set
+        // down beside the front of the ski. The pole is longer than the
+        // hand is high, so it cannot pass under the hand: the hand comes
+        // up and in a little and the tip skims round a few centimetres
+        // off the snow, the same way in and out, and only the end of the
+        // swing puts it in (to the basket, .095 up the shaft).
+        const tip=mix(palm.y+.018-1.2*cos(carried),.045,smooth(0,.45,swung))-.08*stab
+        const poleAng=swung?Math.acos(clamp((palm.y+.018-tip)/1.2,.05,.997)):carried
+        // Carried, the baskets trail a little out from the heels. The
+        // one on the inside of a turn swings wider, clear of that thigh
+        // (not in a fall, where k.edge is only the side fallen to).
+        const trailed=mix(.268+.13*brake+.3*smooth(.12,.7,s*edge)*(1-fallen),.3,tuck)
+        pole.rotation.set(-mix(poleAng,.5,sit),s*mix(trailed,PI-.4,swung)+.119*edge*(1-swung)+PI*rev,0,'YXZ')
         grip.set(0,1,0).applyQuaternion(pole.quaternion)
       }
       const wrist=t1.copy(elbow).sub(palm).normalize(),across=t2.crossVectors(wrist,grip).normalize()

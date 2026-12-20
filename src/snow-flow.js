@@ -48,13 +48,17 @@ export function edgeOrigin(r,side,along,out={},beyond=0){
   const board=r.board,gear=board?deck:ski,stance=board?null:r.stance,skid=r.skid||0
   const axis=r.yaw+skid,ca=cos(axis),sa=sin(axis),foot=side>0?1:0
   const brake=r.brake||0,lean=r.lean||0
-  const gap=board?0:stance?stance.spread:.186+.022*smooth(0,17,r.speed||0)+.135*brake-.021*(r.tuck||0)+.021*abs(lean)
+  // With no drawn model to ask, a stance by the state alone: wider only
+  // in a wedge, not in a skidded stop (stance.js feet(), which draws the
+  // skis about .05 closer than this).
+  const open=max(brake*(1-clamp(abs(skid)*1.5)),r.wedge||0)
+  const gap=board?0:stance?stance.spread:.186+.022*smooth(0,17,r.speed||0)+.135*open-.021*(r.tuck||0)+.021*abs(lean)
   // A child's figure is drawn smaller (world.riderScale), and so are its skis.
   const size=r.scale||1
-  const lead=board?0:(stance?stance.lead[foot]:size*side*(.109*lean-.022))+size*(r.switch?-gear.mount:gear.mount)
+  const lead=board?0:(stance?stance.lead[foot]:size*side*(.085*lean+.05*skid*brake))+size*(r.switch?-gear.mount:gear.mount)
   const tail=(along*gear.reach*size-lead)*cos(r.pitch||0)
   // A ski that is toed in for a wedge swings its tail out.
-  const splay=board?0:stance?sin(stance.toe[foot])*tail:side*.18*brake*(1-clamp(abs(skid)*1.5))*tail
+  const splay=board?0:stance?sin(stance.toe[foot])*tail:side*.18*max(open,1.6*(r.wedge||0))*tail
   const offset=side*((stance?gap:gap*size)+gear.waist*size+beyond)+splay
   out.x=r.x+ca*offset-sa*tail
   out.z=-r.d+sa*offset+ca*tail
