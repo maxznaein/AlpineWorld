@@ -50,6 +50,7 @@ export function read(r,k={},board=r?.board){
   k.stride=fall?fall.stride:0
   k.stomp=fall?fall.stomp:0
   k.stompSide=fall?fall.stompSide:0
+  k.heel=fall?fall.heel:0
   k.edge=mix((r?.edge||0)*k.reversed,k.fallSide,k.fallen)
   k.lean=mix((r?.lean??r?.edge??0)*k.reversed,k.fallSide,k.fallen)
   // Inclination grows faster than the edge signal near the limit.
@@ -164,8 +165,9 @@ export function feet(k,f={base:[foot(),foot()],board:foot()}){
       p.x=mix(p.x,s*.13,k.walk);p.y+=.08*lift*k.walk;p.z+=-.2*sin(phase)*k.walk;p.rx+=.2*lift*k.walk
       p.rz*=1-k.walk
     }
-    // Stepping into a ski: the boot comes up and stamps down into the binding.
-    if(k.stomp&&s===k.stompSide){p.y+=.12*k.stomp;p.rx+=.15*k.stomp}
+    // Stepping into a ski: the boot comes up, goes in toe first with the
+    // heel still up (k.heel), and stamps down into the binding.
+    if((k.stomp||k.heel)&&s===k.stompSide){p.y+=.12*k.stomp+.05*k.heel;p.rx+=.15*k.stomp-.32*k.heel}
     if(sit){
       // On a chair the skis hang from the knees, tips dropping a little.
       p.x=mix(p.x,s*.15,sit);p.y=mix(p.y,.03,sit);p.z=mix(p.z,-.4,sit)

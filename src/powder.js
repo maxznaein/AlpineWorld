@@ -101,8 +101,36 @@ export class Tracks{
       this.old.geometry.setDrawRange(0,this.written)
     }
   }
+  // A loose ski (crash.js) sliding on its brake arms scores the snow: a
+  // strip of the kept ribbon from where it was to where it is, as wide as
+  // the ski lies across its slide. `g` is r.crash.gear[i], or nothing.
+  groove(g,i){
+    const m=(this.cuts??=[{on:false,x:0,d:0,y:0,w:0,nx:0,nd:0,len:0},{on:false,x:0,d:0,y:0,w:0,nx:0,nd:0,len:0}])[i]
+    if(!g||g.on||g.held||g.h>0){m.on=false;return}
+    const dx=g.x-m.x,dd=g.d-m.d,far=Math.hypot(dx,dd)
+    if(m.on&&far<.25)return
+    const w=.07+.4*abs(sin(g.yaw-Math.atan2(dx,dd))),nx=far>0?dd/far:1,nd=far>0?-dx/far:0,y=this.course.heightAt(g.x,g.d)+.016
+    if(m.on&&g.cut&&far<3){
+      const a=this.oldPos,u=this.oldUV,v0=m.len*.82,v1=(m.len+far)*.82
+      // Two triangles: the old edge and the new one, left to right.
+      for(let j=0;j<6;j++){
+        const here=j===2||j===3||j===5,k=j===1||j===4||j===5?1:-1
+        if(here)a.setXYZ(this.oi,g.x+nx*w*k,y,-(g.d+nd*w*k))
+        else a.setXYZ(this.oi,m.x+m.nx*m.w*k,m.y,-(m.d+m.nd*m.w*k))
+        u.setXY(this.oi,k>0?1:0,here?v1:v0)
+        this.oi=(this.oi+1)%a.count
+      }
+      this.written=min(a.count,this.written+6)
+      a.needsUpdate=u.needsUpdate=true
+      this.old.geometry.setDrawRange(0,this.written)
+      m.len+=far
+    }else m.len=0
+    m.on=true;m.x=g.x;m.d=g.d;m.y=y;m.w=w
+    if(far>0){m.nx=nx;m.nd=nd}
+  }
   reset(){
     this.keep(Infinity)
+    if(this.cuts)for(const m of this.cuts)m.on=false
     this.queue.length=0;this.mark=-9
     this.last=null;this.head=0;this.i=0;this.pos.array.fill(0);this.pos.needsUpdate=true
   }
@@ -435,7 +463,12 @@ export class SnowFX{
     const flow=this.detail>0
     this.spray.mesh.visible=ride&&!flow
     this.tracks.mesh.visible=ride
-    if(ride)this.tracks.update(r)
+    if(ride){
+      this.tracks.update(r)
+      // Skis that came off in a fall cut their own grooves as they slide.
+      const gear=r.crash?.gear
+      for(let i=0;i<2;i++)this.tracks.groove(gear?.[i],i)
+    }
     if(flow){
       if(ride&&enabled)this.fly(dt,cam,r,high,focal,this.capFor(height),windX,windZ)
       else if(this.flying)this.clearAir()
