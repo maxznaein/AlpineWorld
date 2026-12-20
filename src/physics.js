@@ -124,9 +124,12 @@ export function tick(r,c,u,dt,assist=true,emit=()=>{},o=null){
   r.crust=damp(r.crust,snow?snow.crust:0,12,dt)
   // At speed a rider pivots across the fall line to shed velocity. A
   // slower skier can brake with a wedge and the board uses its uphill edge.
-  if(brake&&r.brake<.05)r.skidSide=board?(r.switch?-1:1):(Math.sign(r.turn)||Math.sign(r.edge)||1)
+  // A skier's stop is as far across as the speed it began at (r.stopFrom)
+  // and stays there until it is over: the skis do not come back round
+  // into a wedge as the speed runs out.
+  if(brake&&r.brake<.05){r.skidSide=board?(r.switch?-1:1):(Math.sign(r.turn)||Math.sign(r.edge)||1);r.stopFrom=speed}
   r.brake=damp(r.brake,brake?1:0,8,dt)
-  const check=board?1.10:.91*smooth(5,15,speed)
+  const check=board?1.10:1.2*smooth(5,13,brake?max(speed,r.stopFrom||0):speed)
   // When the edges let go the tails step out, so the skis point further
   // into the turn than the rider is travelling. On the hip they go sideways.
   // A beginner holds a plough the whole way, or opens one to start each

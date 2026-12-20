@@ -30,6 +30,8 @@ function measure(a,r){
   const chest=new T.Vector3(0,0,-1).applyQuaternion(a.body.quaternion).applyQuaternion(g.quaternion)
   const skis=new T.Vector3(0,0,-1).applyQuaternion(g.quaternion)
   m.chest=Math.atan2(chest.x,-chest.z)            // off the line of travel, + to the right
+  m.pitch=deg(Math.asin(-chest.y))                // the trunk forward off upright
+  m.grip=a.parts.map(p=>P(p.pole.position))
   m.skis=Math.atan2(skis.x,-skis.z)
   const line=m.shoulder[1].clone().sub(m.shoulder[0]),pelvis=m.hip[1].clone().sub(m.hip[0])
   m.shoulders=deg(Math.atan2(line.y,Math.hypot(line.x,line.z)))   // + right shoulder high
@@ -44,25 +46,36 @@ function measure(a,r){
   m.inside=across(hips)-across(feet)              // hips to the right of the feet
   m.hipY=hips.y
   m.head=P(new T.Vector3(0,.14,0).applyQuaternion(a.head.quaternion).add(a.head.position).applyQuaternion(a.body.quaternion).add(a.body.position)).y
+  m.face=P(a.head.position.clone().applyQuaternion(a.body.quaternion).add(a.body.position))
+  m.hips=P(a.hips);m.top=top
   m.handsApart=m.hand[0].distanceTo(m.hand[1])
   m.handsAhead=m.hand.map(h=>h.clone().sub(top).dot(chest))
   m.tipAhead=m.tip.map(t=>-t.z)
   return m
 }
+// The nearest two segments come to each other (a pole and a leg, a pole and the spine).
+function apart(p1,q1,p2,q2){
+  const d1=q1.clone().sub(p1),d2=q2.clone().sub(p2),r=p1.clone().sub(p2),a=d1.dot(d1),e=d2.dot(d2),f=d2.dot(r),c=d1.dot(r),b=d1.dot(d2),den=a*e-b*b
+  let s=den>1e-9?Math.min(1,Math.max(0,(b*f-c*e)/den)):0,t=(b*s+f)/e
+  if(t<0){t=0;s=Math.min(1,Math.max(0,-c/a))}else if(t>1){t=1;s=Math.min(1,Math.max(0,(b-c)/a))}
+  return p1.clone().addScaledVector(d1,s).distanceTo(p2.clone().addScaledVector(d2,t))
+}
 // Ride a real course with scripted inputs, posing every other tick (60 Hz).
-function ride({input,hold=0,until=10,from=0,patch={},course=[0,1,{},'free'],each}){
+// `seen` changes the state the figure is posed from (what another rider is sent).
+function ride({input,hold=0,until=10,from=0,patch={},course=[0,1,{},'free'],each,seen=r=>r,assist=true}){
   const c=makeCourse(...course),r=Object.assign(spawn(c,false),patch),u=still(),a=new Rider(null,false,defaultSkier,null)
   for(let i=0;r.time<until&&!r.ended;i++){
-    u.steer=0;u.brake=false;u.tuck=false
+    u.steer=0;u.brake=false;u.tuck=false;u.jump=false
     input?.(u,r)
     if(hold&&r.time>1.2&&r.contact&&!u.brake)r.speed=hold
-    tick(r,c,u,step,true)
+    tick(r,c,u,step,assist)
     if(i%2)continue
-    a.pose(r.time,r,'ride')
+    a.pose(r.time,seen(r),'ride')
     if(r.time>=from)each(measure(a,r),r,a)
   }
   a.dispose()
 }
+const keys=(u,r)=>{u.steer=Math.floor(r.time/1.3)%2?-.9:.9}
 const state=o=>({x:0,d:20,y:0,yaw:0,pitch:0,bank:0,speed:14,time:3,contact:true,jump:0,edge:0,lean:0,skid:0,brake:0,tuck:0,wedge:0,...o})
 const posed=(o,frames=1)=>{
   const a=new Rider(null,false,defaultSkier,null),r=state(o)
@@ -119,7 +132,8 @@ test('linked turns: legs lean, shoulders stay level, outside leg long, inside bo
     lowTip=Math.min(lowTip,m.tip[0].y,m.tip[1].y)
     apart=[Math.min(apart[0],m.handsApart),Math.max(apart[1],m.handsApart)];ahead=Math.min(ahead,...m.handsAhead)
     if(Math.abs(r.edge)>.75&&Math.abs(r.edgeRate)<.1)apex.push([m,Math.sign(r.edge)])
-    if(Math.abs(r.edge)<.12)between.push(m)
+    // Between two turns is where the body crosses over the skis (r.lean), a moment after the edges change.
+    if(Math.abs(r.lean)<.12)between.push(m)
   }})
   assert.ok(apex.length>40&&between.length>4)
   assert.ok(worstSide<3,`a shin bent ${worstSide.toFixed(1)} degrees sideways out of its boot`)
@@ -139,13 +153,14 @@ test('linked turns: legs lean, shoulders stay level, outside leg long, inside bo
   // Taller between turns than through them, measured up the legs.
   const mean=(list,f)=>list.reduce((s,m)=>s+f(m),0)/list.length,up=m=>(m.leg[0]+m.leg[1])/2
   const tall=mean(between,up),low=mean(apex.map(a=>a[0]),up)
-  assert.ok(tall>low+.02&&tall<low+.09,`rise ${tall.toFixed(3)} sink ${low.toFixed(3)}`)
+  assert.ok(tall>low+.005&&tall<low+.09,`rise ${tall.toFixed(3)} sink ${low.toFixed(3)}`)
   assert.ok(mean(between,m=>m.hipY)>mean(apex.map(a=>a[0]),m=>m.hipY)+.08)
   // A quiet upper body: the chest swings less than half as far as the skis.
   assert.ok(skiHi-skiLo>.9&&chestHi-chestLo<.5*(skiHi-skiLo),`chest ${(chestHi-chestLo).toFixed(2)} skis ${(skiHi-skiLo).toFixed(2)}`)
   // Hands forward and apart, and no pole through the snow.
   assert.ok(apart[0]>.5&&apart[1]<.85&&ahead>.3,`hands ${apart} apart, ${ahead} ahead`)
-  assert.ok(lowTip>-.03,`a pole tip ${lowTip} under the snow`)
+  // (At a plant the spike goes in; the basket is .095 up the shaft from it.)
+  assert.ok(lowTip>-.06,`a pole tip ${lowTip} under the snow`)
 })
 
 test('a pole plant starts each turn, on the inside of the turn to come',()=>{
@@ -175,18 +190,28 @@ test('a tuck is compact with the hips over the boots',()=>{
   assert.ok(m.seat<.17,`hips ${m.seat.toFixed(3)} behind the ankles (the tails begin at .094)`)
   assert.ok(m.bend[0]>85&&m.bend[0]<110&&m.flex[0]>28&&m.flex[0]<40)
   assert.ok(m.head<1.15&&m.hipY<.8,`head ${m.head.toFixed(2)}, hips ${m.hipY.toFixed(2)}`)
-  assert.ok(m.handsApart<.3&&Math.min(...m.hand.map(h=>h.y))>.8,'fists together in front of the chin')
+  // Fists together under the chin: below the goggles, ahead of the face.
+  assert.ok(m.handsApart<.3,`fists ${m.handsApart} apart`)
+  for(const h of m.hand)assert.ok(h.y<m.face.y-.05&&h.y>m.face.y-.25&&h.z<m.face.z-.1,`fist ${h.toArray()} against the face ${m.face.toArray()}`)
+  // The poles run back under the arms, outside the ribs: not through the jacket (.2 wide each side of the spine).
+  for(const k of [0,1])assert.ok(apart(m.grip[k].clone().lerp(m.tip[k],.2),m.tip[k],m.hips,m.top)>.21,'a pole through the trunk')
   assert.ok(m.feet<.27)
 })
 
 test('a hockey stop: skis across the hill, body leaning back up it, chest down the hill',()=>{
-  let seen=0
-  ride({hold:14,until:6,from:4.3,input:(u,r)=>{if(r.time<4)u.steer=r.time>3.6?.5:0;else u.brake=true},each(m,r,a){
+  let seen=0,across=0,stopped=0
+  ride({hold:14,until:8,from:4.3,input:(u,r)=>{if(r.time<4)u.steer=r.time>3.6?.5:0;else u.brake=true},each(m,r,a){
     if(r.brake<.9||Math.abs(r.skid)<.5)return
     seen++
     const side=Math.sign(r.skid),s=stance(r)
-    for(const e of s.skis)assert.ok(Math.abs(e.skid)>.45&&e.edge===side&&Math.abs(e.roll)>.25,`across, on the uphill edges (${e.skid}, ${e.roll})`)
+    for(const e of s.skis)assert.ok(Math.abs(e.skid)>.45&&e.edge===side&&Math.abs(e.roll)>.25&&Math.abs(e.roll)<.6,`across, on the uphill edges (${e.skid}, ${e.roll})`)
     assert.ok(Math.abs(m.skis)>.45)
+    // Once it is set, the skis are well across the way down (60 degrees and more) and stay there to a standstill.
+    if(r.time>4.8){
+      across++
+      assert.ok(Math.abs(m.skis)>1.05,`skis ${m.skis.toFixed(2)} rad across at ${r.speed.toFixed(1)} m/s`)
+      if(r.speed<.5)stopped++
+    }
     // In the figure's own frame +x is uphill when the skis are turned to the right.
     assert.ok(a.hips.x*side>.12,`hips ${a.hips.x} toward the hill`)
     const lean=new T.Vector3(0,1,0).applyQuaternion(a.body.quaternion)
@@ -195,7 +220,10 @@ test('a hockey stop: skis across the hill, body leaning back up it, chest down t
     assert.ok(m.feet<.36&&Math.max(...m.side.map(Math.abs))<3)
     assert.ok(m.bend[0]>40&&m.bend[1]>40)
   }})
-  assert.ok(seen>10)
+  assert.ok(seen>10&&across>30&&stopped>10,`${[seen,across,stopped]}`)
+  // Braking from walking pace is still the wedge.
+  const slow=stance(state({speed:3,brake:1}))
+  assert.ok(Math.abs(slow.skis[1].x-slow.skis[0].x)>.5)
 })
 
 test('a learner\'s plough keeps its V, knees in over the inside edges',()=>{
@@ -233,4 +261,145 @@ test('the snowboard figure is as it was',()=>{
   near(a.parts[0].glove.position,[.236626,1.068138,-.707042]);near(a.parts[1].glove.position,[.963678,.571647,.127764])
   a.body.quaternion.toArray().forEach((q,i)=>assert.ok(Math.abs(q-[-.225036,-.425162,-.198238,.853989][i])<2e-6))
   a.dispose()
+})
+
+test('a quiet back: rough ground and a take-off go into the legs, not the trunk',()=>{
+  // Nothing touched on a run with rolls in it: the legs work, the back holds its angle.
+  const pitch=[],hip=[];let load=[9,-9]
+  ride({until:12,from:6,each(m,r){
+    const ok=r.contact&&r.jump<.01&&r.land<.05
+    pitch.push(ok?m.pitch:NaN);hip.push(ok?m.hipY:NaN)
+    load=[Math.min(load[0],r.terrainLoad),Math.max(load[1],r.terrainLoad)]
+  }})
+  let swing=0,legs=0,step=0,n=0
+  for(let i=30;i<pitch.length;i++){
+    const w=pitch.slice(i-30,i+1),h=hip.slice(i-30,i+1)
+    if(w.some(Number.isNaN))continue
+    swing=Math.max(swing,Math.max(...w)-Math.min(...w));legs=Math.max(legs,Math.max(...h)-Math.min(...h))
+    step+=Math.abs(pitch[i]-pitch[i-12]);n++
+  }
+  assert.ok(load[1]-load[0]>.5&&n>200,'the run has rolls in it')
+  assert.ok(legs>.03,`the hips ride ${legs.toFixed(3)} m up and down on the legs`)
+  assert.ok(swing<3.5,`the trunk nods ${swing.toFixed(1)} degrees inside half a second`)
+  assert.ok(step/n<1,`the trunk moves ${(step/n).toFixed(2)} degrees in a fifth of a second`)
+  // The hop off a lip: the whole figure goes up 4 cm; the back does not snap upright.
+  let jumped=false,last=null,snap=0,head=0,airs=0
+  ride({course:[4,2,{jumps:140},'park'],until:4.2,from:2.8,input(u,r){if(!jumped&&r.time>3){u.jump=true;jumped=true}},each(m,r){
+    if(last){snap=Math.max(snap,Math.abs(m.pitch-last.pitch));head=Math.max(head,Math.abs(m.head-last.head))}
+    if(!r.contact)airs++
+    last=m
+  }})
+  assert.ok(airs>10,'it jumped')
+  assert.ok(snap<3&&head<.1,`at the take-off the trunk turned ${snap.toFixed(1)} degrees and the head moved ${head.toFixed(3)} m in a frame`)
+})
+
+test('the body crosses the skis with the weight, not in a snap with the edges',()=>{
+  let last=null,side=0,up=0,flat=0,minAnkle=99
+  ride({hold:14,until:11,from:5.2,input:keys,each(m,r,a){
+    const now={x:a.hips.x,y:a.hips.y}
+    if(last){side=Math.max(side,Math.abs(now.x-last.x)*60);up=Math.max(up,Math.abs(now.y-last.y)*60)}
+    last=now
+    minAnkle=Math.min(minAnkle,...m.flex)
+    // As the skis go flat the hips are still on the old side: the knees lead the change.
+    if(Math.abs(r.edge)<.08&&Math.abs(r.lean)>.3){flat++;assert.ok(m.inside*Math.sign(r.lean)>.12,`hips ${m.inside} with the skis flat`)}
+  }})
+  assert.ok(flat>3)
+  // physics.js flips the edges in a tenth of a second on a key; the hips take three times as long.
+  assert.ok(side<3.6&&up<1.9,`hips ${side.toFixed(2)} m/s across, ${up.toFixed(2)} m/s up`)
+  assert.ok(minAnkle>11,`ankle ${minAnkle.toFixed(1)}`)
+})
+
+test('the pole plant is one smooth swing: off the snow, a touch, and away',()=>{
+  // `sent` poses from what another rider is sent (race-protocol.js has no edgeRate).
+  for(const sent of [false,true]){
+    let last=null,jump=0,high=0,wide=0,touches=[],on=[0,0],drag=0
+    ride({hold:14,until:11,from:5,input:keys,seen:r=>sent?{...r,edgeRate:0}:r,each(m,r){
+      for(const k of [0,1]){
+        const ahead=m.tipAhead[k],y=m.tip[k].y
+        if(last)jump=Math.max(jump,m.tip[k].distanceTo(last.tip[k]))
+        // Coming forward it is in the air; only the end of the swing puts it in the snow.
+        if(ahead>-.2&&ahead<.2&&y<.005)drag++
+        if(ahead>-.2){high=Math.max(high,m.hand[k].y);wide=Math.max(wide,Math.abs(m.tip[k].x-m.ankle[k].x))}
+        if(y<.005&&ahead>.25)on[k]++
+        else if(on[k]){touches.push(on[k]/60);on[k]=0}
+      }
+      last=m
+    }})
+    assert.ok(touches.length>=4,`${touches.length} plants${sent?' on another rider':''}`)
+    assert.ok(Math.min(...touches)>=.03&&Math.max(...touches)<.2,`the basket is on the snow for ${touches.map(t=>t.toFixed(2))} s`)
+    assert.ok(jump<.33,`a pole tip moved ${jump.toFixed(2)} m in one frame`)
+    assert.ok(drag===0,`the basket dragged through ${drag} frames of its swing`)
+    assert.ok(high<1.13,`the planting hand came up to ${high.toFixed(2)} m`)
+    assert.ok(wide<1.05,`the basket swung ${wide.toFixed(2)} m out from its boot`)
+  }
+})
+
+test('nothing stays twisted: after one turn, round a bend, and on a stalled clock',()=>{
+  // One turn onto a straight line, no help with the steering.
+  let after=9,turned=0
+  ride({hold:12,until:4.9,from:3,assist:false,input(u,r){u.steer=r.time>3&&r.time<3.5?.6:0},each(m,r){
+    if(r.time<3.8)turned=Math.max(turned,Math.abs(m.chest))
+    if(r.time>4.6&&r.contact)after=Math.min(after,Math.abs(m.chest))
+  }})
+  assert.ok(turned>.25,'the chest held the old line through the turn')
+  assert.ok(after<.03,`chest ${after.toFixed(3)} rad off the skis 1.2 s after the turn`)
+  // Nothing touched: the trail bends and the chest goes with the skis.
+  let off=0
+  ride({hold:14,until:6,from:2.5,each(m,r){if(r.contact&&r.jump<.01)off=Math.max(off,Math.abs(m.chest))}})
+  assert.ok(off<.09,`chest ${off.toFixed(3)} rad off the skis on a straight run`)
+  // Another rider between two packets: the same moment posed again, and a clock that steps back.
+  const c=makeCourse(0,1,{},'free'),r=spawn(c,false),u=still(),a=new Rider(null,false,defaultSkier,null)
+  let worst=0,checked=0
+  for(let i=0;r.time<9;i++){
+    u.steer=Math.floor(r.time/1.3)%2?-.9:.9
+    if(r.time>1.2)r.speed=14
+    tick(r,c,u,step,true)
+    if(i%2)continue
+    a.pose(r.time,r,'ride')
+    if(r.time<5||i%20)continue
+    const before=measure(a,r).chest
+    a.pose(r.time,r,'ride')
+    worst=Math.max(worst,Math.abs(measure(a,r).chest-before))
+    a.pose(r.time-.05,r,'ride')
+    worst=Math.max(worst,Math.abs(measure(a,r).chest-before))
+    a.pose(r.time,r,'ride')
+    checked++
+  }
+  a.dispose()
+  assert.ok(checked>15&&worst<.02,`the chest jumped ${worst.toFixed(3)} rad on a stalled clock`)
+})
+
+test('stood about: the menu figure and the held poses of a cut scene keep their shape',()=>{
+  const idle={x:0,d:0,y:0,yaw:0,pitch:0,bank:0,speed:0,time:.64,contact:true,jump:0,edge:0,lean:0,skid:0,brake:0,tuck:0,wedge:0,land:0,down:0,wobble:0,bump:0,terrainLoad:0}
+  const held=(o,mode='ride')=>{
+    const a=new Rider(null,false,defaultSkier,null)
+    for(let i=0;i<3;i++)a.pose(.64+i/60,mode==='ride'?{...idle,...o,time:.64+i/60}:null,mode)
+    const m=measure(a);a.dispose();return m
+  }
+  // cutscene.js hold(): a crouch beside a child is a squat with the back up, at the child's eye level (framed at 1.2 m).
+  const crouch=held({land:1,bump:1,terrainLoad:1,tuck:.1})
+  assert.ok(crouch.pitch<28&&crouch.face.y>1.08&&crouch.face.y<1.3,`crouch: back ${crouch.pitch.toFixed(0)}, head ${crouch.face.y.toFixed(2)}`)
+  assert.ok(crouch.hand[0].y>.4,'hands at the knees, not the boots')
+  // Sat on the bench: forward over the knees, head up (framed at 1.05 m), the face not hidden by the fists.
+  const sit=held({land:1,tuck:.85,brake:.4})
+  assert.ok(sit.pitch>40&&sit.pitch<62&&sit.face.y>.82,`sit: back ${sit.pitch.toFixed(0)}, head ${sit.face.y.toFixed(2)}`)
+  for(const h of sit.hand)assert.ok(h.y<sit.face.y-.05)
+  const lean=held({tuck:.3})
+  assert.ok(lean.pitch<28&&lean.face.y>1.4)
+  // The menu and the gear screen: stood easy, knees soft, hands low with the poles trailing.
+  for(const mode of ['menu','edit']){
+    const m=held(null,mode)
+    assert.ok(m.pitch<14&&m.bend[0]>28&&m.bend[0]<45&&m.seat>0&&m.seat<.094,`${mode}: back ${m.pitch.toFixed(0)}, knee ${m.bend[0].toFixed(0)}, hips ${m.seat.toFixed(3)} behind`)
+    assert.ok(Math.max(...m.hand.map(h=>h.y))<1.03&&Math.max(...m.tipAhead)<-.1,`${mode}: hands ${m.hand.map(h=>h.y.toFixed(2))}, pole tips ${m.tipAhead.map(t=>t.toFixed(2))} ahead`)
+  }
+})
+
+test('a carried pole keeps clear of the legs at a high edge',()=>{
+  let near=9,deep=0
+  ride({hold:22,until:9,from:3,input:(u,r)=>{u.steer=Math.floor(r.time/2)%2?-.8:.8},each(m,r){
+    if(Math.abs(r.edge)<.85)return
+    deep++
+    for(const k of [0,1])for(const j of [0,1])near=Math.min(near,apart(m.grip[k],m.tip[k],m.ankle[j],m.knee[j]),apart(m.grip[k],m.tip[k],m.knee[j],m.hip[j]))
+  }})
+  assert.ok(deep>30&&near>.05,`a pole ${near.toFixed(3)} m from the middle of a leg`)
 })

@@ -146,7 +146,7 @@ export function feet(k,f={base:[foot(),foot()],board:foot()}){
     // A plough rides the inside edges. A stop sets the uphill edges hard,
     // as far over as the legs lean into the hill; a skid in a turn only
     // flattens them.
-    const amount=-(.55*edge*deep+.082*lean-s*wedge*.22+skew*(.75*brake-.34*(1-brake))*(1-fallen))*(1-air)
+    const amount=-(.55*edge*deep+.082*lean-s*wedge*.22+(.55*Math.tanh(1.4*skew)*brake-.34*skew*(1-brake))*(1-fallen))*(1-air)
     // Feet about hip width: the hip joints are .196 apart, and a boot is
     // a little outside its own. Wider at speed, on a high edge (the inside
     // leg needs the room to fold) and in a wedge; closer in a tuck. A
