@@ -79,6 +79,9 @@ export function read(r,k={},board=r?.board){
   k.spin=(k.reversed<0?PI:0)+(r?.spin||0)-(r?.skid||0)
   // Turned across a rail for a slide (park.js), the whole figure comes round.
   k.spin+=r?.slide||0
+  // The direction of travel, as r.yaw: a skier's chest holds the line of
+  // the last second or so while the skis turn under it (rider.js).
+  k.travel=r?.yaw||0
   k.rail=0;k.railLean=0;k.railPress=0
   if(r?.grind)rail(k,r)
   return k
@@ -138,12 +141,17 @@ export function feet(k,f={base:[foot(),foot()],board:foot()}){
   for(const s of [-1,1]){
     const p=f.base[s>0?1:0]
     // The braking wedge, or a learner's plough held all the way down.
-    const wedge=max(brake*(1-clamp(abs(skew)*1.5)),1.6*plough)
-    // A plough rides the inside edges. A stop sets the uphill edges; a
-    // skid in a turn only flattens them.
-    const amount=-(.55*edge*deep+.082*lean-s*wedge*.22+skew*(.45*brake-.34*(1-brake))*(1-fallen))*(1-air)
-    // Stance opens with speed and in a wedge, closes in a tuck.
-    const spread=.186+.022*speed+.135*max(brake,plough)-.035*tuck+.043*air+.021*mass+.05*wobble
+    const open=max(brake*(1-clamp(abs(skew)*1.5)),plough)
+    const wedge=max(open,1.6*plough)
+    // A plough rides the inside edges. A stop sets the uphill edges hard,
+    // as far over as the legs lean into the hill; a skid in a turn only
+    // flattens them.
+    const amount=-(.55*edge*deep+.082*lean-s*wedge*.22+skew*(.75*brake-.34*(1-brake))*(1-fallen))*(1-air)
+    // Feet about hip width: the hip joints are .196 apart, and a boot is
+    // a little outside its own. Wider at speed, on a high edge (the inside
+    // leg needs the room to fold) and in a wedge; closer in a tuck. A
+    // skidded stop is not a wedge, so it stays narrow.
+    const spread=.128+.012*speed+.193*open-.02*tuck+.043*air+.03*mass+.05*wobble
     // Each grab has its own shape: a safety tucks both skis up level,
     // a mute crosses the tips, a japan folds one knee in behind, and
     // a tail grab drops the tips so the tail comes up to the hand.
@@ -157,7 +165,10 @@ export function feet(k,f={base:[foot(),foot()],board:foot()}){
     // On a rail the skis come together over it.
     p.x=s*(k.rail?.058:spread)-.1*fold
     p.y=.049*abs(sin(amount))+.031*air*(1+s)+.15*grab+.1*fold
-    p.z=s*(.022-.109*lean+.031*air+.056*stroke*plant)+.12*fold
+    // Level when running straight. In a turn the inside boot leads by up
+    // to half a boot, which is what lets that knee fold; in a skidded stop
+    // the uphill one does.
+    p.z=s*(-.085*lean-.05*skew*brake+.031*air+.056*stroke*plant)+.12*fold
     if(k.walk){
       // On foot after a fall: a step at a time, the lifted boot swinging through.
       const phase=k.stride+(s>0?PI:0),lift=max(0,cos(phase))
