@@ -9,15 +9,22 @@ import {makeCourse} from '../src/trails.js'
 import {spawn,tick,still,step,tumble} from '../src/physics.js'
 import {values,pose,skid} from '../src/crash.js'
 import {Rider,defaultSkier,defaultBoard} from '../src/rider.js'
+import {colliders,contact} from '../src/solids.js'
+import {propsOf} from '../src/scenery.js'
+import {solidsOf} from '../src/signage.js'
+import {shots} from '../src/audio-mix.js'
 
 const kmh=v=>v/3.6
 const blue=[0,5,400],red=[0,1,300]   // ordinary pitches: about 1 in 5 and 1 in 4
-// A rider set down at a spot on a run at a speed, and put down by `how`.
-function fall(how,{at=blue,board=false,side=1,quick=false}={}){
-  const [ci,cj,d0]=at,c=makeCourse(ci,cj,{},'free'),r=spawn(c,board),u=still(),events=[]
+// A rider set down at a spot on a run, settled on the snow at a speed (or
+// `air` s after being set down, still in the air), and put down by `how`.
+function fall(how,{at=blue,board=false,side=1,quick=false,mode='free',air=0,falls=0,solids=false}={}){
+  const [ci,cj,d0]=at,c=makeCourse(ci,cj,{},mode),r=spawn(c,board),u=still(),events=[]
+  if(solids)c.solids=colliders(c,propsOf(c),solidsOf(c))
   r.time=5;r.d=d0;r.x=c.center(d0);r.y=r.ground=c.heightAt(r.x,r.d);r.yaw=c.direction(d0);r.speed=how.speed
-  for(let i=0;i<12;i++)tick(r,c,u,step,true)
-  r.speed=how.speed;r.quickup=quick
+  if(air)for(let i=0;i<120*air;i++)tick(r,c,u,step,true)
+  else for(let i=0,on=0;i<1200&&on<60;i++){r.speed=how.speed;tick(r,c,u,step,true);on=r.contact?on+1:0}
+  r.speed=how.speed;r.quickup=quick;r.falls=falls
   const emit=(n,v)=>events.push([n,v,r.time])
   tumble(r,side,emit,how)
   const from={length:r.length,time:r.time}
@@ -56,6 +63,29 @@ test('a fall starts with a grab for balance on the feet, then goes down, slides 
     assert.ok(high<.75,`${kind}: still on the feet in the grab (${high.toFixed(2)})`)
     assert.ok(down>grabbed+.2&&down<1.2,`${kind}: on the snow ${down.toFixed(2)} s after it went wrong`)
   }
+})
+
+test('the fall is announced when it starts and again as the body goes down; the thump and the binding knock wait for the picture',()=>{
+  const {r,run,events,from}=fall({kind:'bank',speed:19})
+  assert.deepEqual(events.map(e=>e[0]),['fall','skioff'])
+  // At the start there is only the scrape of the edges letting go, and the knock is held back to the release.
+  const at=l=>Math.min(...l.map(s=>s.at(-1)))
+  assert.ok(shots('fall',r.crash.kind,r).every(s=>s[0]!=='thump'))
+  assert.ok(Math.abs(at(shots('skioff',null,r))-(r.crash.gear[0].at+.05))<1e-9)
+  run(1,null,phase('fall'))
+  const down=events.find(e=>e[0]==='down')
+  assert.ok(down&&down[1]==='forward')
+  assert.ok(Math.abs(down[2]-from.time-values.grab)<.02,'as the grab ends')
+  const thumps=shots('down',r.crash.kind,r).filter(s=>s[0]==='thump')
+  assert.equal(thumps.length,3)
+  // The first thump lands as the figure does.
+  const p={}
+  let landed=0
+  run(1,null,r=>landed>0,r=>{if(pose(r,p).on>=.99)landed=r.time-down[2]})
+  assert.ok(Math.abs(at(thumps)-landed)<.12,`thump ${at(thumps).toFixed(2)} s after, down ${landed.toFixed(2)} s after`)
+  // With no fall state (the medal pilot, a bare call) it all comes at once, as it always did.
+  assert.equal(at(shots('fall',null,null).filter(s=>s[0]==='thump')),0)
+  assert.equal(at(shots('fall',null,{classic:true}).filter(s=>s[0]==='thump')),0)
 })
 
 test('in the grab the arms go out wide and the figure is still upright',()=>{
@@ -161,11 +191,12 @@ test('the body slides and slows gradually: 8 to 15 m from 20 km/h, 30 to 60 m fr
   for(const at of [blue,red])for(const [how,name] of [[{kind:'ice'},'hip'],[{kind:'land'},'seat'],[{kind:'tree',dir:'front'},'front']])for(const [speed,lo,hi] of [[20,8,15],[40,30,60]]){
     const {r,run,from,c}=fall({...how,speed:kmh(speed)},{at})
     const grade=(c.heightAt(r.x,r.d-10)-c.heightAt(r.x,r.d+10))/20
-    let worst=0,back=r.speed,n=0,gain=0,top=r.speed
+    let worst=0,back=r.speed,n=0,gain=0,top=99
     run(40,null,phase('rest'),r=>{
       // Over any quarter second it never loses more than a braking skier would.
       if(++n%30===0){worst=Math.max(worst,(back-r.speed)/.25);back=r.speed}
-      gain=Math.max(gain,r.speed-top);top=Math.min(top,r.speed)
+      // (Through the grab the skis still run; it is the body on the snow that only slows.)
+      if(r.crash.phase!=='grab'){gain=Math.max(gain,r.speed-top);top=Math.min(top,r.speed)}
     })
     const m=r.length-from.length,s=r.time-from.time
     console.log(`${at[0]},${at[1]} 1 in ${(1/grade).toFixed(1)} ${name} ${speed} km/h: ${m.toFixed(1)} m in ${s.toFixed(1)} s, at most ${worst.toFixed(1)} m/s2`)
@@ -203,57 +234,71 @@ test('on a steep black the slide is long but always ends, on the run; a fast fal
   assert.ok(m>60&&m<200,`${m.toFixed(0)} m`)
 })
 
-test('a ski that comes off is never lost: it slides, digs in, turns across the hill and stops where it can be reached',()=>{
-  const scene=new T.Scene(),p={}
-  for(const [how,at] of [[{kind:'bank',speed:16},blue],[{kind:'bank',speed:19},red],[{kind:'ice',speed:25},blue],[{kind:'tree',speed:18,dir:'front'},red]]){
-    const {r,run,c}=fall(how,{at}),s=r.crash,a=new Rider(scene,false,defaultSkier,null)
-    assert.ok(s.gear.length)
-    const was=s.gear.map(g=>({x:g.x,d:g.d,held:true,gone:0,most:0,stopped:0,run:0}))
-    let ticks=0,clicks=0,seen=0
-    // Tap to get up, tap to set off walking, then leave them to it.
-    const input=r=>({jump:(r.crash?.phase==='rest'&&r.crash.t>values.wait+.05)||(r.crash?.phase==='walk'&&r.crash.t<.05)})
-    run(120,input,up,r=>{
-      if(!r.crash)return
-      ticks++
-      s.gear.forEach((g,k)=>{
-        const w=was[k],moved=Math.hypot(g.x-w.x,g.d-w.d)
-        // From the tick after it leaves the boot until it is back on: it only ever slides.
-        if(!g.held&&!w.held&&!g.on){
-          w.most=Math.max(w.most,moved*120);w.run+=moved
-          if(!w.stopped&&g.v===0&&g.h===0&&s.phase!=='slide'&&s.phase!=='roll'&&s.phase!=='fall'&&moved<1e-6)w.stopped=r.time
-        }
-        if(g.on&&!w.on){
-          clicks++
-          // Clicked in where it lay: the boot stepped over to the ski, not the ski to the boot.
-          const boot={x:r.x+Math.cos(s.yaw)*g.side*.13,d:r.d-Math.sin(s.yaw)*g.side*.13}
-          assert.ok(Math.hypot(g.x-boot.x,g.d-boot.d)<.08,`boot ${Math.hypot(g.x-boot.x,g.d-boot.d).toFixed(2)} m from its ski`)
-          assert.ok(moved<.02)
-        }
-        w.x=g.x;w.d=g.d;w.held=g.held;w.on=g.on
-      })
-      if(ticks%6)return
-      a.pose(r.time,r,'ride')
-      // Drawn all the time: on the boot, or lying where the state says.
-      s.gear.forEach(g=>{
-        const i=g.side>0?1:0,boot=a.parts[i].base.userData.ski.visible,lying=a.loose[i].visible
-        assert.notEqual(boot,lying,'one ski, drawn once')
-        assert.equal(lying,!g.on&&!g.held)
-        if(lying){
-          seen++
-          assert.ok(Math.abs(a.loose[i].position.x-g.x)<1e-9&&Math.abs(a.loose[i].position.z+g.d)<1e-9)
-          assert.ok(a.loose[i].position.y>c.heightAt(g.x,g.d)-.01,'on the snow, not under it')
-        }
-      })
+// The loose skis of a fall, followed tick by tick: how far each moved in a
+// tick, when it stopped, and that it is drawn once, where the state says.
+function follow(f,a,{input,seconds=200,each=null}={}){
+  const {r,run,c}=f,s=r.crash
+  const was=s.gear.map(g=>({x:g.x,d:g.d,held:true,on:false,most:0,run:0,stopped:0,after:0,far:0,click:9,air:0}))
+  let ticks=0,seen=0,rested=0
+  run(seconds,input,up,r=>{
+    if(!r.crash)return
+    ticks++
+    if(s.phase==='rest'&&!rested)rested=r.time
+    s.gear.forEach((g,k)=>{
+      const w=was[k],moved=Math.hypot(g.x-w.x,g.d-w.d)
+      if(!g.held&&w.held){
+        const head=r.yaw+r.skid
+        w.air=g.h;w.y=g.y-r.y;w.from=Math.hypot(g.x-(r.x+Math.cos(head)*g.side*.19),g.d-(r.d-Math.sin(head)*g.side*.19))
+      }
+      if(!g.held&&!w.held&&!g.on){
+        w.most=Math.max(w.most,moved);w.run+=moved
+        if(w.stopped)w.after=Math.max(w.after,moved)
+        else if(g.v===0&&g.h===0){w.stopped=r.time;w.far=Math.hypot(g.x-r.x,g.d-r.d)}
+      }
+      // Clicked in where it lay: the boot stepped over to the ski, not the ski to the boot.
+      if(g.on&&!w.on)w.click=Math.max(moved,Math.hypot(g.x-(r.x+Math.cos(s.yaw)*g.side*.13),g.d-(r.d-Math.sin(s.yaw)*g.side*.13)))
+      w.x=g.x;w.d=g.d;w.held=g.held;w.on=g.on
     })
+    each?.(r)
+    if(!a||ticks%6)return
+    a.pose(r.time,r,'ride')
+    s.gear.forEach(g=>{
+      const i=g.side>0?1:0,boot=a.parts[i].base.userData.ski.visible,lying=a.loose[i].visible
+      assert.notEqual(boot,lying,'one ski, drawn once')
+      assert.equal(lying,!g.on&&!g.held)
+      if(lying){
+        seen++
+        assert.ok(Math.abs(a.loose[i].position.x-g.x)<1e-9&&Math.abs(a.loose[i].position.z+g.d)<1e-9)
+        assert.ok(a.loose[i].position.y>c.heightAt(g.x,g.d)-.01,'on the snow, not under it')
+      }
+    })
+  })
+  return {was,seen,rested}
+}
+// Tap to get up, tap to set off walking, then leave them to it; or hold a control throughout.
+const taps=r=>({jump:(r.crash?.phase==='rest'&&r.crash.t>values.wait+.05)||(r.crash?.phase==='walk'&&r.crash.t<.05)})
+const held=r=>({tuck:!!r.crash&&r.crash.phase!=='grab'&&r.crash.phase!=='fall'})
+
+test('a ski that comes off is never lost: it slides on its own, digs in, turns across the hill and stops, and stays there until it is walked to',()=>{
+  const scene=new T.Scene()
+  for(const [how,at] of [[{kind:'bank',speed:16},blue],[{kind:'bank',speed:19},red],[{kind:'ice',speed:25},blue],[{kind:'tree',speed:18,dir:'front'},red]]){
+    const f=fall(how,{at}),{r,c}=f,s=r.crash,a=new Rider(scene,false,defaultSkier,null)
+    assert.ok(s.gear.length)
+    const {was,seen,rested}=follow(f,a,{input:taps})
     assert.equal(r.crash,null)
-    assert.equal(clicks,s.gear.length)
     assert.ok(seen>100)
     s.gear.forEach((g,k)=>{
       const w=was[k]
-      assert.ok(w.most<=how.speed+1,`never faster than the fall (${w.most.toFixed(1)} m/s)`)
-      assert.ok(w.run>3,'it slid')
+      assert.ok(w.from<.03,`it leaves from the boot (${w.from.toFixed(3)} m)`)
+      assert.ok(w.most*120<=how.speed+1,`it only ever slides, never faster than the fall (${(w.most*120).toFixed(1)} m/s)`)
+      assert.ok(w.run>10,`it slid ${w.run.toFixed(0)} m`)
       assert.ok(w.stopped>0,'and stopped')
+      assert.equal(w.after,0,'and nothing moved it again')
+      assert.ok(w.far<=values.reach,`${w.far.toFixed(1)} m from the rider`)
+      assert.ok(w.click<.08,`boot ${w.click.toFixed(2)} m from its ski at the click`)
     })
+    // It stops by itself, not when the rider does.
+    assert.ok(was.some(w=>Math.abs(w.stopped-rested)>.3),`skis stopped ${was.map(w=>(w.stopped-rested).toFixed(2))} s from the rider`)
     // The brake arms are part of the loose ski.
     for(const m of a.loose){
       assert.equal(m.children.length,2)
@@ -261,14 +306,172 @@ test('a ski that comes off is never lost: it slides, digs in, turns across the h
     }
     a.dispose()
   }
-  // Dug in and stopped: brake arms down, lying across the hill.
-  const {r,run,c}=fall({kind:'bank',speed:16},{at:blue}),g=r.crash.gear[0]
-  run(40,null,r=>r.crash.phase==='rest'&&g.v===0&&g.h===0&&r.crash.t>1.5)
-  const line=Math.atan2(c.heightAt(g.x-.5,g.d)-c.heightAt(g.x+.5,g.d),c.heightAt(g.x,g.d-.5)-c.heightAt(g.x,g.d+.5))
-  const across=Math.abs(Math.sin(g.yaw-line))
-  assert.equal(g.brake,1)
-  assert.ok(across>.9,`lying ${(Math.asin(across)*180/Math.PI).toFixed(0)} degrees to the fall line`)
-  assert.ok(Math.hypot(g.x-r.x,g.d-r.d)<=values.reach+.01)
+  // Over the tips at 58 km/h on a blue: the ski stops up the hill from the
+  // rider, a walk away and not a hike, before the rider has stopped sliding.
+  for(let n=0;n<5;n++){
+    const f=fall({kind:'bank',speed:16},{at:blue,falls:n}),{r,c}=f,g=r.crash.gear[0]
+    let t=0,rest=0
+    f.run(40,null,r=>r.crash.phase==='rest'&&g.v===0&&g.h===0&&r.crash.t>1.5,r=>{if(!t&&!g.held&&g.v===0&&g.h===0)t=r.time;if(!rest&&r.crash.phase==='rest')rest=r.time})
+    const line=Math.atan2(c.heightAt(g.x-.5,g.d)-c.heightAt(g.x+.5,g.d),c.heightAt(g.x,g.d-.5)-c.heightAt(g.x,g.d+.5))
+    const across=Math.abs(Math.sin(g.yaw-line)),gap=Math.hypot(g.x-r.x,g.d-r.d)
+    assert.equal(g.brake,1,'brake arms dug in')
+    assert.ok(across>.9,`lying ${(Math.asin(across)*180/Math.PI).toFixed(0)} degrees to the fall line`)
+    assert.ok(gap>2&&gap<20&&g.d<r.d,`${gap.toFixed(1)} m up the hill from the rider`)
+    assert.ok(t<rest-.3,`stopped ${(rest-t).toFixed(1)} s before the rider did`)
+  }
+})
+
+test('a ski let go in the air leaves from the boot, not from the snow below',()=>{
+  // Set down above a steep pitch and put down while still in the air.
+  const f=fall({kind:'tree',speed:22.5,dir:'front'},{at:[0,3,500],air:.5}),{r,c}=f
+  assert.equal(r.contact,false)
+  const up=r.y-c.heightAt(r.x,r.d)
+  assert.ok(up>.5,`${up.toFixed(2)} m up`)
+  // While both are in the air it flies beside them, a little above the
+  // boots from the kick: it does not drop to the snow ahead of the rider.
+  let below=0,above=0,both=0
+  const {was}=follow(f,null,{seconds:1.2,each:r=>{
+    for(const g of r.crash.gear)if(!g.held&&g.h>0&&r.contact===false){both++;below=Math.max(below,r.y-g.y);above=Math.max(above,g.y-r.y)}
+  }})
+  assert.ok(both>20,`${both} ticks with a ski and the rider both in the air`)
+  assert.ok(below<.05,`${below.toFixed(2)} m below the boots in the air`)
+  assert.ok(above<1.5,`${above.toFixed(2)} m above the boots in the air`)
+  for(const w of was){
+    assert.ok(w.air>.4,`let go ${w.air.toFixed(2)} m off the snow`)
+    assert.ok(Math.abs(w.y)<.2,`${w.y.toFixed(2)} m from the boot's height`)
+    assert.ok(w.most*120<26,`${(w.most*120).toFixed(1)} m/s at most`)
+  }
+})
+
+test('among trees and props nothing jumps and everybody gets their skis back',()=>{
+  // Falls at the edge of glade and piste runs, heading for the side.
+  let n=0,far=0
+  for(const [m,j,mode,d,side] of [[1,2,'glade',420,1],[1,2,'glade',700,-1],[2,3,'glade',380,1],[5,6,'glade',520,-1],[7,1,'glade',600,1],[0,1,'race',500,1],[3,4,'free',450,-1],[8,2,'glade',640,1]]){
+    for(const speed of [17,24]){
+      const c0=makeCourse(m,j,{},mode),x=c0.center(d)+side*(c0.half(d)-2)
+      const f=fall({kind:'bank',speed},{at:[m,j,d],mode,solids:true,side}),{r,c}=f
+      // Over by the side of the run, heading out of it.
+      r.x=x;r.yaw=c.direction(d)+side*.35;r.y=r.ground=c.heightAt(r.x,r.d)
+      r.crash=null;r.down=0;r.falls=n
+      tumble(r,side,()=>{},{kind:'bank',speed})
+      const s=r.crash
+      if(!s.gear.length)continue
+      n++
+      let inside=0
+      const {was}=follow(f,null,{input:held,seconds:240,each:r=>{
+        for(const g of s.gear){
+          if(g.on||g.held||g.v>0||g.h>0)continue
+          for(const t of c.trees||[])if(Math.hypot(g.x-t.x,g.d-t.d)<t.r)inside++
+        }
+      }})
+      assert.equal(r.crash,null,`${mode} ${m},${j} at ${d}: up and away`)
+      assert.equal(inside,0,'no ski at rest in a trunk')
+      for(const w of was){
+        // A tick's slide, and at most as much again pushed clear of what it met.
+        assert.ok(w.most<=2*speed/120+.03,`a ski moved ${w.most.toFixed(2)} m in a tick`)
+        assert.ok(w.after<=3.5/120+1e-9,'and lay where it stopped')
+        assert.ok(w.click<.35)
+        far=Math.max(far,w.far)
+      }
+    }
+  }
+  assert.ok(n>=8,n+' falls with a ski off')
+  console.log(`glades and pistes with props: ${n} falls, furthest ski ${far.toFixed(0)} m from the rider`)
+})
+
+test('a ski let go hard against a side net stays on the run side of it, and is soon fetched',()=>{
+  // Into the net at the side of a race piste at 75 km/h: the rider is held
+  // by it with the outside boot past its middle.
+  const c=makeCourse(1,1,{},'race'),r=spawn(c,false),u=still()
+  c.solids=colliders(c,propsOf(c),solidsOf(c))
+  r.time=5;r.d=1037.4;r.x=c.center(r.d)+11.05;r.yaw=.62;r.speed=20.8;r.y=r.ground=c.heightAt(r.x,r.d)
+  tumble(r,1,()=>{},{kind:'solid',speed:r.speed,dir:'front'})
+  const s=r.crash
+  assert.equal(s.gear.length,2)
+  let walk=0
+  for(let i=0;i<120*60&&r.crash;i++){
+    const ph=s.phase
+    tick(r,c,{steer:ph==='walk'?.6:0,tuck:false,brake:false,jump:ph==='rest'},step,false,()=>{},{gentle:true})
+    if(ph==='walk')walk+=step
+    if(ph!=='rest')continue
+    // Stopped: neither ski lies behind a net that runs along the side.
+    for(const g of s.gear)for(const o of c.solids){
+      if(o.kind!=='net'||Math.abs(Math.sin(o.a))<.5)continue
+      const sa=Math.sin(o.a),ca=Math.cos(o.a),k=Math.sign((c.center(o.d)-o.x)*sa)
+      const w=((g.x-o.x)*sa-(g.d-o.d)*ca)*k,along=Math.abs((g.x-o.x)*ca+(g.d-o.d)*sa)
+      assert.ok(!(along<=o.ex&&w<0&&w>-3),`a ski ${(-w).toFixed(2)} m behind a net`)
+    }
+  }
+  assert.equal(r.crash,null)
+  assert.ok(walk<15,`${walk.toFixed(1)} s on foot, hurrying`)
+})
+
+test('on foot the rider goes round a tree, not through it',()=>{
+  const f=fall({kind:'bank',speed:16},{at:blue}),{r,run,c}=f,g=r.crash.gear[0]
+  run(60,taps,phase('walk'))
+  run(1,r=>({tuck:true}))
+  // A trunk planted square in the way.
+  const t={x:(r.x+g.x)/2,d:(r.d+g.d)/2,r:.35,h:9}
+  c.trees=[t]
+  let near=9
+  run(120,r=>({tuck:true}),up,r=>{if(r.crash?.phase==='walk')near=Math.min(near,Math.hypot(r.x-t.x,r.d-t.d)-t.r)})
+  assert.equal(r.crash,null,'still got there')
+  assert.ok(near>.25&&near<1,`passed ${near.toFixed(2)} m from the bark`)
+  assert.ok(g.on)
+})
+
+test('on foot the rider goes along a wall and round the end of it, and the ski stays where it lay',()=>{
+  for(const hold of [false,true]){
+    const f=fall({kind:'bank',speed:16},{at:blue}),{r,run,c}=f,g=r.crash.gear[0]
+    run(60,taps,phase('walk'))
+    run(.5,r=>({tuck:true}))
+    // A wall 4 m long square across the way, half way to the ski.
+    const a=Math.atan2(g.d-r.d,-(g.x-r.x))
+    const o={kind:'building',x:(r.x+g.x)/2,d:(r.d+g.d)/2,a,ex:2,ez:.2,rr:0,R:2.1,h:3,top:1e9}
+    c.solids=Object.assign([o],{reach:o.R})
+    const lay=[g.x,g.d]
+    let inside=0,most=0
+    run(120,r=>({tuck:hold||r.crash?.phase==='walk'&&r.crash.t<.05}),up,r=>{
+      if(r.crash?.phase!=='walk')return
+      if(contact(o,r.x,r.d,.3))inside++
+      most=Math.max(most,r.crash.tries)
+    })
+    assert.equal(r.crash,null,'still got there')
+    assert.equal(inside,0,'never in the wall')
+    assert.ok(most>=1&&most<=4,`${most} tries at a way round`)
+    assert.ok(Math.hypot(g.x-lay[0],g.d-lay[1])<.2,'to the ski where it lay')
+  }
+})
+
+test('on foot a net is ducked under, and a ski out of reach at the side is drawn in under the boot',()=>{
+  // A net right across the way to the ski: straight through, no going round.
+  {
+    const f=fall({kind:'bank',speed:16},{at:blue}),{r,run,c}=f,g=r.crash.gear[0]
+    run(60,taps,phase('walk'))
+    run(.5,r=>({tuck:true}))
+    const o={kind:'net',x:(r.x+g.x)/2,d:(r.d+g.d)/2,a:Math.atan2(g.d-r.d,-(g.x-r.x)),ex:6,ez:.07,rr:0,R:6.1,h:1.9,top:1e9}
+    c.solids=Object.assign([o],{reach:o.R})
+    let most=0,t=0
+    run(120,r=>({tuck:true}),up,r=>{if(r.crash?.phase==='walk'){most=Math.max(most,r.crash.tries);t+=step}})
+    assert.equal(r.crash,null)
+    assert.equal(most,0,'no going round')
+    assert.ok(t<values.dash+3,`${t.toFixed(1)} s on foot`)
+  }
+  // A ski lying just past where the rider can get to at the side of the run.
+  {
+    const f=fall({kind:'bank',speed:16},{at:blue}),{r,run,c}=f,g=r.crash.gear[0]
+    run(60,taps,phase('walk'))
+    g.x=c.center(g.d)+c.half(g.d)+3.75
+    const lay=[g.x,g.d]
+    let off=9
+    run(120,r=>({tuck:true}),up,r=>{
+      if(g.on&&off===9)off=Math.hypot(g.x-(r.x+Math.cos(r.crash.yaw)*g.side*.13),g.d-(r.d-Math.sin(r.crash.yaw)*g.side*.13))
+    })
+    assert.equal(r.crash,null)
+    const moved=Math.hypot(g.x-lay[0],g.d-lay[1])
+    assert.ok(off<.05,`boot ${off.toFixed(2)} m off the binding at the click`)
+    assert.ok(moved>.1&&moved<.7,`the ski drawn in ${moved.toFixed(2)} m`)
+  }
 })
 
 test('the poles stay in the hands all the way through a fall and the get-up',()=>{
@@ -337,13 +540,16 @@ test('after stopping: still a moment, sat up, skis brought across below the hips
 })
 
 test('a ski off: walk to it, snow knocked off the sole, toe in, heel stamped down, a look up the hill; hurried by holding a control',()=>{
-  for(const [how,n] of [[{kind:'bank',speed:16},1],[{kind:'bank',speed:19},2],[{kind:'ice',speed:25},2]]){
-    const slow=recover(how,'tap'),fast=recover(how,'hold')
+  for(const [how,n,at] of [[{kind:'bank',speed:16},1,blue],[{kind:'bank',speed:19},2,blue],[{kind:'ice',speed:25},2,red]]){
+    const slow=recover(how,'tap',{at}),fast=recover(how,'hold',{at})
     console.log(`${how.kind} ${how.speed}: ${n} off: ${slow.total.toFixed(1)} s left to it (${Object.entries(slow.time).map(([k,v])=>k+' '+v.toFixed(1)).join(', ')}), ${fast.total.toFixed(1)} s hurried`)
     assert.equal(slow.r.crash,null)
     assert.equal(slow.order,'rest,up,walk,clickin,turn')
-    assert.ok(slow.total>=25&&slow.total<=90,`${slow.total.toFixed(1)} s`)
-    assert.ok(fast.total<slow.total/2&&fast.total<16,`${fast.total.toFixed(1)} s hurried`)
+    assert.ok(slow.total>=27&&slow.total<=90,`${slow.total.toFixed(1)} s`)
+    assert.ok(fast.total<slow.total*.55&&fast.total<32,`${fast.total.toFixed(1)} s hurried`)
+    // Hurrying, the pace goes up with the distance: the walking is over in about values.dash.
+    assert.ok(fast.time.walk<values.dash+3,`${fast.time.walk.toFixed(1)} s on foot, hurrying`)
+    assert.ok(fast.r.crash===null&&fast.order==='rest,up,walk,clickin,turn')
     assert.ok(Math.abs(slow.time.clickin-n*values.click)<.1)
     assert.equal(slow.events.filter(e=>e[0]==='clickin').length,n)
     assert.equal(slow.events.filter(e=>e[0]==='skioff').length>0,true)
@@ -385,6 +591,105 @@ test('Quick recovery is as quick as it was, and brings the skis back',()=>{
     assert.ok(Math.abs(g.total-2.6)<.1,'0.75 + 1.35 + 0.5 s, as before')
     assert.ok(!g.time.walk&&!g.time.clickin)
   }
+  // The skis slide back to their boots as the rider gets up, and are there, pointing the same way, at the click.
+  const f=fall({kind:'bank',speed:19},{quick:true}),{r}=f,s=r.crash
+  const was=s.gear.map(()=>({on:false,gap:9,turn:9,step:0}))
+  f.run(40,null,up,r=>{
+    if(!r.crash)return
+    s.gear.forEach((g,k)=>{
+      const w=was[k],head=r.yaw+r.skid
+      if(g.on&&!w.on){w.gap=Math.hypot(w.x-(r.x+Math.cos(head)*g.side*.19),w.d-(r.d-Math.sin(head)*g.side*.19));w.turn=Math.abs(Math.sin((w.yaw-head)/2))}
+      if(!g.on&&!g.held&&w.x!=null&&s.phase==='up')w.step=Math.max(w.step,Math.hypot(g.x-w.x,g.d-w.d))
+      w.on=g.on;w.x=g.x;w.d=g.d;w.yaw=g.yaw
+    })
+  })
+  for(const w of was){
+    assert.ok(w.gap<.03,`${w.gap.toFixed(3)} m from its boot`)
+    assert.ok(w.turn<.02,'pointing the way the boot does')
+    assert.ok(w.step<.5,`it slid in, ${w.step.toFixed(2)} m a tick at most`)
+  }
+})
+
+test('setting off again nothing snaps: the skis are straight and the heading is the run\'s before the fall ends',()=>{
+  for(const [mode,quick] of [['tap',false],['hold',false],['none',true]])for(const board of [false,true]){
+    const f=fall({kind:'ice',speed:kmh(40)},{quick,board}),{r,run}=f
+    let skid=9,yaw=0,wob=0,rested=false
+    const input=r=>{
+      const s=r.crash
+      rested||=s?.phase==='rest'
+      if(!s||mode==='none'||!rested)return null
+      return mode==='hold'?{tuck:true}:{jump:s.phase==='rest'&&s.t>values.wait+.05}
+    }
+    run(60,input,up,r=>{if(r.crash){skid=r.skid;yaw=r.yaw;wob=r.wobble}})
+    assert.equal(r.crash,null)
+    assert.ok(Math.abs(skid)<.01,`${mode}${board?' board':''}: skis ${skid.toFixed(3)} rad across on the last tick down`)
+    assert.ok(Math.abs(r.yaw-yaw)<.01&&r.skid===0)
+    assert.ok(Math.abs(r.wobble-wob)<.02,'the wobble of setting off has come on by then')
+  }
+})
+
+test('a tumble rolls out without a jerk: its last part-turn eases from the rate it had onto the back',()=>{
+  for(const [at,speed,board] of [[blue,25,false],[red,25,false],[red,32,false],[[0,3,500],25,false],[blue,24,true]]){
+    const {r,run}=fall({kind:'ice',speed},{at,board}),s=r.crash
+    let last=0,rate=0,jerk=0,top=0,turned=0,left=9
+    run(40,null,phase('rest'),r=>{
+      if(s.phase!=='roll'&&s.phase!=='slide')return
+      const now=(s.roll-last)*120
+      assert.ok(now>=-1e-9,'never backwards')
+      if(s.phase==='slide'&&s.t<1/100)left=s.arc
+      if(last)jerk=Math.max(jerk,Math.abs(now-rate))
+      top=Math.max(top,now);rate=now;last=s.roll
+    })
+    assert.equal(s.roll,s.rest)
+    assert.ok(Math.abs(Math.cos(s.rest-(board?2*Math.PI-.35:1.5*Math.PI))-1)<1e-9,'settled the right way up')
+    assert.ok(top<=11.5,`never faster than ${top.toFixed(1)} rad/s`)
+    assert.ok(jerk<1.2,`turning rate changed by ${jerk.toFixed(2)} rad/s in a tick`)
+    assert.ok(left>=values.flop[0]-.05&&left<=values.flop[1]+.3,`${left.toFixed(2)} rad to go when the roll ran out`)
+  }
+})
+
+test('over the tips with one ski still on, that ski never stands in the snow',()=>{
+  const v=new T.Vector3()
+  for(const [at,speed] of [[blue,16],[red,15],[[0,3,500],16],[[0,4,600],15]]){
+    const f=fall({kind:'bank',speed},{at}),{r,run,c}=f,s=r.crash
+    assert.equal(s.gear.length,1)
+    const scene=new T.Scene(),a=new Rider(scene,false,defaultSkier,null),keep=s.gear[0].side>0?0:1
+    let low=0,splayed=0
+    run(40,null,phase('rest'),r=>{
+      a.root.position.set(r.x,r.y+.012-.8*(r.sink||0),-r.d);a.root.rotation.set(r.pitch,-r.yaw,r.bank,'YXZ')
+      a.pose(r.time,r,'ride');scene.updateMatrixWorld(true)
+      const ski=a.parts[keep].base.userData.ski
+      assert.ok(ski.visible)
+      for(const z of [-.9,-.45,.45,.9]){v.set(0,0,z).applyMatrix4(ski.matrixWorld);low=Math.min(low,v.y-c.heightAt(v.x,-v.z))}
+      splayed=Math.max(splayed,Math.abs(pose(r).splay))
+    })
+    assert.ok(low>-.08,`${(-low).toFixed(2)} m under the snow at worst`)
+    assert.equal(splayed,1,'twisted out square while the body goes over')
+    assert.equal(pose(r).splay,0,'and pointing down the hill again at rest')
+    a.dispose()
+  }
+})
+
+test('holding Tuck through a fall does not reach for a trick grab',()=>{
+  const f=fall({kind:'bank',speed:19},{air:.3}),{r,run}=f
+  assert.equal(r.contact,false)
+  let most=0
+  run(3,r=>({tuck:true}),null,r=>{most=Math.max(most,r.grab)})
+  assert.equal(most,0)
+})
+
+test('on foot the figure stays stood up from one ski to the next',()=>{
+  const {r,run}=fall({kind:'bank',speed:19}),s=r.crash,p={}
+  let low=1,phases=[]
+  run(200,r=>({tuck:!!r.crash&&r.crash.phase!=='grab'&&r.crash.phase!=='fall'}),phase('turn'),r=>{
+    if(!s.foot||s.phase==='turn')return
+    if(phases.at(-1)!==s.phase)phases.push(s.phase)
+    pose(r,p)
+    low=Math.min(low,p.on)
+    assert.equal(p.walk,1,'feet close together')
+  })
+  assert.equal(phases.join(),'clickin,walk,clickin')
+  assert.equal(low,1)
 })
 
 test('a board gets the same grab and slide, and an unhurried get-up',()=>{

@@ -87,7 +87,8 @@ export function hitSolids(r,c,dt,emit,tumble){
     r.solid=i
     for(let j=i;j<all.length&&all[j].d<=hi;j++){
       const o=all[j]
-      if(r.y>o.top)continue
+      // On foot after a fall (crash.js) a net is ducked under, not walked round.
+      if(r.y>o.top||o.kind==='net'&&r.crash?.phase==='walk')continue
       let k=contact(o,r.x,r.d)
       if(k&&beyond(c,r.x+k.nx*k.pen,r.d+k.nd*k.pen))k=within(c,o,r.x,r.d)||k
       if(k&&meet(r,c,o,k,j,emit,tumble))touch=j
