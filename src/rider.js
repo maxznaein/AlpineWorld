@@ -512,8 +512,10 @@ export class Rider {
     this.parts=[]
     this.hips=vec()
     // Skis that come off in a fall (crash.js) lie in the snow as copies of
-    // the same mesh, outside the figure; the one on the boot is hidden.
-    this.loose=ski?[-1,1].map(()=>{const g=group(parent);put(g,ski,gear);g.visible=false;return g}):[]
+    // the same mesh, outside the figure; the one on the boot is hidden. Off
+    // the boot the brake arms spring down either side of the heel piece.
+    this.arms=ski?new Parts().bar(gray,.006,[-.052,.036,.09],[-.084,-.05,.19],.005,5).bar(gray,.006,[.052,.036,.09],[.084,-.05,.19],.005,5).geo():null
+    this.loose=ski?[-1,1].map(()=>{const g=group(parent);put(g,ski,gear);put(g,this.arms,gear);g.visible=false;return g}):[]
     for(const s of [-1,1]){
       const base=group(isBoard?this.boardBase:this.spinGroup)
       if(ski)base.userData.ski=put(base,ski,gear)
@@ -886,6 +888,8 @@ export class Rider {
     // The head stays level to look down the hill, and drops to spot a landing.
     this.head.rotation.set(bodyPitch*(.83+.18*tuck)-(riding?.067:.021)+.023*quiet-.3*anticipate,mode==='edit'?(board?.89:.11):clamp(mix(aim,board?.4:0,sit),-1.23,1.23),-.65*sideBend*(1-sit),'YXZ')
     if(down)this.head.rotation.x=mix(this.head.rotation.x,fall.head,down)
+    // Stood up again: a look up the hill before setting off.
+    if(fall?.look)this.head.rotation.y=clamp(this.head.rotation.y+fall.look,-1.4,1.4)
     const railed=this.follow('rail',k.rail||0,12)
     const torsoRight=chestRight.set(1,0,0).applyQuaternion(this.body.quaternion)
     const torsoFront=chestFront.set(0,0,-1).applyQuaternion(this.body.quaternion)
@@ -982,7 +986,8 @@ export class Rider {
       palm.copy(shoulder).add(delta.setLength(clamp(delta.length(),.22,mix(.6,.631,max(held,fallen)))))
       // Elbows bend out and down; in a tuck they come in ahead of the knees.
       const elbowPole=t4.copy(torsoRight).multiplyScalar(s*(.40-.22*tuck)).addScaledVector(torsoFront,-1+.6*tuck)
-      elbowPole.y-=.51+.6*tuck-1.6*down
+      // Lying down the elbows point up off the snow; on foot they hang (fall.elbow).
+      elbowPole.y-=.51+.6*tuck-1.6*down*(fall?.elbow??1)
       const elbow=solveJoint(palm,shoulder,elbowPole,.32,.325,part.elbow)
       flex(arm,palm,elbow,shoulder,torsoRight)
       // The glove follows the forearm, with its grip turned along the pole.
@@ -1033,7 +1038,7 @@ export class Rider {
     }
     const gear=r?.crash?.gear,scale=this.root.scale.x
     for(let i=0;i<this.loose.length;i++){
-      const m=this.loose[i],o=gear?.find(o=>o.side===(i?1:-1)&&!o.on)
+      const m=this.loose[i],o=gear?.find(o=>o.side===(i?1:-1)&&!o.on&&!o.held)
       m.visible=!!o&&this.root.visible
       if(!o)continue
       m.position.set(o.x,o.y+.02*scale,-o.d)
@@ -1089,6 +1094,7 @@ export class Rider {
   }
   dispose(){
     for(const g of this.loose)g.removeFromParent()
+    this.arms?.dispose()
     this.full.dispose()
     this.lite?.dispose()
     disposeTree(this.root)

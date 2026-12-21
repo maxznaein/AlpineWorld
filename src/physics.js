@@ -49,8 +49,10 @@ export const stages={
 export function tumble(r,side,emit,how={}){
   if(r.crash)return
   if(r.classic){r.down=1.25;r.downSide=side;r.wobble=1;r.falls++;emit('fall');return}
-  r.down=1;r.downSide=side;r.wobble=1;r.falls++
+  r.down=1;r.downSide=side;r.falls++
+  // (begin keeps the stagger the rider was in, so the figure eases out of it.)
   const s=crash.begin(r,side,how)
+  r.wobble=1
   emit('fall',s.kind)
   if(s.gear.length)emit('skioff')
 }
@@ -382,7 +384,8 @@ export function tick(r,c,u,dt,assist=true,emit=()=>{},o=null){
     r.maxAir=max(r.maxAir,r.air)
     // Hold the tuck in the air to reach down for the board or a ski. The
     // grab is chosen as the hand goes down and has to be let go to land.
-    const reach=(!!u.tuck||!!u.brake)&&r.air>.1&&r.jump>.3
+    // (Not while falling: the hands are for that, and Tuck hurries the get-up.)
+    const reach=(!!u.tuck||!!u.brake)&&r.air>.1&&r.jump>.3&&!r.crash
     if(reach&&r.grab<.04)r.grabKind=u.brake?3:u.steer>.3?1:u.steer<-.3?2:0
     r.grab=damp(r.grab,reach?1:0,reach?10:14,dt)
     if(r.grab>.82)r.grabTime+=dt

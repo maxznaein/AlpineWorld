@@ -83,6 +83,11 @@ export function chase(s,r,c,aspect,dt){
       const b=r.bank,p=r.pitch,y=r.yaw,ux=-sin(b)*cos(y)-cos(b)*sin(p)*sin(y),uz=-sin(b)*sin(y)+cos(b)*sin(p)*cos(y)
       v.x+=eyeHeight*ux;v.y+=eyeHeight*(cos(b)*cos(p)-1);v.z+=eyeHeight*uz
     }
+    // On a wall ridden outside the pipe's own handling (over its lip from
+    // the side, or getting up after a fall in it) the snow just behind the
+    // boots stands far above them: the eyes are never closer to the snow
+    // under them than a crouch.
+    v.y=max(v.y,c.heightAt(v.x,-v.z)+.62)
     // The eyes follow only four fifths of the pitch, so a steep run falls
     // away below the horizon and looks steep.
     v.pitch=-slope.eyes*tilt-.237+r.jump*.009+.003*rough*sin(t*6.7+2)

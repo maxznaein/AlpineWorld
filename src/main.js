@@ -592,7 +592,8 @@ function event(name,value){
   if(name==='reposition')message('Back on the piste · Clear of obstacles','',2)
   if(name==='tree')message('Tree!','bad',1.1)
   if(name==='trap')message('Speed trap   '+Math.round(value*3.6)+' km/h','good',1.6)
-  if(name==='fall')message(rider.ice>.4?'Lost the edge on ice':'Down','bad',1.1)
+  // A fall with a grab for balance first (crash.js) says so as the body goes down.
+  if(name==='fall'&&!rider.crash&&!rider.cut||name==='down')message(rider.ice>.4?'Lost the edge on ice':'Down','bad',1.1)
   if(name==='prompt')message(value,'',2.4)
   if(name==='land'&&value>.3)runControls?.buzz(14)
   if(name==='land'&&value>.54)message(value.toFixed(2)+' s airtime','good',1.08)
