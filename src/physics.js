@@ -293,6 +293,8 @@ export function tick(r,c,u,dt,assist=true,emit=()=>{},o=null){
   r.d+=cos(r.yaw)*ds
   r.length+=r.speed*dt
   if(r.pipeAir)park.hold(r,c)
+  // What the heading was before anything knocks it round (crash.swerve below).
+  const heading=r.yaw
   // A catch of the uphill edge scrubs speed in the deep snow.
   const edge=r.x-c.center(r.d), bound=c.half(r.d)+3.45
   if(abs(edge)>bound){
@@ -300,7 +302,11 @@ export function tick(r,c,u,dt,assist=true,emit=()=>{},o=null){
     // Steering by hand, only a rider still heading into the bank bounces off
     // it, back along the piste. One sliding along it or creeping is held there.
     const into=!manual||r.speed*sin(r.yaw-c.direction(r.d))*Math.sign(edge)>1.2
-    if(r.collision<=0&&into){
+    // A rider already down is not bounced in one tick: the bank takes the
+    // same from them, eased over a third of a second (crash.banked), and
+    // there is no 'bank' message over the fall's own.
+    if(r.crash)crash.banked(r,c.direction(r.d),Math.sign(edge),dt)
+    else if(r.collision<=0&&into){
       if(r.speed>17&&!gentle)tumble(r,Math.sign(edge),emit)
       else r.wobble=1
       r.speed*=.55
@@ -346,6 +352,10 @@ export function tick(r,c,u,dt,assist=true,emit=()=>{},o=null){
   }
   // Chalets, the gantry, cannons, rocks, the forest edge, poles, nets, people (solids.js).
   hitSolids(r,c,dt,emit,tumble)
+  // Whatever turned a falling or sliding rider's way in this tick (the bank
+  // that began the fall, a wall), the body keeps facing as it did and comes
+  // round as it slides.
+  if(r.crash&&r.yaw!==heading)crash.swerve(r,heading)
   if(c.trap&&!r.trapSpeed){
     if(!r.trapIn&&r.d>=c.trap.start)r.trapIn=r.time
     if(r.d>=c.trap.end&&r.trapIn){
@@ -379,7 +389,9 @@ export function tick(r,c,u,dt,assist=true,emit=()=>{},o=null){
     // Spins, flips and corks are for the park and the park line (tricks.js).
     // Without Trick assist (o.trickassist false) the rider turns the spin
     // and the flip themselves; with it, or for a scripted rider, they finish.
-    if(tricks.freestyle(c))tricks.air(r,u,dt,tap,c,!(o?.trickassist??true),c.layout?park.height(r,c):r.jump)
+    // (A rider thrown off the snow while down is not doing a trick: the
+    // control they hold to hurry the get-up does not spin or flip them.)
+    if(tricks.freestyle(c)&&!r.crash)tricks.air(r,u,dt,tap,c,!(o?.trickassist??true),c.layout?park.height(r,c):r.jump)
     else r.peak=max(r.peak||0,r.jump)
     r.maxAir=max(r.maxAir,r.air)
     // Hold the tuck in the air to reach down for the board or a ski. The
@@ -393,12 +405,17 @@ export function tick(r,c,u,dt,assist=true,emit=()=>{},o=null){
       const fell=r.vy
       r.land=r.pipeAir?park.impact(r,c):clamp((slopeSpeed-r.vy)/8)
       if(r.air>.16){
-        emit('land',r.air)
+        // A body thrown off the snow in a fall and coming back to it has
+        // not jumped: the thump is heard, but there is no airtime, no
+        // trick and nothing for the Highest Jump board.
+        const fallen=!!r.crash
+        emit('land',fallen?0:r.air)
         if(r.land>.72)r.wobble=max(r.wobble,r.land)
         // Named, graded and scored in tricks.js. A fall is a tumble as it
         // always was; a sketchy landing costs speed and a stagger.
         // A plain drop off a rail or box is not a jump: no style (tricks.js).
-        const style=tricks.land(r,c,board)
+        if(fallen)r.dropped=false
+        const style=fallen?null:tricks.land(r,c,board)
         if(style?.landing==='fall'){r.speed*=.62;r.land=1;tumble(r,Math.sign(r.spin-Math.PI*Math.round(r.spin/Math.PI))||1,emit,{kind:'land',speed:r.speed/.62})}
         else if(style?.landing==='sketchy'){r.speed*=tricks.freestyle(c)?.86:.95;r.wobble=max(r.wobble,.85)}
         if(style)emit('style',style)

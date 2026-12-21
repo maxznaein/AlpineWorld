@@ -11,6 +11,22 @@ in the snow, a grab held into the landing popped, the head looked past the hill 
 thigh in slow turns, and another player's pole could jump a metre in a frame.
 All "old" values below are the code before any of this (commit 8e2cca1); "new" is the code now.
 
+**Joined round (J)**: a play-test of Parts 1 and 2 together, in the built game, found nine things where the two meet.
+They are fall-side and are written up in Part 2 (marked **J**). Three of them changed lines Part 1 owns in
+`src/rider.js`, listed here so the Part 1 port notes stay true:
+- `Rider.invert()` (the spring that turns the figure in a flip): into a fall it now follows at stiffness 9 (was 24, still
+  24 when not falling), so a flip landed short of round comes out as the body goes down instead of standing the figure
+  up first; and when the fall says it has taken the turn over (`r.crash.flipped`, Part 2) the spring is set to 0 at once.
+- the pole rotation's switch term `+PI*rev` is now `+PI*rev*(1-down)` (`down` = how far a fall pose is on, 0..1): riding
+  switch the poles trail the other way as before; down or on foot they hang as they always do. A rider who fell riding
+  switch used to walk to their skis with the poles crossed in front of the body.
+- `src/stance.js` `read()`, two lines, both only different while a fall has been knocked round (`r.crash.swing` not 0,
+  Part 2): `k.skew = (r.skid - r.crash.swing) * reversed` (was `r.skid * reversed`) and `k.travel = r.yaw + r.crash.swing`
+  (was `r.yaw`). The bank or a wall turns a falling rider's heading by up to 1.4 rad in one tick; the figure is kept
+  facing as it was, but the pose read the turn as a hockey-stop skid and the chest twisted to hold its old line, so the
+  hands went 0.5 m in a frame. `k.spin` still uses all of `r.skid`.
+- nothing else in the riding pose changed; `tests/ski-pose.test.js` is unedited and passes.
+
 ### 1. What changed and why
 
 What the player saw, measured on states from `physics.js tick()` before the change:
@@ -329,7 +345,8 @@ and `src/stance.js`; small hooks in `src/powder.js`, `src/physics.js`,
 `src/camera.js`. All distances and times
 below were measured from real 120 Hz ticks. Round 3 (after two reviews: a
 ski instructor's eye and a code review) is marked **R3** where it changed
-something the earlier rounds did.
+something the earlier rounds did. **J** marks the joined round: what a
+play-test of Parts 1 and 2 together in the built game found (item 12 below).
 
 ### 1. What changed and why
 
@@ -342,7 +359,8 @@ Now a fall runs in this order (`r.crash.phase`):
 
 `grab -> fall -> [roll] -> slide -> rest -> [strap] -> up -> [walk -> clickin]* -> turn`
 
-1. **grab** (new phase, 0.42 s; 0.3 s off a tree, wall or person): still on
+1. **grab** (new phase, 0.42 s; 0.3 s off a tree, wall or person; **J**:
+   0.12 s when the hit stopped the rider dead or at a bad landing): still on
    the feet, arms thrown out, body going the way of the fall. The skis still
    run and still cut tracks. **R3**: the stagger that throws the arms out
    comes on over the first tenth of a second (`s.sway`); it used to be
@@ -462,11 +480,92 @@ Now a fall runs in this order (`r.crash.phase`):
     pipe; left running up the wall through the grab the rider was thrown
     45 m into the air.
 
+12. **J, the joined round.** Each was checked first (reproduced in a script
+    on real ticks and looked at in pictures); all nine were real.
+    - **The bank at the side of the run, met by a body already down.** The
+      bank block in physics.js bounced a sliding body like a rider on their
+      feet: in one tick the heading turned by up to 1.1 rad, 45 % of the
+      speed went, and a "bank" message came up over the fall's own. Now a
+      body that is down is handed to `crash.banked()`: the bank takes the
+      same 45 % but over 0.35 s (also while the body is off the snow), turns
+      the slide back along the run at 2.5 rad/s at most, and says nothing.
+      Off the side the deep snow holds a body back as it does a rider
+      (`values.deep`). And whatever turns a falling rider's way in a tick
+      (the bank that began the fall, a wall, a tree) no longer turns the
+      figure with it: `crash.swerve()` keeps the body facing as it did
+      (`s.swing`) and lets it come round as it slides. 188 scripted falls:
+      the heading stepped by more than .3 rad in a tick in 67 of them
+      before (1.55 rad at worst), in none now (.03 rad at worst).
+    - **A pole flipped end over end in one frame in every skis-on get-up**
+      (the tip went 2.3 m in a frame as the forearm passed through upright).
+      A pole lying on the snow now has a remembered heading (`p.lay` in
+      rider.js) that only ever swings round, at 5 rad/s at most, and comes
+      back to the way the pole hangs before the hand lifts it. The worst
+      step of a pole tip through a whole fall and get-up is now 0.19 m in a
+      60 Hz frame, and in the get-up itself 8 m/s.
+    - **The rider span on the spot after fetching a ski.** Walking round
+      trees and back winds `s.yaw` up by whole turns, and the last phase
+      unwound all of it facing down the run. It now steps the short way
+      round (`wrap`), at `values.spinUp` 3 rad/s (4.5 hurried; Quick
+      recovery keeps its 5 x rate). 82 ski-off falls: median 1.6 rad, never
+      more than 2.6 (before: median 2.1, more than half a turn in 36 of
+      them, 5.3 rad at worst; a walk that goes right round a tree winds
+      up whole turns on top of that).
+    - **A head-on hit that stops the rider dead** (a wall or tree at 40 to
+      90 km/h) played the over-the-tips roll at a standstill, after a 0.3 s
+      reel, with the figure turned 75 degrees in one frame. `begin()` now
+      looks at what the hit left (`r.speed`, solids.js has already taken the
+      rest): under `values.carry` 5 m/s the body does not go over the tips
+      and does not roll (a hit hard enough to tumble still throws both skis);
+      it folds forward at what it hit after 0.12 s (`grabDead`) and is on the
+      snow 0.9 s after the hit. The turn solids.js gives the heading goes
+      into `s.swing`, so the figure's facing steps by under .06 rad.
+    - **A flip landed short of round** stood upright 0.1 s after touching
+      down, held a T for 0.4 s and then fell. For skis, when the flip is
+      more than `values.askew` .9 rad from round at the landing, the fall now
+      starts in `roll`, at the angle the body came down at (`s.flipped`, no
+      grab): it lands on its head, back or front as it was and rolls on
+      onto its back, both skis thrown. Landings short for another reason
+      (a spin, a cork, a small flip error) get a 0.12 s grab (`grabLand`)
+      and the flip spring eased, so the body goes down from where it is. A
+      skier who is going backwards when they tumble (switch, or landed that
+      way round) rolls over their back, not over tips that are behind them
+      (`s.fore`).
+    - **A fall that leaves the snow was credited as a jump** ("New highest
+      jump", airtime, a trick score while holding a control to hurry: in
+      188 scripted falls 34 landings while down were scored, 14 of them a
+      height the Highest Jump board would have kept, up to 3.2 m). While
+      `r.crash` is set there is now no trick input in the air, and the
+      landing is a thump only: `land` is sent with 0, no `tricks.land`, no
+      style, nothing for the boards.
+    - **The helmet view showed no fall**: the eyes stayed 1.36 m up, looking
+      down the run, and span with `s.yaw` on foot. They now go down with the
+      head (`crash.low()`, to 0.45 m), look along the snow, and come up as
+      the rider gets up; all three cameras follow where a fallen rider
+      faces without whipping round (camera.js, below).
+    - **Small ones.** A ski, and a rider on foot, used to pass through
+      marker poles and gate poles (only "firm" things counted): now only
+      people (and, on foot, nets) are passed. The stiff T of the reel is
+      gone: side and forward reels hold the hands lower and uneven. With a
+      ski off the rider sits up square and gets up from a squat, instead of
+      pushing up off a hand that holds nothing. A rider who fell riding
+      switch faces forward once on foot. A ski-less tumble leaves no ski
+      tracks. The Click-in prompt now reads "Click in: hold any control to
+      hurry" (plain "Click in" under Quick recovery).
+    - **Not changed, for the owner to decide** (the play-tester's item 6):
+      what a fall costs in a race. The times are as items 6 to 8 above
+      give them (4 to 10 s to get up with the skis kept; 30 to 90 s with
+      a ski off left alone, 11 to 23 s hurried), and nothing on the race
+      screens mentions Quick recovery. These are the times Part 2 was
+      asked for, so only the prompt was reworded.
+
 ### 2. For the Unreal port
 
 Exported names and signatures are all unchanged: `values, choose, begin,
 step, slide, skid, pose` in crash.js; `read, feet` in stance.js; `Rider`.
-`choose()` is unchanged. Old = main before this branch.
+`choose()` is unchanged. Old = main before this branch. **J** added three
+exports to crash.js (`swerve`, `banked`, `low`) and changed none; everything
+J changed is in its own list at the end of this section.
 
 **crash.js `values`** (old -> new; unlisted ones unchanged)
 
@@ -686,12 +785,171 @@ found these missing from this table):
   track picture) and v = 2.4 per m. Round 2 wrote one strip `.07 +
   .4*|sin(..)|` either side, u 0 to 1, v .82 per m.
 - camera.js `chase()`, first-person view, one line (R3): after the eye
-  point is placed, `v.y = max(v.y, heightAt(v.x, -v.z) + .62)`. Nothing
-  else in the camera changed.
+  point is placed, `v.y = max(v.y, heightAt(v.x, -v.z) + .62)`. (J changed
+  more in the camera: see the J list below.)
 - New event name: `down` (after `fall`, when the grab ends). `fall` still
   fires at the start, as existing tests expect.
 
+
+**J: the joined round, file by file** (old = this branch before J, commit
+5cf4715)
+
+crash.js `values`, all new:
+
+| name | value | meaning |
+|---|---|---|
+| `grabDead` | .12 s | the grab when a hit left less than `carry` |
+| `grabLand` | .12 s | the grab at a bad landing (the rider was in the air when the fall began) |
+| `carry` | 5 m/s | what a hit has to leave the rider with for the body to go over the tips or to roll |
+| `askew` | .9 rad | how far from round a flip lands for the fall to start in the roll |
+| `swerve` | 4 1/s | rate a sliding body comes round to its new way after a knock (times `clamp(speed/4)`) |
+| `bank` | [2.5, .45, .35, .3] | body down at the bank: rad/s it is turned back along the run; share of the speed taken; s it is taken over; rad in off the bank it is turned to |
+| `deep` | [1.2, .08] | m/s2, and per m/s: drag of the deep snow off the side on a body, times `r.off` |
+| `spinUp` | 3 rad/s | stepping round to face down the run before setting off (x 1.5 hurried) |
+
+crash.js `begin(r, side, how)`:
+- `hit` = the cause is a solid, as before. New `dead = hit && r.speed <
+  carry` (r.speed is what the hit left; `how.speed` is still the impact).
+  If `dead` and `choose()` said tumble, the kind is chosen again with speed
+  0 (so forward, back or side), but both skis are still thrown and a board
+  still has to strap in. `s.over` (over the tips) is never set when `dead`.
+- New `land = how.kind==='land' && r.contact===false` (a landing: physics
+  calls `tumble` before it sets `r.contact`).
+- New `turned`: for skis at a landing with `r.axis` 2 (back flip) or 3
+  (front flip), the flip as a roll over the front, `(axis 3 ? r.flip :
+  -r.flip) mod 2 pi`; else 0. `flipped = askew < turned < 2 pi - askew`; then
+  kind = tumble, `phase = 'roll'` from the start, `s.roll = turned`, grab 0.
+- New `fore`: -1 for a ski tumble begun going backwards (`cos((r.switch ?
+  pi : 0) + r.spin) < 0`), else 1.
+- `s.grab` = 0 if flipped, else `grabLand` at a landing, else `grabDead`
+  if dead, else `grabHit` for a hit, else `grab`.
+- New state fields: `swing` (rad; what knocks have turned the slide's
+  heading by that the figure has not yet come round to; added to the skid
+  angle, decays), `flipped` (bool), `fore` (1 / -1), `told` (bool: `down`
+  has been sent), `reel` (0..0.7: how far the reel pose comes on in the
+  grab, `.7 * clamp(s.grab / grabHit)`, so a short grab shows less of it),
+  `shed` (m/s the bank has still to take) and `shedding` (m/s2 it takes
+  it at).
+
+crash.js `step()`:
+- `down` is sent on the first step out of `grab` whatever the way out
+  (a flipped landing has no grab): `if(phase != 'grab' && !told)`.
+- `s.swing *= 1 - clamp(dt * k)`, k = `swerve * clamp(speed/4)` while
+  moving (grab, fall, roll, slide), 0 at rest, 3 after.
+- `roll` ends toward `restRoll(board, fore)`: skis fore 1 -> 3 pi/2 (as
+  before), fore -1 -> pi/2; board unchanged. `laid()` multiplies the ski
+  roll by `fore` (`ax = -a * fore`).
+- going from `up` to `walk`, a skier with `r.switch` set is turned round:
+  `r.switch = false; s.yaw += pi; r.yaw = s.yaw` (the figure does not
+  move: stance.js adds pi for switch).
+- `walk` -> `clickin` prompt: 'Click in: hold any control to hurry' (was
+  'Click in'; still 'Click in' under Quick recovery).
+- `turn`: old `s.yaw += clamp(ahead - s.yaw, -5*rate*dt, 5*rate*dt)`; new
+  `s.yaw += clamp(wrap(ahead - s.yaw), -w, w)`, `w = (quick ? 5*rate :
+  spinUp * mix(1, rate, .5)) * dt` (rate is 1, or 2 hurried); it ends when
+  `|wrap(ahead - s.yaw)| < .03`.
+- loose ski `fend()` and walker `round()`: every solid counts except
+  `kind 'person'` (and `'net'` for the walker); it was only "firm" ones.
+
+crash.js `slide()`: on the snow the deceleration gains `down * r.off *
+(deep[0] + deep[1]*speed)` and, while `s.shed > 0`, `s.shedding`; in the
+air a moving body with `s.shed > 0` loses `min(shed, shedding*dt)`.
+
+crash.js `skid()`: 0 whenever `s.foot` is set (was: in walk and clickin
+only); `+ s.swing` in the grab and after.
+
+crash.js poses: the pose cache is keyed by 0, 1 or 2 skis off (was 2 or
+not). With a ski off, side, back and forward (not over the tips) falls use
+the sat-up key `satUp` (the tumble's old `sit`) and get up from `squat`,
+and are not propped on an elbow. Reel hands: side `hands(o, [.78, .36,
+-.3], [.5, 1.38, -.38])` (was `[.9, .42, -.05], [.75, 1.55, -.1]`);
+forward and ski tumble `hands(o, [.85, .95, -.5], [.7, 1.45, -.55])` (was
+both at `[+-.75, 1.15, -.7]`). `pose()`: `out.on` in the grab and fall
+uses `s.reel` where it used .7; `out.tracks` is false when a ski is off;
+new output field `out.settle` (0..1: how far the body's lowest point has
+been put on the snow; equal to `out.on` except in a flipped roll, where
+`on = max(.02, smooth(0, .25, age))`, `settle = smooth(0, .12, age)` and
+the pivot goes from the flip's middle `[0, .95, 0]` to the roll's over the
+same .25 s).
+
+crash.js new exports:
+- `swerve(r, from)`: called by physics after the bank and the solids, with
+  the heading from before them. If the body is moving and `r.yaw != from`:
+  `by = wrap(r.yaw - from); r.skid -= by; s.swing = wrap(s.swing - by)`.
+- `banked(r, along, side, dt)`: `along` = the run's direction, `side` = +-1
+  the bank's side. Only while moving. `if(r.collision <= 0 && r.speed > 1)
+  { r.collision = 1.2; s.shed = bank[1]*r.speed; s.shedding = s.shed /
+  bank[2] }`; `out = wrap(r.yaw - along) * side; if(out > 0) r.yaw -= side *
+  min(out + bank[3], bank[0]*dt)`.
+- `low(r)`: 0..1, how far the head is down: grab `.25*smooth(0, s.grab,
+  t)`; fall `mix(.25, 1, smooth(0, 1, t/drop))`; roll, slide, rest, strap
+  1; up `1 - smooth(.3, 1, t/span)`; else 0.
+
+physics.js `tick()`:
+- `heading = r.yaw` is kept before the bank block; after `hitSolids`:
+  `if(r.crash && r.yaw !== heading) crash.swerve(r, heading)`.
+- bank block: `if(r.crash) crash.banked(r, c.direction(r.d), sign(edge),
+  dt)`, else the old bounce.
+- in the air `tricks.air` is not called while `r.crash`.
+- landing: with `r.crash` set, `emit('land', 0)` (was `r.air`),
+  `r.dropped = false`, and `tricks.land` is not called (no style event).
+
+camera.js `chase()`:
+- `heading = r.crash ? r.yaw + r.crash.swing : r.yaw`; while down `off =
+  asin(sin(heading - direction))` (facing up the hill counts as facing
+  down it), else `heading - direction` as before.
+- helmet view: follows `heading - .12*busy*off`; before the glide, the
+  kept angle is moved by whole turns to within pi of the aim (s.yaw winds
+  up on foot and is reset when the rider sets off). New kept value
+  `eyeDown` = glide of `low(r)` at rate 9: eye height `mix(riding height,
+  .45, eyeDown)`, floor above the snow `mix(.62, .42, eyeDown)`, pitch
+  `+ .18 * eyeDown`.
+- follow / wide view: the look-ahead `lead` uses `sin(heading - a)` while
+  down (was `r.yaw - a`).
+
+stance.js `read()`: `k.skew` and `k.travel` leave `r.crash.swing` out (see
+Part 1's J note), so a knock is not posed as a skid or a turn.
+
+rider.js (see also Part 1's J note): `fallen()` puts the lowest point on
+the snow by `fall.settle` (was `down`); a pole lying on the snow keeps
+`p.lay` (rad, heading over the snow, + toward +x from straight ahead) and
+`p.lain` (bool) per arm: it starts as the way the pole hangs, is drawn
+toward the forearm's heading by `smooth(.08, .2, forearm's length over the
+snow) * smooth(.3, .8, lie) * smooth(.3, .6, fall.elbow)`, moves at most
+`poleSwing` 5 rad/s, and the pole is laid along it.
+
 ### 3. Tests
+
+**J**, existing tests changed (two, one line each):
+- `tests/tricks.test.js`, "a flip that lands short eases upright over a few
+  frames instead of snapping": its last assertion asked that the figure be
+  upright again within 0.6 s of a front flip landed 2.4 rad short. That is
+  the thing the play-test reported as wrong (stood up, then fell). It now
+  asserts that the fall has taken the turn over (`r.crash.flipped`, the
+  flip spring at 0). The assertions before it (no snap: under .4 rad in a
+  frame; still well over at the snow) are unchanged and pass.
+- `tests/camera.test.js`, "the camera stays above the snow...": the length
+  of tape recorded for the park run is 900 s (was 560 s). The weaving bot
+  jumps every 9 s whatever is under it, lands most of them badly and
+  crosses the halfpipe from wall to wall; how long it takes swings by
+  minutes with any change to a fall (487 s before J, 416 to 687 s with
+  `grabLand` between .08 and .14). The checks themselves (the camera above
+  the snow, inside the nets, out of the trunks, over the whole run) are
+  unchanged and pass.
+
+**J** added 12 tests to `tests/falling.test.js` (45 in all, about 9 s);
+each fails on the code before J: a sliding body is not bounced by the
+bank; the bank that begins a fall does not turn the figure or throw its
+hands (under .15 m in a frame; .54 m without the stance.js lines); no pole flips
+in a skis-on get-up (under .3 m a frame); the short way round after
+fetching a ski (wound 0, 1, -2 and 3 turns); a hit that stops the rider
+dead (40, 63, 90 km/h: forward, not over the tips, no roll, down in 0.12 s,
+facing steps under .06 rad); a flip not round at the landing (four cases,
+one switch: in the roll at once, the neck never above 1.25 m, no step over
+.3 m); a landing short of a spin or a cork; a body thrown off the snow
+while down is not a jump; the cameras through a fall (follow and eyes);
+marker poles turn a ski and a walker; a switch faller on foot; the
+Click-in prompt and the reel not a T.
 
 Existing test changed, one assertion: `tests/crash.test.js`, "the slide obeys
 the slope": a 16 m/s hip slide on Vento route 1 had to stay under 45 m; it is
@@ -749,6 +1007,29 @@ determinism.
 
 ### 4. What still looks wrong
 
+- **J**: what a fall costs in a race is unchanged (4 to 10 s to get up
+  with the skis kept; 30 to 90 s with a ski off, 11 to 23 s hurried), and
+  nothing on the race screens says that Quick recovery exists. For the
+  owner to decide.
+- **J**: the camera test's park bot (jumps every 9 s) can spend minutes in
+  the halfpipe; its run time says nothing about a player but swings from
+  416 to 687 s with small changes to a fall.
+- **J**: a board, or a cork (`r.axis` 1), landed part of the way over does
+  not start in the roll: it gets the short grab and the eased flip spring
+  only, so for a few frames the figure turns toward upright as it goes
+  down.
+- **J**: a skier who fell riding switch with the skis kept still sets off
+  switch; only a rider who has to walk is turned to face forward. An
+  over-the-tips fall while riding switch still goes over the tips.
+- **J**: in the squat of a skis-on get-up a pole sweeps half a turn over
+  the snow in about half a second as it is gathered (it used to flip in a
+  frame); in a fast tumble a pole tip still reaches 26 m/s.
+- **J**: a body that hits a wall dead folds at its foot; it does not
+  bounce back off it, and the wall is not leaned on.
+- **J**: the helmet view goes down and comes up with the head but does not
+  roll with a tumble or turn over with a flip landed on the head.
+- **J**: a body at the bank is turned along the run and slowed; it does
+  not ride up the bank or roll back off it.
 - A 60 km/h fall onto the hip or the side slides 55 to 66 m and never
   tumbles: a tumble starts at 68 km/h (`values.tumble`, main's number) and
   always throws both skis. Lowering it would make most falls lose their

@@ -1,5 +1,6 @@
 import {clamp,mix,smooth} from './trails.js'
-const {cos,sin,max,atan,atan2,abs,tan,tanh,exp,hypot,sign}=Math
+import {low} from './crash.js'
+const {cos,sin,max,atan,atan2,abs,tan,tanh,exp,hypot,sign,asin,round,PI}=Math
 // The ride camera, as plain numbers so it can be run without a renderer.
 // `s` carries what lasts between frames (followAngle, followPitch, extraY,
 // camY: the world itself in the game) and says which view is wanted
@@ -49,20 +50,36 @@ export function chase(s,r,c,aspect,dt){
   // A new run, a restart, a move to another place or another view: nothing
   // to ease from (what was eased in the other view is long out of date).
   let m=s.rig
-  if(!m||abs(r.d-m.at)>12||s.anim<.045||m.mode!==s.cameraMode){m=s.rig={mode:s.cameraMode};s.camY=s.seenY=s.dodge=s.dip=undefined}
+  if(!m||abs(r.d-m.at)>12||s.anim<.045||m.mode!==s.cameraMode){m=s.rig={mode:s.cameraMode};s.camY=s.seenY=s.dodge=s.dip=s.eyeDown=undefined}
   m.at=r.d
   const k=clamp(r.speed/32)
   const fp=s.cameraMode==='eyes'
   const far=s.cameraMode==='wide'
   const portrait=aspect<.89
-  const direction=c.direction(r.d+5),off=r.yaw-direction
+  // A rider who is down (crash.js): the heading followed is the one the
+  // body is coming round to (less r.crash.swing, what a knock has just
+  // turned it by), so a bounce off the bank or a wall swings the camera
+  // round, never jerks it. On foot they turn every way, and more than once
+  // round: only where they face counts, folded so that facing up the hill
+  // is the same to the camera as facing down it (asin of the sine: the
+  // angle itself out to a quarter turn each way, and back again past it).
+  const direction=c.direction(r.d+5),fell=r.crash,heading=fell?r.yaw+(fell.swing||0):r.yaw
+  const off=fell?asin(sin(heading-direction)):heading-direction
   // While the rider steers, the camera goes about half way round with them
   // and keeps the piste ahead in view. Once they hold a line it comes round
   // behind their skis (up to a traverse of 40 degrees or so), so the snow
   // never slides sideways across the picture: before, it stayed half way and
   // a rider going straight looked as if they were drifting.
   const busy=smooth(.08,.5,abs(r.turn||0))
-  const a=glide(s,m,'followAngle',fp?r.yaw-.12*busy*off:direction+.75*tanh(off/.75)*(1-.5*busy),fp?7.2:5.2,dt)
+  const aim=fp?heading-.12*busy*off:direction+.75*tanh(off/.75)*(1-.5*busy)
+  // The helmet view follows the heading itself: set back onto its own turn
+  // when the rider sets off again (r.yaw then starts from within one), the
+  // view carries on from where it is and does not spin back round.
+  if(fp&&m.followAngle!=null){
+    const turns=round((aim-m.followAngle)/(2*PI))*2*PI
+    if(turns){m.followAngle+=turns;s.followAngle+=turns}
+  }
+  const a=glide(s,m,'followAngle',aim,fp?7.2:5.2,dt)
   const tilt=glide(s,m,'followPitch',atan((c.middle(r.d+3)-c.middle(r.d+23))/20),4.3,dt)
   glide(s,m,'extraY',r.jump,6.5,dt)
   const ratio=clamp(aspect/.91,.5,1)
@@ -74,7 +91,10 @@ export function chase(s,r,c,aspect,dt){
     // The jolt of a landing arrives over a few frames, as knees take it.
     const dip=glide(s,m,'dip',r.land,26,dt)
     const bob=s.calm?0:.035*clamp(r.terrainLoad||0,-1,1)+.012*rough*sin(t*8.3)
-    const eyeHeight=1.36-.17*r.tuck-.16*dip-.10*abs(r.edge)-bob
+    // In a fall the eyes go down to the snow with the head, and come up
+    // again as the rider gets to their feet (crash.js low).
+    const fallen=glide(s,m,'eyeDown',low(r),9,dt)
+    const eyeHeight=mix(1.36-.17*r.tuck-.16*dip-.10*abs(r.edge)-bob,.45,fallen)
     // The head leans to the inside of the turn, across the skis.
     v.x=r.x+.15*r.edge*cos(a)-.28*sin(a);v.y=r.y+eyeHeight;v.z=-r.d+.15*r.edge*sin(a)+.28*cos(a)
     // In the halfpipe the head is out along the wall's normal (the rider's
@@ -87,10 +107,11 @@ export function chase(s,r,c,aspect,dt){
     // the side, or getting up after a fall in it) the snow just behind the
     // boots stands far above them: the eyes are never closer to the snow
     // under them than a crouch.
-    v.y=max(v.y,c.heightAt(v.x,-v.z)+.62)
+    v.y=max(v.y,c.heightAt(v.x,-v.z)+mix(.62,.42,fallen))
     // The eyes follow only four fifths of the pitch, so a steep run falls
     // away below the horizon and looks steep.
-    v.pitch=-slope.eyes*tilt-.237+r.jump*.009+.003*rough*sin(t*6.7+2)
+    // (Lying in the snow they look along it, not down into it.)
+    v.pitch=-slope.eyes*tilt-.237+.18*fallen+r.jump*.009+.003*rough*sin(t*6.7+2)
     // And the eyes go a little further into the turn than the shoulders.
     v.yaw=-a-(s.calm?0:.07*(r.turn||0)*smooth(2,12,r.speed))
     v.roll=-lean*.08
@@ -132,7 +153,8 @@ export function chase(s,r,c,aspect,dt){
     // skis, so they ride the bumps and the horizon stays put.
     const dir=atan((y-glide(s,m,'seenY',r.y,rate,dt)-.90)/reach)-(portrait?.105:.111)
     // Look a little ahead of the rider into the turn.
-    const lead=s.calm?0:clamp(.25*(r.yaw-a),-.09,.09)
+    // (Down or on foot: by where they face, whichever turn they are on.)
+    const lead=s.calm?0:clamp(.25*(fell?sin(heading-a):r.yaw-a),-.09,.09)
     // (slope.lift can raise the aim on steeps; at 0 the skis stay clear of the speed dial on phones.)
     v.pitch=-dir+slope.lift*tilt+.003*rough*sin(t*6.7+2)
     v.yaw=-atan2(r.x-x,r.d+z)-lead

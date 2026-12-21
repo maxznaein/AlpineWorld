@@ -80,7 +80,9 @@ export function read(r,k={},board=r?.board){
   const crawl=r&&r.contact!==false&&!board&&!r.ended?smooth(.15,.6,r.speed)*(1-smooth(1.2,4.6,r.speed))*smooth(.6,1.4,r.time)*(1-k.brake)*(1-k.plough)*(1-k.sit):0
   k.stroke=max(r?.pumping||0,crawl)*(1-.74*abs(k.edge))
   k.plant=sin(k.elapsed*(r?.pumping>.05?7.82:5.2)-.57)
-  k.skew=(r?.skid||0)*k.reversed
+  // (What a knock has just turned a falling rider's way by, crash.js swing,
+  // is not a skid of the skis: the body has only not come round to it yet.)
+  k.skew=((r?.skid||0)-(r?.crash?.swing||0))*k.reversed
   // A skier's skis set across on purpose: while the brake is on, and
   // after it for as long as they are still on their way back round (a
   // skid in a turn never passes .25; a board has only the brake).
@@ -96,7 +98,9 @@ export function read(r,k={},board=r?.board){
   k.spin+=r?.slide||0
   // The direction of travel, as r.yaw: a skier's chest holds the line of
   // the last second or so while the skis turn under it (rider.js).
-  k.travel=r?.yaw||0
+  // (Knocked round in a fall, the line is still the one the body was on:
+  // the heading less what the knock turned it by, crash.js swing.)
+  k.travel=(r?.yaw||0)+(r?.crash?.swing||0)
   k.rail=0;k.railLean=0;k.railPress=0
   if(r?.grind)rail(k,r)
   return k

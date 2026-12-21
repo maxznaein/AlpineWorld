@@ -188,7 +188,12 @@ test('a flip that lands short eases upright over a few frames instead of snappin
   }
   assert.ok(jump<.4,'no snap: '+jump.toFixed(2)+' rad in one frame')
   assert.ok(atSnow>1,'still well over at the snow: '+atSnow.toFixed(2))
-  assert.ok(settled!==null&&settled<.6,'upright again soon: '+settled)
+  // Since the real-motion falls (crash.js `flipped`) a flip this far short
+  // is a fall that carries on from where the flip was: the turn left over
+  // goes into the fall's own roll (rider.js invert hands it over) and the
+  // figure is not stood up first. (Before: upright again within .6 s, and
+  // only then down.)
+  assert.ok(r.crash?.flipped&&a.springs.flip.x===0,'the turn is the fall\'s now, nothing left to ease out here: '+settled)
   // Off the snow and back in the menu nothing is left turned over.
   a.pose(0,null,'menu')
   assert.ok(up.set(0,1,0).applyQuaternion(a.spinGroup.quaternion).y>.999)

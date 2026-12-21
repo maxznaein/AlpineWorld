@@ -18,11 +18,14 @@ export const defaultBoard={skin:0,jacket:1,pants:1,helmet:1,goggles:2,deck:2,pac
 export const budget={triangles:24000,calls:10,lite:8000}
 const dark='#101925',black='#090f1a',slate='#364457',gray='#677286',ivory='#e9f1ed',silver='#b9c7d2',citron='#d7fb3b',skin='#d9a27f',lip='#a35a4c'
 const tint=(color,n)=>new T.Color(color).multiplyScalar(n)
-const {sin,cos,sqrt,abs,max,min}=Math
+const {sin,cos,sqrt,abs,max,min,hypot,atan2}=Math
 // Scratch values for posing, so a frame allocates nothing.
 const turned=new T.Quaternion(),angles=new T.Euler(),axisZ=vec(0,0,1),hipLine=vec(),chestRight=vec(),chestFront=vec()
 const flipAxis=vec(),flipTurn=new T.Quaternion(),flipMiddle=vec(0,.95,0),flipSpot=vec()
 const axisY=(yaw,lean=0)=>turned.setFromEuler(angles.set(-lean,yaw,0,'YXZ'))
+// The short way round from heading a to heading b, and how fast a pole
+// lying in the snow swings round (rad/s).
+const turnTo=(a,b)=>((b-a+PI)%TAU+TAU)%TAU-PI,poleSwing=5
 const spinBack=new T.Quaternion(),poleLie=new T.Quaternion(),poleDown=vec(0,-1,0),fallBody=new T.Quaternion(),fallLay=new T.Quaternion(),layAngles=new T.Euler(),pivot=vec(),spot=vec(),layAt=vec()
 
 // Every piece of the figure is baked into one geometry and follows one bone,
@@ -571,10 +574,14 @@ export class Rider {
   invert(r){
     const g=this.spinGroup,s=this.springs.flip??={x:0,v:0}
     if(r&&!r.contact&&r.flip){s.x=r.flip;s.v=r.flipVelocity||0;this.flipAxis=r.axis;this.flipDir=r.flipDir||1}
-    else if(!r){s.x=0;s.v=0}
+    // A fall that came down part of the way over (crash.js flipped) has
+    // taken the turn up in its own roll: nothing left to ease out here.
+    else if(!r||r.crash?.flipped){s.x=0;s.v=0}
     else if(s.x&&this.dt){
+      // (Into any other fall the turn comes out as the body goes down,
+      // not ahead of it: it does not stand up first.)
       const goal=Math.round(s.x/TAU)*TAU
-      this.follow('flip',goal,24)
+      this.follow('flip',goal,r.crash?9:24)
       if(abs(s.x-goal)<.003){s.x=0;s.v=0}
     }
     const turn=this.turning=s.x
@@ -1014,7 +1021,8 @@ export class Rider {
         // one on the inside of a turn swings wider, clear of that thigh
         // (not in a fall, where k.edge is only the side fallen to).
         const trailed=mix(.268+.13*brake+.3*smooth(.12,.7,s*edge)*(1-fallen),.3,tuck)
-        pole.rotation.set(-mix(poleAng,.5,sit),s*mix(trailed,PI-.4,swung)+.119*edge*(1-swung)+PI*rev,0,'YXZ')
+        // (Riding switch they trail the other way; down or on foot they hang as they always do.)
+        pole.rotation.set(-mix(poleAng,.5,sit),s*mix(trailed,PI-.4,swung)+.119*edge*(1-swung)+PI*rev*(1-down),0,'YXZ')
         grip.set(0,1,0).applyQuaternion(pole.quaternion)
       }
       const wrist=t1.copy(elbow).sub(palm).normalize(),across=t2.crossVectors(wrist,grip).normalize()
@@ -1045,7 +1053,7 @@ export class Rider {
       m.rotation.set(o.pitch,-o.yaw,o.bank,'YXZ')
       m.scale.setScalar(scale)
     }
-    if(!down)return
+    if(!down){for(const p of this.parts)p.lain=false;return}
     // About x for a skier going over the front, about z for a board on an edge.
     fallLay.setFromEuler(layAngles.set(fall.ax,0,fall.az,'XYZ'))
     pivot.fromArray(fall.pivot)
@@ -1071,17 +1079,36 @@ export class Rider {
     // Stood on skis or sat with them on, it is only ever lifted out of the
     // snow, so the skis stay where stance.js puts them for the tracks.
     if(!fall.ax&&!fall.az)low=min(low,0)
-    g.position.y-=low*down
+    g.position.y-=low*(fall.settle??down)
     // A pole held low lies in the snow the way the arm points, not stuck
     // through it; held higher (getting up) it hangs as it does riding.
+    // Which way it lies (p.lay, a heading over the snow, + toward +x from
+    // straight ahead) is kept from frame to frame and only ever swings
+    // round, at poleSwing rad/s at most: it starts as the way the pole
+    // hangs, turns to the way the forearm points while that lies along the
+    // snow, and back to the way it hangs as the hand comes up. So a
+    // forearm passing through upright (pushing up off that hand) cannot
+    // flip the pole end over end, and a pole is never laid down or picked
+    // up across itself. Sat up and getting to the feet (fall.elbow going
+    // from 1, lying, to 0, stood) the hands are low but the poles are
+    // being gathered: they come round to trail as they hang, in good time
+    // before the hands lift them.
+    spinBack.copy(g.quaternion).invert()
+    const lying=smooth(.3,.6,fall.elbow??1)
     for(const p of this.parts){
       if(!p.pole)continue
       const lie=clamp(3*down)*(1-smooth(.35,.9,layAt.copy(p.glove.position).applyQuaternion(g.quaternion).add(g.position).y))
-      if(!lie)continue
+      if(!lie){p.lain=false;continue}
+      // The way it hangs, and the forearm's, over the snow.
+      layAt.copy(poleDown).applyQuaternion(p.pole.quaternion).applyQuaternion(g.quaternion)
+      const hangs=hypot(layAt.x,layAt.z)>.05,hang=hangs?atan2(layAt.x,-layAt.z):p.lay||0
       layAt.copy(p.glove.position).sub(p.elbow).applyQuaternion(g.quaternion)
-      layAt.y=0
-      if(layAt.lengthSq()<1e-4)layAt.set(0,0,-1)
-      layAt.normalize().applyQuaternion(spinBack.copy(g.quaternion).invert())
+      const along=smooth(.08,.2,hypot(layAt.x,layAt.z))*smooth(.3,.8,lie)*lying
+      const want=hang+along*turnTo(hang,atan2(layAt.x,-layAt.z))
+      if(!p.lain||!this.dt)p.lay=p.lain?want:hang
+      else p.lay+=clamp(turnTo(p.lay,want),-poleSwing*this.dt,poleSwing*this.dt)
+      p.lain=true
+      layAt.set(sin(p.lay),0,-cos(p.lay)).applyQuaternion(spinBack)
       p.pole.quaternion.slerp(poleLie.setFromUnitVectors(poleDown,layAt),lie)
     }
   }

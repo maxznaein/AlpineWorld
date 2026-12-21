@@ -1023,3 +1023,370 @@ test('the same fall goes the same way every time',()=>{
   }
   assert.equal(once(),once())
 })
+
+// What a play-through of the two parts joined showed (round 4): each of
+// these went wrong in the real game and is pinned here.
+
+// The figure's neck, hands and pole tips over the snow under the rider.
+function figure(board=false){
+  const a=new Rider(null,board,board?defaultBoard:defaultSkier,null),g=a.spinGroup
+  const at=p=>p.clone().applyQuaternion(g.quaternion).add(g.position)
+  return {a,
+    neck:()=>at(a.head.position.clone().applyQuaternion(a.body.quaternion).add(a.body.position)),
+    tips:()=>a.parts.map(p=>at(new T.Vector3(0,-1.2,0).applyQuaternion(p.pole.quaternion).add(p.pole.position)))}
+}
+const turn=(a,b)=>Math.atan2(Math.sin(b-a),Math.cos(b-a))
+
+test('a body sliding into the bank at the side of the run is turned along it, not bounced: no heading set and no speed cut in one tick',()=>{
+  for(const how of [{kind:'ice',speed:20},{kind:'ice',speed:kmh(50)},{kind:'bank',speed:16}]){
+    for(const side of [-1,1]){
+      const f=fall(how,{at:blue,before:r=>{
+        const c=makeCourse(blue[0],blue[1],{},'free')
+        r.x=c.center(r.d)+side*(c.half(r.d)+2.8);r.yaw=c.direction(r.d)+side*.7;r.y=r.ground=c.heightAt(r.x,r.d)
+      }}),{r,run,c,events}=f
+      let was=[r.yaw,r.speed,r.yaw+r.skid],step=0,cut=0,face=0,out=0,pressed=0
+      run(40,null,phase('rest'),r=>{
+        const off=Math.abs(r.x-c.center(r.d))-c.half(r.d)
+        out=Math.max(out,off)
+        if(off>3.44)pressed++
+        step=Math.max(step,Math.abs(r.yaw-was[0]));cut=Math.max(cut,was[1]-r.speed);face=Math.max(face,Math.abs(r.yaw+r.skid-was[2]))
+        was=[r.yaw,r.speed,r.yaw+r.skid]
+      })
+      assert.equal(r.crash.phase,'rest')
+      assert.ok(pressed>=5,`${how.speed}: it did reach the bank (${pressed} ticks against it)`)
+      assert.ok(out<3.46,'and is held at it')
+      assert.equal(events.filter(e=>e[0]==='bank').length,0,'no Deep snow message over the fall')
+      assert.ok(step<.035,`${how.speed}: heading ${step.toFixed(3)} rad in one tick (it was set .3 rad off the run in one)`)
+      assert.ok(cut<.8,`${how.speed}: ${cut.toFixed(2)} m/s lost in one tick (45 % of it went in one)`)
+      assert.ok(face<.1,`the body turns ${face.toFixed(3)} rad in a tick at most`)
+      // Turned along the bank: going down the run, not into the snow beside it.
+      assert.ok(side*(r.yaw-c.direction(r.d))<.08,'it ends up going along the bank')
+    }
+  }
+})
+
+test('the bank that begins a fall turns the slide at once, but the body comes round to it over the next half second',()=>{
+  const c=makeCourse(blue[0],blue[1],{},'free'),r=spawn(c,false),u=still(),events=[]
+  r.time=5;r.d=blue[2];r.x=c.center(r.d)+c.half(r.d)+3.2;r.y=r.ground=c.heightAt(r.x,r.d);r.yaw=c.direction(r.d)+.6;r.speed=20
+  // The hands, over the snow: the figure's own turn (stance.js spin) and the heading together.
+  const a=new Rider(null,false,defaultSkier,null),up=new T.Vector3(0,1,0)
+  const hands=()=>{a.pose(r.time,r,'ride');return a.parts.map(p=>p.glove.position.clone().applyQuaternion(a.spinGroup.quaternion).add(a.spinGroup.position).applyAxisAngle(up,-r.yaw))}
+  let was=null,jump=0,face=0,swing=0,held=hands(),reach=0
+  for(let i=0;i<120*3;i++){
+    const before=r.crash
+    tick(r,c,u,step,true,(n,v)=>events.push(n),{gentle:false})
+    if(!before&&!r.crash)r.speed=20
+    if(was&&r.crash){jump=Math.max(jump,Math.abs(r.yaw-was[0]));face=Math.max(face,Math.abs(r.yaw+r.skid-was[1]))}
+    if(r.crash)swing=Math.max(swing,Math.abs(r.crash.swing))
+    was=[r.yaw,r.yaw+r.skid]
+    if(i%2)continue
+    const now=hands()
+    if(r.crash&&r.crash.age<.2)for(let k=0;k<2;k++)reach=Math.max(reach,now[k].distanceTo(held[k]))
+    held=now
+  }
+  assert.ok(r.crash&&events.includes('bank'),'the bank brought the rider down')
+  assert.ok(jump>.5,`the way they are going was turned ${jump.toFixed(2)} rad there and then`)
+  assert.ok(swing>.5,'and the body was left that much to come round')
+  assert.ok(face<.06,`but the figure never turned more than ${face.toFixed(3)} rad in a tick`)
+  // (The chest holds its line and the skis are not read as skidding: neither takes the knock for a turn.)
+  assert.ok(reach<.15,`and no hand went further than ${reach.toFixed(2)} m in a frame as it happened`)
+  assert.ok(Math.abs(r.crash.swing)<.1,`three seconds on it has come round (${r.crash.swing.toFixed(3)} rad left)`)
+})
+
+test('getting up with the skis on, no pole flips end over end: a tip never goes further than a hand can swing it in one frame',()=>{
+  for(const side of [-1,1])for(const hold of [false,true])for(const how of [{kind:'solid',speed:14,dir:'side'},{kind:'ice',speed:kmh(40)},{kind:'land',speed:10}]){
+    const {r,run}=fall(how,{side}),{a,tips}=figure()
+    run(40,null,phase('rest'))
+    let was=null,most=0,n=0
+    run(30,r=>hold?{tuck:true}:taps(r),up,r=>{
+      if(++n%2)return
+      a.pose(r.time,r,'ride')
+      const now=tips()
+      if(was&&r.crash?.phase==='up')most=Math.max(most,now[0].distanceTo(was[0]),now[1].distanceTo(was[1]))
+      was=now
+    })
+    assert.equal(r.crash,null)
+    // (2.3 m in one frame before: the pole lay the way the forearm pointed, and flipped as the forearm passed upright.)
+    assert.ok(most<.3,`${how.kind} side ${side}${hold?' hurried':''}: a pole tip moved ${most.toFixed(2)} m in one 60 Hz frame`)
+    a.dispose()
+  }
+})
+
+test('after fetching a ski the rider steps round the short way to face down the run, however many times the walk turned them about',()=>{
+  for(const wound of [0,1,-2,3])for(const hold of [false,true]){
+    const {r,run,c}=fall({kind:'bank',speed:16},{at:blue})
+    run(120,r=>hold?{tuck:true}:taps(r),phase('clickin'))
+    // As a walk round a hut or a net leaves it: whole turns on the heading.
+    r.crash.yaw+=wound*2*Math.PI
+    run(60,r=>hold?{tuck:true}:taps(r),phase('turn'))
+    const from=r.crash.yaw,ahead=Math.atan((c.center(r.d+20)-r.x)/20)
+    let was=from,turned=0,fastest=0
+    run(20,r=>hold?{tuck:true}:null,up,r=>{
+      if(!r.crash)return
+      turned+=Math.abs(r.crash.yaw-was);fastest=Math.max(fastest,Math.abs(r.crash.yaw-was)/step);was=r.crash.yaw
+    })
+    assert.equal(r.crash,null)
+    assert.ok(Math.abs(turned-Math.abs(turn(from,ahead)))<.05,`wound ${wound}: turned ${turned.toFixed(2)} rad on the spot, the short way is ${Math.abs(turn(from,ahead)).toFixed(2)}`)
+    assert.ok(turned<=Math.PI+.01)
+    assert.ok(fastest<=values.spinUp*(hold?1.5:1)+.01,`stepped round at ${fastest.toFixed(1)} rad/s at most`)
+    assert.ok(Math.abs(r.yaw-ahead)<.03&&Math.abs(r.yaw)<1.6,'and sets off with a heading inside one turn')
+  }
+})
+
+// A wall square across the rider's way, `ahead` m on, as solids.js keeps them.
+function walled(c,r,ahead=9,tilt=.25){
+  const dir=c.direction(r.d+ahead)
+  const o={kind:'building',x:r.x+Math.sin(dir)*ahead,d:r.d+Math.cos(dir)*ahead,a:-dir+tilt,ex:3,ez:.4,rr:0,R:3.1,h:3,top:1e9}
+  c.solids=Object.assign([o],{reach:o.R})
+  return o
+}
+test('a hit that stops the rider dead is no roll over the tips: they fold up where they are, and the figure does not turn with the bounce',()=>{
+  for(const v of [kmh(40),kmh(63),kmh(90)]){
+    const c=makeCourse(blue[0],blue[1],{},'free'),r=spawn(c,false),u=still(),events=[]
+    r.time=5;r.d=blue[2];r.x=c.center(r.d);r.y=r.ground=c.heightAt(r.x,r.d);r.yaw=c.direction(r.d);r.speed=v
+    for(let i=0,on=0;i<1200&&on<60;i++){r.speed=v;tick(r,c,u,step,true);on=r.contact?on+1:0}
+    walled(c,r)
+    const p={}
+    let was=null,yawed=0,faced=0,hit=null,laid=0,grabbed=0,seen=[]
+    for(let i=0;i<120*8;i++){
+      if(!r.crash)r.speed=v
+      tick(r,c,u,step,true,(n,x)=>events.push([n,x]))
+      if(r.crash){
+        if(!hit){hit={x:r.x,d:r.d,left:r.speed};yawed=Math.abs(r.yaw-was[0]);faced=Math.abs(r.yaw+r.skid-was[1])}
+        else faced=Math.max(faced,Math.abs(r.yaw+r.skid-was[1]))
+        pose(r,p);laid=Math.max(laid,Math.abs(p.ax))
+        if(seen.at(-1)!==r.crash.phase)seen.push(r.crash.phase)
+        if(r.crash.phase==='grab')grabbed=r.crash.t
+        if(r.crash.phase==='rest')break
+      }
+      was=[r.yaw,r.yaw+r.skid]
+    }
+    const s=r.crash
+    assert.ok(hit&&hit.left<values.carry,`${(v*3.6).toFixed(0)} km/h: stopped by the wall (${hit?.left.toFixed(1)} m/s left)`)
+    assert.equal(s.cause,'solid')
+    assert.equal(s.kind,'forward','down forward, whatever the speed was')
+    assert.equal(s.over,false,'not over the tips')
+    assert.equal(seen.join(),'grab,fall,slide,rest','and no roll')
+    assert.ok(laid<.01,'the figure is never turned over')
+    assert.ok(grabbed<=values.grabDead+.01,`hardly a grab: ${grabbed.toFixed(2)} s`)
+    // What comes off is still what the speed of the hit says.
+    assert.equal(s.gear.length,s.speed>=values.both?2:s.speed>=values.release?1:0)
+    assert.ok(Math.hypot(r.x-hit.x,r.d-hit.d)<1.5,'they go down where they were stopped')
+    assert.ok(yawed>.8,`solids.js turned the heading ${yawed.toFixed(2)} rad in the tick of the hit`)
+    assert.ok(faced<.06,`the figure turned ${faced.toFixed(3)} rad in a tick at most`)
+    // With a ski off the get-up is the one out of a squat, and then the walk.
+    if(s.gear.length){
+      for(let i=0;i<120*30&&r.crash?.phase!=='walk';i++){Object.assign(u,still(),{tuck:true});tick(r,c,u,step,true)}
+      assert.equal(r.crash?.phase,'walk')
+    }
+  }
+  // With speed left to go on (a tree clipped at 80 km/h keeps three tenths of it) the fall is as it was.
+  const {r}=fall({kind:'tree',speed:kmh(80),dir:'front'},{before:r=>{r.speed*=.3}})
+  assert.equal(r.crash.kind,'tumble')
+  const over=fall({kind:'tree',speed:16,dir:'front'}).r
+  assert.ok(over.crash.over&&over.crash.kind==='forward')
+})
+
+// A rider coming down in the park part of the way through a flip (tricks.js).
+function bailed(axis,flip,{sw=false,v=24}={}){
+  const c=makeCourse(0,1,{},'park'),r=spawn(c,false),u=still(),events=[]
+  r.time=5;r.d=300;r.x=c.center(300);r.y=r.ground=c.heightAt(r.x,r.d);r.yaw=c.direction(300);r.speed=v
+  for(let i=0,on=0;i<1200&&on<60;i++){r.speed=v;tick(r,c,u,step,true);on=r.contact?on+1:0}
+  r.speed=v
+  Object.assign(r,{contact:false,y:r.y+2.2,vy:1,air:.5,jump:2.2,axis,flip,flipVelocity:5.7,flipGoal:2*Math.PI,flipDir:1,picked:true,switch:sw,fromSwitch:sw,peak:3,airAt:r.time-.5,lastTakeoff:r.time-.5})
+  return {c,r,u,events,emit:(n,x)=>events.push([n,x,r.time])}
+}
+test('a flip that is not round at the landing is a crash there and then: no standing up, no balance grab, the body rolls on from where it was',()=>{
+  for(const [axis,flip,sw] of [[3,2.4,false],[2,2.6,false],[3,2.4,true],[2,1.2,false]]){
+    const {c,r,u,events,emit}=bailed(axis,flip,{sw}),{a,neck}=figure()
+    let landed=0,high=0,was=null,step1=0,seen=[],n=0,rolled=null,back=0
+    for(let i=0;i<120*14;i++){
+      tick(r,c,u,step,true,emit,{trickassist:false})
+      if(r.crash&&!landed){
+        landed=r.time
+        const want=r.crash.roll
+        assert.ok(r.crash.flipped,'it came down part of the way over')
+        assert.equal(r.crash.phase,'roll','and is rolling at once')
+        assert.equal(r.crash.kind,'tumble')
+        assert.ok(want>values.askew&&want<2*Math.PI-values.askew)
+      }
+      if(r.crash&&seen.at(-1)!==r.crash.phase)seen.push(r.crash.phase)
+      if(r.crash&&r.crash.phase==='roll'){if(rolled!==null)back=Math.min(back,r.crash.roll-rolled);rolled=r.crash.roll}
+      if(++n%2)continue
+      a.pose(r.time,r,'ride')
+      const at=neck()
+      if(landed&&r.time-landed<1.5)high=Math.max(high,at.y)
+      if(was&&landed&&r.time-landed<.25)step1=Math.max(step1,at.distanceTo(was))
+      was=at
+      if(r.crash?.phase==='rest')break
+    }
+    assert.ok(landed,'a fall')
+    assert.equal(seen.join(),'roll,slide,rest')
+    assert.equal(back,0,'the roll only ever goes on the way they are travelling')
+    assert.deepEqual(events.filter(e=>e[0]==='fall'||e[0]==='down').map(e=>e[0]),['fall','down'])
+    assert.ok(events.find(e=>e[0]==='down')[2]-landed<.02,'down at once')
+    assert.equal(a.springs.flip.x,0,'rider.js has nothing left of the flip to ease upright')
+    // (Before: on its feet .1 s after the landing, neck 1.4 m up, arms out for .4 s.)
+    assert.ok(high<1.25,`axis ${axis} from ${flip} rad${sw?' switch':''}: the neck is never more than ${high.toFixed(2)} m off the snow after the landing`)
+    assert.ok(step1<.3,`and the figure carries on from how it came down: the neck moved ${step1.toFixed(2)} m in a frame at most`)
+    assert.equal(r.crash.gear.length,2,'both skis thrown')
+    a.dispose()
+  }
+})
+
+test('a landing short of the spin, or a cork or a board flip not round, goes down at once too: a tenth of a second, not a balance grab',()=>{
+  // Sideways at the snow, at 20 m/s: a tumble by its speed, begun without the reel.
+  {
+    const {c,r,u,emit}=bailed(0,0,{v:20});r.spin=1.9
+    for(let i=0;i<120*3&&!r.crash;i++)tick(r,c,u,step,true,emit,{trickassist:false})
+    assert.ok(r.crash&&!r.crash.flipped)
+    assert.equal(r.crash.cause,'land')
+    assert.equal(r.crash.grab,values.grabLand)
+    assert.ok(r.crash.reel<.35,'with little of the arms-out pose')
+  }
+  // A cork half way round: no roll to hand it to, so the figure brings it out as it goes down, not before.
+  {
+    const {c,r,u,emit}=bailed(1,2.6),a=new Rider(null,false,defaultSkier,null)
+    let landed=0,early=9,n=0
+    for(let i=0;i<120*3;i++){
+      tick(r,c,u,step,true,emit,{trickassist:false})
+      if(r.crash&&!landed)landed=r.time
+      if(++n%2)continue
+      a.pose(r.time,r,'ride')
+      if(landed&&r.time-landed>.09&&r.time-landed<.11)early=Math.abs(a.springs.flip.x-Math.round(a.springs.flip.x/(2*Math.PI))*2*Math.PI)
+    }
+    assert.ok(r.crash&&!r.crash.flipped&&r.crash.grab===values.grabLand)
+    assert.ok(early>.8,`a tenth of a second on it is still ${early.toFixed(2)} rad over (it was upright by then)`)
+    a.dispose()
+  }
+})
+
+test('a body thrown off the snow while it is down has not jumped: no airtime, no trick, no flip from the held control, nothing for the Highest Jump board',async()=>{
+  const {jumpRun,leastJump}=await import('../src/boards.js')
+  for(const mode of ['free','park']){
+    const {r,run,events,c}=fall({kind:'ice',speed:25},{at:red,mode})
+    const store={},leap=jumpRun({getItem:k=>store[k]??null,setItem(k,v){store[k]=v},removeItem(k){delete store[k]}},{c,board:false,name:'t',date:'d',id:'i'})
+    run(3,null,phase('slide'))
+    assert.ok(moving(r))
+    // Bounced two metres up off a roll in the piste, Tuck held to hurry the get-up.
+    Object.assign(r,{contact:false,y:r.y+2.2,vy:2,air:0,lastTakeoff:r.time,peak:0})
+    const from=events.length
+    let said=''
+    run(4,r=>({tuck:true}),r=>r.contact,r=>{for(const e of events.slice(from))if(e[0]==='style')said=leap.land(r,e[1])||said})
+    assert.ok(r.contact&&r.crash,'back on the snow, still down')
+    const since=events.slice(from)
+    assert.equal(since.filter(e=>e[0]==='style').length,0,`${mode}: no trick called`)
+    assert.deepEqual(since.filter(e=>e[0]==='land').map(e=>e[1]),[0],'the thump is heard, with no airtime to show')
+    assert.equal(r.flip||0,0,'and the control held did not flip them')
+    assert.equal(said,'')
+    assert.equal(Object.keys(store).length,0,'nothing written to the board')
+    assert.ok(leastJump<2.2)
+  }
+})
+const moving=r=>['grab','fall','roll','slide'].includes(r.crash?.phase)
+
+test('the camera through a fall: the helmet view goes down to the snow and comes up again, and neither view jerks at a bounce or when the rider sets off',async()=>{
+  const {chase}=await import('../src/camera.js')
+  const turned=(a,b)=>Math.abs(turn(a,b))
+  // 1. A fall that begins at the bank (the heading is set in one tick) and ends, ski fetched, with the walk's turns still on the heading.
+  for(const mode of ['follow','eyes']){
+    const c=makeCourse(blue[0],blue[1],{},'free'),r=spawn(c,false),u=still()
+    r.time=5;r.d=blue[2];r.x=c.center(r.d)+c.half(r.d)+3.2;r.y=r.ground=c.heightAt(r.x,r.d);r.yaw=c.direction(r.d)+.6;r.speed=20
+    const view={cameraMode:mode,calm:false,anim:1,followAngle:r.yaw,followPitch:0,extraY:0}
+    let was=null,most=0,low=9,stood=0,wound=false,n=0,atBank=-1,atGo=-1,fell=false,went=false
+    for(let i=0;i<120*90&&atGo<0;i++){
+      const had=r.crash
+      Object.assign(u,still(),{tuck:!!r.crash})
+      tick(r,c,u,step,true,()=>{},{gentle:false})
+      if(!had&&!r.crash&&!fell)r.speed=20
+      if(!had&&r.crash)fell=true
+      if(had&&!r.crash)went=true
+      if(r.crash?.phase==='clickin'&&!wound){wound=true;r.crash.yaw+=4*Math.PI}
+      if(++n%2)continue
+      // The first frame drawn after the bounce, and after setting off.
+      const v=chase(view,r,c,1.6,1/60),eye=v.y-c.heightAt(v.x,-v.z)
+      if(was!==null){
+        const by=turned(was,v.yaw)
+        most=Math.max(most,by)
+        if(fell&&atBank<0)atBank=by
+        if(went){atGo=by;stood=eye}
+      }
+      if(r.crash&&(r.crash.phase==='slide'||r.crash.phase==='rest'))low=Math.min(low,eye)
+      was=v.yaw
+    }
+    assert.ok(wound&&!r.crash,'down, up, ski fetched and away')
+    assert.ok(Math.abs(r.yaw)<1.6,'the heading is back inside one turn')
+    // (The bank turned the heading .9 rad in a tick, and setting off took 4 pi off it.)
+    assert.ok(atBank<.03,`${mode}: the view turned ${atBank.toFixed(3)} rad in the frame of the bounce`)
+    assert.ok(atGo<.03,`${mode}: and ${atGo.toFixed(3)} rad in the frame the rider set off`)
+    assert.ok(most<.09,`${mode}: ${most.toFixed(3)} rad in one frame at most, all the way through`)
+    if(mode==='eyes'){
+      assert.ok(low<.7,`the eyes go down to ${low.toFixed(2)} m with the head`)
+      assert.ok(stood>1.2,`and are back up at ${stood.toFixed(2)} m when the rider is`)
+    }
+  }
+})
+
+test('a marker pole: a loose ski is turned aside with room left to stand beside it, and on foot the rider goes round the pole, never through it',()=>{
+  const once=pole=>{
+    const f=fall({kind:'bank',speed:16},{at:blue}),{r,run,c}=f,g=r.crash.gear[0]
+    if(pole)c.solids=Object.assign([pole],{reach:pole.R})
+    run(60,null,phase('rest'))
+    const lay=[g.x,g.d,g.v]
+    let near=9
+    run(120,r=>({tuck:true}),up,r=>{if(pole&&r.crash&&r.crash.phase!=='rest'&&r.crash.phase!=='up')near=Math.min(near,Math.hypot(r.x-pole.x,r.d-pole.d))})
+    return {r,g,lay,near}
+  }
+  // Where the ski stops with nothing in its way; then the same fall with a pole standing right there.
+  const free=once(null)
+  const pole={kind:'pole',x:free.lay[0]+.1,d:free.lay[1]-.2,a:0,ex:0,ez:0,rr:.04,R:.04,h:1.5,top:1e9}
+  const {r,g,lay,near}=once(pole)
+  assert.equal(lay[2],0,'the ski has stopped')
+  const off=Math.hypot(lay[0]-pole.x,lay[1]-pole.d)
+  assert.ok(off>.7,`the ski lies ${off.toFixed(2)} m from the pole (it lay against it)`)
+  assert.equal(r.crash,null,'fetched and away')
+  assert.ok(g.on)
+  assert.ok(near>.42,`the rider was never nearer the pole than ${near.toFixed(2)} m (stood in it for the click-in before)`)
+})
+
+test('a skier who fell riding switch faces the way they walk, the poles hang behind them, and they set off forwards',()=>{
+  const {r,run,c}=fall({kind:'bank',speed:16},{at:blue,before:r=>{r.switch=true}}),{a,tips}=figure()
+  const facing=()=>{const q=a.spinGroup.quaternion,v=new T.Vector3(0,0,-1).applyQuaternion(q);return r.yaw+Math.atan2(v.x,-v.z)}
+  let was=null,jerk=0,n=0,behind=0,stood=0
+  run(120,taps,phase('clickin'),r=>{
+    if(++n%2)return
+    a.pose(r.time,r,'ride')
+    const f=facing()
+    // (Stood up and on foot: laid over in the fall the figure has no one way it faces.)
+    if(was!==null&&(r.crash.phase==='walk'||r.crash.phase==='up'&&r.crash.t>r.crash.span-.5))jerk=Math.max(jerk,Math.abs(turn(was,f)))
+    was=f
+    if(r.crash.phase==='walk'&&r.crash.t>1.5){
+      stood++
+      // Both tips behind the heels (figure frame: +z is behind), not crossed in front of the legs.
+      const q=a.spinGroup.quaternion.clone().invert()
+      if(tips().every(t=>t.sub(a.spinGroup.position).applyQuaternion(q).z>.1))behind++
+      // And the figure faces the way it is walking.
+      assert.ok(Math.abs(turn(f,r.crash.yaw))<.2,'faces the way of the walk')
+    }
+  })
+  assert.equal(r.crash.phase,'clickin')
+  assert.equal(r.switch,false,'no longer switch once on foot')
+  assert.ok(jerk<.12,`getting to the feet the figure turned ${jerk.toFixed(3)} rad in a frame at most`)
+  assert.ok(stood>20&&behind===stood,`poles behind in ${behind} of ${stood} frames on foot`)
+  run(60,r=>({tuck:true}),up)
+  assert.ok(!r.crash&&!r.switch&&Math.abs(r.yaw-Math.atan((c.center(r.d+20)-r.x)/20))<.03)
+  a.dispose()
+})
+
+test('the click-in prompt says a held control hurries it, and thrown forward the arms are not held out level like a T',()=>{
+  const {r,run,events}=fall({kind:'bank',speed:16},{at:blue})
+  run(120,taps,phase('clickin'))
+  assert.ok(events.some(e=>e[0]==='prompt'&&/^Click in: hold any control/.test(e[1])))
+  for(const how of [{kind:'bank',speed:16},{kind:'ice',speed:25},{kind:'ice',speed:kmh(40)}]){
+    const f=fall(how),p={}
+    f.run(1,null,r=>r.crash.phase!=='grab',r=>pose(r,p))
+    const [l,rt]=p.hand
+    assert.ok(Math.abs(l[1]-rt[1])>.3,`${f.r.crash.kind}: one hand ${Math.abs(l[1]-rt[1]).toFixed(2)} m higher than the other`)
+    assert.ok(Math.abs(l[0]-rt[0])>1.2,'and still wide')
+  }
+})
