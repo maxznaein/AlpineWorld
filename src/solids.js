@@ -173,7 +173,12 @@ function meet(r,c,o,{nx,nd,pen},id,emit,tumble){
     // The skier answers too (folk.js knock through scenery.js): a stumble,
     // or from `down` m/s (folk.js manners) they go down themselves.
     if(fresh&&wn<0)c.knock?.(o.i,r,nx,nd,-wn)
-    if(!down&&-wn>personFall){
+    // The rider falls from `personFall` m/s between the two if at least half
+    // of that is the rider's own doing (vn is how fast the rider alone goes
+    // into them). A rider standing or going slowly who is run into from
+    // above is staggered and shoved, as before there was any closing speed:
+    // it is the skier who came down on them who goes over.
+    if(!down&&-wn>personFall&&vn<=.5*wn){
       say('person')
       // Each takes half of what they closed at: the rider goes on, falling,
       // with what the two now share, not stopped dead as against a wall.
