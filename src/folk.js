@@ -307,7 +307,8 @@ function nearby(plan,a,t,c,d0,d1,m){
 // rider to bump into (solids.js). Crowd draws everyone this near the
 // camera at every detail, so what can be hit is the same on every device
 // and always drawn. Someone the rider has disturbed (heed, below) also has
-// vx, vd (m/s), down and r.
+// vx, vd (m/s), down, r and (while they are down) h, how high a grown
+// person is as they are now (m; times s for theirs).
 const plans=new WeakMap(),spot={},found=[]
 export function folkAt(c,t,d0,d1,level=2,shift=0){
   let plan=plans.get(c)
@@ -321,7 +322,7 @@ export function folkAt(c,t,d0,d1,level=2,shift=0){
     // heed left them this tick, with their velocity (and, lying in the
     // snow, the middle of the body and its radius).
     if(e){
-      if(a.tier<=level&&!e.gone&&e.bd>=d0&&e.bd<=d1)found.push({x:e.bx,d:e.bd,s:e.s,i,vx:e.vx,vd:e.vd,down:e.down,r:e.r})
+      if(a.tier<=level&&!e.gone&&e.bd>=d0&&e.bd<=d1)found.push({x:e.bx,d:e.bd,s:e.s,i,vx:e.vx,vd:e.vd,down:e.down,r:e.r,h:e.h})
       continue
     }
     if(a.tier>level||!nearby(plan,a,t,c,d0,d1,1))continue
@@ -356,9 +357,10 @@ export const manners={
   firm:2.5,      // 1/s: how firmly they take the new line (the sideways speed they want is this times how far off it they are)
   over:1.5,      // m/s: the fastest they move over
   push:2.5,      // m/s2: the hardest they push sideways to get there
-  check:5,       // m/s2: the hardest they check a sideways swing they already have
+  check:5,       // m/s2: the hardest they check a sideways swing they already have, unless their own turns pull harder (swing, below)
   calm:1,        // s after the rider is no longer a threat before they go back to their own turns
   back:1.6,      // 1/s: how firmly they come back to their planned line
+  again:1,       // s: the least their own turns take to come back in from nothing (else one turn's length of their run)
   edge:.93,      // share of the half width nobody is moved beyond,
   clear:1,       // m: nor nearer the edge of the piste than this (its poles stand up to 0.44 m inside it)
   berm:1.2,      // m: the last of that a sliding body is slowed over (the soft snow pushed to the side of a piste)
@@ -373,6 +375,7 @@ export const manners={
   away:2,        // s from standing to their own pace again
   catchUp:.15,   // share faster (or slower) than planned they ski until they are back on their own clock
   body:.5,       // m: the radius a body lying in the snow is hit at (times their size), about its middle
+  flat:.35,      // s over which someone hit again in the snow goes from how they were to flat
   sight:270      // m: beyond this from the rider nobody is drawn (Crowd: 260 m below, 162 above)
 }
 const moods=new WeakMap(),idle={steer:0,brake:false,tuck:false,jump:false},press={steer:0,brake:false,tuck:false,jump:true},nobody=()=>{},spot2={},threats=[]
@@ -436,7 +439,7 @@ export function heed(c,run,r){
       // meet (solids.js); anyone the two are closing on is watched.
       const gap=q.d-th.d
       if(!(mine&&abs(gap)<3&&abs(q.x-th.x)<3)&&!(q.k<manners.stopping&&closing(gap,th.speed*cos(th.yaw)-1.14*q.v)))continue
-      e=enter(c,plan,i,a,q,T,dt||1/120)
+      e=enter(c,plan,i,a,q,T)
       m.by.set(i,e);live.push(e)
     }
     if(!e)continue
@@ -446,7 +449,7 @@ export function heed(c,run,r){
       // be: what they moved over by is kept (the line held where they are)
       // until the rider has gone.
       if(e.off&&!e.f&&!e.stay&&!e.gone&&r.speed<manners.closing&&hypot(e.x-e.off-r.x,e.d-e.od-r.d)<manners.keep){
-        if(!e.hold){e.hold=true;e.who=r;e.side=0;e.from=e.goal=e.y+e.vy*abs(e.vy)/(2*manners.check)}
+        if(!e.hold){e.hold=true;e.who=r;e.side=0;e.from=e.goal=rest(e)}
         e.till=T+manners.calm
       }
     }
@@ -460,22 +463,45 @@ export function heed(c,run,r){
     }
     if(who)notice(c,plan,e,who,T,best)
   }
+  // (Nothing is kept of who was looked at: a rider, a course.)
+  threats.length=0
   plan.shift=was
 }
-// A skier leaves their plan: as they are this tick, with last tick's place
-// for their velocity.
-function enter(c,plan,i,a,q,T,dt){
+// A skier leaves their plan: as they are this tick, with their velocity
+// from where the plan had them a tick (1/120 s) before, however long ago
+// the last tick was. At the very top of their run there is no before:
+// they are going down the hill at their own pace.
+const tick=1/120
+function enter(c,plan,i,a,q,T){
   const e={i,a,s:q.s,lag:0,rate:1,off:0,voff:0,od:0,vod:0,y:q.sway,vy:0,xc:q.x-q.sway,k:q.k,psway:q.sway,acc:0,
+    mid:0,vmid:0,own:1,v:q.v,check:manners.check,proll:q.roll,qx:q.x,
     hold:false,who:null,side:0,goal:0,from:0,till:-1,seen:-9,stun:0,turn:0,f:null,rest:0,stay:false,gone:false,lean:0,out:0,
-    x:q.x,d:q.d,yaw:q.yaw,roll:q.roll,speed:q.speed,vx:0,vd:0,bx:q.x,bd:q.d,down:false,r:undefined,phase:'',
-    pose:[0,0,0,0],lay:0,lift:0,at:T,dx:0,dd:0,dyaw:0,droll:0,as:null}
+    x:q.x,d:q.d,yaw:q.yaw,roll:q.roll,speed:q.speed,vx:0,vd:0,bx:q.x,bd:q.d,down:false,r:undefined,h:undefined,phase:'',
+    pose:[0,0,0,0],lay:0,lift:0,was:[0,0,0,0,0],ease:0,hits:0,at:T,dx:0,dd:0,dyaw:0,droll:0,as:null}
   // (What the others see of them once they are down: see heed.)
   e.as={x:q.x,d:q.d,speed:0,yaw:0,e}
-  const p=place(plan,a,T-dt,c,spot2)
-  e.vx=(q.x-p.x)/dt;e.vd=(q.d-p.d)/dt
-  e.vy=(q.sway-p.sway)/dt
+  e.check=swing(c,e)
+  const p=place(plan,a,T-tick,c,spot2)
+  if(p.show){went(e,p.x,p.d,tick);e.vy=(q.sway-p.sway)/tick}
+  else e.vd=1.14*q.v
   return e
 }
+// How hard a skier checks a sideways swing they have (m/s2): manners.check,
+// or as hard as their own turns pull at their hardest if that is more
+// (turns of a.af * half width either side, a.wave m long, at their pace:
+// on a wide bowl that is many times manners.check). Checked no harder
+// than they turn anyway, a swing ends within half the width of their own
+// turns: they finish the turn they are in, and never coast across the
+// piste for want of leave to stop.
+function swing(c,e){
+  const w=2*PI*1.14*e.v/e.a.wave
+  return max(manners.check,e.a.af*c.half(e.d)*(1-e.k)*w*w)
+}
+// Where a skier comes to rest across the piste if they begin to hold a
+// line now (m from the middle of their own turns): what the swing they
+// have carries them, checked to manners.over at e.check and eased out
+// from there (advance).
+const rest=e=>{const v=abs(e.vy);return e.y+sign(e.vy)*(min(v,manners.over)/manners.firm+max(0,v*v-manners.over*manners.over)/(2*e.check))}
 // Their velocity, for the rider to meet them by (solids.js meet): what
 // they moved by this tick. Never more than a skier can do.
 function went(e,px,pd,dt){
@@ -527,7 +553,7 @@ function notice(c,plan,e,r,T,tau){
   const lo=min(now,then),hi=max(now,then)
   // Where they will be themselves: the line they hold, or would if they
   // held now; and where they are (where they could stop).
-  const me=e.hold?e.goal:e.y+e.vy/manners.firm,at=e.y+e.vy*abs(e.vy)/(2*manners.check)
+  const me=e.hold?e.goal:rest(e),at=e.y+e.vy*abs(e.vy)/(2*e.check)
   // A rider whose line is well clear of all of it, their own turns
   // included (reach m either side of the middle of them), is no reason
   // to do anything.
@@ -562,10 +588,10 @@ function notice(c,plan,e,r,T,tau){
   e.till=T+manners.calm
 }
 // The hardest a skier pushes sideways (m/s2) when they want `want` and
-// are going v: manners.push to gather speed, manners.check to lose it, and
-// no more of the check than brings them to a stop this tick (past that it
-// is a push the other way).
-const firmly=(want,v,dt)=>want*v<0?min(manners.check,max(manners.push,abs(v)/dt)):manners.push
+// are going v: manners.push to gather speed, `check` (e.check: swing,
+// above) to lose it, and no more of the check than brings them to a stop
+// this tick (past that it is a push the other way).
+const firmly=(want,v,dt,check)=>want*v<0?min(check,max(manners.push,abs(v)/dt)):manners.push
 // One tick for a skier who is off their plan. Returns true once they are
 // back on it and can be forgotten.
 function advance(c,plan,m,e,T,dt){
@@ -594,32 +620,46 @@ function advance(c,plan,m,e,T,dt){
   // are the plan again.
   if(!q.show){
     if(!e.lag&&e.rate===1||!place(plan,a,T,c,spot2).show)return true
-    e.gone=true;e.hold=false;e.off=e.voff=e.od=e.vod=e.turn=e.stun=e.acc=0;e.down=false;e.r=undefined
+    e.gone=true;e.hold=false;e.off=e.voff=e.od=e.vod=e.turn=e.stun=e.acc=e.mid=e.vmid=0;e.own=1;e.down=false;e.r=e.h=undefined
     return false
   }
   const back=e.gone,qx=q.x,qd=q.d
   e.gone=false
   const sway=q.sway,dsway=back?0:(sway-e.psway)/dt
-  e.psway=sway;e.k=q.k;e.xc=q.x-sway
-  if(back){e.y=sway;e.vy=0}
+  e.psway=sway;e.k=q.k;e.xc=q.x-sway;e.v=q.v*e.rate
+  e.check=swing(c,e)
+  if(back){e.y=sway;e.vy=0;e.proll=q.roll}
   if(e.hold&&T>e.till)e.hold=false
   // (All but stood at the side: no further over than where they can stop.)
-  if(e.hold&&q.k>=manners.stopping)e.goal=e.y+e.vy*abs(e.vy)/(2*manners.check)
+  if(e.hold&&q.k>=manners.stopping)e.goal=e.y+e.vy*abs(e.vy)/(2*e.check)
   if(e.hold){
     // Toward the line they hold: a sideways speed that falls away as they
     // near it, reached by a gentle push, or by a firmer check of the swing
     // they had (firmly, above: slowing sideways is the harder of the two).
-    const w=manners.firm,want=2*w*(clamp(w*(e.goal-e.y),-manners.over,manners.over)-e.vy),lim=firmly(want,e.vy,dt)
+    const w=manners.firm,want=2*w*(clamp(w*(e.goal-e.y),-manners.over,manners.over)-e.vy),lim=firmly(want,e.vy,dt,e.check)
     e.acc=clamp(want,-lim,lim)
     e.vy+=e.acc*dt;e.y+=e.vy*dt
-    e.off=e.y-sway;e.voff=e.vy-dsway
+    // (None of their own turns in it: e.own. The middle of what they do
+    // is where they are.)
+    e.own=0;e.mid=e.y;e.vmid=e.vy
   }else{
-    // Back to their own turns: the same rule on what they are off by.
-    const w=manners.back,want=2*w*(clamp(-w*e.off,-manners.over,manners.over)-e.voff),lim=firmly(want,e.voff,dt)
+    // Back to their own turns. A skier who held a line is not thrown back
+    // into the turn the plan is in by now: their turns come back in from
+    // nothing (e.own, 0..1) over one turn's length of their run, never in
+    // less than manners.again s, about a middle (e.mid, from the plan's
+    // own) that eases back by the same rule as the hold. (No faster
+    // sideways than they are going at all: setting off from a stand after
+    // a fall they do not step across the hill first.)
+    if(e.own<1)e.own=min(1,e.own+dt*min(1/manners.again,1.14*e.v/a.wave))
+    const w=manners.back,most=manners.over*min(1,e.rate),want=2*w*(clamp(-w*e.mid,-most,most)-e.vmid),lim=firmly(want,e.vmid,dt,e.check)
     e.acc=clamp(want,-lim,lim)
-    e.voff+=e.acc*dt;e.off+=e.voff*dt
-    e.y=sway+e.off;e.vy=dsway+e.voff
+    e.vmid+=e.acc*dt;e.mid+=e.vmid*dt
+    const y=e.mid+smooth(0,1,e.own)*sway
+    e.vy=(y-e.y)/dt;e.y=y
   }
+  // How much of the plan's own turns they are making (and of its lean).
+  const own=e.hold?0:smooth(0,1,e.own)
+  e.off=e.y-sway;e.voff=e.vy-dsway
   if(e.od||e.vod){
     const w=manners.back
     e.vod+=clamp(-w*w*e.od-2*w*e.vod,-manners.push,manners.push)*dt;e.od+=e.vod*dt
@@ -637,12 +677,14 @@ function advance(c,plan,m,e,T,dt){
   e.out=min(e.out,max(0,(x-mid)*out-edge))
   const half=edge+e.out
   if((x-mid)*out>half&&(x-q.x)*out>0){
-    // (Where they were, as far from the middle of the piste as they were.)
-    const lim=manners.over*dt,was=mid+px-c.center(pd)
+    // (Where they were: as far beyond that line as they were, where the
+    // piste is as wide as it is here. Down a piste that narrows they come
+    // in with the line, however fast it does.)
+    const lim=manners.over*dt,was=mid+out*(edge+(px-c.center(pd))*out-bound(c,pd))
     x=out>0?max(q.x,mid+half,min(x,was-lim)):min(q.x,mid-half,max(x,was+lim))
-    e.off=x-q.x;e.y=sway+e.off
-    if(e.hold){if(e.vy*out>0)e.vy=0;e.voff=e.vy-dsway}
-    else{if(e.voff*out>0)e.voff=0;e.vy=dsway+e.voff}
+    e.off=x-q.x;e.y=sway+e.off;e.mid=e.y-own*sway
+    if(e.vy*out>0){e.vy=0;e.voff=-dsway}
+    if(e.vmid*out>0)e.vmid=0
   }
   // And out of anything solid, from where they are: what that takes is
   // kept as part of what they are off by, so they slide round it and ease
@@ -652,27 +694,41 @@ function advance(c,plan,m,e,T,dt){
     clearPath(q,c.solids)
     const ax=q.x-x,ad=q.d-d
     if(ax||ad){
-      e.off+=ax;e.y+=ax;e.od+=ad
-      if(e.voff*ax<0){e.vy-=e.voff;e.voff=0}
+      e.off+=ax;e.y+=ax;e.mid+=ax;e.od+=ad
+      if(e.vmid*ax<0)e.vmid=0
+      if(e.hold&&e.vy*ax<0){e.vy=0;e.voff=-dsway}
       if(e.vod*ad<0)e.vod=0
       x=q.x;d=q.d
     }
   }
   e.x=e.bx=x;e.d=e.bd=d
   if(back){e.vx=0;e.vd=1.14*q.v*e.rate}else went(e,px,pd,dt)
-  // Facing the way they really go, leaning by how hard they really turn.
-  const fast=max(2,1.14*q.v*e.rate)
-  e.yaw=q.yaw-(q.v>.5?atan2(e.voff,fast):0)+e.turn
-  const lean=clamp(-atan((e.hold?0:Math.tan(-q.roll))+e.acc/9.8),-.55,.55)
-  e.roll=back?lean:e.roll+(lean-e.roll)*clamp(dt*8)
+  // Facing the way they really go: turned from the plan's own heading by
+  // the angle between the way the plan moves across the hill (pvx m/s,
+  // from its place a tick ago) and the way they do, at their pace down it.
+  const fast=max(2,1.14*e.v),pvx=back?0:(qx-e.qx)/dt
+  e.qx=qx
+  e.yaw=q.yaw-(q.v>.5?atan2(pvx+e.voff,fast)-atan2(pvx,fast):0)+e.turn
+  // Leaning by how hard they really turn: their share of the plan's own
+  // turns at the pace they make (a turn at half the pace pulls a quarter
+  // as hard: setting off after a fall there is next to none), and their
+  // own push. That share of each change in the plan's lean is theirs at
+  // once, the rest is eased: back on their plan they lean as it does,
+  // however quickly it goes from edge to edge.
+  const share=own*min(1,e.rate*e.rate),lean=clamp(-atan(share*Math.tan(-q.roll)+e.acc/9.8),-.55,.55)
+  const had=e.roll+share*(q.roll-e.proll)
+  e.roll=back?lean:clamp(had+(lean-had)*clamp(dt*8),-.6,.6)
+  e.proll=q.roll
   e.speed=q.speed*min(1,e.rate)
   // What they are off their plan by as drawn, for a frame that comes
   // between two ticks (Crowd.update).
   e.dx=x-qx;e.dd=d-qd;e.dyaw=wrap(e.yaw-q.yaw);e.droll=e.roll-q.roll
   // Bumped: the arms out for a moment.
   const arms=e.stun>0?sin(PI*clamp(e.stun/manners.stumble)):0
-  e.pose[0]=arms;e.pose[1]=.1*arms;e.pose[2]=e.pose[3]=0;e.lay=0;e.lift=0;e.lean=0;e.down=false;e.r=undefined;e.phase=''
-  return !e.hold&&!e.lag&&e.rate===1&&T-e.seen>.3&&e.stun<=0&&abs(e.off)<.02&&abs(e.voff)<.05&&abs(e.od)<.02&&abs(e.vod)<.05&&abs(e.turn)<.02
+  e.pose[0]=arms;e.pose[1]=.1*arms;e.pose[2]=e.pose[3]=0;e.lay=0;e.lift=0;e.lean=0;e.ease=0;e.down=false;e.r=e.h=undefined;e.phase=''
+  // Forgotten once they are the plan again in every way that shows: where
+  // they are, how they move, which way they face and how they lean.
+  return !e.hold&&!e.lag&&e.rate===1&&T-e.seen>.3&&e.stun<=0&&abs(e.off)<.02&&abs(e.voff)<.05&&abs(e.od)<.02&&abs(e.vod)<.05&&abs(e.turn)<.02&&abs(e.roll-q.roll)<.02
 }
 // The rider has run into skier i (solids.js meet, through scenery.js Lift):
 // n is the way from them to the rider, w the m/s the two closed at. Under
@@ -683,15 +739,38 @@ function advance(c,plan,m,e,T,dt){
 // (never faster than manners.fast, no loose gear, no walk). Returns true
 // if there is such a skier. (A body sliding into them does the same:
 // bowl, below.)
+// Someone already in the snow, or on the way down to it, is not a post
+// either: under manners.down a bump is nothing to them, from it they are
+// shoved along the snow with half of what the two closed at, flat again
+// if they had begun to get up, to lie still and get up afresh. One who
+// was all but on their feet again goes down from their feet as before.
+const going=s=>s.phase==='grab'||s.phase==='fall'||s.phase==='roll'||s.phase==='slide'
 export function knock(c,i,r,nx,nd,w){
   const e=moods.get(c)?.by.get(i)
   if(!e||e.stay||e.gone)return false
-  if(e.f)return true
+  const g=e.f
+  if(g&&w<manners.down)return true
+  if(g&&(e.down||going(g.crash))){
+    const s=g.crash,ux=sin(g.yaw)*g.speed-.5*w*nx,ud=cos(g.yaw)*g.speed-.5*w*nd,was=g.yaw
+    g.speed=min(hypot(ux,ud),manners.fast)
+    // (Sent another way, the figure comes round to it: eased, as below.)
+    if(g.speed>.3){g.yaw=atan2(ux,ud);e.turn+=wrap(g.yaw-was)}
+    // Eased from how they were drawn (sprawl): the snow throws a body
+    // about more the faster it slides, and one who was sitting up is flat.
+    keep(e)
+    if(!going(s)){
+      // Flat again, and the whole of lying still and getting up to do
+      // again.
+      s.phase='slide';s.t=0;s.press=0;s.slid=0;s.across=0;s.stopped=false
+      e.rest=manners.lie[0]+manners.lie[1]*hash(i,3+ ++e.hits)
+    }
+    return true
+  }
   if(w<manners.down){
     // (Bumped again with the arms already out: they stay out, from where they are.)
     e.stun=max(e.stun,manners.stumble-e.stun)
     const kick=-nx*w*manners.shove
-    e.voff+=kick;e.vy+=kick
+    e.vmid+=kick;e.vy+=kick
     return true
   }
   const ux=e.vx-.5*w*nx,ud=e.vd-.5*w*nd,v=min(hypot(ux,ud),manners.fast)
@@ -708,13 +787,22 @@ export function knock(c,i,r,nx,nd,w){
   f.crash.gear.length=0;f.crash.over=false
   f.wobble=1
   // The figure faced their own way and now slides this way, and was leant
-  // into a turn: both eased away, not dropped.
+  // into a turn: both eased away, not dropped. (Nor are arms that a bump
+  // a moment ago threw out: e.stun runs on, sprawl.) One who was getting
+  // up from an earlier fall goes from how they were, eased the same.
   e.turn=wrap(e.yaw-(PI-yaw))
-  e.lean=e.roll
+  if(g)keep(e);else e.lean=e.roll
   e.out=max(0,abs(e.x-c.center(e.d))-bound(c,e.d))
-  e.hold=false;e.stun=0;e.rest=manners.lie[0]+manners.lie[1]*hash(i,3)
+  e.hold=false;e.rest=manners.lie[0]+manners.lie[1]*hash(i,3+(g?++e.hits:e.hits))
   e.speed=0
   return true
+}
+// How the figure is drawn just now is kept (e.was), to ease from over
+// manners.flat s (e.ease): hit again, nothing of it jumps.
+function keep(e){
+  const p=e.pose,w=e.was
+  w[0]=p[0];w[1]=p[1];w[2]=p[2];w[3]=p[3];w[4]=e.lay
+  e.ease=manners.flat
 }
 // One tick for a skier who is down: crash.js runs them as physics.js runs
 // the player (step, the body coming round against its slide, slide on the
@@ -726,6 +814,7 @@ function fallen(c,plan,m,e,T,dt){
   const f=e.f,s=f.crash,board=f.board
   crash.step(f,c,s.phase==='rest'&&s.t>=e.rest?press:idle,dt,nobody,null,false)
   e.lag+=dt
+  e.stun=max(0,e.stun-dt);e.ease=max(0,e.ease-dt)
   if(!f.crash)return rejoin(c,plan,e,T,dt)
   f.skid+=(crash.skid(f)-f.skid)*(1-exp(-7.1*dt))
   f.wobble*=exp(-2.3*dt)
@@ -785,7 +874,7 @@ function bowl(c,plan,m,e,T,dt){
     }
     const dx=e.bx-x,dd=e.bd-d,reach=e.r+.3*s,far=hypot(dx,dd)
     if(far>=reach||far<1e-6)continue
-    if(!o){o=enter(c,plan,j,a,place(plan,a,T,c,spot),T,dt);m.by.set(j,o);m.live.push(o)}
+    if(!o){o=enter(c,plan,j,a,place(plan,a,T,c,spot),T);m.by.set(j,o);m.live.push(o)}
     const nx=dx/far,nd=dd/far,ux=sin(f.yaw)*f.speed,ud=cos(f.yaw)*f.speed,wn=(ux-o.vx)*nx+(ud-o.vd)*nd
     if(wn<-.3){
       knock(c,j,null,nx,nd,-wn)
@@ -819,7 +908,7 @@ function rejoin(c,plan,e,T,dt){
     e.lag=(L0+L1)/2
   }
   const q=place(plan,a,T-e.lag,c,spot)
-  e.f=null;e.down=false;e.r=undefined;e.phase='';e.lay=0;e.lift=0;e.lean=0
+  e.f=null;e.down=false;e.r=e.h=undefined;e.phase='';e.lay=0;e.lift=0;e.lean=0;e.ease=0;e.stun=0
   e.pose[0]=e.pose[1]=e.pose[2]=e.pose[3]=0
   e.x=e.bx=f.x;e.d=e.bd=f.d;e.vx=e.vd=0
   e.dx=e.dd=e.dyaw=e.droll=0
@@ -827,7 +916,7 @@ function rejoin(c,plan,e,T,dt){
   // the plan has nobody in sight, or past it): they stand where they got
   // up (advance: until nobody can see them).
   if(past||!q.show){e.stay=true;e.yaw=PI-f.yaw;e.roll=0;e.speed=0;return false}
-  e.off=f.x-q.x;e.od=f.d-q.d;e.voff=e.vod=0
+  e.off=e.mid=f.x-q.x;e.od=f.d-q.d;e.voff=e.vmid=e.vod=0;e.own=1;e.proll=q.roll;e.qx=q.x
   e.rate=0;e.hold=false;e.psway=q.sway;e.y=q.sway+e.off;e.vy=0;e.xc=q.x-q.sway;e.k=q.k
   e.turn=wrap(PI-f.yaw-q.yaw);e.yaw=PI-f.yaw;e.roll=0;e.speed=0;e.acc=0
   e.dx=e.off;e.dd=e.od;e.dyaw=e.turn;e.droll=-q.roll
@@ -882,17 +971,32 @@ function sprawl(f,e){
   const o=board?1:s.side>0?1:-1,p=e.pose
   p[0]=row[0];p[1]=row[1];p[2]=row[2];p[3]=row[3]*o
   e.lay=row[4]*o
+  // Hit again in the snow: from how they were drawn then (keep).
+  if(e.ease>0){
+    const u=smooth(0,1,1-e.ease/manners.flat),w=e.was
+    for(let i=0;i<4;i++)p[i]=mix(w[i],p[i],u)
+    e.lay=mix(w[4],e.lay,u)
+  }
+  // Arms a bump threw out a moment before the fall come in as they would
+  // have (advance), under whatever the fall does with them.
+  if(e.stun>0)p[0]=max(p[0],sin(PI*clamp(e.stun/manners.stumble)))
   // Rolled over, the figure turns about the line between its feet: up by
   // half its width so the lower side lies on the snow, not under it.
   e.lift=.17*e.s*abs(sin(e.lay))
   // What the rider can run into now: the middle of the body where it lies,
   // not the boots. Up the figure from the feet, the way it went over.
-  const laid=clamp(row[1]*1.4)*(s.phase==='grab'?0:1)
-  const reach=board?0:laid*e.s*.55*sin(e.lay),behind=board?0:laid*e.s*(.3+.35*max(0,-sin(row[2])))*abs(cos(e.lay))
+  const laid=clamp(p[1]*1.4)*(s.phase==='grab'?0:1)
+  const reach=board?0:laid*e.s*.55*sin(e.lay),behind=board?0:laid*e.s*(.3+.35*max(0,-sin(p[2])))*abs(cos(e.lay))
   e.bx=e.x-cos(e.yaw)*reach-sin(e.yaw)*behind
   e.bd=e.d-sin(e.yaw)*reach+cos(e.yaw)*behind
   e.down=laid>.5
   e.r=mix(.3,manners.body,laid)*e.s
+  // How high they are as drawn, for a rider in the air (solids.js), as a
+  // grown person: the hips (.885 m standing, .70 lower sat right down)
+  // and the .8 m above them leant over, rolled onto the side, and there
+  // the width of the shoulders (.34 m). Standing 1.7 m, on a side .53,
+  // sat back .6, sitting up 1 m.
+  e.h=(.885-.7*p[1]+.8*cos(p[2]))*abs(cos(e.lay))+.34*abs(sin(e.lay))
   // (The lean they had into their turn goes over the first moments.)
   e.roll=e.lay+e.lean
 }
@@ -926,10 +1030,14 @@ const poses=['ski','board','walk']
 // `turn`, so a turn is a curve and not a row of corners; on a mogul field
 // no piece is longer than `bump`, so it lies on the bumps and not through
 // them. Each line is soft at its edges (`soft`: how solid it is across its
-// width, read as a texture), the blue of shaded snow in a groove, like the
-// rider's own (powder.js Tracks).
-export const trail={cap:[5000,10000,16000],step:1.5,turn:.5,bend:.087,bump:.6,gap:.12,ski:.09,board:.26,body:.17,lift:.022,
-  color:0x93a7d6,opacity:[.62,.36],soft:[0,.5,.95,1,1,.95,.5,0]}
+// width, read as a texture). It is a shadow, not paint: the snow under it
+// is drawn darker and a little bluer (`color` is what it is multiplied by
+// where the line is solid, `opacity` how much of that), so a line is a
+// groove in any light: in sun, in shade, at dusk and under the lamps at
+// night it is darker than the snow beside it. While snow is falling the
+// lines are in soft new snow: `snow` times as wide, and fainter.
+export const trail={cap:[5000,10000,16000],step:1.5,turn:.5,bend:.087,bump:.6,gap:.12,ski:.09,board:.26,body:.17,lift:.022,snow:1.6,
+  color:0x9bb0e1,opacity:[.62,.4],soft:[0,.5,.95,1,1,.95,.5,0]}
 // The snow as it is drawn, not as it is ridden: alpine.js snowChunk lays
 // rows 90/102 m apart from d = -28 (90/218 on a mogul field), 22 columns
 // (44) either side of the middle of the piste, flat between them. A line
@@ -963,9 +1071,27 @@ export class Trails{
     const map=new T.DataTexture(px,n,1,T.RGBAFormat)
     map.magFilter=map.minFilter=T.LinearFilter
     map.needsUpdate=true
-    // Shaded snow in a groove: unlit like the rider's own tracks (powder.js).
-    // Every piece is laid facing up, so one side and one pass draw it.
-    const mat=new T.MeshBasicMaterial({color:trail.color,map,opacity:trail.opacity[c.m.snowing?1:0],transparent:true,depthWrite:false,polygonOffset:true,polygonOffsetFactor:-1,polygonOffsetUnits:-2})
+    // The snow under each line is multiplied by the colour (three.js
+    // MultiplyBlending with premultiplied alpha: what is there times
+    // mix(1, colour, alpha)), not painted over, with no tone mapping of
+    // its own; in fog it fades out (the fog's share comes off its alpha,
+    // not onto its colour). Every piece is laid facing up, so one side
+    // and one pass draw it.
+    // (Snow falling: as powder.js Tracks reads it.)
+    const snowing=c.m.snowing??c.m.weather===3
+    const mat=new T.MeshBasicMaterial({color:trail.color,map,opacity:trail.opacity[snowing?1:0],transparent:true,depthWrite:false,
+      blending:T.MultiplyBlending,premultipliedAlpha:true,toneMapped:false,polygonOffset:true,polygonOffsetFactor:-1,polygonOffsetUnits:-2})
+    mat.onBeforeCompile=s=>{
+      s.fragmentShader=s.fragmentShader.replace('#include <fog_fragment>',`#ifdef USE_FOG
+  #ifdef FOG_EXP2
+    gl_FragColor.a*=exp(-fogDensity*fogDensity*vFogDepth*vFogDepth);
+  #else
+    gl_FragColor.a*=1.-smoothstep(fogNear,fogFar,vFogDepth);
+  #endif
+#endif`)
+    }
+    mat.customProgramCacheKey=()=>'folktrail'
+    this.wide=snowing?trail.snow:1
     this.step=c.moguls?trail.bump:trail.step
     this.mesh=new T.Mesh(g,mat)
     this.mesh.frustumCulled=false
@@ -995,11 +1121,12 @@ export class Trails{
     // Across the way they went: the ends of each piece meet the last one's.
     const nx=dd/far,nd=-dx/far
     if(k.on){
-      if(kind===1)this.quad(k,x,d,nx,nd,0,trail.board)
+      const w=this.wide
+      if(kind===1)this.quad(k,x,d,nx,nd,0,trail.board*(1+(w-1)*.3))
       else{
         const gap=(kind?trail.body:trail.gap)*s
-        this.quad(k,x,d,nx,nd,-gap,trail.ski*s);this.quad(k,x,d,nx,nd,gap,trail.ski*s)
-        if(kind)this.quad(k,x,d,nx,nd,0,trail.ski*s)
+        this.quad(k,x,d,nx,nd,-gap,trail.ski*s*w);this.quad(k,x,d,nx,nd,gap,trail.ski*s*w)
+        if(kind)this.quad(k,x,d,nx,nd,0,trail.ski*s*w)
       }
       this.length+=far
     }
@@ -1007,11 +1134,17 @@ export class Trails{
   }
   quad(k,x,d,nx,nd,off,w){
     const p=this.pos.array,c=this.c,j=this.next*12,a=off-w/2,b=off+w/2
-    let n=j
+    let n=j,sum=0
     for(let e=0;e<4;e++){
-      const far=e>1,o=e%2?b:a,px=far?x+nx*o:k.x+k.nx*o,pd=far?d+nd*o:k.d+k.nd*o
-      p[n++]=px;p[n++]=snowAt(c,px,pd)+trail.lift;p[n++]=-pd
+      const far=e>1,o=e%2?b:a,px=far?x+nx*o:k.x+k.nx*o,pd=far?d+nd*o:k.d+k.nd*o,y=snowAt(c,px,pd)
+      p[n++]=px;p[n++]=y+trail.lift;p[n++]=-pd
+      sum+=y
     }
+    // Over a bump the snow between a piece's ends stands higher than a
+    // flat piece laid from end to end: the piece is lifted by what its
+    // middle would be under, so no part of a line is drawn beneath the snow.
+    const mx=(k.x+x)/2+(k.nx+nx)/2*off,md=(k.d+d)/2+(k.nd+nd)/2*off,under=snowAt(c,mx,md)-sum/4
+    if(under>0)for(let e=0;e<4;e++)p[j+3*e+1]+=under
     if(this.sent){this.sent=false;this.lo=-1;this.all=false}
     this.wrote=true
     if(this.lo<0)this.lo=this.hi=this.next
@@ -1019,6 +1152,23 @@ export class Trails{
     else this.hi=this.next
     this.next=(this.next+1)%this.cap
     this.count=Math.min(this.cap,this.count+1)
+  }
+  // A ring of another size (the detail level changed): the newest lines
+  // are the ones kept, in the order they were laid, oldest first from the
+  // start of the ring, so it is still the oldest that is written over next.
+  resize(cap){
+    cap=Math.min(cap,this.pos.count/4)
+    if(cap===this.cap)return
+    const n=Math.min(this.count,cap),p=this.pos.array
+    // (Laid out in order from quad `first`; nothing to move if that is 0.)
+    const first=((this.next-n)%this.cap+this.cap)%this.cap
+    if(n&&first){
+      const old=p.slice(0,this.cap*12)
+      for(let i=0;i<n;i++){const j=(first+i)%this.cap*12;p.set(old.subarray(j,j+12),i*12)}
+      this.all=true;this.wrote=true;this.sent=false;this.lo=0;this.hi=n-1
+    }
+    this.cap=cap;this.count=n;this.next=n%cap
+    this.mesh.geometry.setDrawRange(0,n*6)
   }
   // Hand what was written to the GPU: only that stretch of the ring, and
   // all of it since the last frame that was really drawn (an update with
@@ -1054,13 +1204,8 @@ export class Crowd{
     this.level=clamp(level|0,0,2)
     // Small far figures need no shadow on the weakest devices.
     for(const m of this.meshes)m.castShadow=this.level>0
-    // Less of everyone's old lines is kept on the weakest devices. (A ring
-    // that has already gone round keeps its size: only one that has not
-    // can grow again.)
-    const tr=this.trails,cap=trail.cap[this.level]
-    if(cap<tr.cap||tr.count<tr.cap)tr.cap=cap
-    if(tr.next>=tr.cap)tr.next=0
-    tr.count=Math.min(tr.count,tr.cap)
+    // Less of everyone's old lines is kept on the weakest devices.
+    this.trails.resize(trail.cap[this.level])
   }
   // `riders` are extra people placed by the lifts this frame: [{x,y,d,yaw,pitch,roll,s,look,pose}].
   // `scene` is the layout of a story scene being filmed (cutscene.js), or null.

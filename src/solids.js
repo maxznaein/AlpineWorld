@@ -102,11 +102,12 @@ export function hitSolids(r,c,dt,emit,tumble){
   // clock. Handing the rider over lets the skiers near them answer (folk.js
   // heed): they come back as they are this tick, those who have moved over
   // or been knocked down with their own velocity (vx, vd in m/s), `down`
-  // when they lie in the snow (a body to jump is .6 m high, not 1.7) and
+  // when they lie in the snow (a body to jump is .6 m high, not 1.7, or
+  // `h` m as they are now: sitting up they are higher than lying) and
   // their own radius `r` (lying, the body is longer than it is wide).
   const folk=c.people?.(r.d-1.5,r.d+1.5,r.time,r)
   if(folk)for(const p of folk){
-    if(r.y>c.heightAt(p.x,p.d)+(p.down?.6:1.7)*p.s)continue
+    if(r.y>c.heightAt(p.x,p.d)+(p.h??(p.down?.6:1.7))*p.s)continue
     const k=contact({x:p.x,d:p.d,a:0,ex:0,ez:0,rr:p.r??.3*p.s},r.x,r.d,shoulder)
     if(k&&meet(r,c,{kind:'person',i:p.i,vx:p.vx,vd:p.vd,down:p.down},k,-2-p.i,emit,tumble))touch=-2-p.i
   }

@@ -32,9 +32,10 @@ const hill=(m=0,route=4)=>withDocument(()=>{
 const planned=(h,i,run)=>place(h.plan,h.plan.list[i],run+onHill,h.c,{})
 // A grown skier (or boarder) in the middle of their ride for `span` s from
 // run time t0, on a wide piece of piste, with nobody else within 8 m behind
-// or beside them: {h, i, t0}. The hills are made once and shared.
+// or beside them (`alone`: nor below them, for the body they become to
+// slide into): {h, i, t0}. The hills are made once and shared.
 const hills=new Map()
-function cruiser(pose='ski',span=16){
+function cruiser(pose='ski',span=16,alone=false){
   for(const [m,route] of [[0,0],[5,1],[0,4],[2,4],[3,2]]){
     const key=m+'/'+route
     if(!hills.has(key))hills.set(key,hill(m,route))
@@ -48,7 +49,7 @@ function cruiser(pose='ski',span=16){
         ok=q.show&&q.k<.001&&q.d>120&&q.d<c.length-160&&c.half(q.d)>9
         for(let j=0;j<plan.list.length&&ok;j++)if(j!==i&&plan.list[j].type==='cruise'){
           const p=planned(h,j,t)
-          if(p.show&&p.d<q.d+1.5&&hypot(p.x-q.x,p.d-q.d)<8)ok=false
+          if(p.show&&(alone||p.d<q.d+1.5)&&hypot(p.x-q.x,p.d-q.d)<8)ok=false
         }
       }
       if(ok)return {h,i,t0}
@@ -168,7 +169,7 @@ function overtake(h,i,t0,miss,closing){
   heed(c,t0-1,null)
   const q0=planned(h,i,t0),r=mover(0,q0.d-30,0)
   const events=[]
-  let off=null,pass=null,push=0,shove=0,sideways=0,swing=0,start=null,least=1e9,crossed=false,held=0,edge=0,accel=0
+  let off=null,pass=null,push=0,shove=0,sideways=0,swing=0,start=null,least=1e9,crossed=false,held=0,edge=0,accel=0,check=0
   let px=null,pv=null
   for(let t=t0;t<t0+26;t+=step){
     const q=planned(h,i,t),e=live(h,i)
@@ -183,7 +184,7 @@ function overtake(h,i,t0,miss,closing){
       held+=step
       if(!start)swing=abs(me.vy)
       start??={gap:abs(x-line),side:sign(x-line)}
-      push=max(push,abs(me.acc))
+      push=max(push,abs(me.acc));check=max(check,me.check)
       // (Speeding up sideways, as against slowing.)
       if(me.acc*me.vy>0)shove=max(shove,abs(me.acc))
       sideways=max(sideways,abs(me.vy))
@@ -197,9 +198,9 @@ function overtake(h,i,t0,miss,closing){
     const gap=(me?me.d:q.d)-r.d
     if(gap>0)least=min(least,hypot(x-r.x,gap))
     if(pass==null&&gap<=0)pass={t,apart:abs(x-line),held:!!me?.hold}
-    if(pass&&!me&&t>pass.t+1)return {events,start,pass,push,shove,sideways,swing,accel,least,crossed,held,edge,back:t-pass.t,q:planned(h,i,t),now:c.people(-1e9,1e9,t).find(p=>p.i===i)}
+    if(pass&&!me&&t>pass.t+1)return {events,start,pass,push,shove,sideways,swing,accel,least,crossed,held,edge,check,back:t-pass.t,q:planned(h,i,t),now:c.people(-1e9,1e9,t).find(p=>p.i===i)}
   }
-  return {events,start,pass,push,shove,sideways,swing,accel,least,crossed,held,edge,back:null}
+  return {events,start,pass,push,shove,sideways,swing,accel,least,crossed,held,edge,check,back:null}
 }
 test('skiers steer gently away from a rider coming up behind: over by 0.6 m or more, never across the rider, never hard, on the piste, and back on their line after',()=>{
   const {h,i,t0}=cruiser(),at=t0+2
@@ -212,9 +213,11 @@ test('skiers steer gently away from a rider coming up behind: over by 0.6 m or m
     assert.ok(o.least>1.4,`miss ${miss}: nearest ${o.least}`)
     // Never across the rider's line (dead in line, they go on the way they were going).
     assert.ok(!o.crossed||o.start.gap<.5,`miss ${miss}: they went across the rider's line`)
-    // Gently: never harder sideways than the check of their own swing, and the push over itself half that.
-    assert.ok(o.push<=manners.check+1e-9&&o.shove<=manners.push+1e-9,`miss ${miss}: ${o.push} ${o.shove}`)
-    assert.ok(o.accel<=manners.check+.05,`miss ${miss}: ${o.accel} m/s2`)
+    // Gently: never harder sideways than the check of their own swing (manners.check, or as hard as their own turns
+    // pull: for this skier that is no more), and the push over itself half that.
+    assert.ok(o.check>=manners.check&&o.check<manners.check+.5,`their own turns pull ${o.check}`)
+    assert.ok(o.push<=o.check+1e-9&&o.shove<=manners.push+1e-9,`miss ${miss}: ${o.push} ${o.shove}`)
+    assert.ok(o.accel<=o.check+.05,`miss ${miss}: ${o.accel} m/s2`)
     assert.ok(o.sideways<=max(manners.over,o.swing)+.05,`miss ${miss}: ${o.sideways} m/s sideways`)
     assert.ok(o.edge<=manners.edge+1e-6,`miss ${miss}: out to ${o.edge} of the half width`)
     // Afterwards exactly their plan again, within seconds.
@@ -275,13 +278,13 @@ function runInto(h,i,t0,closing,watch=30){
   for(;t<hit.t+watch;t+=step){
     heed(c,t,null)
     const e=live(h,i),p=c.people(-1e9,1e9,t).find(p=>p.i===i),q=e?place(h.plan,h.plan.list[i],t-e.lag+onHill,c,{}):planned(h,i,t)
-    log.push({t:t-hit.t,e:e&&{phase:e.phase,down:e.down,x:e.x,d:e.d,v:hypot(e.vx,e.vd),lag:e.lag,off:e.off,od:e.od,rate:e.rate,pose:[...e.pose],lay:e.lay,lift:e.lift,gear:e.f?.crash?.gear.length,kind:e.f?.crash?.kind,yaw:e.yaw},p:p&&{...p},q})
+    log.push({t:t-hit.t,e:e&&{phase:e.phase,down:e.down,x:e.x,d:e.d,v:hypot(e.vx,e.vd),lag:e.lag,off:e.off,od:e.od,rate:e.rate,pose:[...e.pose],lay:e.lay,lift:e.lift,gear:e.f?.crash?.gear.length,kind:e.f?.crash?.kind,yaw:e.yaw,roll:e.roll},p:p&&{...p},q})
   }
   return {hit,log,events,r}
 }
 test('a skier who is run into falls and gets up by the player\'s own rules: grab, a slide that slows, lying still, sitting up, pushing up, 4 to 10 s from stopping to moving',()=>{
   for(const [pose,closing] of [['ski',6],['ski',7.5],['board',6]]){
-    const {h,i,t0}=cruiser(pose),{log,hit,events}=runInto(h,i,t0+2,closing,pose==='ski'&&closing===6?150:25)
+    const {h,i,t0}=cruiser(pose,pose==='board'?8:16,true),{log,hit,events}=runInto(h,i,t0+2,closing,pose==='ski'&&closing===6?150:25)
     // At under 8 m/s between them the rider only staggers; from 4 the skier goes down.
     assert.ok(!events.includes('fall'))
     const phases=[]
@@ -299,7 +302,8 @@ test('a skier who is run into falls and gets up by the player\'s own rules: grab
     assert.ok(slide[0].e.v>2&&slide.at(-1).e.v<.6)
     const from=log.find(s=>s.e?.phase==='grab').e,stop=log.find(s=>s.e?.phase==='rest')
     const slid=hypot(stop.e.x-from.x,stop.e.d-from.d)
-    assert.ok(slid>2&&slid<30,`slid ${slid} m`)
+    // (The owner's figures: 8 to 15 m from 20 km/h, 30 to 60 m from 40; these go off at 30 to 43 km/h.)
+    assert.ok(slid>2&&slid<60,`slid ${slid} m`)
     // Lying still: nothing moves, and nobody gets up before manners.lie[0].
     const rest=log.filter(s=>s.e?.phase==='rest')
     assert.ok(rest.every(s=>s.e.v===0&&s.e.down))
@@ -327,7 +331,9 @@ test('a skier who is run into falls and gets up by the player\'s own rules: grab
       // (Out of sight at the bottom of their run and at the top of the next, as planned, is no jump.)
       if(!log[k-1].e&&!log[k].e&&!(a.show&&b.show))continue
       assert.ok(hypot(b.x-a.x,b.d-a.d)<.16,`${pose}: jumped ${hypot(b.x-a.x,b.d-a.d)} m at ${log[k].t}`)
-      if(log[k-1].e&&log[k].e)assert.ok(abs(Math.atan2(sin(b.yaw-a.yaw),cos(b.yaw-a.yaw)))<.09,`${pose}: spun at ${log[k].t}`)
+      // (Nor a turn of the figure that is not the plan's own: pulling up at the side the plan itself turns a skier at a stroke.)
+      const turned=b.yaw-a.yaw-(a.phase===''&&b.phase===''?log[k].q.yaw-log[k-1].q.yaw:0)
+      if(log[k-1].e&&log[k].e)assert.ok(abs(Math.atan2(sin(turned),cos(turned)))<.09,`${pose}: spun at ${log[k].t}`)
     }
     // Setting off: from a stand, and on their own line a little later (their plan at t - lag, plus what eases away).
     const off=log.filter(s=>s.e&&s.e.phase===''&&s.t>at(''))
@@ -468,7 +474,8 @@ test('every skier\'s tracks stay in the snow: two thin lines behind skis, one be
     for(const [x,y,d] of q){
       assert.ok(near(x,d)<trail.gap+trail.ski/2+.03,`a mark ${near(x,d)} m from anyone's path`)
       // On the snow as it is drawn (flat between the mesh's rows and columns), which is never far from the snow as ridden.
-      assert.ok(abs(y-snowAt(c,x,d)-trail.lift)<1e-4,'on the snow')
+      // (Lifted by no more than its middle would otherwise be under a bump.)
+      assert.ok(y-snowAt(c,x,d)-trail.lift>-1e-4&&y-snowAt(c,x,d)-trail.lift<.04,'on the snow')
       assert.ok(abs(snowAt(c,x,d)-c.heightAt(x,d))<.08,`drawn ${snowAt(c,x,d)-c.heightAt(x,d)} m off the ridden snow`)
     }
     const wide=hypot(q[1][0]-q[0][0],q[1][2]-q[0][2]),long=hypot(q[2][0]-q[0][0],q[2][2]-q[0][2])
@@ -494,12 +501,59 @@ test('every skier\'s tracks stay in the snow: two thin lines behind skis, one be
   assert.equal(tr.cap,trail.cap[0])
   for(let t=onHill+1000;t<onHill+1060;t+=1/30)frame(t)
   assert.ok(tr.count<=trail.cap[0]&&tr.next<trail.cap[0])
-  // Once it has gone round it stays the size it is (one boarder's line, 9 km of it).
+  // Once it has gone round it is full (one boarder's line, 9 km of it), and can still grow: what it holds is put in
+  // the order it was laid, so the next pieces go after the newest and it is the oldest that goes first again.
   for(let k=0;k<6000;k++)tr.lay(9999,c.center(300),300+1.5*k%600,1,1,2000+k)
   assert.equal(tr.count,trail.cap[0])
+  const newest=quad((tr.next+tr.cap-1)%tr.cap),oldest=quad(tr.next)
   crowd.setDetail(2)
-  assert.equal(tr.cap,trail.cap[0])
+  assert.equal(tr.cap,trail.cap[2])
+  assert.equal(tr.count,trail.cap[0])
+  assert.equal(tr.next,trail.cap[0])
+  assert.deepEqual(quad(tr.count-1),newest)
+  assert.deepEqual(quad(0),oldest)
+  assert.equal(tr.mesh.geometry.drawRange.count,tr.count*6)
   assert.equal(tr.pos.count,trail.cap[2]*4)
+})
+
+test('a smaller ring (the detail level drops in the middle of a run) keeps the newest lines, the ones behind the skiers now, and drops the oldest',()=>{
+  const c=makeCourse(2,4,{},'free'),root=new T.Group(),crowd=new Crowd(root,c),tr=crowd.trails
+  assert.equal(tr.cap,trail.cap[1])
+  const quad=k=>Array.from(tr.pos.array.slice(k*12,k*12+12))
+  // One boarder down the middle: piece k ends 1.5 * (k + 1) m below d = 100.
+  let d=100
+  const lay=n=>{while(n>0){const was=tr.next;d+=1.5;tr.lay(7,c.center(d),d,1,1,d);if(tr.next!==was)n--}}
+  tr.lay(7,c.center(d),d,1,1,d)
+  lay(7000)
+  assert.equal(tr.count,7000)
+  const kept=Array.from({length:7000},(_,k)=>quad(k))
+  crowd.setDetail(0)
+  assert.equal(tr.cap,trail.cap[0])
+  assert.equal(tr.count,5000)
+  // The 5000 newest, oldest first from the start of the ring; the next piece goes over the oldest of them.
+  for(const k of [0,1,2499,4998,4999])assert.deepEqual(quad(k),kept[2000+k],'piece '+k)
+  assert.equal(tr.next,0)
+  assert.equal(tr.mesh.geometry.drawRange.count,5000*6)
+  // All of it goes to the GPU again (it has moved).
+  tr.flush()
+  assert.equal(tr.pos.updateRanges.length,0)
+  assert.ok(tr.pos.version>0)
+  lay(1)
+  assert.deepEqual(quad(1),kept[2001])
+  assert.notDeepEqual(quad(0),kept[2000])
+  // The same from a ring that had gone round: 10,000 of 12,000 laid are held, the newest 5000 of them kept.
+  crowd.setDetail(1)
+  lay(12000-tr.count)
+  assert.equal(tr.count,trail.cap[1])
+  const end=quad((tr.next+tr.cap-1)%tr.cap),from=quad((tr.next+5000)%tr.cap)
+  crowd.setDetail(0)
+  assert.deepEqual(quad(4999),end)
+  assert.deepEqual(quad(0),from)
+  // The same size again is nothing at all.
+  tr.flush()
+  const next=tr.next,v=tr.pos.version
+  crowd.setDetail(0);tr.flush()
+  assert.ok(tr.next===next&&tr.pos.version===v)
 })
 
 test('a fall leaves its mark too: the skis\' lines to where they went down, then the smear of the slide',()=>{
@@ -721,6 +775,7 @@ test('never toward the rider: a skier gives way only from a rider who is clearly
 })
 
 test('the caps on how hard they move over are what holds them: starting from every part of their own turn, the push is 2.5 m/s2 exactly and the check 5',()=>{
+  // (A skier whose own turns pull no harder than manners.check: for wide fast turns see the third round, below.)
   const {h,i,t0}=cruiser()
   let push=0,check=0,gather=0
   // (Every 0.3 s through a turn and more: swinging toward the rider, away, and at the still point between.)
@@ -762,9 +817,11 @@ test('a rider who is standing, or going slowly, and is run into from above is st
 test('the run clock going on with no tick (the rescue job loads its sled for 1.9 s) is stepped through: someone lying there goes on getting up; a longer gap is a new run',()=>{
   assert.ok(manners.skip>1.9&&manners.skip<5)
   const {h,i,t0}=cruiser(),{c}=h
+  // Knocked down, and a second into lying still.
   const down=()=>{
-    const {hit}=runInto(h,i,t0+2,6,5)
-    return {t:hit.t+5,e:live(h,i)}
+    let t=runInto(h,i,t0+2,6,.01).hit.t+.01
+    for(let e;!((e=live(h,i))?.phase==='rest'&&e.f.crash.t>=1);t+=step){assert.ok(t<t0+30);heed(c,t,null)}
+    return {t:t-step,e:live(h,i)}
   }
   const a=down()
   assert.equal(a.e.phase,'rest')
@@ -1018,6 +1075,431 @@ test('the lines are soft-edged ribbons drawn in one pass, cut short where they b
     const x=(q[k*12]+q[k*12+3]+q[k*12+6]+q[k*12+9])/4,y=(q[k*12+1]+q[k*12+4]+q[k*12+7]+q[k*12+10])/4,d=-(q[k*12+2]+q[k*12+5]+q[k*12+8]+q[k*12+11])/4
     n++;if(y<snowAt(bumps,x,d))under++
   }
-  // (With every piece 1.5 m long one in eight was under the snow in the middle; the few left are 2 cm chords over the sharpest crests.)
-  assert.ok(under<=n*.03,`${under} of ${n} pieces dip under the bumps`)
+  // (With every piece 1.5 m long one in eight was under the snow in the middle; at 0.6 m a few in a hundred still were,
+  // 2 cm chords over the sharpest crests. Each piece is lifted by what its middle would be under now: none.)
+  assert.equal(under,0,`${under} of ${n} pieces dip under the bumps`)
+})
+
+// ---- third round ----
+
+test('a skier in wide fast turns who holds a line finishes the turn they are in: checked as hard as their own turns pull, they stop within the width of those turns and never coast across the piste toward a rider',()=>{
+  // On an ordinary piste a swing is checked at manners.check or little more; on a wide bowl the plan's own turns pull many times that.
+  const o=cruiser(),e0=(()=>{heed(o.h.c,o.t0,on(o.h.c,Object.assign(mover(planned(o.h,o.i,o.t0).x+1,planned(o.h,o.i,o.t0).d-1,0),{time:o.t0})));return live(o.h,o.i)})()
+  assert.ok(e0.check>=manners.check&&e0.check<12,`an ordinary skier checks at ${e0.check}`)
+  heed(o.h.c,o.t0+9,null)
+  const h=hill(2,2),{c,plan}=h
+  assert.equal(c.name,'Grizzly Bowl')
+  let n=0,most=0
+  for(const i of [4,5,6])for(const t0 of [80,110]){
+    const a=plan.list[i],q0=planned(h,i,t0)
+    assert.ok(a.type==='cruise'&&q0.show&&q0.k<.001)
+    // Their turns: this far either side, at this rate (rad/s), so this fast sideways and this hard at the most.
+    const A=a.af*c.half(q0.d),w=2*PI*1.14*q0.v/a.wave
+    assert.ok(A>3&&A*w>14&&A*w*w>8*manners.check,`${i}: turns of ${A} m at ${A*w} m/s, ${A*w*w} m/s2`)
+    // A rider stood in the middle of their turns, 40 m below, met at each quarter of a turn.
+    for(const part of [0,.25,.5,.75]){
+      const t1=t0+part*a.wave/(1.14*q0.v)
+      heed(c,t1-1,null)
+      const q=planned(h,i,t1),tau=40/(1.14*q.v),qm=planned(h,i,t1+tau),r=mover(qm.x-qm.sway,q.d+40,0),events=[]
+      let began=null,far=0,hardest=0,least=1e9,wide=0
+      for(let t=t1;t<t1+tau+2;t+=step){
+        r.time=t;r.touch=-1
+        hitSolids(on(c,r),c,step,x=>events.push(x),()=>{})
+        const e=live(h,i),p=e||planned(h,i,t)
+        least=min(least,hypot(p.x-r.x,p.d-r.d))
+        if(!e?.hold)continue
+        began??={y:e.y,vy:e.vy,check:e.check,A:a.af*c.half(e.d)}
+        far=max(far,(e.y-began.y)*sign(began.vy));hardest=max(hardest,abs(e.acc));wide=max(wide,abs(e.y))
+        assert.ok(abs(e.acc)<=e.check+1e-9)
+      }
+      assert.ok(began,`${i} at ${t1}: held a line for the rider`)
+      n++;most=max(most,abs(began.vy))
+      // As hard as their own turns, no harder; at manners.check alone this swing would carry them v2/10 m across the piste.
+      assert.ok(abs(began.check-max(manners.check,began.A*w*w))<.02*A*w*w,`${i}: check ${began.check} for turns of ${began.A*w*w}`)
+      assert.ok(far<A&&far<began.vy**2/(2*began.check)+manners.over/manners.firm+manners.round+.05,`${i} at ${t1}: swinging at ${began.vy} m/s they went on ${far} m (their turns are ${A} m wide)`)
+      assert.ok(wide<A+manners.round+.05,`${i}: ${wide} m from the middle of their turns`)
+      assert.deepEqual(events,[])
+      assert.ok(least>1.5,`${i} at ${t1}: passed the rider at ${least} m`)
+    }
+  }
+  assert.ok(n===24&&most>15&&most*most/(2*manners.check)>20,`hardest swing ${most} m/s`)
+})
+
+// A rider standing still at 40 % of a run for `span` s, `part` of the way from the middle of the piste to its edge (0.7:
+// where most skiers make their turns). Everyone who holds a line for them: how many, the furthest any of them went
+// from where they were when they began to hold it, measured from the middle of their own turns (m), and the most
+// that was over what finishing a turn (half the width of their own turns) and going round the rider take.
+function stoodFor(h,span,part=.7){
+  const {c,plan}=h,d=c.length*.4,r=mover(c.center(d)+part*c.half(d),d,0),from=new Map(),events=[]
+  let far=0,over=-9,held=0,least=1e9
+  heed(c,-1,null)
+  for(let t=0;t<span;t+=step){
+    r.time=t;r.touch=-1
+    hitSolids(on(c,r),c,step,x=>events.push(x),()=>{})
+    for(const e of moved(c)){
+      if(e.f||e.gone||e.stay)continue
+      least=min(least,hypot(e.x-r.x,e.d-r.d))
+      let s=from.get(e.i)
+      if(e.hold&&e.who===r&&!s){from.set(e.i,s={y:e.y,room:plan.list[e.i].af*c.half(e.d)*(1-e.k)/2+manners.over/manners.firm+manners.round});held++}
+      if(s&&e.hold){far=max(far,abs(e.y-s.y));over=max(over,abs(e.y-s.y)-s.room)}
+      if(s&&!e.hold)from.delete(e.i)
+    }
+    for(const i of from.keys())if(!live(h,i))from.delete(i)
+  }
+  return {far,over,held,least,events}
+}
+test('nobody coasts across the piste at a rider who is standing on it: two minutes stood where the skiers turn on each of three wide runs, and nobody who holds a line for them goes further than finishing their turn and going round takes',()=>{
+  let held=0,far=0
+  for(const [m,route,part] of [[2,2,.7],[0,0,-.7],[5,0,.7]]){
+    const o=stoodFor(hill(m,route),120,part)
+    held+=o.held;far=max(far,o.far)
+    // (Checked at 5 m/s2 whatever their turns, a swing of 17 m/s carried them 30 m on Grizzly Bowl, 12 on Suncrest, 20 on North Star.)
+    assert.ok(o.over<.05,`${m}/${route}: ${o.over} m more than their turn and going round take`)
+    assert.ok(!o.events.includes('fall')&&o.least>.55,`${m}/${route}: nearest ${o.least}`)
+  }
+  assert.ok(held>12&&far<5.5,`${held} lines held, the furthest ${far} m`)
+})
+
+test('back to their own turns after holding a line: the turns come back in from nothing over a turn\'s length, never faster sideways than the plan itself, and the lean is the plan\'s when they are the plan again',()=>{
+  assert.ok(manners.again>=1)
+  const h=hill(2,2),{c,plan}=h
+  for(const [i,t0,miss] of [[4,80,.8],[6,110,.8],[5,80,2]]){
+    const a=plan.list[i]
+    heed(c,t0-1,null)
+    const q0=planned(h,i,t0),r=mover(0,q0.d-30,0),log=[]
+    let off=null,end=null
+    for(let t=t0;t<t0+30&&!end;t+=step){
+      const q=planned(h,i,t)
+      if(off==null){const qm=planned(h,i,t0+30/8);off=qm.x-qm.sway-c.center(qm.d)+miss}
+      r.speed=1.14*q.v+8;r.d+=r.speed*step;r.x=c.center(r.d)+off;r.time=t;r.touch=-1;r.yaw=c.direction(r.d)
+      hitSolids(on(c,r),c,step,()=>{},()=>{})
+      const e=live(h,i)
+      if(e)log.push({t,hold:e.hold,own:e.own,y:e.y,vy:e.vy,x:e.x,d:e.d,roll:e.roll,yaw:e.yaw,sway:q.sway,plan:q.roll,mid:e.mid})
+      else if(log.length)end={t,q}
+    }
+    assert.ok(end,`${i}: back on their plan`)
+    const last=log.findLastIndex(s=>s.hold),after=log.slice(last+1)
+    assert.ok(last>60&&after.length>120)
+    // Held: none of their own turns. Released: they come in from nothing, smoothly, over a.wave m of their run (and never in under manners.again s).
+    assert.ok(log.slice(30,last+1).every(s=>!s.hold||s.own===0))
+    const span=max(manners.again,a.wave/(1.14*q0.v)),full=after.findIndex(s=>s.own>=1)
+    assert.ok(after[0].own>0&&after[0].own<.02&&abs(full*step-span)<.1,`${i}: turns back in ${full*step} s (a turn is ${span} s)`)
+    for(let k=1;k<after.length;k++)assert.ok(after[k].own>=after[k-1].own)
+    // The line they held is where the turns grow from: no step, no lurch (where they are is their middle and that share of the plan's sway).
+    assert.ok(abs(after[0].y-log[last].y)<.05)
+    let fastest=0,theirs=0
+    for(let k=1;k<after.length;k++){
+      const A=after[k-1],B=after[k]
+      fastest=max(fastest,abs(B.vy));theirs=max(theirs,abs(B.sway-A.sway)/step)
+      const g=B.own*B.own*(3-2*B.own)
+      assert.ok(abs(B.y-(B.mid+g*B.sway))<1e-9)
+      assert.ok(hypot(B.x-A.x,B.d-A.d)<.25,`${i}: a step of ${hypot(B.x-A.x,B.d-A.d)} m`)
+    }
+    // Never thrown back into the turn the plan is in: at their fastest they are about as fast sideways as their own turns
+    // (it was the plan's speed and what they were off by on top: up to 35 m/s on this run).
+    assert.ok(theirs>12&&fastest<1.15*theirs,`${i}: ${fastest} m/s sideways, the plan's own ${theirs}`)
+    // And the entry ends only once they lean as the plan does: the figure does not snap from one edge to the other.
+    const s=log.at(-1)
+    assert.ok(abs(s.roll-s.plan)<.02&&abs(end.q.roll-s.roll)<.3,`${i}: lean ${s.roll}, the plan's ${s.plan} then ${end.q.roll}`)
+    assert.deepEqual({...c.people(-1e9,1e9,end.t).find(p=>p.i===i)},{x:end.q.x,d:end.q.d,s:end.q.s,i})
+  }
+})
+
+test('the lean follows the plan\'s own from edge to edge while a skier is watched but on their plan, and is small while they set off slowly after a fall',()=>{
+  // Watched only (a rider beside them, nothing to do): the lean drawn is the plan's, tick for tick, on the wildest turns there are.
+  const h=hill(2,2),{c}=h,i=4,t0=80
+  heed(c,t0-1,null)
+  let worst=0,flips=0,was=0
+  for(let t=t0;t<t0+4;t+=step){
+    const q=planned(h,i,t),r=on(c,mover(q.x+2.5,q.d-1,1.14*q.v));r.time=t
+    heed(c,t,r)
+    const e=live(h,i)
+    assert.ok(e&&!e.hold)
+    worst=max(worst,abs(e.roll-q.roll))
+    if(q.roll*was<0)flips++
+    was=q.roll||was
+  }
+  assert.ok(flips>=4&&worst<.02,`${worst} rad off the plan's lean over ${flips} changes of edge`)
+  heed(c,t0+9,null)
+  // Setting off after getting up: a turn at a fraction of the pace pulls that fraction squared as hard.
+  const o=cruiser('ski',16,true),{log}=runInto(o.h,o.i,o.t0+2,6,18)
+  const up=log.findIndex((s,k)=>k&&s.e&&s.e.phase===''&&log[k-1].e?.phase==='turn')
+  assert.ok(up>0)
+  let leant=0
+  for(const s of log.slice(up,up+240)){
+    if(!s.e)break
+    assert.ok(abs(s.e.roll)<=.56*min(1,s.e.rate*s.e.rate)+.12,`leaning ${s.e.roll} at ${s.e.rate} of their pace`)
+    leant=max(leant,abs(s.e.roll))
+  }
+  // (The first third of a second, hardly moving: next to upright. It was 0.49 rad in 0.27 s.)
+  for(const s of log.slice(up,up+40))assert.ok(abs(s.e.roll)<.07,`${s.e.roll} rad a moment after standing up`)
+})
+
+test('bumped and then knocked down a moment later, the arms that were out stay out: nothing of the figure jumps',()=>{
+  const {h,i,t0}=cruiser(),{c}=h
+  heed(c,t0-1,null)
+  const q=planned(h,i,t0),r=on(c,mover(q.x,q.d-.6,0))
+  r.time=t0
+  heed(c,t0,r)
+  assert.ok(knock(c,i,r,0,-1,3))
+  let t=t0+step,e=live(h,i),was=null,most=0,arms=0
+  const look=()=>{
+    const now=[...e.pose,e.lay]
+    if(was)for(let k=0;k<5;k++)most=max(most,abs(now[k]-was[k]))
+    was=now
+  }
+  // (0.18 s on: the arms are on their way out.)
+  for(;t<t0+.18;t+=step){heed(c,t,null);look()}
+  arms=e.pose[0]
+  assert.ok(e.stun>.3&&arms>.4&&arms<.95&&!e.f,`arms ${arms}`)
+  assert.ok(knock(c,i,r,0,-1,6))
+  assert.ok(e.f&&e.stun>.3,'down, and the stumble runs on under the fall')
+  for(;t<t0+1.6;t+=step){
+    heed(c,t,null);look()
+    // (It was 0.42 to 0 in one tick.)
+    if(t<t0+.25)assert.ok(e.pose[0]>=arms-.05,`arms ${e.pose[0]} just after the knock`)
+  }
+  assert.ok(most<.08,`the figure changed by ${most} in one tick`)
+  assert.equal(e.phase,'slide')
+})
+
+// Skier i run into from behind at 6 m/s closing, then the hill left alone until `when` is true of them (their crash state s): {t, e}.
+function downUntil(h,i,t0,when){
+  const {c}=h
+  let t=runInto(h,i,t0+2,6,.01).hit.t+.01
+  for(let e;!((e=live(h,i))?.f?.crash&&when(e.f.crash,e));t+=step){assert.ok(t<t0+60,'never got there');heed(c,t,null)}
+  return {t:t-step,e:live(h,i)}
+}
+// Hit again where they are, from straight above at w m/s; then left alone for `watch` s. What they did, and the largest change of the drawn figure in one tick.
+function again(h,i,at,w,watch=22){
+  const {c}=h,e=live(h,i),x=e.x,d=e.d,r=on(c,mover(e.bx,e.bd-.6,w))
+  r.time=at
+  const phase=e.f.crash.phase,ok=knock(c,i,r,0,-1,w),phases=[e.f.crash.phase]
+  let pose=0,turn=0,was=[...e.pose,e.lay],yaw=e.yaw,stop=null,up=null,moving=null,slid=0,low=9,high=0,step1=0,px=e.x,pd=e.d
+  for(let t=at+step;t<at+watch;t+=step){
+    heed(c,t,null)
+    const e=live(h,i)
+    if(!e)break
+    if(e.f){
+      const ph=e.f.crash.phase,now=[...e.pose,e.lay]
+      if(ph!==phases.at(-1))phases.push(ph)
+      for(let k=0;k<5;k++)pose=max(pose,abs(now[k]-was[k]))
+      was=now
+      turn=max(turn,abs(Math.atan2(sin(e.yaw-yaw),cos(e.yaw-yaw))))
+      low=min(low,e.h);high=max(high,e.h)
+      if(ph==='rest'&&stop==null){stop=t-at;slid=hypot(e.x-x,e.d-d)}
+    }else{
+      up??=t-at
+      if(moving==null&&hypot(e.vx,e.vd)>1)moving=t-at
+    }
+    step1=max(step1,hypot(e.x-px,e.d-pd))
+    yaw=e.yaw;px=e.x;pd=e.d
+  }
+  return {ok,from:phase,phases,pose,turn,stop,up,moving,slid,low,high,step:step1}
+}
+test('someone lying in the snow is not a post: run into again they are shoved along it, flat again if they had begun to get up, and lie still and get up afresh; a bump is nothing to them',()=>{
+  assert.equal(manners.flat,.35)
+  const {h,i,t0}=cruiser('ski',16,true)
+  const lying=(s,e)=>s.phase==='rest'&&s.t>.8,sitting=(s,e)=>s.phase==='up'&&s.t/s.span>=.3,pushing=(s,e)=>s.phase==='up'&&s.t/s.span>=.5
+  for(const [name,when,w] of [['lying still',lying,7],['sitting up',sitting,7],['pushing up',pushing,11]]){
+    const a=downUntil(h,i,t0,when)
+    assert.ok(a.e.down)
+    const o=again(h,i,a.t,w)
+    assert.ok(o.ok)
+    // Sliding again from that tick, with half of what the two closed at; then the whole of it again, unhurried.
+    assert.deepEqual(o.phases,['slide','rest','up','turn'],name)
+    assert.ok(o.slid>1.5&&o.slid<12,`${name}: shoved ${o.slid} m`)
+    assert.ok(o.stop>.6&&o.stop<4)
+    const down=o.moving-o.stop
+    assert.ok(down>=4&&down<=10,`${name}: ${down} s from stopping to moving again`)
+    // Nothing of the figure jumps: sat up and hit, they go flat over manners.flat s.
+    assert.ok(o.pose<.06&&o.turn<.09&&o.step<.16,`${name}: figure ${o.pose}, heading ${o.turn}, place ${o.step} in one tick`)
+  }
+  // Still sliding from the first fall: they go on sliding, faster and further, in the same phase.
+  const far=(()=>{const a=downUntil(h,i,t0,s=>s.phase==='slide'&&s.t>.4),o=again(h,i,a.t,7);assert.deepEqual(o.phases,['slide','rest','up','turn']);return o.slid})()
+  const once=(()=>{const a=downUntil(h,i,t0,s=>s.phase==='slide'&&s.t>.4),x=a.e.x,d=a.e.d;for(let t=a.t+step;live(h,i).phase!=='rest';t+=step)heed(h.c,t,null);return hypot(live(h,i).x-x,live(h,i).d-d)})()
+  assert.ok(far>once+2,`slid ${far} m after the second hit, ${once} without`)
+  // All but on their feet again (the look up the hill): down from their feet, as anyone standing.
+  const b=downUntil(h,i,t0,s=>s.phase==='turn'&&s.t>.5)
+  assert.ok(!b.e.down)
+  const up=again(h,i,b.t,7)
+  assert.deepEqual(up.phases,['grab','fall','slide','rest','up','turn'])
+  assert.ok(up.pose<.06&&up.step<.16)
+  // Under manners.down it is a bump: someone in the snow is not moved by it and carries on getting up.
+  const g=downUntil(h,i,t0,lying),x=g.e.x,d=g.e.d,gentle=again(h,i,g.t,manners.down-.2)
+  assert.ok(gentle.ok)
+  assert.deepEqual(gentle.phases,['rest','up','turn'])
+  assert.ok(gentle.up<7.5)
+  heed(h.c,g.t+60,null)
+})
+
+test('how high someone in the snow is goes by how they are drawn: on a side or sat back a hop does not clear them, a jump does; sitting up they are a metre high',()=>{
+  const {h,i,t0}=cruiser('ski',16,true),{c}=h
+  // Every station of every way of lying, as sprawl() makes the height from it.
+  const high=([arms,sit,lean,bend,roll])=>(.885-.7*sit+.8*cos(lean))*abs(cos(roll))+.34*abs(sin(roll))
+  assert.ok(abs(high([0,0,0,0,0])-1.685)<1e-9)
+  assert.ok(high(lying.side.rest)>.45&&high(lying.side.rest)<.6,`on a side ${high(lying.side.rest)}`)
+  assert.ok(high(lying.back.rest)>.55&&high(lying.back.rest)<.65,`sat back ${high(lying.back.rest)}`)
+  assert.ok(high(lying.side.sit)>.9&&high(lying.side.sit)<1.1,`sitting up ${high(lying.side.sit)}`)
+  assert.ok(high(lying.side.push)>1.1)
+  // Lying still: folkAt gives that height, and solids.js clears a rider whose feet are above it.
+  const a=downUntil(h,i,t0,s=>s.phase==='rest'&&s.t>.8),e=a.e,row=lying[e.f.crash.kind].rest
+  assert.ok(abs(e.h-high(row))<.02&&e.h>.45&&e.h<.65,`lying ${e.h} m high`)
+  const p=c.people(e.bd-1,e.bd+1,a.t).find(p=>p.i===i)
+  assert.equal(p.h,e.h)
+  const over=up=>{
+    const r=mover(e.bx,e.bd-.2,3),events=[]
+    r.time=a.t;r.y=c.heightAt(e.bx,e.bd)+up;r.contact=false
+    hitSolids(r,c,step,x=>events.push(x),()=>{})
+    return events.includes('person')
+  }
+  // (A hop off flat snow is 0.40 to 0.46 m: not enough over 0.5 m of shoulder. That is as it should be.)
+  assert.ok(over(.42)&&over(e.h-.03)&&!over(e.h+.03)&&!over(.8))
+  // Sitting up: a metre. The 0.8 m jump that cleared them lying does not clear them now.
+  for(let t=a.t+step;!(live(h,i).phase==='up'&&live(h,i).f.crash.t/live(h,i).f.crash.span>=.4);t+=step){heed(c,t,null);a.t=t}
+  assert.ok(e.down&&e.h>.9&&e.h<1.1,`sitting up ${e.h} m high`)
+  assert.ok(over(.8)&&!over(1.15))
+  // On their feet again: the whole 1.7 m, as anyone.
+  for(let t=a.t+step;live(h,i).f;t+=step){heed(c,t,null);a.t=t}
+  assert.equal(live(h,i).h,undefined)
+  assert.equal(c.people(e.d-1,e.d+1,a.t).find(p=>p.i===i).h,undefined)
+  heed(c,a.t+60,null)
+})
+
+test('down a piste that narrows quickly, someone who is off their plan at its side comes in with it: never nearer its edge than a metre, however fast it narrows',()=>{
+  // Headwall: 10.2 m either side at d = 220, 4.9 m at 238.
+  const h=hill(7,3),{c,plan}=h
+  assert.ok(c.half(220)>10&&c.half(238)<5)
+  const bound=d=>max(.5,min(manners.edge*c.half(d),c.half(d)-manners.clear))
+  let tried=0
+  for(let i=0;i<plan.list.length;i++){
+    if(plan.list[i].type!=='cruise')continue
+    for(let t=0;t<400;t+=.25){
+      const q=planned(h,i,t)
+      if(!q.show||q.k>.001||abs(q.d-208)>1.2)continue
+      heed(c,t-1,null)
+      const r=on(c,mover(q.x+1,q.d-1,0))
+      r.time=t
+      heed(c,t,r)
+      const e=live(h,i),side=sign(q.x-c.center(q.d))||1
+      // Put at the far side of the piste from their own line (as one who got up over there after a fall is):
+      // their line comes in one way as the piste narrows, the side they are at the other.
+      e.mid=e.off=-side*(bound(q.d)+abs(q.x-c.center(q.d)));e.y=q.sway+e.off
+      heed(c,t+step,null)
+      let worst=-9,narrowed=false
+      for(let s=t+2*step;s<t+6;s+=step){
+        heed(c,s,null)
+        const e=live(h,i)
+        if(!e||e.gone)break
+        const p=place(plan,plan.list[i],s-e.lag+onHill,c,{})
+        // (No further out than the line nobody is moved beyond, unless their own plan has them there.)
+        worst=max(worst,abs(e.x-c.center(e.d))-max(bound(e.d),abs(p.x-c.center(p.d))))
+        narrowed||=e.d>238
+      }
+      assert.ok(narrowed)
+      // (Brought in no faster than 1.5 m/s from where they were, measured from the middle of the piste, they were up
+      // to 2.6 m beyond that line here and 1.6 m outside the piste.)
+      assert.ok(worst<.01,`skier ${i}: ${worst} m beyond the line`)
+      tried++
+      break
+    }
+  }
+  assert.ok(tried>=10)
+})
+
+test('a skier who leaves their plan starts with the velocity they really have: a tick\'s worth of their plan, however long ago the last tick was, and never more than manners.most',()=>{
+  const {h,i,t0}=cruiser(),{c}=h
+  const real=t=>{const a=planned(h,i,t-1/120),b=planned(h,i,t);return [(b.x-a.x)*120,(b.d-a.d)*120]}
+  for(const gap of [1/120,.5,1.9]){
+    heed(c,t0-gap,null)
+    const q=planned(h,i,t0),r=on(c,mover(q.x+1,q.d-1,0))
+    r.time=t0
+    heed(c,t0,r)
+    const e=live(h,i),[vx,vd]=real(t0)
+    // (Over a 1.9 s gap it was their average over the gap: across the top of a run, 770 m/s.)
+    assert.ok(abs(e.vx-vx)<1e-6&&abs(e.vd-vd)<1e-6,`after ${gap} s with no tick: ${e.vx}, ${e.vd} for ${vx}, ${vd}`)
+    assert.ok(hypot(e.vx,e.vd)<=manners.most+1e-9)
+    heed(c,t0+9,null)
+  }
+  // Turns faster than anyone is said to move (Grizzly Bowl): capped from the first tick.
+  const wide=hill(2,2)
+  let fast=0,capped=0
+  for(let t=80;t<83;t+=.05){
+    const a=planned(wide,4,t-1/120),b=planned(wide,4,t),v=hypot(b.x-a.x,b.d-a.d)*120
+    heed(wide.c,t-1,null)
+    const r=on(wide.c,mover(b.x+1,b.d-1,0))
+    r.time=t
+    heed(wide.c,t,r)
+    const e=moved(wide.c).find(e=>e.i===4)
+    assert.ok(hypot(e.vx,e.vd)<=manners.most+1e-9,`${hypot(e.vx,e.vd)} m/s`)
+    fast=max(fast,v)
+    if(v>manners.most)capped++
+    heed(wide.c,t+9,null)
+  }
+  assert.ok(fast>manners.most+1&&capped>5,`the plan goes ${fast} m/s`)
+  // The very top of their run (nothing before it in the plan): down the hill at their pace.
+  const {plan}=h,a=plan.list[i]
+  let top=null
+  for(let t=0;t<600&&top==null;t+=1/120){const p=planned(h,i,t),was=planned(h,i,t-1/120);if(p.show&&!was.show&&p.d<60)top=t}
+  assert.ok(top!=null)
+  heed(c,top-1,null)
+  const p=planned(h,i,top),r=on(c,mover(p.x+1,p.d-1,0))
+  r.time=top
+  heed(c,top,r)
+  const e=live(h,i)
+  assert.ok(e&&e.vx===0&&abs(e.vd-1.14*p.v)<1e-9&&e.vd<manners.most)
+  heed(c,top+9,null)
+})
+
+test('the lines are a shadow in the snow, not paint: darker than the snow beside them in any light, wider and fainter in falling snow, never under the snow on a mogul field, and freed with the crowd',()=>{
+  const c=makeCourse(0,0,{},'free'),root=new T.Group(),crowd=new Crowd(root,c),tr=crowd.trails,mat=tr.mesh.material
+  // What is there is multiplied by mix(1, colour, alpha): every channel of the colour under 1, blue the least taken off.
+  assert.equal(mat.blending,T.MultiplyBlending)
+  assert.ok(mat.premultipliedAlpha&&mat.transparent&&!mat.depthWrite&&!mat.toneMapped)
+  const k=new T.Color(trail.color).convertLinearToSRGB()
+  assert.ok(k.r<k.g&&k.g<k.b&&k.b<.95&&k.r>.5,`multiplied by ${k.r}, ${k.g}, ${k.b}`)
+  assert.ok(trail.opacity[0]>.4&&trail.opacity[0]<.8&&trail.opacity[1]<trail.opacity[0]&&mat.opacity===trail.opacity[0])
+  // In fog the line goes with the snow it lies on: its own alpha fades, nothing of the fog's colour is multiplied in.
+  const sh={fragmentShader:'a\n#include <fog_fragment>\nb'}
+  mat.onBeforeCompile(sh)
+  assert.ok(!sh.fragmentShader.includes('#include <fog_fragment>')&&sh.fragmentShader.includes('gl_FragColor.a*=')&&!sh.fragmentShader.includes('fogColor'))
+  assert.equal(tr.wide,1)
+  // Falling snow: soft new snow, the lines 1.6 times as wide and fainter.
+  const snowy=makeCourse(3,1,{},'free'),crowd2=new Crowd(new T.Group(),snowy),tr2=crowd2.trails
+  assert.ok((snowy.m.snowing??snowy.m.weather===3)&&tr2.wide===trail.snow&&trail.snow>1.3&&trail.snow<2&&tr2.mesh.material.opacity===trail.opacity[1])
+  for(let t=onHill;t<onHill+12;t+=1/30)crowd2.update(t,snowy.length*.45)
+  assert.ok(tr2.count>100)
+  const q=tr2.pos.array,widths=new Set()
+  for(let n=0;n<tr2.count;n++)widths.add(+hypot(q[n*12+3]-q[n*12],q[n*12+5]-q[n*12+2]).toFixed(3))
+  for(const w of widths)assert.ok(abs(w-trail.ski*trail.snow)<.004||abs(w-trail.ski*trail.snow*.62)<.004||abs(w-trail.board*(1+(trail.snow-1)*.3))<.004,`a line ${w} m wide in falling snow`)
+  assert.ok([...widths].some(w=>abs(w-trail.ski*trail.snow)<.004))
+  // The sharpest mogul field: the middle of every piece is on the snow as drawn or above it, by no more than 4 cm.
+  const bumps=makeCourse(3,3,{},'bumps'),crowd3=new Crowd(new T.Group(),bumps),tr3=crowd3.trails
+  assert.ok(bumps.moguls)
+  for(let t=onHill;t<onHill+40;t+=1/60)crowd3.update(t,bumps.length*.45)
+  assert.ok(tr3.count>800)
+  const b=tr3.pos.array
+  let lifted=0,most=0
+  for(let n=0;n<tr3.count;n++){
+    const at=e=>[b[n*12+3*e],b[n*12+3*e+1],-b[n*12+3*e+2]],[p0,p1,p2,p3]=[0,1,2,3].map(at)
+    const x=(p0[0]+p1[0]+p2[0]+p3[0])/4,y=(p0[1]+p1[1]+p2[1]+p3[1])/4,d=(p0[2]+p1[2]+p2[2]+p3[2])/4,up=y-snowAt(bumps,x,d)
+    // (To the float32 the heights are kept in.)
+    assert.ok(up>=trail.lift-3e-4,`piece ${n}: its middle ${up} m over the snow`)
+    const end=p0[1]-snowAt(bumps,p0[0],p0[2])
+    assert.ok(end>=trail.lift-3e-4&&end<trail.lift+.06,`piece ${n}: its end ${end} m over the snow`)
+    if(end>trail.lift+.01)lifted++
+    most=max(most,end-trail.lift)
+  }
+  // (Some are lifted, a few by over a centimetre: before, those were the pieces that dipped under the crests.)
+  assert.ok(lifted>0&&lifted<tr3.count*.12&&most>.01,`${lifted} of ${tr3.count} pieces lifted over a centimetre, by up to ${most} m`)
+  // Freed with the crowd's lift: the ribbon's geometry, its material and its texture once each, and the hooks on the course.
+  const live=withDocument(()=>{const c=makeCourse(0,0,{},'free');c.solids=[];return {c,lift:new Lift(new T.Group(),c)}})
+  const ribbon=live.lift.chairs.crowd.trails.mesh,freed=[]
+  ribbon.geometry.addEventListener('dispose',()=>freed.push('geometry'))
+  ribbon.material.addEventListener('dispose',()=>freed.push('material'))
+  ribbon.material.map.addEventListener('dispose',()=>freed.push('map'))
+  assert.ok(typeof live.c.people==='function'&&typeof live.c.knock==='function')
+  live.lift.dispose()
+  assert.deepEqual(freed.sort(),['geometry','map','material'])
+  assert.ok(!('people' in live.c)&&!('knock' in live.c))
 })
