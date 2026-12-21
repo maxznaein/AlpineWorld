@@ -49,8 +49,10 @@ export const stages={
 export function tumble(r,side,emit,how={}){
   if(r.crash)return
   if(r.classic){r.down=1.25;r.downSide=side;r.wobble=1;r.falls++;emit('fall');return}
-  r.down=1;r.downSide=side;r.wobble=1;r.falls++
+  r.down=1;r.downSide=side;r.falls++
+  // (begin keeps the stagger the rider was in, so the figure eases out of it.)
   const s=crash.begin(r,side,how)
+  r.wobble=1
   emit('fall',s.kind)
   if(s.gear.length)emit('skioff')
 }

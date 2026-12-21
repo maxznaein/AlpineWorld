@@ -23,14 +23,14 @@
 //   turn    a look up the hill, then round to face down it and away
 // r.crash while down:
 //   kind    skis: forward back side tumble; board: toe heel tumble
-//   gear    skis that come off [{side,x,d,y,yaw,pitch,bank,dir,v,spin,on,held,h,brake}] (none on a board)
+//   gear    skis that come off [{side,x,d,y,yaw,pitch,bank,dir,v,spin,on,held,h,brake,tied,clear,out}] (none on a board)
 //   strap   board: the back binding has to be done up again
 // Nothing happens without the player: a press gets the rider up and, on foot,
 // sets them walking; a control held hurries each part. o.quickup (the Quick
 // recovery setting) or r.quickup (set for lessons) stands the rider up and
 // brings the gear back without input, as quickly as it always did.
 import {contact,body as person} from './solids.js'
-const {abs,sin,cos,atan,atan2,hypot,max,min,PI,floor,ceil,sign}=Math
+const {abs,sin,cos,asin,atan,atan2,hypot,max,min,PI,floor,ceil,sign,tan}=Math
 const TAU=2*PI
 const clamp=(v,a=0,b=1)=>v<a?a:v>b?b:v
 const mix=(a,b,t)=>a+(b-a)*t
@@ -44,10 +44,13 @@ export const values={
   tumble:19,      // m/s: faster than this a fall rolls over
   obstacle:22,    // m/s: a tree or a wall is a fall forward below this
   strap:17,       // m/s: a board slam this fast pops the back strap
-  reach:30,       // m: a loose ski is held back so as to stop within about this of where the rider does (not enforced)
+  reach:30,       // m: most loose skis stop within about this of where the rider does (not enforced; see amble)
   walk:1.5,       // m/s on foot across or down the slope, hurrying (a control held)
   climb:.95,      // m/s side-stepping straight up it, hurrying
   stroll:.42,     // share of that pace when the rider is left to walk by themselves
+  amble:40,       // s: left to walk, about the longest the walking to the loose skis takes (the pace goes up to suit)
+  pace:[2.5,5],   // the most the pace goes up by for far skis: left to walk, and hurrying
+  pivot:[3.2,2],  // rad/s a rider on foot turns round at most: on boots alone, and with a ski on
   wait:.9,        // s lying still on the snow before a press counts
   hold:.15,       // s a press has to be held to get up (a tap of jump is enough)
   quick:.75,      // s on the snow before Quick recovery stands the rider up
@@ -61,8 +64,8 @@ export const values={
   turnLoose:2.6,  // s for it after fetching a ski: a proper look up the hill first
   quickTurn:.5,   // s for that under Quick recovery
   hurry:[1.6,4,2],// with a control held: how many times faster up, clickin and turn go
-  dash:8,         // s: hurrying, about the longest the walking to the loose skis takes (the pace goes up to suit)
-  stride:5.2,     // rad of step cycle per metre walked (two steps of .6 m)
+  dash:8,         // s: hurrying, about the longest the walking to the loose skis takes (the pace goes up to suit, to pace[1])
+  stride:5.2,     // rad of step cycle per metre walked (two steps of .6 m); the steps lengthen as the pace goes up
   say:2.6,        // s between reminders while the game waits for the player
   grab:.42,       // s of fighting for balance before going down
   grabHit:.3,     // s of it off a tree, a wall or a person
@@ -75,8 +78,15 @@ export const values={
   rollOut:8.5,    // m/s: about this slow a tumble stops rolling and slides
   rollTime:3.6,   // s: and it never rolls for much longer than this
   flop:[1,2.2],   // rad: the roll is left with this much of a turn to go, onto the back
-  ski:[4.3,3],    // m/s2 a loose ski is held back: sliding on its brake arms, and more as they dig in
-  skiDig:[2.4,6]  // s on the snow over which they dig right in
+  steep:[2,.7],   // m/s2, share: of the slope's pull over the first, a rider on the snow holds back the second
+  ski:[5,3],      // m/s2 a loose ski is held back: sliding on its brake arms, and more as they dig in
+  skiDig:[2,5],   // s on the snow over which they dig right in
+  aside:[1.7,1.6,2.2,1.8],// m/s a ski leaves at to its own side: least and spread, off the boot and thrown in a tumble
+  fling:[.9,.1,.6,.2],// share of the rider's speed it leaves with (least, spread): off the boot, and flung up and back in a tumble
+  land:[.8,.12],  // share of its speed a ski keeps where its tip comes down: least and spread
+  shun:.45,       // m every part of a loose ski is kept off the line a body in the snow lies along
+  follow:2.2,     // m: Quick recovery keeps a loose ski sliding down after the rider about this far behind
+  sway:9          // 1/s the stagger of a balance grab comes on at (r.wobble, eased for the figure)
 }
 // How hard each way of lying in the snow holds the body back (m/s2), before
 // the snow it ploughs (values.plough) and digging in (values.dig).
@@ -118,11 +128,17 @@ export function begin(r,side=1,how={}){
   // last part-turn started, how far it goes (arc) and how long it takes; foot: has
   // stood on foot beside a ski; step: 0..1 stepping; near, stall: the walk's best
   // so far and how long it has been held up; detour, tries: s left of going
-  // along whatever is in the way, and how many times it has had to.
+  // along whatever is in the way, and how many times it has had to; rush,
+  // amble: how many times the hurrying pace the walk goes at, a control held
+  // and left alone; sway: the stagger the figure shows (r.wobble, eased in
+  // from what it was before the fall, so the arms never jump out); pipe: it
+  // began on the halfpipe's wall; rise: m each boot (left, right) is lifted
+  // on foot so that the ski on it lies on the snow (bridge).
   const s=r.crash={kind,cause:how.kind||'',speed,side:side||1,phase:'grab',t:0,age:0,
     roll:0,rest:0,press:0,said:-9,yaw:r.yaw,stride:0,target:-1,gear:[],strap:false,seed,walked:0,
     grab:hit?values.grabHit:values.grab,slid:0,over:false,done:0,across:0,go:0,span:values.up,look:0,quick:false,round:0,
-    spin:0,from:0,arc:0,coast:0,foot:0,step:0,near:0,stall:0,detour:0,tries:0,rush:0,aside:0,nx:0,nd:0}
+    spin:0,from:0,arc:0,coast:0,foot:0,step:0,near:0,stall:0,detour:0,tries:0,rush:0,amble:0,aside:0,nx:0,nd:0,
+    sway:how.kind==='scripted'?0:r.wobble||0,pipe:!!r.pipe,rise:[0,0]}
   if(board){
     s.strap=kind==='tumble'||speed>=values.strap
     return s
@@ -137,14 +153,38 @@ export function begin(r,side=1,how={}){
     const k=i?-first:first,h=hash(seed*91+i,k)
     s.gear.push({side:k,x:r.x,d:r.d,y:r.y,yaw:r.yaw,pitch:0,bank:0,dir:r.yaw,v:0,spin:0,on:false,
       held:true,at:s.grab+(kind==='tumble'?.05+i*(.12+.2*h):i*.1),luck:h,h:0,vy:0,tip:0,flip:0,t:0,brake:0,
-      turn:h<.5?-1:1,cut:false,set:0})
+      turn:h<.5?-1:1,cut:false,set:0,tied:false,clear:false,out:k})
   }
   s.over=n>0&&kind==='forward'
   return s
 }
 
 const moving=s=>s.phase==='grab'||s.phase==='fall'||s.phase==='roll'||s.phase==='slide'
-const loose=s=>s.gear.filter(g=>!g.on)
+// How many skis are off the boots.
+const loose=s=>{let n=0;for(const g of s.gear)if(!g.on)n++;return n}
+// On foot the figure stands on the flat physics.js lays under the rider
+// (r.pitch along the heading, r.bank across it), and a ski on the boot lies
+// in that flat. Where the snow is hollow under it (stood in the gutter at
+// the side of a run) its ends would be buried: the boot comes up by s.rise
+// so the ski bridges the hollow on its ends, as a real one does. Eased, and
+// let down again as the rider turns to set off.
+function bridge(s,r,c,dt){
+  const afoot=!r.board&&(s.phase==='walk'||s.phase==='clickin'||(s.phase==='turn'&&s.foot))
+  const tp=tan(r.pitch),tb=tan(r.bank),sy=sin(r.yaw),cy=cos(r.yaw)
+  const ease=s.phase==='turn'?1-smooth(.4,.9,s.t/values.turnLoose):1
+  for(let i=0;i<2;i++){
+    const side=i?1:-1
+    let want=0,worn=afoot
+    // (The boot stepping into a ski is over it already: up before the click.)
+    if(worn)for(const g of s.gear)if(g.side===side&&!g.on&&!(s.phase==='clickin'&&g===s.gear[s.target]))worn=false
+    // (Along the ski and a step past each end: the boot swings to and fro as it walks.)
+    if(worn)for(let j=-2;j<=2;j++){
+      const q=.6*j,w=.13*side
+      want=max(want,c.heightAt(r.x+cy*w+sy*q,r.d-sy*w+cy*q)-(r.y+q*tp+w*tb))
+    }
+    s.rise[i]+=(min(.3,want)*ease-s.rise[i])*clamp(dt*12)
+  }
+}
 // The rest angle a roll settles to: on the back for a skier, sat on the
 // heel side for a board. A roll only ever carries on forwards into it.
 // Skis go head over heels (about x) onto the back; a board rolls over its
@@ -158,6 +198,13 @@ function lie(g,c){
 }
 // The way straight down the hill at a spot, as a heading.
 const fallLine=(c,x,d)=>atan2(c.heightAt(x-.5,d)-c.heightAt(x+.5,d),c.heightAt(x,d-.5)-c.heightAt(x,d+.5))
+// The lie of the snow at a spot, left in lineA (the way straight down it,
+// a heading) and lineG (m/s2 it pulls a thing lying on it down that way).
+let lineA=0,lineG=0
+function grade(c,x,d){
+  const gx=c.heightAt(x-.5,d)-c.heightAt(x+.5,d),gd=c.heightAt(x,d-.5)-c.heightAt(x,d+.5),k=hypot(gx,gd)
+  lineA=atan2(gx,gd);lineG=9.81*k/hypot(1,k)
+}
 // A pole only bends and a person steps aside; the rest is firm.
 const firm=o=>o.kind!=='pole'&&o.kind!=='person'
 // Move a loose ski to (x,d): short of the finish, and no more than 2.4 m
@@ -167,6 +214,13 @@ function shift(g,c,x,d){
   d=clamp(d,1,c.length-4)
   const mid=c.center(d),w=max(c.half(d)+2.4,abs(g.x-c.center(g.d))-.3*hypot(x-g.x,d-g.d))
   g.x=clamp(x,mid-w,mid+w);g.d=d
+}
+// What pushes a ski (a trunk, a wall, the rider's body) never pushes it
+// further off the side of the run than shift lets it slide: from (x0,d0),
+// no further out than it was, once it is past the 2.4 m.
+function inside(g,c,x0,d0){
+  const mid=c.center(g.d),w=max(c.half(g.d)+2.4,abs(x0-c.center(d0)))
+  g.x=clamp(g.x,mid-w,mid+w)
 }
 // Keep a loose ski out of the trunks and anything solid, with room round
 // them for the rider to stand beside it (physics.js holds a rider .3 m off
@@ -202,34 +256,83 @@ function fend(g,c,most){
 const heading=r=>r.yaw+(r.skid||0)
 const bootX=(r,k)=>r.x+cos(heading(r))*k*.19
 const bootD=(r,k)=>r.d-sin(heading(r))*k*.19
-// Off the boot, from where the boot is: out to its own side with most of
-// the rider's speed, the tail kicking up; thrown right over in a tumble.
+// A body in the snow turns a loose ski aside as a trunk does: no part of
+// it gets under the rider. The ski is kept values.shun off the line the
+// body lies along (.85 m each way from the rider's middle): moved out the
+// shortest way, and off to the side it is already on, so one met end on is
+// shouldered aside, not pushed along in front; and it loses speed against
+// them. Never moved faster than they can close on one another. A ski
+// just let go starts on that line, at the boot: until it has got clear
+// once (g.clear) it is only eased out to its side, at 2 m/s, whichever
+// way the body is turning. Only while one of them is sliding: a ski that
+// has stopped is not moved by a rider at rest or on foot. Returns how far
+// it moved the ski (a trunk or a wall still comes first: fend).
+function shun(g,s,r,c,dt){
+  if(g.h>.6||!(moving(s)||g.v>0&&(s.phase==='rest'||s.phase==='strap'||s.phase==='up')))return 0
+  const a=heading(r),ax=sin(a),ad=cos(a),sx=sin(g.yaw),sd=cos(g.yaw),side=(g.x-r.x)*ad-(g.d-r.d)*ax
+  let near=9,nx=0,nd=0
+  // The ski's middle and ends against the body's line, then the body's ends against the ski.
+  for(let i=-1;i<2;i++){
+    const px=g.x+sx*.92*i-r.x,pd=g.d+sd*.92*i-r.d,t=clamp(px*ax+pd*ad,-.85,.85),dx=px-ax*t,dd=pd-ad*t,k=hypot(dx,dd)
+    if(k<near){near=k;nx=dx;nd=dd}
+  }
+  for(let i=-1;i<2;i+=2){
+    const px=r.x+ax*.85*i-g.x,pd=r.d+ad*.85*i-g.d,t=clamp(px*sx+pd*sd,-.92,.92),dx=sx*t-px,dd=sd*t-pd,k=hypot(dx,dd)
+    if(k<near){near=k;nx=dx;nd=dd}
+  }
+  if(near>=values.shun){g.clear=true;return 0}
+  const most=(g.clear?1+max(r.speed,g.v):2)*dt,k=g.clear?sign(side)||g.out:g.out
+  let x=g.x+ad*k*.5*most,d=g.d-ax*k*.5*most
+  if(near>1e-6&&nx*ad*k-nd*ax*k>=0){const m=min(values.shun-near,most)/near;x+=nx*m;d+=nd*m}
+  // (Never further off the side of the run than the rider can walk: shift.)
+  const x0=g.x,d0=g.d
+  shift(g,c,x,d)
+  if(g.clear)g.v*=1-clamp(dt*5)
+  return hypot(g.x-x0,g.d-d0)
+}
+// Off the boot, from where the boot is: with nearly all the rider's speed
+// (a tumble flings it up and back, with a good deal less: values.fling)
+// and out to its own side at a pace of its own (values.aside), so within
+// the first metres it is clear of the body however fast the fall is, and
+// behind it; the tail kicks up, and a tumble throws it right over.
 function release(g,s,r,c){
-  const h=g.luck
+  const h=g.luck,thrown=s.kind==='tumble',a=values.aside
   g.held=false
-  g.dir=r.yaw+g.side*(.03+.08*h)
-  g.v=r.speed*(.9+.1*h)
+  const f=values.fling
+  g.v=r.speed*(thrown?f[2]+f[3]*h:f[0]+f[1]*h)
+  // (At the side of the run both leave toward the run, where they can be walked to.)
+  const off=r.x-c.center(r.d)
+  g.out=abs(off)>c.half(r.d)-2&&off*g.side*cos(r.yaw)>0?-g.side:g.side
+  g.dir=r.yaw+g.out*asin(min(.6,(thrown?a[2]+a[3]*h:a[0]+a[1]*h)/max(g.v,3)))
   g.spin=(h-.5)*9
+  // Quick recovery (set when it lets go): it slides down after the rider.
+  g.tied=!!s.quick
   // As high off the snow as the boot is: in the air it leaves from there.
   g.h=max(.05,r.y-c.heightAt(g.x,g.d))
   // Its climb or drop is counted in the world, not over the snow (the hill
   // falls away under it as it flies): the rider's own in the air, the
   // slope's under it on the snow, and the kick on top (the snow gives the
   // kick: in the air it only drifts up off the boot).
-  const kick=s.kind==='tumble'?2.2+2*h:1+.8*h,sx=sin(g.dir),cx=cos(g.dir)
+  const kick=thrown?2.2+2*h:1+.8*h,sx=sin(g.dir),cx=cos(g.dir)
   g.vy=r.contact===false?(r.vy||0)+.3*kick:(c.heightAt(g.x+sx,g.d+cx)-c.heightAt(g.x,g.d))*g.v+kick
   // A thrown ski turns right over before it lands; a heel that lets go only kicks up.
-  g.flip=(hash(h,7)<.5?-1:1)*(s.kind==='tumble'?TAU:.5)/(2*kick/9.81)
+  g.flip=(hash(h,7)<.5?-1:1)*(thrown?TAU:.5)/(2*kick/9.81)
   g.t=0
   lie(g,c)
 }
 // A loose ski, every tick, on its own: nothing the rider does moves it. In
-// the air it turns over. On the snow it slides on its brake arms, bending
-// round to the fall line; they dig in, more as it slows and the longer it
-// has slid, one catches first and swings it across the hill, and it stops
-// there. A trunk or anything solid turns it aside or stops it. It is drawn where it
-// lies until it is back on the boot. (Held back much as a sliding body is,
-// so it stops near the rider on any slope: values.ski, values.reach.)
+// the air it turns over. Where its tip comes down it loses a good part of
+// its speed. On the snow it slides on its brake arms, held back harder
+// than a sliding body from the first (values.ski), so it drops behind the
+// rider and is left up the hill; its way bends round to the fall line, a
+// little from the first and soon as it slows; the arms dig in, more as it
+// slows and the longer it has slid, one catches first and swings it across
+// the hill, and it stops there. A trunk or anything solid turns it aside or
+// stops it. It is drawn where it lies until it is back on the boot.
+// Quick recovery (g.tied) has no walk to the skis, so there a ski is not
+// left behind: dropping more than values.follow behind the rider it runs
+// on down after them, one thrown ahead is held hard until they come by,
+// and it slides the last of the way to the boot as they get up.
 function ski(g,s,r,c,dt){
   if(g.on)return
   if(g.held){
@@ -238,6 +341,7 @@ function ski(g,s,r,c,dt){
     release(g,s,r,c)
   }
   g.cut=false
+  const x0=g.x,d0=g.d
   if(s.quick&&s.phase==='up'){
     // Quick recovery: it slides back to its boot as the rider gets up, and
     // is there, pointing the way the boot does, as they come to their feet.
@@ -248,9 +352,18 @@ function ski(g,s,r,c,dt){
     lie(g,c)
     return
   }
-  if(!(g.v>0||g.h>0)){
+  // Quick recovery: how far past values.follow the boot is from it, and
+  // whether the boot is the one ahead (the ski has dropped behind).
+  let lag=0,behind=false,bx=0,bd=0
+  if(g.tied&&s.quick&&(moving(s)||s.phase==='rest')){
+    bx=bootX(r,g.side)-g.x;bd=bootD(r,g.side)-g.d
+    lag=max(0,hypot(bx,bd)-values.follow);behind=bx*sin(r.yaw)+bd*cos(r.yaw)>0
+  }
+  if(!(g.v>0||g.h>0)&&!(lag>.05&&behind)){
     // Stopped: it rocks the last of the way round on the arm that caught, and lies there.
-    if(g.set<1){g.set+=2*dt;g.yaw+=wrap(fallLine(c,g.x,g.d)+g.turn*PI/2-g.yaw)*clamp(dt*6);fend(g,c,.6*dt);lie(g,c)}
+    if(g.set<1){g.set+=2*dt;g.yaw+=wrap(fallLine(c,g.x,g.d)+g.turn*PI/2-g.yaw)*clamp(dt*6);fend(g,c,.6*dt);inside(g,c,x0,d0);lie(g,c)}
+    // A body still sliding pushes it out of its way.
+    if(moving(s)){const m=shun(g,s,r,c,dt);if(m){fend(g,c,m+.6*dt);inside(g,c,x0,d0);lie(g,c);g.cut=true}}
     return
   }
   const sx=sin(g.dir),cx=cos(g.dir)
@@ -261,8 +374,8 @@ function ski(g,s,r,c,dt){
     g.h=max(0,y+g.vy*dt-c.heightAt(g.x,g.d))
     g.yaw+=g.spin*dt
     g.tip+=g.flip*dt
-    // It lands: a ski thrown end over end loses a good part of its speed there.
-    if(!g.h){g.v*=s.kind==='tumble'?.7+.2*g.luck:.95;g.tip=wrap(g.tip)}
+    // It lands: the tip digs and it loses a good part of its speed there.
+    if(!g.h){g.v*=values.land[0]+values.land[1]*g.luck;g.tip=wrap(g.tip)}
   }else{
     g.t+=dt
     g.tip*=1-clamp(dt*12)
@@ -272,17 +385,26 @@ function ski(g,s,r,c,dt){
     const along=(c.heightAt(g.x-sx*.45,g.d-cx*.45)-c.heightAt(g.x+sx*.45,g.d+cx*.45))/.9,pull=9.81*along/hypot(1,along)
     // Off the side of the run the snow is deep and soon stops it.
     const deep=clamp((abs(g.x-c.center(g.d))-c.half(g.d))/1.5)*(6+.6*g.v)
-    g.v=max(0,g.v+(pull-(values.ski[0]+values.plough*g.v*g.v)*(.82+.4*g.luck)-dig*(values.ski[1]+max(0,pull))-deep)*dt)
-    shift(g,c,g.x+sx*g.v*dt,g.d+cx*g.v*dt)
+    g.v=max(0,g.v+(pull-(values.ski[0]+values.plough*g.v*g.v)*(.9+.3*g.luck)-dig*(values.ski[1]+max(0,pull))-deep)*dt)
+    grade(c,g.x,g.d)
+    if(lag&&behind){
+      // Run on down after the rider, closing at a walking pace or so.
+      g.v=max(g.v,min(43,r.speed+min(6,2*lag)))
+      g.dir+=wrap(atan2(bx,bd)-g.dir)*clamp(dt*4)
+      g.brake=min(g.brake,.5)
+    }else{
+      if(lag)g.v=max(0,g.v-9*dt)
+      g.dir+=wrap(lineA-g.dir)*clamp(dt*(.5+lineG/max(1.5,g.v)+2*dig))
+    }
+    shift(g,c,g.x+sin(g.dir)*g.v*dt,g.d+cos(g.dir)*g.v*dt)
     g.cut=g.v>0
-    const line=fallLine(c,g.x,g.d)
-    g.dir+=wrap(line-g.dir)*clamp(dt*2)
     // One arm catches first: it swings round across the hill and holds there.
-    g.yaw+=.4*g.spin*dt*(1-dig)+wrap(line+g.turn*PI/2-g.yaw)*clamp(dt*6*dig)
+    g.yaw+=.4*g.spin*dt*(1-dig)+wrap(lineA+g.turn*PI/2-g.yaw)*clamp(dt*6*dig)
   }
   // What it meets takes the speed it had into it: square on, all of it.
-  const hit=fend(g,c,max(.02,g.v*dt))
+  const hit=fend(g,c,max(.02,g.v*dt)+shun(g,s,r,c,dt))
   if(hit>0){g.v*=hit<.98?Math.sqrt(1-hit*hit)*(1-.3*hit):0;g.spin*=1-hit}
+  inside(g,c,x0,d0)
   lie(g,c)
 }
 // A rider on foot goes round a trunk or anything solid, not through it:
@@ -316,9 +438,9 @@ function go(s,phase){s.phase=phase;s.t=0;s.press=0}
 function say(s,emit,text){s.said=s.age;emit('prompt',text)}
 function next(r,s,emit,c){
   const off=loose(s)
-  if(off.length){
+  if(off){
     go(s,'walk')
-    say(s,emit,off.length>1?'Walk to your skis: hold any control':'Walk to your ski: hold any control')
+    say(s,emit,off>1?'Walk to your skis: hold any control':'Walk to your ski: hold any control')
   }else{
     // Which side the hill is on, for the look up it before setting off.
     const a=wrap(s.yaw+(r.skid||0)-atan((c.center(r.d+20)-r.x)/20))
@@ -336,12 +458,19 @@ export function step(r,c,u,dt,emit=()=>{},o=null,manual=false){
   const quick=s.quick=!!(r.quickup||o?.quickup),board=!!r.board
   const active=abs(u.steer||0)>.05||!!u.brake||!!u.tuck||!!u.jump
   for(const g of s.gear)ski(g,s,r,c,dt)
-  // Caught on the hands with the skis still on, the legs swing on round and
-  // the rider ends up on a hip, skis below, the way a hip slide does.
-  if(s.kind==='forward'&&!s.over&&s.phase!=='grab'&&s.phase!=='fall')s.round=min(1,s.round+dt/values.round)
+  // The stagger the figure shows comes on with the grab, never in one frame.
+  s.sway+=(r.wobble-s.sway)*clamp(dt*values.sway)
+  bridge(s,r,c,dt)
+  // Going down forward with the skis still on, the legs swing round from
+  // the moment the body goes: the rider lands on the hands beside the skis
+  // and ends up on a hip, skis below, the way a hip slide does.
+  if(s.kind==='forward'&&!s.over&&s.phase!=='grab')s.round=min(1,s.round+dt/values.round)
   let walking=0
   switch(s.phase){
     case 'grab':
+      // On the halfpipe's wall the rider comes round to slide down the pipe:
+      // left running up it they would be thrown off the lip.
+      if(s.pipe)r.yaw+=clamp(c.direction(r.d)-r.yaw,-8*dt,8*dt)
       // 'down' is the moment the fight is lost and the body starts to go.
       if(s.t>=s.grab){go(s,'fall');emit('down',s.kind)}
       break
@@ -407,13 +536,12 @@ export function step(r,c,u,dt,emit=()=>{},o=null,manual=false){
       }
       break
     case 'walk':{
-      const off=loose(s)
-      if(!off.length){next(r,s,emit,c);break}
+      if(!loose(s)){next(r,s,emit,c);break}
       // One ski at a time, the nearest first.
       let g=s.gear[s.target]
       if(!g||g.on){
         let near=1e9
-        for(const o of off){const k=hypot(o.x-r.x,o.d-r.d);if(k<near){near=k;g=o}}
+        for(const o of s.gear){if(o.on)continue;const k=hypot(o.x-r.x,o.d-r.d);if(k<near){near=k;g=o}}
         s.target=s.gear.indexOf(g);s.walked=0;s.near=near;s.stall=0;s.detour=0;s.tries=0
       }
       const best=hypot(g.x-r.x,g.d-r.d)
@@ -427,47 +555,59 @@ export function step(r,c,u,dt,emit=()=>{},o=null,manual=false){
         // up it a sidestep at a time; over the last steps square up along
         // the ski. The heading only ever turns, never jumps.
         const close=1-smooth(.5,1.5,best),tx=g.x-cos(g.yaw)*g.side*.13,td=g.d+sin(g.yaw)*g.side*.13,far=hypot(tx-r.x,td-r.d)
-        // Hurrying, the pace goes up with how far there is to go, so the
-        // walking to every loose ski is over in about values.dash.
+        // The pace goes up with how far there is to go, so the walking to
+        // every loose ski is over in about values.dash hurrying and about
+        // values.amble left alone; but only so far (values.pace): a ski a
+        // long way off takes longer, it never makes the rider sprint.
         if(!s.rush){
           let way=best
           for(const o of s.gear)if(!o.on&&o!==g)way+=hypot(o.x-g.x,o.d-g.d)
-          s.rush=max(1,way/(values.climb*values.dash))
+          s.rush=clamp(way/(values.climb*values.dash),1,values.pace[1])
+          s.amble=clamp(way/(values.climb*values.amble),values.stroll,values.pace[0])
         }
-        const hurry=quick||active?s.rush:values.stroll
+        const hurry=quick||active?s.rush:s.amble
+        // Round on the spot no faster than a person steps round, and slower
+        // with a ski on, which has to be lifted round with the foot.
+        const swing=min(5*hurry,values.pivot[loose(s)<2?1:0])*dt
         // Held up (a net, a hut): along it for a few steps, the way the
         // middle of the run lies, and then for the ski again.
         const direct=atan2(tx-r.x,td-r.d)
-        if(s.stall>1.2){
+        if(s.stall>1.2/max(1,hurry)){
           // Along what is in the way (the way round that suits the ski
           // first, then the other, a little further each time); with
-          // nothing touching, off towards the middle of the run.
+          // nothing touching, off towards the middle of the run. Each time
+          // they are held up they step out a little more, so the way round
+          // does not eat the time the walk was meant to take.
           s.stall=0;s.tries++;s.detour=(2+.3*s.tries)/hurry
+          s.rush=min(values.pace[1],s.rush*1.5);s.amble=min(values.pace[0],s.amble*1.5)
           if(s.nx||s.nd){
             const k=(sin(direct)*-s.nd+cos(direct)*s.nx>=0?1:-1)*(s.tries%2?1:-1)
             s.aside=atan2(-s.nd*k,s.nx*k)
           }else s.aside=direct+1.25*(sign(wrap(atan2(c.center(r.d)-r.x,1e-3)-direct))||1)
         }
         const aside=s.detour>0,to=aside?s.aside:direct,err=wrap(to-s.yaw)
-        s.yaw+=clamp(wrap(to+wrap(g.yaw-to)*close-s.yaw),-5*hurry*dt,5*hurry*dt)
+        s.yaw+=clamp(wrap(to+wrap(g.yaw-to)*close-s.yaw),-swing,swing)
         const climb=(c.heightAt(g.x,g.d)-c.heightAt(r.x,r.d))/max(.5,best)
         const pace=mix(values.walk,values.climb,smooth(0,.35,climb))*hurry*smooth(0,.4,s.t)*mix(max(0,cos(err)),.5,close)
         if(aside){r.x+=sin(to)*pace*dt;r.d+=cos(to)*pace*dt;s.detour-=dt;s.near=best+.05}
         else{
           const k=far>1e-6?min(far,pace*dt)/far:0
           r.x+=(tx-r.x)*k;r.d+=(td-r.d)*k
-          if(best<s.near-.05){s.near=best;s.stall=0}else s.stall+=dt
+          // Held up is no nearer for a while once faced the right way (turning round is not held up).
+          if(best<s.near-.05){s.near=best;s.stall=0}else if(abs(err)<.8)s.stall+=dt
         }
         round(r,c,2*pace*dt,s)
+
         // No way round after a good many tries: the ski is slid out to the rider.
         if(s.tries>10){
           const x=r.x+cos(g.yaw)*g.side*.13,d=r.d-sin(g.yaw)*g.side*.13,k=min(1,3.5*dt/max(.01,hypot(x-g.x,d-g.d)))
           g.x+=(x-g.x)*k;g.d+=(d-g.d)*k;g.cut=true;lie(g,c)
         }
         s.walked+=pace*dt
-        s.stride+=pace*dt*values.stride
+        // Faster on foot is longer steps as well as quicker ones.
+        s.stride+=pace*dt*values.stride/(1+.25*max(0,hurry-1))
         walking=pace>.05?1:0
-      }else if(s.age-s.said>values.say)say(s,emit,loose(s).length>1?'Walk to your skis: hold any control':'Walk to your ski: hold any control')
+      }else if(s.age-s.said>values.say)say(s,emit,loose(s)>1?'Walk to your skis: hold any control':'Walk to your ski: hold any control')
       break
     }
     case 'clickin':{
@@ -476,7 +616,8 @@ export function step(r,c,u,dt,emit=()=>{},o=null,manual=false){
       if(g&&!g.on){
         // Square up along the ski and step across so the boot is over its
         // binding: the ski stays where it lies.
-        s.yaw+=clamp(wrap(g.yaw-s.yaw),-3*rate*dt,3*rate*dt)
+        const swing=min(3*rate,values.pivot[loose(s)<2?1:0])*dt
+        s.yaw+=clamp(wrap(g.yaw-s.yaw),-swing,swing)
         const k=clamp(4*rate*dt)
         r.x+=(g.x-cos(s.yaw)*g.side*.13-r.x)*k;r.d+=(g.d+sin(s.yaw)*g.side*.13-r.d)*k
         // Held off the last of the way (the side of the run, a wall): the
@@ -518,7 +659,7 @@ export function step(r,c,u,dt,emit=()=>{},o=null,manual=false){
 function up(r,s,emit){
   emit('getup')
   // With a ski off there is nothing to bring round: straight to the feet.
-  s.span=r.board?values.upBoard:loose(s).length?values.upLoose:values.up
+  s.span=r.board?values.upBoard:loose(s)?values.upLoose:values.up
   if(s.strap){go(s,'strap');emit('prompt','Strap back in');return}
   go(s,'up')
 }
@@ -530,8 +671,9 @@ function finish(r,s,ahead){
 
 // The speed while down. Through the balance grab the skis still run. Then
 // gravity along the slope against a body on the snow: the snow it lies in
-// and ploughs (more the faster it goes, and more tumbling), and after a
-// few seconds the rider digging in, which holds on any slope. Off the snow
+// and ploughs (more the faster it goes, and more tumbling), what the rider
+// holds back on a steep pitch (values.steep), and after a few seconds the
+// rider digging in, which holds on any slope. Off the snow
 // (resting, getting up, on foot) the rider does not move with the slope.
 export function slide(r,speed,along,dt){
   const s=r.crash
@@ -543,8 +685,11 @@ export function slide(r,speed,along,dt){
     else{
       const down=s.phase==='fall'?clamp(s.t/values.drop):1,rolling=s.phase==='roll'?1.5:1
       if(s.phase!=='roll')s.slid+=dt
-      a=g-down*rolling*(body[s.kind]+values.plough*speed*speed)
-        -smooth(values.dig[0],values.dig[1],s.slid)*(values.arrest+max(0,g))-(s.slid>values.long||s.age>20?8:0)
+      // On a steep pitch the rider fights it from the first: heels, hands
+      // and edges hold back a share of what the slope adds over an ordinary one.
+      const held=down*values.steep[1]*max(0,g-values.steep[0])
+      a=g-held-down*rolling*(body[s.kind]+values.plough*speed*speed)
+        -smooth(values.dig[0],values.dig[1],s.slid)*(values.arrest+max(0,g-held))-(s.slid>values.long||s.age>20?8:0)
     }
     r.speed=clamp(speed+a*dt,0,43)
     s.stopped=s.phase==='slide'&&s.t>.25&&r.speed<.5
@@ -596,8 +741,12 @@ const afoot=key([0,.97,.02],[.14,0,0],[[-.27,.84,-.2],[.27,.84,-.2]],[0,.3,-1,.0
 const squat=key([0,.46,.14],[.72,0,0],[[-.32,.3,-.34],[.32,.3,-.34]],[0,.45,-1,.14],0,0,[0,0,0],-.2,.2)
 const sat=o=>key([.46*o,.15,.1],[.42,-.12*o,.3*o],hands(o,[.9,.05,.32],[.1,.5,-.32]),[-.28*o,.9,-.5,.06],0,0,[0,0,0],-.1,.6)
 const pushed=o=>key([.2*o,.56,.02],[.78,-.1*o,.16*o],hands(o,[.64,.05,-.02],[.16,.52,-.4]),[-.1*o,.5,-1,.08],0,0,[0,0,0],-.25,.3)
-function keys(kind,board,s){
-  const o=s.side
+// The key poses of a fall, made once for each way it can go and kept
+// (nothing is made while a fall is drawn; nobody writes to them).
+const kinds={side:0,back:1,forward:2,tumble:3,toe:4,heel:5},made=[]
+const keys=(kind,board,s)=>made[((((kinds[kind]??5)*2+(board?1:0))*2+(s.side>0?1:0))*2+(s.over?1:0))*2+(s.gear.length>1?1:0)]??=make(kind,board,s)
+function make(kind,board,s){
+  const o=s.side>0?1:-1
   switch(kind){
     case 'side':return {
       reel:key([.24*o,.72,.06],[.12,-.42*o,.1*o],hands(o,[.9,.42,-.05],[.75,1.55,-.1]),[-.25*o,.5,-1,.06],0,0,[0,0,0],0,.2),
@@ -628,7 +777,9 @@ function keys(kind,board,s){
     case 'tumble':
       if(board)return {
         reel:key([.2,.76,0],[.5,0,B],[[.3,1.25,-.62],[.3,1.25,.62]],[1,.3,0,.05],0,0,[0,0,0],0,.2),
-        roll:key([-.15,.5,0],[.9,0,B],[[.25,.55,-.25],[.25,.55,.25]],[.6,.3,0,.05],0,0,[0,.5,0]),
+        // (Hands round the knees, a forearm's length off the shoulders: held
+        // in at the chest the arm is folded shut and the elbow swings wildly.)
+        roll:key([-.15,.5,0],[.9,0,B],[[.42,.38,-.3],[.42,.38,.3]],[.6,.3,0,.05],0,0,[0,.5,0]),
         rest:key([-.55,.14,0],[-.25,0,B],[[-.85,.05,-.25],[-.85,.05,.25]],[.6,1,0,.05],0,.35,[-.16,0,0],-.1),
         mid:key([-.2,.45,0],[.45,0,B],[[-.4,.05,-.2],[-.4,.05,.2]],[.6,.6,0,.05],0,.1,[-.16,0,0])}
       return {
@@ -650,8 +801,9 @@ function keys(kind,board,s){
   }
 }
 const arr=(o,n)=>o??=Array.from({length:n},()=>0)
+const blended=['hip','torso','knee','pivot']
 function blend(a,b,t,o){
-  for(const k of ['hip','torso','knee','pivot']){o[k]=arr(o[k],a[k].length);for(let i=0;i<a[k].length;i++)o[k][i]=mix(a[k][i],b[k][i],t)}
+  for(const k of blended){o[k]=arr(o[k],a[k].length);for(let i=0;i<a[k].length;i++)o[k][i]=mix(a[k][i],b[k][i],t)}
   o.hand??=[[0,0,0],[0,0,0]]
   for(let h=0;h<2;h++)for(let i=0;i<3;i++)o.hand[h][i]=mix(a.hand[h][i],b.hand[h][i],t)
   o.ax=mix(a.ax,b.ax,t);o.az=mix(a.az,b.az,t);o.head=mix(a.head,b.head,t);o.elbow=mix(a.elbow,b.elbow,t)
@@ -675,10 +827,17 @@ const reeling=.7
 //   look    radians the head turns to look up the hill before setting off
 //   splay   -1..1 a ski kept on in a fall over the tips is twisted out square
 //           (+ the right one), so it lies level whichever way up the body is
+//   sway    0..1 the stagger to show (r.wobble, eased in through a fall)
+//   rise    [left,right] m each boot is lifted on foot so its ski lies on the snow
+const part={}
+// Turning over and over: laid about x on skis and about z on a board.
+const laid=(out,board,a)=>{out.ax=board?0:-a;out.az=board?-a:0}
 export function pose(r,out={}){
   const s=r?.crash
   out.on=0;out.walk=0;out.step=0;out.stomp=0;out.heel=0;out.side=0;out.tracks=false;out.look=0;out.elbow=1;out.splay=0
+  out.sway=s&&moving(s)?s.sway:r?.wobble||0
   out.off=arr(out.off,2);out.off[0]=out.off[1]=0
+  out.rise=arr(out.rise,2);out.rise[0]=s?s.rise[0]:0;out.rise[1]=s?s.rise[1]:0
   if(!s)return out
   const board=!!r.board,k=keys(s.kind,board,s),t=s.t
   for(const g of s.gear)if(!g.on&&!g.held)out.off[g.side>0?1:0]=1
@@ -688,8 +847,6 @@ export function pose(r,out={}){
   const roll=s.kind==='tumble'
   // Over the tips with one ski gone, the other is still on: which foot.
   const kept=s.over&&s.gear.length===1?-s.gear[0].side:0
-  // Turning over and over, laid about x on skis and about z on a board.
-  const spin=a=>{out.ax=board?0:-a;out.az=board?-a:0}
   switch(s.phase){
     case 'grab':
       // Arms out and the body going the way of the fall, still on the feet.
@@ -702,15 +859,16 @@ export function pose(r,out={}){
       // overshoots onto the back and rocks forward again as it slides.
       const u=clamp(t/values.drop),v=u*u*(3-2*u)*u
       out.on=mix(reeling,1,smooth(0,.6,u))
-      blend(k.reel,roll?k.roll:s.over?k.dive:k.down||k.rest,v,out)
+      // (With the skis on, forward: onto the hands and already coming round.)
+      blend(k.reel,roll?k.roll:s.over?k.dive:k.down?blend(k.down,k.rest,smooth(0,1,s.round),part):k.rest,v,out)
       if(roll)out.ax=out.az=0
       if(s.kind==='heel')out.az=1.1*v
       if(s.kind==='toe')out.az=-1.35*v
       if(kept)out.splay=kept*smooth(0,.5,u)
-      out.tracks=s.kind==='side'
+      out.tracks=s.kind==='side'||!!k.down
       break
     }
-    case 'roll':out.on=1;copy(k.roll,out);spin(s.roll);break
+    case 'roll':out.on=1;copy(k.roll,out);laid(out,board,s.roll);break
     default:{
       out.on=1
       if(s.phase==='slide'||s.phase==='rest'||s.phase==='strap'){
@@ -721,7 +879,11 @@ export function pose(r,out={}){
           // Uncurl into the lie as the roll runs out.
           const u=smooth(.25,1,s.t/s.coast)
           blend(k.roll,k.rest,u,out)
-          spin(s.roll)
+          laid(out,board,s.roll)
+          // A board rider's hands go from the knees to the snow behind
+          // them: out wide on the way, not back through the shoulders
+          // (where the elbows would flip over).
+          if(board){const w=.25*sin(PI*u);out.hand[0][2]-=w;out.hand[1][2]+=w}
         }
         if(s.over&&s.phase==='slide'){
           if(s.roll<PI){

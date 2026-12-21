@@ -57,7 +57,10 @@ export function read(r,k={},board=r?.board){
   k.lean=mix((r?.lean??r?.edge??0)*k.reversed,k.fallSide,k.fallen)
   // Inclination grows faster than the edge signal near the limit.
   k.deep=1+.36*k.edge*k.edge
-  k.wobble=r?.wobble||0
+  // The stagger: a fall brings its own in with the balance grab (crash.js
+  // sway), and the story's fall (r.down set, a tick before the fall starts)
+  // waits for it, so the arms never jump out in one frame.
+  k.wobble=fall?fall.sway:downTime>1.25?0:r?.wobble||0
   k.grab=r?.grab||0
   k.grabKind=r?.grabKind||0
   k.transfer=(r?.edgeRate||0)*k.reversed
@@ -164,9 +167,14 @@ export function feet(k,f={base:[foot(),foot()],board:foot()}){
     if(k.walk){
       // On foot after a fall: a step at a time, the lifted boot swinging through.
       const phase=k.stride+(s>0?PI:0),lift=max(0,cos(phase))
-      p.x=mix(p.x,s*.13,k.walk);p.y+=.08*lift*k.step;p.z+=-.3*sin(phase)*k.step;p.rx+=.2*lift*k.step
+      // A boot with its ski still on slides it along flat: lifted and
+      // tipped like a bare boot, the tail would go through the snow.
+      const bare=k.crash?.off[s>0?1:0]?1:0
+      p.x=mix(p.x,s*.13,k.walk);p.y+=.08*lift*k.step*bare;p.z+=-.3*sin(phase)*k.step;p.rx+=.2*lift*k.step*bare
       p.rz*=1-k.walk
     }
+    // On foot over a hollow, a boot comes up so its ski lies on the snow (crash.js bridge).
+    if(k.crash?.rise)p.y+=k.crash.rise[s>0?1:0]
     // Stepping into a ski: the boot comes up, goes in toe first with the
     // heel still up (k.heel), and stamps down into the binding.
     if((k.stomp||k.heel)&&s===k.stompSide){p.y+=.12*k.stomp+.05*k.heel;p.rx+=.15*k.stomp-.32*k.heel}

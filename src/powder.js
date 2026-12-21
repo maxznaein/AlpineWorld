@@ -101,26 +101,31 @@ export class Tracks{
       this.old.geometry.setDrawRange(0,this.written)
     }
   }
-  // A loose ski (crash.js) sliding on its brake arms scores the snow: a
-  // strip of the kept ribbon from where it was to where it is, as wide as
-  // the ski lies across its slide. `g` is r.crash.gear[i], or nothing.
+  // A loose ski (crash.js) sliding on its brake arms scores the snow: two
+  // narrow furrows in the kept ribbon, one for each arm, from where it was
+  // to where it is. The arms are .11 m apart across the ski: side by side
+  // when it runs straight, one behind the other when it slides sideways-on.
+  // Each is laid twice from the middle of the ribbon's picture (its shaded
+  // floor and wall, without the bright rims), so it shows as a dark line:
+  // one wide pale band, as wide as the ski lay across its slide, did not
+  // show on a piste. `g` is r.crash.gear[i], or nothing.
   groove(g,i){
     const m=(this.cuts??=[{on:false,x:0,d:0,y:0,w:0,nx:0,nd:0,len:0},{on:false,x:0,d:0,y:0,w:0,nx:0,nd:0,len:0}])[i]
     if(!g||g.on||g.held||g.h>0){m.on=false;return}
     const dx=g.x-m.x,dd=g.d-m.d,far=Math.hypot(dx,dd)
-    if(m.on&&far<.25)return
-    const w=.07+.4*abs(sin(g.yaw-Math.atan2(dx,dd))),nx=far>0?dd/far:1,nd=far>0?-dx/far:0,y=this.course.heightAt(g.x,g.d)+.016
+    if(m.on&&far<.5)return
+    const w=max(.045,.075*abs(cos(g.yaw-Math.atan2(dx,dd)))),nx=far>0?dd/far:1,nd=far>0?-dx/far:0,y=this.course.heightAt(g.x,g.d)+.016
     if(m.on&&g.cut&&far<3){
-      const a=this.oldPos,u=this.oldUV,v0=m.len*.82,v1=(m.len+far)*.82
-      // Two triangles: the old edge and the new one, left to right.
-      for(let j=0;j<6;j++){
-        const here=j===2||j===3||j===5,k=j===1||j===4||j===5?1:-1
-        if(here)a.setXYZ(this.oi,g.x+nx*w*k,y,-(g.d+nd*w*k))
-        else a.setXYZ(this.oi,m.x+m.nx*m.w*k,m.y,-(m.d+m.nd*m.w*k))
-        u.setXY(this.oi,k>0?1:0,here?v1:v0)
+      const a=this.oldPos,u=this.oldUV,v0=m.len*2.4,v1=(m.len+far)*2.4
+      // For each arm two triangles: the old edge and the new one, left to right.
+      for(let arm=-2;arm<2;arm++)for(let j=0;j<6;j++){
+        const here=j===2||j===3||j===5,k=j===1||j===4||j===5?1:-1,o=arm&1?1:-1
+        if(here)a.setXYZ(this.oi,g.x+nx*(w*o+.045*k),y,-(g.d+nd*(w*o+.045*k)))
+        else a.setXYZ(this.oi,m.x+m.nx*(m.w*o+.045*k),m.y,-(m.d+m.nd*(m.w*o+.045*k)))
+        u.setXY(this.oi,.5+.25*k,here?v1:v0)
         this.oi=(this.oi+1)%a.count
       }
-      this.written=min(a.count,this.written+6)
+      this.written=min(a.count,this.written+24)
       a.needsUpdate=u.needsUpdate=true
       this.old.geometry.setDrawRange(0,this.written)
       m.len+=far
