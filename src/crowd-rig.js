@@ -96,11 +96,76 @@ export function figure(kind,fine=false){
 
 // motion = phase, speed fraction, edge inclination, child factor.
 // Joint offsets go to zero at shared endpoints so knees and wrists stay closed.
+// fall = a skier or boarder who has been knocked over (folk.js sprawl):
+//   x  arms thrown out, 0..1 (the balance grab)
+//   y  sit, 0..1: the hips come down behind the boots and the legs fold
+//      under them at hip and knee, the boots and skis left where they are
+//   z  lean, rad: everything above the hips pitched about them, + forward
+//      (toward the ski tips; a boarder's toes)
+//   w  bend, rad: and tipped about them sideways, + the same way a roll of
+//      the whole figure goes (so -roll sits the body up off its side)
+// Lying on a side is the whole figure rolled over by its matrix. lieDown
+// takes a point (w 1) or a direction (w 0: the normal, so the light falls
+// on a lying figure as it lies). All zero is the figure as it was.
 const motionGLSL=`
 attribute vec3 joint;
 attribute vec4 motion;
 attribute vec4 look;
 uniform vec3 dyes[16];
+#if ROLE < 2
+attribute vec4 fall;
+vec2 turned(vec2 v,float c,float s){return vec2(c*v.x-s*v.y,s*v.x+c*v.y);}
+vec3 lieDown(vec3 p,float w){
+  if(dot(fall,fall)<1e-7)return p;
+  int j=int(joint.x+.5);
+  float side=joint.y;
+  // Ankle, knee and hip of the bind pose as (height, forward). A boarder
+  // stands across the figure: forward for the legs is its x.
+  #if ROLE == 1
+    vec3 q=p.zyx;
+    const vec2 A=vec2(.133,.014),K=vec2(.51,.15),H=vec2(.885,0.);
+  #else
+    vec3 q=p;
+    const vec2 A=vec2(.133,0.),K=vec2(.51,.17),H=vec2(.885,0.);
+  #endif
+  vec2 H2=H+fall.y*vec2(-.7,-.42);
+  if(j==3||j==4){
+    // Two bones from the ankle to where the hip now is; the knee goes
+    // forward, and up as the hips come down.
+    float a=length(K-A),b=length(H-K);
+    vec2 d=H2-A;
+    float L=min(length(d),a+b-.002);
+    vec2 u=normalize(d);
+    float ca=clamp((a*a+L*L-b*b)/(2.*a*L),-1.,1.),sa=sqrt(1.-ca*ca);
+    vec2 K2=A+a*(ca*u+sa*vec2(-u.y,u.x));
+    if(j==3){
+      // (The boot and the ski stay: the shin turns from above the ankle.)
+      vec2 e0=normalize(K-A),e1=normalize(K2-A);
+      float ang=atan(e0.x*e1.y-e0.y*e1.x,dot(e0,e1))*smoothstep(.1,.27,q.y);
+      q.yz=A*w+turned(q.yz-A*w,cos(ang),sin(ang));
+    }else{
+      vec2 e0=normalize(H-K),e1=normalize(H2-K2);
+      q.yz=K2*w+turned(q.yz-K*w,dot(e0,e1),e0.x*e1.y-e0.y*e1.x);
+    }
+  }else if(j!=0){
+    if(j>=5){
+      // Arms (and poles) out and up about the shoulder.
+      vec2 S=vec2(side*.2,1.314)*w;
+      float ang=side*fall.x*1.2;
+      q.xy=S+turned(q.xy-S,cos(ang),sin(ang));
+    }
+    q.yz+=(H2-H)*w;
+    q.yz=H2*w+turned(q.yz-H2*w,cos(fall.z),sin(fall.z));
+    vec2 W=vec2(0.,H2.x)*w;
+    q.xy=W+turned(q.xy-W,cos(fall.w),sin(fall.w));
+  }
+  #if ROLE == 1
+    return q.zyx;
+  #else
+    return q;
+  #endif
+}
+#endif
 vec3 cloth(vec3 base){
   int zone=int(joint.z+.5);
   int id=int(look.y);
@@ -174,11 +239,14 @@ vec3 animatePerson(vec3 p){
     p.y-=bend;
     p.x+=sway*smoothstep(.85,1.52,p.y);
   }
+  #if ROLE < 2
+    p=lieDown(p,1.);
+  #endif
   return p;
 }`
 export function batch(parent,kind,fine,capacity,palette){
   const g=figure(kind,fine)
-  for(const name of ['motion','look'])g.setAttribute(name,new T.InstancedBufferAttribute(new Float32Array(capacity*4),4).setUsage(T.DynamicDrawUsage))
+  for(const name of ['motion','look','fall'])g.setAttribute(name,new T.InstancedBufferAttribute(new Float32Array(capacity*4),4).setUsage(T.DynamicDrawUsage))
   const mat=new T.MeshLambertMaterial({vertexColors:true})
   const depth=new T.MeshDepthMaterial({depthPacking:T.RGBADepthPacking})
   const tones=palette.map(c=>new T.Color(c))
@@ -188,8 +256,9 @@ export function batch(parent,kind,fine,capacity,palette){
       s.uniforms.dyes={value:tones}
       s.vertexShader=motionGLSL+'\n'+s.vertexShader.replace('#include <begin_vertex>','vec3 transformed=animatePerson(position);')
       if(m===mat)s.vertexShader=s.vertexShader.replace('#include <color_vertex>','#include <color_vertex>\n vColor.rgb=cloth(vColor.rgb);')
+        .replace('#include <beginnormal_vertex>','#include <beginnormal_vertex>\n#if ROLE < 2\n objectNormal=lieDown(objectNormal,0.);\n#endif')
     }
-    m.customProgramCacheKey=()=>'crowdV2'+kind+(m===mat?'color':'depth')
+    m.customProgramCacheKey=()=>'crowdV3'+kind+(m===mat?'color':'depth')
   }
   const mesh=new T.InstancedMesh(g,mat,capacity)
   mesh.count=0;mesh.frustumCulled=false;mesh.customDepthMaterial=depth
@@ -198,15 +267,19 @@ export function batch(parent,kind,fine,capacity,palette){
   parent.add(mesh)
   return mesh
 }
-export function person(m,matrix,look,phase,speed,edge,child){
+// `fall` is [arms, sit, lean, bend] for someone knocked over (see above);
+// left out, the figure stands as it always did.
+export function person(m,matrix,look,phase,speed,edge,child,fall){
   const i=m.count++
   m.setMatrixAt(i,matrix)
   m.geometry.attributes.look.array.set(look,4*i)
   m.geometry.attributes.motion.setXYZW(i,phase,speed,edge,child)
+  if(fall)m.geometry.attributes.fall.setXYZW(i,fall[0],fall[1],fall[2],fall[3])
+  else m.geometry.attributes.fall.setXYZW(i,0,0,0,0)
 }
 export function flush(meshes){
   for(const m of meshes)if(m.count){
     m.instanceMatrix.needsUpdate=true
-    m.geometry.attributes.look.needsUpdate=m.geometry.attributes.motion.needsUpdate=true
+    m.geometry.attributes.look.needsUpdate=m.geometry.attributes.motion.needsUpdate=m.geometry.attributes.fall.needsUpdate=true
   }
 }

@@ -812,3 +812,365 @@ determinism.
   (the Unreal port) will pick different luck for each ski. The ranges in
   this file hold; a single fall will not match tick for tick.
 - Other players online are still not shown fallen (unchanged).
+
+## Part 3: other skiers
+
+Files: `src/folk.js` (nearly all of it), and small listed changes in
+`src/solids.js`, `src/scenery.js` and `src/crowd-rig.js`. One existing
+assertion changed in `tests/people-release.test.js`. New tests in
+`tests/folk-manners.test.js`. Nothing in maps, story, jobs, saves or
+anything online-facing. `place()`, `folkPlan()`, the queue, school groups,
+standing people, the walker and co-op are as they were; `folkAt()` gives
+the old result for everyone who has no reaction going.
+
+### 1. What changed and why
+
+The owner's list was four things. Each is below with the number a reader
+can check.
+
+**A hit only when bodies touch.** A person was hit 0.70 m from their
+centre (their 0.30 m plus the rider's 0.40 m "body", which is really the
+reach of a ski). Against a person the rider is now `shoulder` = 0.30 m
+wide, so two grown people touch at 0.60 m between centres, a child
+(size 0.62) at 0.49 m, and a figure standing by a hut (0.32 m) at 0.62 m.
+Props keep the full 0.40 m.
+
+What counts in a hit with a skier who is moving is now how fast the two
+close, not how fast the rider is going. Catching a skier doing 10 m/s at
+16 m/s is a 6 m/s bump: the rider staggers and is slowed to about the
+skier's pace. Over 8 m/s closing the rider falls (the same 8 as before),
+and goes on falling with half of what they closed at, not stopped dead as
+against a post. The queue, people at the side and the walker have no
+velocity and are the posts they always were.
+
+**Skiers steer gently away.** A skier on the piste who has a rider closing
+on them from behind at 3 m/s or more, 3 s or less away, on a line that
+passes within 3.5 m, stops their own turns and holds a line. If the
+rider's line passes within 2 m of that line they ease it away, by at most
+1.4 m, always away from the rider, never across the rider's line, the
+side chosen once. The sideways push is capped at 2.5 m/s² and 1.5 m/s;
+checking the swing of a turn they were already in is capped at 5 m/s².
+They stay inside 93 % of the piste's half width and are pushed out of
+anything solid by the same `clearPath` the plan uses. One second after the
+rider is past they ease back to their own planned turns and then they are
+exactly the plan again (the entry is deleted).
+
+The same rule the other way round: a skier coming down on a rider who is
+slow or lying in the snow goes round them (up to 2.4 m over, since they
+can see the rider the whole way down).
+
+Measured: a rider on a fixed line passing 0 to 1.5 m from a skier's line
+at 8 m/s closing is passed at 1.85 to 2.75 m between centres with no
+touch (test). A pilot that chases each skier and aims to pass 1 m beside
+where the skier really is (their dodge included, seen 0.35 s late) on all
+45 runs touches 6 of 197 skiers (3 %); aiming 1.5 m beside, 5 of 195. The
+scout measured 14 % and 10 % for that pilot before this change. What is
+left is mostly the pilot weaving at up to 27 m/s behind a skier doing
+quick short turns.
+
+**A skier who is hit falls and gets up slowly.** From 4 m/s closing a
+skier who is run into goes down; under it they stumble (arms out for
+0.6 s, pushed aside at 40 % of the closing speed). The fall is run by
+Part 2's `crash.js`, the same code as the player: a stand-in for the
+rider state is begun with `crash.begin` and stepped with `crash.step`,
+`crash.skid` and `crash.slide` at 120 Hz. So they have the grab (0.3 s
+off a person), the 0.5 s going down, a slide that slows on the slope
+under them, lying still, sitting up and pushing up (3.6 s on skis, 2.2 s
+on a board), then the 1.2 s look round. Nobody presses for them, so after
+lying still 1.6 to 2.8 s (by their place in the plan, no random) one
+press of jump is fed in and they get up unhurried. Quick recovery is not
+used (the `quick` argument is always false). Measured from stopping to
+moving: 6.4 to 7.6 s on skis, 5.0 to 6.2 s on a board. They slide off
+with their own velocity plus half the closing speed, never faster than
+12 m/s, which is under the 12.5 m/s where a ski comes off, and the gear
+list is emptied anyway: no loose ski, no walk.
+
+They are drawn doing it. The crowd's figure has no bones, so the vertex
+shader got one more per-figure input, `fall` (arms out, sit, lean, bend),
+and the figure is rolled onto its side by its matrix. `lying` in folk.js
+is the table of poses: thrown about, lying on the side with knees bent,
+sat back, on hands and knees, sat up on the hip beside the skis, crouched
+over the feet. They are blended on crash.js's own clocks.
+
+Getting up, their own clock has stood still (`lag`). It is moved to the
+moment their plan has them level with where they now stand, what is left
+sideways eases out, they set off from a stand over 2 s and ski 15 %
+faster than planned until they are back on the plan's clock; then the
+entry is deleted and they are the plan again to the last digit. No jump
+anywhere: the test checks every tick for a step of more than 16 cm or a
+turn of more than 5 degrees.
+
+While they lie there the rider can hit them: at the middle of the body,
+0.5 m radius, and they are 0.6 m high, so a jump clears them.
+
+**Tracks stay in the snow.** Every skier on the piste leaves two thin
+lines (7 cm wide, 24 cm apart), every boarder one (24 cm wide), and a body
+sliding after a fall three scrapes. One mesh, one draw call, a ring of
+flat pieces 1.5 m long laid on the snow as it is drawn. Honest numbers:
+the ring holds 16,000 pieces at high detail, 10,000 at medium (the
+default), 5,000 at low. The busiest run measured (Suncrest, 30 skiers)
+uses about 70 pieces a second, so the default ring keeps 2.4 minutes of
+everyone's lines and the high one 3.8 minutes; a quiet run (El Embudo)
+uses 14 a second and keeps 12 minutes. A whole ride of each of the five
+runs measured (69 to 193 s) fits in the default ring with room left. When
+the ring is full the oldest pieces are overwritten, not faded. Lines are
+only laid for skiers the crowd is drawing: up to 260 m below the rider
+and 162 m above. They are kept for as long as the mountain stays loaded
+and are gone when it is loaded again.
+
+**How it is stepped.** All of the above is one small piece of state per
+course (`moods`), a few skiers at a time. `solids.js` already asked "who
+is near" every physics tick through `course.people`; it now hands the
+rider over too, and `scenery.js` passes that to `heed(course, run,
+rider)`, which steps everyone who is off their plan from the last call's
+run time to this one. No frame time, no `Math.random`: the same ride
+twice gives the same crowd to the last digit (test, with different frame
+times and detail). `folkAt` and the drawn `Crowd` both read what `heed`
+left, so who is drawn is who is hit.
+
+### 2. For the Unreal port
+
+Every function and constant changed, file by file. Old value first.
+
+**`src/solids.js`**
+
+- New `export const shoulder = 0.3` (m). `body` stays 0.4.
+- `hitSolids`, props loop: `contact(o, r.x, r.d)` is now
+  `contact(o, r.x, r.d, o.kind==='person' ? shoulder : body)`.
+- `hitSolids`, people: `c.people(r.d-1.5, r.d+1.5, r.time)` is now
+  `c.people(r.d-1.5, r.d+1.5, r.time, r)` (the rider is handed over).
+  Each person may now carry `vx`, `vd` (m/s), `down` (bool) and `r` (m,
+  their own radius). Height to clear: `1.7 * s` is now
+  `(down ? 0.6 : 1.7) * s`. Radius: `0.3 * s` is now `p.r ?? 0.3 * s`,
+  and the rider's side of the contact is `shoulder`, not `body`.
+- New constant `personFall = 8` (m/s) naming the old literal 8.
+- `meet`: new branch first, for a person who has a velocity
+  (`o.vx != null`):
+  - `wn = vn - (o.vx*nx + o.vd*nd)`: closing speed along the contact
+    normal (negative when closing).
+  - on a fresh touch with `wn < 0`: `c.knock(o.i, r, nx, nd, -wn)`.
+  - if not `down` and `-wn > 8`: the rider falls. Velocity becomes
+    `v - 0.5*wn*n`; `r.collision = max(r.collision, 1.2)`;
+    `tumble(r, sign(nx)||1, emit, {kind:'person', speed:-wn, dir, what:'person'})`
+    with `dir` = `'front'` (`'back'` if riding switch) when the rider's
+    heading points into them by more than 0.8, else `'side'`;
+    `emit('solid', -wn)`; `r.touchT = 0.45`.
+  - otherwise, if `vn < 0 && wn < 0`: `m = 1.2 * max(wn, vn)`, velocity
+    becomes `v - m*n` (yaw kept if the result is under 0.5 m/s).
+  - on a fresh touch, not `down`, `wn < 0`: `k = clamp(-wn/3)`;
+    `r.speed *= 1 - 0.3*k`; `r.wobble = max(r.wobble, 0.75*k)`; say
+    `'person'`.
+  - The old branch is unchanged for people with no velocity.
+
+**`src/scenery.js`** (`Lift` constructor and `dispose`)
+
+- `c.people = (d0, d1, run)` is now `(d0, d1, run, r)`: with a rider it
+  calls `heed(c, run, r)` before `folkAt`.
+- New hook `c.knock = (i, r, nx, nd, w) => knock(c, i, r, nx, nd, w)`,
+  removed again in `dispose()`.
+
+**`src/crowd-rig.js`**
+
+- `batch()`: new per-instance attribute `fall` (4 floats) beside `motion`
+  and `look`: `[arms 0..1, sit 0..1, lean rad (+ forward), bend rad (same
+  sense as a roll of the whole figure)]`. All zero is the old figure.
+- Vertex shader, skier and boarder only: new `lieDown(p, w)` applied to
+  the position after `animatePerson` and to the normal. By joint zone:
+  shin and thigh are a two-bone leg from the ankle (height 0.133 m) to
+  where the hip now is, knee at 0.51 m, hip at 0.885 m in the bind pose;
+  the hip moves by `sit * (-0.70 m up, -0.42 m forward)`; boots and skis
+  stay. Arms turn about the shoulder (0.20 m out, 1.314 m up) by
+  `arms * 1.2` rad. Everything above the hips moves with the hip, pitches
+  by `lean` about it and tips by `bend` about it. A boarder's legs fold
+  in the figure's x (they stand across it).
+- `person(m, matrix, look, phase, speed, edge, child)` gains an 8th
+  argument `fall` (array of 4, or left out). Program cache key `crowdV2`
+  is now `crowdV3`.
+
+**`src/folk.js`**
+
+- `place()` also returns `sway` (m: how far their own turns have a skier
+  out to the side of their mean line now) and `v` (m/s: their planned
+  pace; their speed along the hill is 1.14 times it). Both 0 for anyone
+  not cruising. Nothing else in its result changed.
+- `folkAt(c, t, d0, d1, level, shift)`: for a skier with a reaction, on
+  the tick `heed` ran for, the entry is `{x, d, s, i, vx, vd, down, r}`
+  from the reaction (x, d are the middle of the body when lying).
+  Everyone else is `{x, d, s, i}` as before.
+- New `export const manners` (units in the code comments): `see 45 m`,
+  `ahead 25 m`, `closing 3 m/s`, `soon 3 s`, `wide 3.5 m`, `keep 2 m`,
+  `room 1.4 m`, `round 2.4 m`, `firm 2.5 /s`, `over 1.5 m/s`,
+  `push 2.5 m/s²`, `check 5 m/s²`, `calm 1 s`, `back 1.6 /s`,
+  `edge 0.93`, `down 4 m/s`, `thrown 7 m/s`, `fast 12 m/s`,
+  `stumble 0.6 s`, `shove 0.4`, `lie [1.6, 1.2] s`, `away 2 s`,
+  `catchUp 0.15`, `body 0.5 m`.
+- New `export function heed(c, run, r)`. Per course state
+  `{clock, by: Map(index -> entry), live: [entries]}`. If `run` went
+  back, or on by more than 0.5 s, everything is cleared. Otherwise every
+  live entry is advanced by `run - clock`. Then every cruising skier from
+  25 m above to 45 m below the rider gets an entry if they are within
+  3 m, or if the two are closing (`closing(gap, w)`: `|gap| >= 0.3`,
+  `|w| >= 3`, `gap/w <= 3 s`, gap up to 45 m below or 25 m above).
+- Entry fields: `i`, `s` (size), `lag` (s their clock is behind),
+  `rate` (1 = planned pace), `off`, `voff` (m, m/s sideways off the
+  plan), `od`, `vod` (m, m/s along the hill off the plan), `y`, `vy`
+  (m, m/s from their mean line), `xc` (m, the mean line's x), `hold`,
+  `side` (+1/-1), `goal`, `from` (m from the mean line), `till` (s),
+  `stun` (s), `turn` (rad eased out), `f` (the stand-in rider while
+  down), `rest` (s to lie), `stay`, and what is read outside: `x`, `d`,
+  `yaw`, `roll`, `speed`, `vx`, `vd`, `bx`, `bd` (body centre), `down`,
+  `r`, `phase`, `pose[4]` (the `fall` attribute), `lay` (rad, roll of
+  the whole figure), `lift` (m the figure is raised when on its side).
+- The line a threatened skier holds: `tau = gap/w`;
+  `line = (rider.x - center(rider.d)) + sin(rider.yaw)*rider.speed*min(tau,1)
+  - (xc - center(d)) * half(d + vd*tau)/half(d)`; `me = goal` if
+  holding, else `y + vy/firm`; nothing happens if `|me - line| >= wide`.
+  Side: `sign(me - line)` if over 0.25 m, else the way they are already
+  swinging, else toward the middle of the run. Goal: toward
+  `line + side*keep`, at most `room` (`round` if it is the skier who is
+  catching the rider) from where they started, never back, clamped to
+  `edge` of the half width.
+- Holding: `want = 2*firm*(clamp(firm*(goal - y), -over, over) - vy)`;
+  the limit is `check` if `want` opposes `vy`, else `push`; integrate
+  `vy`, `y`. Returning uses the same rule on `off`, `voff` with `back`.
+- New `export function knock(c, i, r, nx, nd, w)`: under `down` a
+  stumble; else the stand-in rider `f` is built at the skier's place with
+  velocity `own - 0.5*w*n` (capped at `fast`) and
+  `crash.begin(f, side, {kind:'person', speed, dir})` where `dir` is
+  `'front'` if struck from behind at `thrown` or more, `'back'` if from
+  behind more gently or from in front, `'side'` otherwise. Then
+  `f.crash.gear.length = 0; f.crash.over = false`.
+- Down (`fallen`): each tick `crash.step(f, c, press-or-idle, dt, noop,
+  null, false)`, the skid eased toward `crash.skid(f)` at 7.1 /s,
+  `crash.slide(f, f.speed, slope, dt)` with the slope along the slide
+  measured over 0.9 m, then the move, kept inside the piste less 0.4 m
+  and out of solids. `press` (jump) is fed only when the phase is `rest`
+  and its clock has reached `rest`.
+- Rejoin: search `lag` in 0.1 s steps (up to 60 s either way, then 24
+  bisections) for the moment the plan is level with where they stand;
+  `off`, `od` are what is left; `rate = 0` and rises to
+  `1 + clamp(2*catchUp*lag, -catchUp, catchUp)` over `away` s.
+- New `export const lying`: rows `[arms, sit, lean, bend, roll]` per fall
+  kind (`side`, `back`, `forward`, `toe`, `heel`; `tumble` uses `side`)
+  and station (`reel`, `down`, `rest`, `sit`, `push`, `mid`). Blended in
+  `sprawl()` on crash.js's clocks: grab 0 to 0.8 of `reel`; fall from
+  there to `rest` (through `down` for a forward fall) on
+  `u*u*(3-2u)*u`, `u = t/drop`; up on skis `rest -> sit` by 0.34 of the
+  span, `sit -> push` 0.45 to 0.72, `push -> stand` to 1; on a board
+  `rest -> mid -> stand` at 0.5.
+- New `export const moved = c => [...]`: the live entries (read only).
+- New `export const trail = {cap:[5000,10000,16000], step:1.5 m,
+  gap:0.12 m, ski:0.07 m, board:0.24 m, body:0.17 m, lift:0.022 m}`,
+  `export function snowAt(c, x, d)` (the height of the snow as drawn:
+  linear between the mesh's rows and columns) and `export class Trails`
+  (`lay(i, x, d, s, kind, t)`, kind 0 skis, 1 board, 2 body; `flush()`).
+- `Crowd`: owns a `Trails`; `update()` draws anyone with an entry where
+  the entry has them, passes `pose` to `person()`, rolls and lifts a
+  lying figure, and lays everyone's lines. `setDetail()` also sets the
+  ring's size.
+
+### 3. Tests
+
+Existing tests changed (one assertion, as agreed):
+
+- `tests/people-release.test.js`, "a rider pressed into anything solid is
+  put out of it": a person is now touched 0.30 m from their own edge, not
+  0.40 m. The rider is placed `human ? 0.27 : 0.37` m inside (was 0.37)
+  and must end at least `human ? 0.299 : 0.399` m out (was 0.399).
+
+New, `tests/folk-manners.test.js`, 12 tests, about 4 s:
+
+- a hit only when bodies touch (0.59 m yes, 0.61 m no; child; hut figure;
+  a lying body's own radius, and a jump clears it);
+- closing speed decides (6 m/s bump, 16 m/s fall, 16.9 against 17.1 at a
+  skier doing 9, a brush, and a person with no velocity is still a post);
+- nobody far from the rider changes: more than 60 m off everyone is
+  exactly `place()`; queue, standing people and walker always;
+- skiers steer gently away (five lines, caps on push, speed and
+  acceleration, never across the rider, on the piste, back on plan);
+- a skier coming down on a stopped rider goes round (over 1.5 m);
+- the fall and get-up by Part 2's rules (phases in order, each time
+  span, the slide slowing every tick, 4 to 10 s from stopping to moving,
+  drawn poses, no loose gear, no jump, back on plan to the last digit);
+- a bump under 4 m/s is a stumble;
+- the same ride twice is the same to the last digit; a new run is clean;
+- who is drawn is who is hit;
+- tracks: two lines behind skis, one behind a board, on the drawn snow,
+  kept for a three-minute ride, nothing lost between two pictures;
+- a fall leaves its mark;
+- the figure's `fall` attribute and the `lying` table.
+
+### 4. What still looks wrong
+
+Looked at in the real renderer: an overtake from the chase camera and
+from above, a knock-down at 0, 0.2, 0.5, 1, 2, 4, 6 and 8 s from close
+by, from the chase camera and from above, the lying figure close up on a
+plain floor, the lines behind a group, and the built game on a busy run.
+
+- The lying figure reads as a person in the snow, not a doll tipped
+  over: knees bent, sat on the hip, on hands and knees. But it is one
+  rigid upper body. The arms never reach the snow to push, the poles
+  stay stiff in the hands, both legs fold the same, the head does not
+  turn. Everyone who falls the same way lies the same way.
+- Other skiers do not see a skier who is down. In the render a boarder
+  rides straight through the one lying there. Skiers never avoided each
+  other before either, but it shows more now.
+- While a skier holds a line for the rider they go dead straight with no
+  lean for two or three seconds. It is correct but a little stiff.
+- A school group answers one by one. A child who moves over or is
+  knocked down leaves the snake and the rest ski on; the child catches
+  up afterwards.
+- On a fresh save the rider is a snowplough beginner at 15 to 25 km/h,
+  slower than the crowd, so in the built game it is the skiers who come
+  past the rider and go round. Overtakes from behind only start once the
+  rider has learned to carve.
+- A skier who is late after a fall skis 15 % fast until they are back on
+  the plan's clock. After 8 s down that takes about a minute, and they
+  may pass through others on the way. If they reach the bottom of their
+  run first they vanish there as planned and their next run is on time.
+- A skier who slides past the bottom of their run stands where they got
+  up until the run is started again.
+- The answer is to this device's rider only. In co-op each player sees
+  the crowd move for themselves, not for their partner, and a skier one
+  player knocked down is still skiing on the other's screen.
+- When the ticks stop (finish, pause) someone lying stays lying and
+  someone who had moved over carries on with what they were off by.
+- The rider can now be run into by a skier who notices them too late
+  (stopped just under a roller, say). Under 8 m/s closing that is a
+  stagger; over it the rider falls.
+- The tracks are flat pieces of one unlit blue-grey with square ends, no
+  groove and no snow thrown up. In the built game they read clearly as
+  ski lines from the chase camera for 50 m or more, from above and from
+  across the hill. They are heavier than the rider's own fine tracks,
+  most of all where a school group has gone down one line. They are not
+  snowed over. On a sharp roller a 1.5 m piece can dip under the drawn
+  snow for part of its length.
+- A skier far ahead has only the line they have laid since they came
+  within 260 m; the rider passes the start of it long before reaching
+  them, so it is not seen from the chase camera, but a free camera would
+  see lines that start from nothing.
+- When the ring is full the oldest lines go at once, not faded. Riding
+  down that is far behind. Standing still on the busiest run it happens
+  to lines 2.4 minutes old (70 s at low detail).
+
+Tried and dropped:
+
+- A spring toward the new line with the push and the damping capped
+  separately. It settles at 0.5 m/s sideways whatever the gap, so a
+  skier coming down on a stopped rider passed 0.9 m from them. Replaced
+  by a wanted sideways speed with the push capped.
+- Measuring the rider's line in world x. On a curving piste the skier
+  moved toward the rider. Now both are measured from the middle of the
+  piste, scaled by its width where they will meet.
+- Running the rider's heading straight on for the whole time to the
+  meeting. No better against the chasing pilot (10 of 201 hits) and it
+  swings 10 m with every turn the rider makes.
+- A sideways speed cap of 2 m/s: more hits by the chasing pilot (11 of
+  197), which overshoots a skier who moves that fast. 1.5 is kept.
+- One broad band for the slide of a body. It looked painted on. Three
+  thin scrapes now.
+- Laying the lines on `heightAt`. They dipped under the drawn snow
+  between the mesh's rows; `snowAt` follows the mesh.
+- Sending only this update's pieces to the GPU. Two updates before one
+  picture lost the first, and the lines came out dashed. The stretch
+  written since the last real upload is sent now.

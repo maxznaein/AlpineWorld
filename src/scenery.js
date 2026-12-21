@@ -7,7 +7,7 @@ import {Forest,plantings} from './forest.js'
 import {rocks} from './alpine.js'
 import {cable,dragLine} from './chairlift.js'
 import {people,fixed} from './people.js'
-import {keepClear,folkAt,onHill} from './folk.js'
+import {keepClear,folkAt,onHill,heed,knock} from './folk.js'
 import {colliders,shape,contact} from './solids.js'
 import {Signage,poleColor,poleTop,solidsOf,arch} from './signage.js'
 import {levelOn} from './identity.js'
@@ -695,14 +695,19 @@ export class Lift{
     // go by the run clock the rider ticks with: the same people at the same
     // run time on every device and every attempt; update() puts the drawn
     // crowd on that clock. The drag-lift queue keeps to its hangers.
+    // Asked from a rider's own tick (solids.js hands the rider over), the
+    // skiers near them answer first (folk.js heed): they move over, and one
+    // who is run into (c.knock, from solids.js meet) stumbles or goes down.
     this.course=c
     const crowd=this.chairs.crowd.plan
-    c.people=this.people=(d0,d1,run)=>{
+    c.people=this.people=(d0,d1,run,r)=>{
       const t=this.t||0
       if(run==null)return folkAt(c,t,d0,d1,2,crowd.shift||0)
       this.run=run
+      if(r)heed(c,run,r)
       return folkAt(c,t,d0,d1,2,run+onHill-t)
     }
+    c.knock=this.knock=(i,r,nx,nd,w)=>knock(c,i,r,nx,nd,w)
   }
   update(t,d,air=t,scene=null){
     // A tick since the last frame: the skiers on the piste are where the
@@ -719,5 +724,9 @@ export class Lift{
       m.rotation.z=.021*sin(t*.95+i)
     }
   }
-  dispose(){if(this.course.people===this.people)delete this.course.people;this.chairs.dispose();disposeTree(this.root)}
+  dispose(){
+    if(this.course.people===this.people)delete this.course.people
+    if(this.course.knock===this.knock)delete this.course.knock
+    this.chairs.dispose();disposeTree(this.root)
+  }
 }

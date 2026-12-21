@@ -14,13 +14,17 @@ const {abs,sin,cos,hypot,atan2,max,min,sign}=Math
 
 // The rider as a disc: skis, boots and arms.
 export const body=.4
+// The rider against another person: shoulders, not skis. With a person's
+// own .3 m (times their size) two adults touch at .6 m between centres,
+// which is where two bodies do; a prop still keeps the whole of `body` off.
+export const shoulder=.3
 // The side bound in physics.js: no rider gets further out than this.
 export const reach=3.45
 // Rigid: a hit above `fall` m/s into the surface is a fall.
 const rigid=new Set(['building','gantry','tower','cannon','machine','rock','tree','sign'])
 export const kinds=['building','tree','pole','net','cannon','sign','gantry','tower','rock','machine','person']
 export const hard=k=>rigid.has(k)
-const fall=6,netFall=16
+const fall=6,netFall=16,personFall=8
 
 // Shape fields from a prop: {x,d,r} is a circle, {x,d,hx,hz,a} a box, and a
 // box with `round` has rounded ends (a boulder).
@@ -89,17 +93,22 @@ export function hitSolids(r,c,dt,emit,tumble){
       const o=all[j]
       // On foot after a fall (crash.js) a net is ducked under, not walked round.
       if(r.y>o.top||o.kind==='net'&&r.crash?.phase==='walk')continue
-      let k=contact(o,r.x,r.d)
+      let k=contact(o,r.x,r.d,o.kind==='person'?shoulder:body)
       if(k&&beyond(c,r.x+k.nx*k.pen,r.d+k.nd*k.pen))k=within(c,o,r.x,r.d)||k
       if(k&&meet(r,c,o,k,j,emit,tumble))touch=j
     }
   }
-  // People on the hill (folk.js folkAt through scenery.js Lift), by the run clock.
-  const folk=c.people?.(r.d-1.5,r.d+1.5,r.time)
+  // People on the hill (folk.js folkAt through scenery.js Lift), by the run
+  // clock. Handing the rider over lets the skiers near them answer (folk.js
+  // heed): they come back as they are this tick, those who have moved over
+  // or been knocked down with their own velocity (vx, vd in m/s), `down`
+  // when they lie in the snow (a body to jump is .6 m high, not 1.7) and
+  // their own radius `r` (lying, the body is longer than it is wide).
+  const folk=c.people?.(r.d-1.5,r.d+1.5,r.time,r)
   if(folk)for(const p of folk){
-    if(r.y>c.heightAt(p.x,p.d)+1.7*p.s)continue
-    const k=contact({x:p.x,d:p.d,a:0,ex:0,ez:0,rr:.3*p.s},r.x,r.d)
-    if(k&&meet(r,c,{kind:'person'},k,-2-p.i,emit,tumble))touch=-2-p.i
+    if(r.y>c.heightAt(p.x,p.d)+(p.down?.6:1.7)*p.s)continue
+    const k=contact({x:p.x,d:p.d,a:0,ex:0,ez:0,rr:p.r??.3*p.s},r.x,r.d,shoulder)
+    if(k&&meet(r,c,{kind:'person',i:p.i,vx:p.vx,vd:p.vd,down:p.down},k,-2-p.i,emit,tumble))touch=-2-p.i
   }
   r.touch=touch
   // A genuinely stuck rider is returned to a clear, uphill point on the run.
@@ -156,8 +165,41 @@ function meet(r,c,o,{nx,nd,pen},id,emit,tumble){
   r.x+=nx*pen;r.d+=nd*pen
   const vx=sin(r.yaw)*r.speed,vd=cos(r.yaw)*r.speed,vn=vx*nx+vd*nd
   // Slow brushes stagger. A direct high-speed collision brings the rider down.
+  // A skier on the piste has a velocity of their own (o.vx, o.vd): what
+  // counts then is how fast the two close on one another, not how fast the
+  // rider goes. Catching up a skier doing 10 m/s at 16 is a 6 m/s bump.
+  if(kind==='person'&&o.vx!=null){
+    const wn=vn-(o.vx*nx+o.vd*nd)
+    // The skier answers too (folk.js knock through scenery.js): a stumble,
+    // or from `down` m/s (folk.js manners) they go down themselves.
+    if(fresh&&wn<0)c.knock?.(o.i,r,nx,nd,-wn)
+    if(!down&&-wn>personFall){
+      say('person')
+      // Each takes half of what they closed at: the rider goes on, falling,
+      // with what the two now share, not stopped dead as against a wall.
+      const ux=vx-.5*wn*nx,ud=vd-.5*wn*nd,head=-(sin(r.yaw)*nx+cos(r.yaw)*nd)
+      r.yaw=atan2(ux,ud);r.speed=hypot(ux,ud)
+      r.collision=max(r.collision,1.2)
+      tumble(r,sign(nx)||1,emit,{kind:'person',speed:-wn,dir:head>.8?(r.switch?'back':'front'):'side',what:'person'})
+      emit('solid',-wn)
+      r.touchT=.45
+      return true
+    }
+    // What the rider put into them is lost, with a little thrown back: down
+    // to their speed, not to a stop. One who runs into a slow rider only
+    // shoves them along (the push out of the way above).
+    if(vn<0&&wn<0){
+      const m=1.2*max(wn,vn),ux=vx-m*nx,ud=vd-m*nd,v=hypot(ux,ud)
+      if(v>.5)r.yaw=atan2(ux,ud)
+      r.speed=v
+    }
+    // (A brush at walking pace costs little; from 3 m/s it is the old stagger.)
+    if(fresh&&!down&&wn<0){const k=clamp(-wn/3);r.speed*=1-.3*k;r.wobble=max(r.wobble,.75*k);say('person')}
+    return true
+  }
+  // Anyone standing (the queue, people at the side, a figure by a hut).
   if(kind==='person'){
-    if(!down&&-vn>8){
+    if(!down&&-vn>personFall){
       say('person')
       return crash(r,hint,o,-vn,nx,nd,vx-vn*nx,vd-vn*nd,emit,tumble)
     }
