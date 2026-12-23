@@ -101,7 +101,7 @@ def main(opts):
   def back():
    js("""()=>{const g=testGame;g.film.stop();g.phone.close();for(let i=0;i<4&&g.screen==='menu'&&g.dialogs.length;i++)g.action('close');if(g.screen!=='menu')g.action('quit')}""");wait()
   if opts.group in ('home',):
-   for i,name in enumerate(['Story-home','Coop-home','Free-ski-locked']):
+   for i,name in enumerate(['Story-home','Coop-home','Free-ski-locked','Open-world-locked']):
     capture(name,['slide:'+str(i)],sel='.home')
    capture('Free-ski-home',['free-open','slide:2'],sel='.home')
   if opts.group in ('menus','progress'):

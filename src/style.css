@@ -611,11 +611,12 @@ body[data-screen="lift"] .lift-skip{pointer-events:auto}
 #view.blackout::after{content:'';position:absolute;inset:0;background:#03070d;pointer-events:none;animation:blackout 1.9s ease-in forwards}
 @keyframes blackout{from{opacity:0}to{opacity:1}}
 
-/* Home: three slides side by side, Story, Co-op and Free ski (ui.home, src/home.js). One row that scrolls sideways and snaps, so a finger swipes it natively and a slide still scrolls up and down. One tone per slide; the live mountain stays behind. */
+/* Home: four slides side by side, Story, Co-op, Free ski and Open world (ui.home, src/home.js). One row that scrolls sideways and snaps, so a finger swipes it natively and a slide still scrolls up and down. One tone per slide; the live mountain stays behind. */
 .home{display:block;--tone:#ffc861}
 .home[data-slide="1"]{--tone:#86dcff}
 .home[data-slide="2"]{--tone:var(--accent)}
-.s-story{--tone:#ffc861}.s-coop{--tone:#86dcff}.s-free{--tone:var(--accent)}
+.home[data-slide="3"]{--tone:#ff9d5c}
+.s-story{--tone:#ffc861}.s-coop{--tone:#86dcff}.s-free{--tone:var(--accent)}.s-world{--tone:#ff9d5c}
 .home header{gap:var(--gap)}
 .home nav{gap:8px}
 .home nav .round{width:46px;height:46px}

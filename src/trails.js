@@ -4,7 +4,7 @@ import {moreRuns} from './more-runs.js'
 import {buildMoguls} from './moguls.js'
 import {peakCount,settingsFor} from './config.js'
 import {makeWind,windOf} from './wind.js'
-import {conditions,lights} from './day.js'
+import {conditions,lights,pisteLight} from './day.js'
 import {looks} from './piste-looks.js'
 import {gondolaPlan,top as liftTop,length as liftLength} from './gondola.js'
 import {layout as parkLayout} from './park.js'
@@ -74,9 +74,10 @@ export function makeCourse(mountain = 0, route = 0, patch = {}, mode = 'race', d
   const tuning = settingsFor(mountains[mountain],patch)
   const solo = version > lineVersion && lineFor(mode,route,mountain) > lineVersion
   // What this piste looks like beside its neighbours (piste-looks.js); the first seven only where they have line 3.
-  const look = solo || route > 6 ? looks[mountain]?.[route] : null
+  // Everywhere else those seven keep their trees, rocks and fences where they were, and take only its paint.
+  const full = looks[mountain]?.[route], look = solo || route > 6 ? full : full && version > 1 ? {side:full.side,turn:full.turn,trees:full.trees,stone:full.stone} : null
   const m = {...mountains[mountain], snow:tuning.powder}, [name, length] = m.all[route]
-  if(look){m.forest=look.wood;m.open=look.line}
+  if(look?.by){m.forest=look.wood;m.open=look.line}
   const seed = m.seed + route * 123, rng = random(seed)
   const {abs, max, min, sin, cos, exp} = Math
   const p = rng() * 6, q = rng() * 6
@@ -104,6 +105,10 @@ export function makeCourse(mountain = 0, route = 0, patch = {}, mode = 'race', d
     m.wind = windOf(mountains[mountain]).map((v,i)=>i<2?v*cond.wind:v)
     m.snow += cond.fresh
     Object.assign(m,{temp:cond.air,weather:cond.look,light:cond.set,snowing:cond.snowing,sky:cond.label,type:cond.look===5?'moon':cond.sky.type})
+  }
+  else{
+    const own=pisteLight(m,route)
+    if(own){m.light=own.set;m.hour=own.hour}
   }
   // It faces the other way: the sun stands on its other side.
   if(look?.side<0)m.light=(m.light||lights[m.weather]).map((v,i)=>i===8?-v:v)

@@ -105,6 +105,11 @@ function friendDots(ctx,s){
     return '<circle data-friend-dot cx="'+q.x.toFixed(2)+'" cy="'+q.y.toFixed(2)+'" r="11" fill="#edb54c" stroke="#462d13" stroke-width="4"><title>'+esc(p.name)+'</title></circle>'
   }).join('')
 }
+// Who waits for help on an open mountain, or where the thing in hand goes (open-missions.js).
+const missionMarks=(net,jobs)=>!net||!jobs?'':jobs.marks().map(k=>{
+  const p=net.project(k),ink=k.to?'#2f6fd0':k.done?'#9fb0a8':'#f26a1b'
+  return '<g data-mission transform="translate('+p.x.toFixed(1)+' '+p.y.toFixed(1)+') scale(2)"><title>'+esc(k.name)+'</title><path d="M0 0v-34" stroke="#223d3c" stroke-width="5"/><path d="M0-36l28 10-28 10z" fill="'+ink+'" stroke="#fff" stroke-width="3"/></g>'
+}).join('')
 function networkSvg(n,clarity){
   const pt=p=>{const q=n.project(p);return q.x.toFixed(1)+','+q.y.toFixed(1)}
   return '<svg aria-hidden="true" viewBox="0 0 1000 '+n.height+'"><g data-panorama-world><rect width="1000" height="'+n.height+'" fill="#d9e6e3"/>'+
@@ -130,10 +135,10 @@ export function trialSymbols(net,trials){
     return '<g data-trial-sign="'+esc(s.id)+'" transform="translate('+p.x.toFixed(1)+' '+p.y.toFixed(1)+')"><title>'+esc(s.name)+' · '+(m==='none'?'Not yet medalled':m)+'</title><path d="M0 0v-31" stroke="#223d3c" stroke-width="5"/><rect x="-13" y="-40" width="37" height="27" rx="6" fill="'+(trialInk[m]||trialInk.none)+'" stroke="#21443f" stroke-width="3"/><text x="5" y="-20" font-family="sans-serif" font-size="19" font-weight="bold" text-anchor="middle" fill="#183b38">'+(i+1)+'</text></g>'
   }).join('')
 }
-export function trialGuide(trials,r,clarity=mapSymbolsEnabled(),course={map:tarnholt,lines}){
+export function trialGuide(trials,r,clarity=mapSymbolsEnabled(),course={map:tarnholt,lines},jobs=null){
   const net=readNetwork(openNetwork(course)),p=net.project(r)
-  const map=networkSvg(net,clarity).replace('</svg>',trialSymbols(net,trials)+'<circle cx="'+p.x+'" cy="'+p.y+'" r="12" fill="#075267" stroke="white" stroke-width="5"/></svg>')
-  return '<p class="sub">Find the numbered poles on the snow. Slow beside one and push off to ride. Your best medals stay here.</p>'+(clarity?mapKey():'')+'<div class="trial-guide"><div class="trial-chart">'+map+'</div><ol>'+trials.sites.map((s,i)=>{
+  const map=networkSvg(net,clarity).replace('</svg>',trialSymbols(net,trials)+missionMarks(net,jobs)+'<circle cx="'+p.x+'" cy="'+p.y+'" r="12" fill="#075267" stroke="white" stroke-width="5"/></svg>')
+  return '<p class="sub">Find the numbered poles on the snow. Slow beside one and push off to ride. Your best medals stay here.'+(jobs?' Orange flags are people who need a hand: '+jobs.text()+'.':'')+'</p>'+(clarity?mapKey():'')+'<div class="trial-guide"><div class="trial-chart">'+map+'</div><ol>'+trials.sites.map((s,i)=>{
     const m=trials.marks[s.id]?.medal||'none';return '<li><span class="trial-ordinal">'+(i+1)+'</span><div><strong>'+esc(s.name)+'</strong><small>'+esc(s.piste)+' · '+(m==='none'?'No medal yet':m+' medal')+'</small></div><i class="trial-medal '+esc(m)+'" aria-hidden="true"></i></li>'
   }).join('')+'</ol></div>'
 }
@@ -169,7 +174,7 @@ export function createRideMap(state,readClarity=mapSymbolsEnabled){
     }
     const f=info(ctx,s);if(!f)return null
     const xy='translate('+f.map.x.toFixed(2)+' '+f.map.y.toFixed(2)+')',ang='rotate('+f.arrow.toFixed(1)+')'
-    const dots=friendDots(ctx,s)
+    const friends=friendDots(ctx,s),dots=missionMarks(ctx.net,s.missions)+friends
     const stationXY=f.liftPoint?'translate('+f.liftPoint.x.toFixed(2)+' '+f.liftPoint.y.toFixed(2)+')':null
     if(root){
       const h=root.querySelector('[data-ride-nav]');if(!h)return
@@ -177,7 +182,7 @@ export function createRideMap(state,readClarity=mapSymbolsEnabled){
       if(emblems&&s.trials&&emblems._marks!==s.trials.revision){emblems.innerHTML=trialSymbols(ctx.net,s.trials);emblems._marks=s.trials.revision}
       const crew=h.querySelector('[data-friend-dots]')
       if(crew&&crew._shown!==dots){crew.innerHTML=dots;crew._shown=dots}
-      const legend=h.querySelector('[data-friend-key]');if(legend)legend.hidden=!dots
+      const legend=h.querySelector('[data-friend-key]');if(legend)legend.hidden=!friends
       if(stationXY)h.querySelector('[data-nav-base]')?.setAttribute('transform',stationXY)
       h.querySelector('[data-live-fix]')?.setAttribute('transform',xy)
       h.querySelector('[data-live-arrow]')?.setAttribute('transform',ang)
@@ -192,7 +197,7 @@ export function createRideMap(state,readClarity=mapSymbolsEnabled){
     // A top-level overlay shares the overview SVG viewBox (1000 × 600); don't
     // activate the planner's tap-to-start controls while someone is skiing.
     const svg=raw.replace(/<\/svg>\s*$/,(ctx.net&&s.trials?'<g data-trial-signs>'+trialSymbols(ctx.net,s.trials)+'</g>':'')+(stationXY?stationMark.replace('data-nav-base','data-nav-base transform="'+stationXY+'"'):'')+marker.replace('data-live-fix','data-live-fix transform="'+xy+'"').replace('data-live-arrow','data-live-arrow transform="'+ang+'"')+'<g data-friend-dots>'+dots+'</g></svg>')
-    return ('<section data-ride-nav aria-label="Live piste map"><header><small>'+esc(c.m.name)+' / FIELD MAP</small><h3 data-nav="piste"></h3></header><div class="ride-chart"'+(ctx.net?.height>600?' style="aspect-ratio:1000/'+ctx.net.height+'"':'')+' aria-hidden="true" inert>'+svg+'</div>'+(ctx.net&&s.trials?'<button type="button" class="trial-map-link" data-do="trial-map">Field map · '+s.trials.sites.length+' trial poles</button>':'')+'<div class="ride-map-facts">'+row('position','YOU ARE HERE')+row('view','VIEW ARROW')+row('ahead','PISTES AHEAD')+row('station','NEAREST LIFT BASE · DIRECT DISTANCE')+'</div><small class="ride-map-key">Live map · G to close<span data-friend-key'+(dots?'':' hidden')+'> · Gold dot: friend</span></small>'+(clarity?mapKey():'')+'</section>').replace(/(<(?:b|h3) data-nav="(\w+)">)/g,(_,start,k)=>start+esc(f[k]))
+    return ('<section data-ride-nav aria-label="Live piste map"><header><small>'+esc(c.m.name)+' / FIELD MAP</small><h3 data-nav="piste"></h3></header><div class="ride-chart"'+(ctx.net?.height>600?' style="aspect-ratio:1000/'+ctx.net.height+'"':'')+' aria-hidden="true" inert>'+svg+'</div>'+(ctx.net&&s.trials?'<button type="button" class="trial-map-link" data-do="trial-map">Field map · '+s.trials.sites.length+' trial poles</button>':'')+'<div class="ride-map-facts">'+row('position','YOU ARE HERE')+row('view','VIEW ARROW')+row('ahead','PISTES AHEAD')+row('station','NEAREST LIFT BASE · DIRECT DISTANCE')+'</div><small class="ride-map-key">Live map · G to close<span data-friend-key'+(friends?'':' hidden')+'> · Gold dot: friend</span></small>'+(clarity?mapKey():'')+'</section>').replace(/(<(?:b|h3) data-nav="(\w+)">)/g,(_,start,k)=>start+esc(f[k]))
   }
   return panel
 }

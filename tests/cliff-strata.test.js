@@ -18,9 +18,9 @@ test('cliff strata stay on the existing premium terrain and use each mountain’
       const lower=compile(),pisteChildren=field.sections.map(q=>q.g.children[0])
       assert.doesNotMatch(lower.fragmentShader,/cliffRockChart|hardWallFrame/)
       sky.setDecorDetail(1)
-      const high=compile(),style=resortCharacter[c.m.id]
-      assert.deepEqual(high.uniforms.bedDark.value.toArray(),new Color(style.stone[0]).toArray())
-      assert.deepEqual(high.uniforms.bedLight.value.toArray(),new Color(style.stone[1]).toArray())
+      const high=compile(),stone=c.look.stone||resortCharacter[c.m.id].stone // a piste's own (piste-looks.js) before its mountain's
+      assert.deepEqual(high.uniforms.bedDark.value.toArray(),new Color(stone[0]).toArray())
+      assert.deepEqual(high.uniforms.bedLight.value.toArray(),new Color(stone[1]).toArray())
       assert.equal(high.uniforms.snowNoise.value,maps.noise)
       assert.match(high.fragmentShader,/stone\+=.*cliffRockChart/)
       assert.doesNotMatch(high.fragmentShader,/hardRockChart|nextSq|nearSq/)

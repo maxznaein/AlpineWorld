@@ -33,13 +33,23 @@ test('with no day chosen a mountain keeps its own conditions',()=>{
   assert.equal(c.dayKey,'')
   assert.equal(c.m.temp,mountains[0].temp)
   assert.equal(c.m.weather,mountains[0].weather)
-  assert.equal(c.m.light,undefined)
+  assert.equal(makeCourse(0,0).m.light,undefined)
   const player={board:false,prefs:{assist:true}}
   assert.ok(!recordKey(c,'race',player).includes('day'))
   // The day comes before the line (the runs are reshaped: line 2, see save.js lineOf).
   assert.ok(recordKey(makeCourse(0,1,{},'race',day(3,'clear')),'race',player).endsWith('.day3-0.l2'))
   assert.ok(recordKey({...makeCourse(0,1,{},'race',day(3,'clear')),line:1},'race',player).endsWith('.day3-0'))
 })
+test('neighbouring pistes are seen at different hours, and nothing but the light knows it',()=>{
+  mountains.forEach((m,n)=>{
+    const own=m.all.map((_,r)=>makeCourse(n,r,{},'free'))
+    for(const [r,c] of own.entries()){
+      assert.equal(c.day,null);assert.equal(c.m.temp,m.temp);assert.equal(c.m.weather,m.weather);assert.equal(c.dayKey,'')
+      if(r&&m.weather!==5)assert.notDeepEqual((c.m.light||lights[m.weather]).slice(0,8),(own[r-1].m.light||lights[m.weather]).slice(0,8),c.name+' has the light of its neighbour')
+    }
+  })
+})
+
 test('day keys round trip and bad ones are refused',()=>{
   for(let h=0;h<hours.length;h++)for(let s=0;s<skies.length;s++)assert.deepEqual(parseDay(dayKey({hour:h,sky:s})),{hour:h,sky:s})
   for(const bad of ['', '5-0','0-5','1','a-b',null,undefined,12])assert.equal(parseDay(bad),null)

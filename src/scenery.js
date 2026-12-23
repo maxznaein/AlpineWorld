@@ -756,7 +756,7 @@ function placeBeside(c,sections,keep,drag){
   }
   // First, in pairs along both edges, what shows from afar the one thing a piste is remembered by (solo-runs.js).
   for(const m of c.identity.marks||[])if(!fenceTop[m.kind])place(m.kind,m.a,m.b+1,true)
-  c.look?.by.forEach((names,i)=>{if(!i||c.sections[i])for(const kind of names)place(kind,i?c.sections[i].d:45,c.sections[i+1]?.d??c.length-60)})
+  c.look?.by?.forEach((names,i)=>{if(!i||c.sections[i])for(const kind of names)place(kind,i?c.sections[i].d:45,c.sections[i+1]?.d??c.length-60)})
 }
 // Footprint below head height of a baked figure (people.js), in its own
 // frame: centre and half size across (x) and along (z).

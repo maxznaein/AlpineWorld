@@ -31,10 +31,10 @@ test('no two pistes of a mountain can be taken for each other',()=>pair((a,b,nam
   assert.ok(other>=4,`${names} differ in ${other} things only`)
 }))
 
-test('the first seven pistes have their look in solo free ski only',()=>{
+test('the first seven pistes have all of their look in solo free ski, and elsewhere only its paint',()=>{
   mountains.slice(0,looks.length).forEach((m,n)=>{for(let r=0;r<7;r++){
     assert.ok(makeCourse(n,r,{},'free',null,soloLine).look)
-    for(const c of [makeCourse(n,r,{},'free'),makeCourse(n,r,{},'race',null,soloLine)])assert.equal(c.look,null,c.name)
+    for(const c of [makeCourse(n,r,{},'free'),makeCourse(n,r,{},'race',null,soloLine)]){assert.deepEqual(Object.keys(c.look),['side','turn','trees','stone'],c.name);assert.equal(c.m.forest,m.forest);assert.equal(c.m.open,m.open)}
   }})
 })
 

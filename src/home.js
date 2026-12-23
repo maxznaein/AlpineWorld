@@ -1,4 +1,4 @@
-// The home screen is three slides: Story, Co-op and Free ski. This file
+// The home screen is four slides: Story, Co-op, Free ski and Open world. This file
 // keeps the rule for when Free ski is open, reads the records back out of
 // storage for the Records panel, and moves the slides. The markup of the
 // slides themselves is home() in ui.js. Everything down to "The slides"
@@ -16,13 +16,13 @@ import {vento} from './career.js'
 import {icon} from './icons.js'
 import {lineNow,keptMedal,lineName,medalKnown,medalSoon} from './boards.js'
 
-export const slideNames=['Story','Co-op','Free ski']
+export const slideNames=['Story','Co-op','Free ski','Open world']
 // '1' once the first ski lesson of the story has been finished. The story
 // sets it; this file only reads it.
 export const lessonKey='alpineworld.lesson.v1'
 // '1' once the player has tapped "Open it now" on the locked Free ski slide.
 export const openKey='alpineworld.freeski.v1'
-// The slide the player was last on, 0 to 2.
+// The slide the player was last on, 0 to 3.
 export const slideKey='aw2.slide'
 export const lockLine='Finish your first lesson in the story to open free ski'
 
@@ -238,7 +238,7 @@ export function go(to,focus='',storage=store){
 }
 // The slide's main button, or the slide itself when it only has words (co-op with no server).
 const mainOf=n=>document.querySelector('#slide-'+n+' [data-main]')||document.querySelector('#slide-'+n+' button')||document.querySelector('#slide-'+n)
-// Keys on the home screen. Left and right change slide, 1 to 3 jump to
+// Keys on the home screen. Left and right change slide, 1 to 4 jump to
 // one, Enter and Space press the main button of the slide in view.
 // Returns true when the key was used.
 export function homeKey(e,storage=store){

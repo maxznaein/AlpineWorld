@@ -8,7 +8,8 @@ A downhill skiing and snowboarding game for modern browsers. Everything is in on
 3. For the best picture, choose **Ultra** in Settings if your computer has a good graphics card.
 
 **New since 2.10**
-- 16 mountains with 192 pistes, and three big open mountains (Tarnholt, Firnhallow and Merrowfell) with gondolas, chairlifts and field challenges. They are under **Free ski**.
+- **Open world**, its own page in the menu: three big mountains (Tarnholt, Firnhallow and Merrowfell) with gondolas, chairlifts, field challenges and 18 side missions. Stop beside somebody at an orange flag to help them.
+- 16 more mountains with 192 pistes, each piste with its own light, stone and trees.
 - New people, faces, clothes, trees, rock, weather, villages and wildlife, and recorded voices in the story.
 - In first person the view goes right over with you in a flip. **Reduce camera motion** in Settings keeps it level.
 - People on the piste notice you: they step back, clap a big jump and call out when you stay down.

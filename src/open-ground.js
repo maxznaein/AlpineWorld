@@ -569,6 +569,7 @@ export function layMountain(map,land){
       }
     }
     c.follow({x:0,d:0})
+    c.obstacles=all // the whole mountain's, sorted by d; `solids` holds only those round the rider
     return c
   }
   Object.defineProperties(map,{junctions:{enumerable:true,get(){prepare();return junctions()}},signs:{enumerable:true,get(){prepare();return signs()}}})

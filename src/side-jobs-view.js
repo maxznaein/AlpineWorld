@@ -80,7 +80,7 @@ export class SideView{
   }
   dispose(){disposeTree(this.root)}
 }
-function thing(kind){
+export function thing(kind){
   const b=new Parts()
   // Lofts run along y with their depth in z, so laid down (rotateX) the top faces up.
   const lay=(rows,n,color,x=0,ry=0)=>b.add(loft(rows,n).rotateX(PI/2).rotateY(ry).translate(x,0,0),color)

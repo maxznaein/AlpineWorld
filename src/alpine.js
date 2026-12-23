@@ -3328,10 +3328,10 @@ function snowMaterial(assets,c,plume){
     shader.uniforms.cordK={value:day?clamp(1.3-1.15*day.traffic,.12,1.3):1}
     shader.uniforms.wetLook={value:day?1:0}
     shader.uniforms.fall={value:clamp(m.snow/61)}
-    shader.uniforms.groomed={value:c.look?c.look.cord:c.wild?.22:c.mode==='bumps'?.34:c.mode==='free'?.7:c.mode==='glade'?.4:c.mode==='park'||c.mode==='cross'?.72:1}
+    shader.uniforms.groomed={value:c.look?.by?c.look.cord:c.wild?.22:c.mode==='bumps'?.34:c.mode==='free'?.7:c.mode==='glade'?.4:c.mode==='park'||c.mode==='cross'?.72:1}
     // How many people have been down since the groomer: a race lane is
     // closed to the public, a free-ride afternoon is tracked from edge to edge.
-    shader.uniforms.wear={value:(c.look?c.look.wear:c.wild?.3:c.moguls?0:c.mode==='free'?1:c.mode==='park'?.7:c.mode==='glade'?.45:c.mode==='cross'?.4:.22)*(day?day.fresh?.25:.35+1.1*day.traffic:1)}
+    shader.uniforms.wear={value:(c.look?.by?c.look.wear:c.wild?.3:c.moguls?0:c.mode==='free'?1:c.mode==='park'?.7:c.mode==='glade'?.45:c.mode==='cross'?.4:.22)*(day?day.fresh?.25:.35+1.1*day.traffic:1)}
     // Downwind direction on the snow plane, so the ribs lie across the
     // same wind that bends the trees.
     shader.uniforms.blow={value:new T.Vector2(c.wind.dx,-c.wind.dz)}

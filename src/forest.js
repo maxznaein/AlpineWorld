@@ -321,8 +321,8 @@ export function species(c,r,q,row,e){
   // silver trunks and split birches. Existing resorts keep their stock art.
   if(c.m.id==='ildervale'&&q<.84-.30*e)return r<.60?LARCH:SNAG
   const own=c.look?.trees // (piste-looks.js)
-  if(q<(own?own[0]:(larches[c.m.id]??.06)*(row?1:.5)*(1+e)))return LARCH
-  if(q>1-(own?own[1]:(.025+.09*e)*(row?1:.25)))return SNAG
+  if(q<(own&&larches[c.m.id]!==0?own[0]:(larches[c.m.id]??.06)*(row?1:.5)*(1+e)))return LARCH
+  if(q>1-(own?own[1]*(.6+.8*e):(.025+.09*e)*(row?1:.25)))return SNAG
   return ((own?own[2]:c.m.snow>23||c.m.weather===3)?laden:dusted)[floor(8*r)]
 }
 function scatter(c,d0,line,keep,ground=drawnGround(c)){

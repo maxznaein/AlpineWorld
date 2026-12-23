@@ -3,7 +3,7 @@
 //
 // With no day chosen every mountain keeps its own signature conditions,
 // exactly as before, and that is what rooms and old records use.
-const {min,max,round}=Math
+const {min,max,round,floor}=Math
 const clamp=(x,a=0,b=1)=>min(b,max(a,x))
 const smooth=(a,b,v)=>{const k=clamp((v-a)/(b-a));return k*k*(3-2*k)}
 const mix=(a,b,k)=>a+(b-a)*k
@@ -90,6 +90,19 @@ function light(m,hour,sky){
   return {set,look}
 }
 
+// The hour each piste of a mountain is seen at while no day is chosen (null: the mountain's own light), so that neighbours in the
+// list never share theirs. Light only: snow, wind, records and rooms keep the mountain's conditions.
+const pisteHours=[null,3,.5,2,3.5,1.2,2.9,.3,1.8,3.4,.7,2.6]
+export function pisteLight(m,route){
+  const hour=pisteHours[route]??null
+  if(hour===null||m.weather===5)return null
+  const h=floor(hour),near=round(hour)
+  if(m.weather!==3)return {hour,set:blend(light(m,h,skies[0]).set,light(m,min(4,h+1),skies[0]).set,hour-h)}
+  // Under a grey sky it is how bright and how thick the air is, and a little of the hour's colour.
+  const set=blend(lights[3],near>2?dusk:near<1?dawn:lights[0],[.2,0,.12,.1,.24][near]),k=[.9,1,1.1,.96,.82][near]
+  set[6]=[.0105,.0135,.0088,.0115,.012][near];set[8]=lights[3][8];set[9]=lights[3][9];set[10]=lights[3][10]*k;set[11]=lights[3][11]*k
+  return {hour,set}
+}
 
 // A visual-only clock. It never calls conditions(), touches a course's
 // chosen day, or writes the weather, snow, records or shared-room time.
@@ -97,7 +110,7 @@ export const livingDaySeconds=1320
 export const livingLightAllowed=({mode,screen,roam=false,locked=false})=>
   !locked&&mode==='free'&&(screen==='ride'||(roam&&screen==='lift'))
 
-export function liveDayLight(m,day,seconds,startHour=day?.day.hour??.65){
+export function liveDayLight(m,day,seconds,startHour=day?.day.hour??m.hour??.65){
   const elapsed=max(0,Number.isFinite(seconds)?seconds:0)
   const sky=day?.sky??skies[m.weather===3?1:0]
   const native=m.light||lights[m.weather]

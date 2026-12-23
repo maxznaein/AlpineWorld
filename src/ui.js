@@ -98,14 +98,29 @@ function freeSlide(v,c,b,best,medal){
     `${calendarTile()}
     ${tile('forecast','timer',c.day?c.day.clock+' · '+c.day.label:'Snow report',c.day?c.day.notes[0]:'Choose the hour and the weather')}
     ${roamEntry(m)}
-    ${openMountains.map(m=>tile('open:'+m.id,'mountain',m.name,'Open mountain · '+m.pistes.length+' pistes'+(v.finds?' · '+v.finds[m.id]:', one ride'))).join('\n    ')}
     ${tile('story','map','Winter atlas',t.current?'Chapter '+(t.index+1)+' of '+t.total+' · '+t.current.title:'All '+t.total+' chapters mapped')}
     ${tile('album','camera','Photo album','Run photographs and postcards on this device')}
     ${tile('boards','bars','Leaderboards',esc(boardsLine(undefined,b)))}
     ${tile('pass','pin','Lift pass',v.pass.total?v.pass.tier+' · '+num(v.pass.total)+(v.pass.total===1?' lift ridden':' lifts ridden'):'Valid on all '+v.pass.count+' mountains')}
     ${v.online?'':tile('studio','adjust','Studio','Tune this piste')}`)
 }
-// The home screen: three slides side by side, swiped or stepped between
+// Open world: the big mountains with nothing between the summit and the village but the way the rider picks.
+function worldSlide(v){
+  if(!v.open)return slide(3,'s-world s-locked',`
+    <p class="kicker">${padlock}Open world</p>
+    <h1>Go anywhere</h1>
+    <p class="lead">${openMountains.length} big mountains to roam with gondolas and chairlifts, and people who need a hand.</p>
+    <p class="s-note"><b>${lockLine}.</b></p>
+    ${button('slide:0','left','Go to the story','primary start','data-main')}
+    ${button('free-open','','Open it now','text-btn open-now','aria-label="Open the open world now, without the lesson"')}`)
+  return slide(3,'s-world',`
+    <p class="kicker">Open world</p>
+    <h1>Go anywhere</h1>
+    <p class="lead">Ride up on gondolas and chairlifts and ski down any way you like. Look for the orange flags: somebody there needs a hand.</p>
+    ${openMountains.map((m,i)=>`<button class="pick" data-do="open:${m.id}"${i?'':' data-main'}><span><strong>${m.name}</strong><small>${m.pistes.length} pistes · ${m.lifts.length} lifts</small><small>${[v.missions?.[m.id],v.finds&&v.finds[m.id].replace('found','places found')].filter(Boolean).join(' · ')}</small></span><em>Go${icon('right',15)}</em></button>`).join('\n    ')}`,
+    calendarTile())
+}
+// The home screen: four slides side by side, swiped or stepped between
 // (home.js). `v` is what main.js knows about the stories, the atlas, the
 // pass and whether this copy can go online.
 export function trailhead(){
@@ -120,11 +135,11 @@ export function trailhead(){
 export function home(c,b,settings,best,medal=-1,v){
   const at=v.slide
   const tabs=`<div class="tabs">${circle('slide:prev','left','Previous slide','step')}
-    <div role="tablist" aria-label="Story, co-op or free ski">${slideNames.map((name,i)=>`<button type="button" role="tab" id="tab-${i}" data-do="slide:${i}" aria-selected="${i===at}" aria-controls="slide-${i}" tabindex="${i===at?0:-1}">${name}</button>`).join('')}</div>
+    <div role="tablist" aria-label="Story, co-op, free ski or open world">${slideNames.map((name,i)=>`<button type="button" role="tab" id="tab-${i}" data-do="slide:${i}" aria-selected="${i===at}" aria-controls="slide-${i}" tabindex="${i===at?0:-1}">${name}</button>`).join('')}</div>
     ${circle('slide:next','right','Next slide','step')}</div>`
   return `<section class="menu page home" data-slide="${at}">
     ${header(settings,tabs)}
-    <div class="slides">${storySlide(v)}${coopSlide(v,c)}${freeSlide(v,c,b,best,medal)}</div>
+    <div class="slides">${storySlide(v)}${coopSlide(v,c)}${freeSlide(v,c,b,best,medal)}${worldSlide(v)}</div>
   </section>`
 }
 export function editor(board,look,portrait=false,jobs=null){

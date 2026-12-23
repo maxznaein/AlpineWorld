@@ -22,7 +22,7 @@ test('the keys the home screen reads and writes keep their names',()=>{
   assert.equal(lessonKey,'alpineworld.lesson.v1')
   assert.equal(openKey,'alpineworld.freeski.v1')
   assert.equal(slideKey,'aw2.slide')
-  assert.deepEqual(slideNames,['Story','Co-op','Free ski'])
+  assert.deepEqual(slideNames,['Story','Co-op','Free ski','Open world'])
 })
 
 test('free ski is a signpost for a brand-new player only',()=>{
@@ -82,7 +82,8 @@ test('the last slide is remembered and steps stop at the ends',()=>{
   assert.equal(keepSlide(1,broken),false)
   assert.equal(stepSlide(0,'prev'),0)
   assert.equal(stepSlide(0,'next'),1)
-  assert.equal(stepSlide(2,'next'),2)
+  assert.equal(stepSlide(2,'next'),3)
+  assert.equal(stepSlide(3,'next'),3)
   assert.equal(stepSlide(2,'prev'),1)
   assert.equal(stepSlide(1,'2'),2)
   assert.equal(stepSlide(1,'9'),0)
@@ -121,16 +122,16 @@ const views=(s=memory(),extra={})=>{
 const prefs={sound:true,quality:'high',camera:'follow',auto:true}
 const count=(html,re)=>(html.match(re)||[]).length
 
-test('the home screen is three slides with one main button each',()=>{
+test('the home screen is four slides with one main button each',()=>{
   const c=makeCourse(0,1)
   const html=home(c,false,prefs,'',-1,views())
-  assert.equal(count(html,/role="tabpanel"/g),3)
-  assert.equal(count(html,/role="tab"/g),3)
+  assert.equal(count(html,/role="tabpanel"/g),4)
+  assert.equal(count(html,/role="tab"/g),4)
   // The offline version launches a local pair without a server.
-  assert.equal(count(html,/data-main/g),3)
+  assert.equal(count(html,/data-main/g),4)
   assert.match(html,/aria-selected="true"[^>]*aria-controls="slide-0"/)
   for(const name of ['Fall Line','One winter at Vento','bring both riders home',lockLine,'Open it now'])assert.ok(html.includes(name),name)
-  for(const a of ['book:vento','free-open','slide:prev','slide:next','slide:0','slide:1','slide:2'])assert.ok(html.includes(`data-do="${a}"`),a)
+  for(const a of ['book:vento','free-open','slide:prev','slide:next','slide:0','slide:1','slide:2','slide:3'])assert.ok(html.includes(`data-do="${a}"`),a)
   // Locked: the piste picker waits behind the signpost.
   assert.ok(!html.includes('data-do="start"'))
   // No server in this copy: said plainly, nothing to press that would fail.
@@ -150,7 +151,7 @@ test('open free ski holds the piste, the atlas, the pass and the snow report',()
   assert.ok(html.includes(c.name)&&html.includes(mountains[2].name))
   assert.ok(html.includes('Back to room K7PQ2M'))
   assert.match(html,/aria-selected="true"[^>]*aria-controls="slide-2"/)
-  assert.equal(count(html,/data-main/g),3)
+  assert.equal(count(html,/data-main/g),4)
 })
 
 test('the story slide follows the player through Fall Line',()=>{
