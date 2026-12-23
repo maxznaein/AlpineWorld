@@ -2,7 +2,7 @@
 // Tool calls use the same schema and optimistic revisions as Studio. The tools
 // have no access to race tickets, personal progress or arbitrary code.
 import {mountains} from '../src/trails.js'
-import {courseKey,defaults,fields,validCourse} from '../src/config.js'
+import {courseKey,defaults,fields,peakCount,validCourse} from '../src/config.js'
 import {actor,ApiProblem,demand,json} from './common.js'
 import {collaborate} from './studio.js'
 
@@ -17,7 +17,7 @@ const tool=(name,description,readOnlyHint,properties={})=>({
   annotations:{readOnlyHint,destructiveHint:false,openWorldHint:false,idempotentHint:readOnlyHint}
 })
 export const tools=[
-  tool('list_runs','List all AlpineWorld mountains and pistes with IDs, length and default snow depth.',true),
+  tool('list_runs','List shared AlpineWorld mountains and pistes with IDs, length and default snow depth.',true),
   tool('read_course','Read current shared snow, terrain and tree settings, their limits and field revisions for one piste.',true,{course}),
   tool('tune_course','Share one supported slider value with the whole workspace. Read the course first. Players apply the change on their device. A revision conflict needs a new review.',false,{
     course,field:{type:'string',enum:Object.keys(fields)},value:{type:'integer',description:'Value in the units and range given by read_course.'},revision
@@ -30,7 +30,7 @@ export const tools=[
     id:{type:'string',description:'Task ID from list_tasks.'},done:{type:'boolean'},revision
   })
 ]
-const catalogue=mountains.flatMap((m,n)=>m.runs.map(([name,metres],r)=>({
+const catalogue=mountains.slice(0,peakCount).flatMap((m,n)=>m.runs.map(([name,metres],r)=>({
   course:courseKey(n,r),mountain:m.name,country:m.country,name,metres,defaultPowderCm:m.snow
 })))
 function settings(key,stored){

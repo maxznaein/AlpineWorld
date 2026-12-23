@@ -40,7 +40,7 @@ const foot={u0:-wheel-3,u1:mouth+2,l:gauge/2+3.5},cut=36,rise=.3
 // Out of everyone's way: the stations and the towers stand clear of the
 // band a rider can reach and of the summit gondola. Of the lines that do,
 // the one that keeps closest to the piste, so the run is in view.
-export function gondolaPlan(center,half,terrain){
+export function gondolaPlan(center,half,terrain,blend=1){
   const edge=d=>center(d)-half(d),off=(p)=>abs(p.x-center(p.d))-half(p.d)
   const frame=(T,M)=>{
     const ox=(M.x-T.x)/length,od=(M.d-T.d)/length
@@ -102,7 +102,7 @@ export function gondolaPlan(center,half,terrain){
   function lay(x,d,y,v,w){
     if(v<=w+reach)return y
     const dx=x-f.T.x,dd=d-f.T.d,s=dx*f.ox+dd*f.od,l=abs(dx*f.nx+dd*f.nd)
-    const keep=smooth(w+reach,w+reach+1,v)
+    const keep=smooth(w+reach,w+reach+blend,v)
     for(const p of pads){
       const u=p.dir*(s-p.s)
       if(u<foot.u0-6||u>foot.u1+cut+6||l>foot.l+6)continue
@@ -134,6 +134,9 @@ export function padSeams(f){
   return out
 }
 
+// A line somebody else has laid (open-lifts.js) brings its own `length` in whole metres, its number of `cabins` and
+// how high they hang over the forest (`over`: nothing grows under that one).
+const metres=f=>f.length??length
 const lines=new WeakMap()
 // The whole line for a course, with its towers raised until the cabins
 // clear the snow and the trees. Station platforms are level; tower `y` is
@@ -144,7 +147,7 @@ export function gondolaLine(c){
   return line
 }
 function build(c){
-  const f=c.lift,ground=(s,l)=>{const p=f.at(s,l);return c.heightAt(p.x,p.d)}
+  const f=c.lift,length=metres(f),wood=f.over??forest,ground=(s,l)=>{const p=f.at(s,l);return c.heightAt(p.x,p.d)}
   const stations=f.pads.map(p=>{
     let low=1e9
     for(let u=foot.u0;u<=foot.u1;u+=1.5)for(const l of [-foot.l,0,foot.l])low=min(low,ground(p.s+p.dir*u,l))
@@ -155,7 +158,7 @@ function build(c){
   const need=(s,l)=>{
     const p=f.at(s,l),v=abs(p.x-c.center(p.d))-c.half(p.d),near=min(s-mouth,length-mouth-s)
     // The rope leaves a station low and climbs; the forest is cleared round its foot.
-    return ground(s,l)+floor+.3*smooth(1,4,near)+(v>1?mix(clear,forest,smooth(70,120,near)):clear)*smooth(8,90,near)
+    return ground(s,l)+floor+.3*smooth(1,4,near)+(v>1?mix(clear,wood,smooth(70,120,near)):clear)*smooth(8,90,near)
   }
   // What each metre of rope must clear, both ropes and both sides of a cabin.
   const Q=new Float64Array(length+1)
@@ -239,7 +242,7 @@ function build(c){
     while(hi-lo>1){const m=(lo+hi)>>1;if(arcs[m]<=a)lo=m;else hi=m}
     return mouth+lo+(a-arcs[lo])/(arcs[hi]-arcs[lo])
   }
-  return {...f,stations,towers,ropeY,ground,length,arc:arcs[n],along,...timing(arcs[n])}
+  return {...f,stations,towers,ropeY,ground,length,arc:arcs[n],along,...timing(arcs[n],f.cabins)}
 }
 
 // One trip round the loop, in seconds, and its pieces. A cabin's phase τ
@@ -251,9 +254,9 @@ export const through=2*ramp+2*walk+turn,cabins=22
 // seconds on each side, `cycle` for the whole loop, a cabin out of each
 // station every `interval`, and the player's `ride` from the mid
 // station's platform, doors closing, to the top's as the doors open.
-function timing(arcLength){
+function timing(arcLength,n=cabins){
   const rope=arcLength/speed,cycle=2*rope+2*through,from=cycle-ramp-walk+walk*.55,to=cycle+rope+ramp+walk*.4
-  return {rope,cycle,interval:cycle/cabins,ride:{from,to,time:to-from}}
+  return {rope,cycle,cabins:n,interval:cycle/n,ride:{from,to,time:to-from}}
 }
 // Where along a station a cabin is, t seconds after it reached the mouth
 // coming in: u metres in from the mouth along the rail (or round the wheel
@@ -297,7 +300,7 @@ export function cabinAt(line,tau,out={}){
 }
 // Top station (k=0) comes in on +l going up the line; mid (k=1) on -l going down.
 function stationAt(line,k,t,out){
-  const q=inStation(t),sign=k?1:-1,inSide=k?-1:1
+  const q=inStation(t),sign=k?1:-1,inSide=k?-1:1,{length}=line
   out.station=k;out.doors=doors(t);out.v=q.v;out.a=q.a
   if(q.round!=null){
     // Round the wheel: from the arriving rail to the leaving one.

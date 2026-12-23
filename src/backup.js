@@ -1,6 +1,6 @@
 // Only local progress and preferences travel, the leaderboards (aw2.top.*,
 // aw2.jumps.*) and the name on records (aw2.name) included. Room invitations and workspace data stay local.
-const localKey=/^(?:aw2\.(?:player|board|skier|slide|settings|skitip|tune|ghosts|name|(?:ghost|best|top|jumps)\.[\w.-]+)|alpineworld\.(?:career|saga|technique|lesson|freeski|pass|roam|roamlog|tour)\.v1(?:\.\[[\w",.-]+\])?)$/
+const localKey=/^(?:aw2\.(?:player|phone|board|skier|slide|settings|skitip|tune|ghosts|name|(?:ghost|best|top|jumps)\.[\w.-]+)|alpineworld\.(?:career|saga|technique|lesson|freeski|pass|roam|roamlog|tarnholt|firnhallow|merrowfell|tour)\.v1(?:\.\[[\w",.-]+\])?)$/
 const format='AlpineWorld-save-1'
 export function snapshot(store){
   const data=Object.create(null)

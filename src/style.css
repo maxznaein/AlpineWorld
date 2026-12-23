@@ -139,9 +139,9 @@ nav .studio-link .icon{width:1.47em}
 .arrows{gap:7px}
 .arrows .round{width:36px;height:36px}
 .course-list{display:grid;gap:7px}
-.course{background:var(--soft);border:1px solid transparent;justify-content:flex-start;text-align:left;padding:.8em 1em;gap:.86em;border-radius:13px;min-height:56px}
-.course span{flex:1;white-space:nowrap}
-.course b,.course small{display:block}
+.course{min-width:0;background:var(--soft);border:1px solid transparent;justify-content:flex-start;text-align:left;padding:.8em 1em;gap:.86em;border-radius:13px;min-height:56px}
+.course span{flex:1;min-width:0;white-space:nowrap}
+.course b,.course small{display:block;overflow:hidden;text-overflow:ellipsis}
 .course small{font-size:.76em;color:#bed1e3;margin-top:.22em;font-weight:650}
 .course .pb{font-family:Stats;font-size:1em;margin:0}
 .course[aria-pressed=true]{background:rgba(221,255,55,.073);border-color:var(--accent)}
@@ -305,7 +305,7 @@ kbd{font:700 .81em Manrope,sans-serif;padding:.4em .65em;border:1px solid var(--
  .mountains{left:calc(var(--left) + var(--rail) + 14px);transform:none;right:var(--right);min-height:39px;padding:4px;gap:3px;border-radius:12px}
  .base{padding:8px 11px;font-size:11px;border-radius:8px}
  .contour{bottom:calc(var(--bottom) + 39px);top:calc(var(--top) + 32px)}
- .on-map{font-size:10px;padding:6px 9px}
+ .on-map{font-size:10px;padding:6px 4px}
  .palettes{grid-template-columns:1fr;gap:8px;max-height:100%;align-content:start}
  .palette{display:flex;align-items:center;gap:2px;min-height:21px}
  .palette p{font-size:10px;margin-bottom:0;width:55px;flex:none}
@@ -409,6 +409,7 @@ kbd{font:700 .81em Manrope,sans-serif;padding:.4em .65em;border:1px solid var(--
  .course small{margin-top:2px;font-size:10.5px}
  .summit .region{font-size:9px}
  .modes .switch{height:38px}
+ .on-map{padding:7px 4px}
  .on-map .grade{display:none}
  .map-nav button{min-height:35px}
  .modal{border-radius:21px;padding:20px}
@@ -511,6 +512,8 @@ p.say.note{display:block;margin-left:45px;padding:10px 14px;background:#fff7d6;c
 p.say.note small{display:block;font-style:normal;color:#6f6245;font-weight:700;letter-spacing:.04em;text-transform:uppercase;font-size:.68em;margin-bottom:3px}
 p.say.sms{background:#12314b;color:#e9f1f8;font-style:normal;border-radius:12px 12px 12px 3px;transform:none}
 p.say.sms small{color:#9db5c9}
+.first-lesson-input .touch{display:none}
+@media(pointer:coarse){.first-lesson-input .keys{display:none}.first-lesson-input .touch{display:inline}}
 .career .goal small{display:block;margin-top:5px}
 .deltas{display:flex;flex-wrap:wrap;gap:7px}
 .deltas span{padding:5px 10px;border-radius:99px;font-weight:750;font-size:.86em;background:#8fe4cd22;color:#a6f0db}
@@ -566,7 +569,7 @@ body[data-screen="lift"] .lift-skip{pointer-events:auto}
 #underfoot.on,#underfoot.ice{opacity:.92}
 #underfoot.ice{color:#bfe6ff}
 
-/* Five runs: the list scrolls instead of squeezing its rows. */
+/* Twelve runs: the list scrolls instead of squeezing its rows. */
 .course-list{grid-auto-rows:max-content;align-content:start}
 
 /* Free roam */
@@ -845,24 +848,29 @@ body[data-screen="lift"] .lift-skip{pointer-events:auto}
 }
 /* Story cut scenes (cutscene.js): the picture between two black bars, the line under it with the speaker's face, notes on paper and texts on a phone */
 body.cutting #view,body.cutting #pop{visibility:hidden}
-.cut{position:absolute;inset:0;z-index:6;cursor:pointer;outline:none;--bar:clamp(46px,calc((100vh - 100vw / 2.1) / 2),24vh)}
+.cut{position:absolute;inset:0;z-index:6;cursor:pointer;outline:none;--bar:clamp(max(46px,min(12vh,88px)),calc((100vh - 100vw / 2.1) / 2),24vh)}
 .cut-bar{position:absolute;left:0;right:0;top:0;height:var(--bar);background:#03070d;transform-origin:top;animation:cut-bar .45s ease-out both}
 .cut-bar.low{top:auto;bottom:0;transform-origin:bottom}
 @keyframes cut-bar{from{transform:scaleY(0)}}
 .cut-when{position:absolute;left:var(--left);top:calc(var(--bar) / 2);transform:translateY(-50%);font-size:.76em;font-weight:800;letter-spacing:.08em;text-transform:uppercase;color:var(--pale);opacity:0;transition:opacity .8s}
 .cut-when.on{opacity:.8}
-.cut-line{position:absolute;left:50%;bottom:calc(var(--bar) / 2);transform:translate(-50%,50%);width:min(780px,calc(100vw - var(--left) - var(--right)));display:grid;grid-template-columns:40px 1fr;gap:12px;align-items:start;text-shadow:0 1px 3px #000c}
-.cut-line p{display:grid;gap:1px;min-width:0}
+.cut-line{position:absolute;left:50%;bottom:0;min-height:var(--bar);padding:6px 0 10px;align-content:center;transform:translateX(-50%);width:min(780px,calc(100vw - var(--left) - var(--right)));display:grid;grid-template-columns:40px 1fr;gap:12px;align-items:start;text-shadow:0 1px 3px #000c}
+.cut-line p{min-width:0}
 .cut-line b{font-weight:800;font-size:.94em}
-.cut-line small{color:#9db5c9;font-size:.7em;font-weight:800;text-transform:uppercase;letter-spacing:.06em}
+.cut-line small{margin-left:.9em;color:#9db5c9;font-size:.7em;font-weight:800;text-transform:uppercase;letter-spacing:.06em}
 .cut-line small:empty{display:none}
-.cut-line p span{font-size:1.1em;line-height:1.38;color:#f4f8fb}
+.cut-line p span{display:block;font-size:1.1em;line-height:1.38;color:#f4f8fb}
 .cut-face .chip{border-radius:50%;box-shadow:0 0 0 2px #03070d}
 .cut-skip{position:absolute;top:calc(var(--bar) / 2);right:var(--right);transform:translateY(-50%);padding:8px 16px;border-radius:99px;background:rgba(255,255,255,.13);font-size:.86em;letter-spacing:.02em}
 .cut-skip:active{transform:translateY(-50%) scale(.967)}
 .cut-next{position:absolute;right:var(--right);bottom:calc(var(--bar) / 2);transform:translateY(50%);font-style:normal;font-size:1.7em;line-height:1;color:var(--pale);opacity:0;transition:opacity .4s}
 .cut-next.on{opacity:.75}
 .cut-card{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%) rotate(-1.4deg);box-shadow:0 12px 30px #0008;animation:cut-card .35s ease-out both}
+.cut-open{position:absolute;left:var(--left);bottom:calc(var(--bar) + 5vh);max-width:min(560px,calc(100vw - var(--left) - var(--right)));padding:20px 26px;border-radius:18px;background:#071625d9;pointer-events:none;animation:fade .6s both}
+.cut-open small{display:block;font-size:.8em;font-weight:800;letter-spacing:.08em;text-transform:uppercase;color:var(--pale)}
+.cut-open b{display:block;margin-top:.15em;font:italic 800 clamp(32px,4vw,58px)/1.02 Display,sans-serif;text-transform:uppercase}
+.cut-open p{margin-top:.6em;font-size:1.12em;line-height:1.45}
+.cut-open p:empty{display:none}
 @keyframes cut-card{from{opacity:0;margin-top:18px}}
 .cut-card.paper{width:min(380px,78vw);padding:16px 22px 20px;background:#fbf6e4 repeating-linear-gradient(transparent 0 27px,#9fb4d63a 27px 28px);color:#2a2416;font:italic 600 1.08em/1.55 Georgia,'Times New Roman',serif;border-radius:2px}
 .cut-card.paper small{display:block;font:800 .6em/1.2 Manrope,Arial,sans-serif;font-style:normal;letter-spacing:.08em;text-transform:uppercase;color:#7a6c4c;margin-bottom:8px}
@@ -1009,7 +1017,7 @@ kbd{white-space:nowrap}
  .ski-jump.l{left:calc(var(--ski-l) + 10px + var(--key)*.1)}
  .ski-jump.r{right:calc(var(--ski-r) + 10px + var(--key)*.1)}
 }
-@supports (height:100dvh){.cut{--bar:clamp(46px,calc((100dvh - 100vw / 2.1) / 2),24dvh)}}
+@supports (height:100dvh){.cut{--bar:clamp(max(46px,min(12dvh,88px)),calc((100dvh - 100vw / 2.1) / 2),24dvh)}}
 @media (min-aspect-ratio:89/100) and (max-height:565px){
  .cut-line{bottom:calc(env(safe-area-inset-bottom) + 8px);transform:translateX(-50%)}
  .cut-next{bottom:calc(env(safe-area-inset-bottom) + 10px);transform:none}
@@ -1111,3 +1119,423 @@ html.plain .shade:has(.roam-base),html.plain .shade:has(.roam-board){background:
 #pair button{color:white;background:#305372;border-radius:18px;padding:7px 12px}
 #meter{position:fixed;left:8px;top:50%;color:white;font:12px monospace;background:#123a;padding:4px;z-index:500;pointer-events:none}
 .edition{display:block;font:600 11px/1.5 system-ui;letter-spacing:.03em;opacity:.86}
+
+/* Layout of the three home slides: give the header a real row, not an overlay.
+   On a short screen an overflowing slide scrolls from its title to its last tile. */
+.home{display:grid;grid-template-rows:auto minmax(0,1fr);align-items:stretch;padding:0}
+.home header{position:relative;inset:auto;margin:var(--top) var(--right) 0 var(--left)}
+.home .slides{position:relative;inset:auto;min-width:0;min-height:0}
+.home .slide{align-items:flex-start;padding-top:clamp(8px,1.6vh,20px)}
+.home .s-col{min-width:0;border-radius:var(--radius);padding:clamp(12px,1.8vmin,22px);background:#081d30e8}
+.home .slide .lead{display:block;overflow:visible}
+@media (max-aspect-ratio:89/100){
+ .home .slide{justify-content:flex-start;align-items:stretch}
+ .home .s-col{flex:none;margin:auto 0 0}
+}
+@media (max-width:370px) and (max-aspect-ratio:89/100){
+ .home .tabs{gap:0}
+ .home [role=tab]{padding-inline:.55em}
+}
+
+/* Keep native hit boxes independent, including when controls wrap in a small panel. */
+.editor .palettes{grid-auto-rows:max-content;align-content:start}
+.editor .palette{display:block;min-height:max-content}
+.editor .palette p{display:flex;align-items:baseline;width:auto;gap:6px;margin-bottom:7px}
+.editor .swatches{display:grid;grid-template-columns:repeat(auto-fit,minmax(44px,1fr));gap:6px}
+.editor .palette .swatch{width:44px;height:44px;max-width:none;justify-self:center}
+.editor .swatch:hover{transform:none}
+.editor .sport,.boards .bd-top .switch,.boards .bd-scope{height:auto;min-height:56px}
+.editor .sport button,.boards .bd-top .switch button,.boards .bd-scope button,
+.maps .modes .switch button,.maps .deck>.primary,.editor .deck>.primary{min-height:44px}
+.editor .deck>.primary{flex-shrink:0}
+.prefs input[type=range]{height:44px;max-width:100%;vertical-align:middle}
+@media (max-width:375px){
+ .prefs [data-options="quality"]{display:grid;grid-template-columns:repeat(3,minmax(44px,1fr));height:auto}
+ .prefs [data-options="quality"] button{height:44px}
+}
+@media (max-width:590px) and (max-aspect-ratio:89/100){
+ /* Three 44px actions and two 7px gaps stay at the top right. Even long route
+    names at the left cannot extend through Phone, Camera or Pause. */
+ .play>nav{gap:7px}
+ .play>nav .round{width:44px;height:44px}
+ .play .timing,.play>.run-card{max-width:calc(100% - var(--left) - var(--right) - 154px);overflow-wrap:anywhere}
+ .play .hud-route{max-width:100%;flex-wrap:wrap;row-gap:2px}
+ .play>.run-card{padding:8px;gap:6px}
+ .play .run-card b{width:1.45em;height:1.45em}
+ .play .run-card>span,.play .run-card>div{min-width:0}
+ .play .steer-pad .held-key{min-width:44px}
+}
+.maps .on-map{min-height:44px;min-width:44px}
+.map-leads{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;fill:#fff;stroke:#132d42;stroke-width:2px}
+.maps .on-map:after{display:none}
+/* If even the smallest set of full-size pins will not fit, keep every target in
+   a single scrollable key. Choosing a name still highlights its run on the relief. */
+.maps .contour.map-key{display:flex;align-items:flex-end;gap:5px;overflow-x:auto;touch-action:pan-x}
+.maps .map-key .on-map{position:static;transform:none!important;translate:none;flex:none}
+@media (max-aspect-ratio:89/100) and (max-height:700px){
+ /* Keep at least one complete route row available to scroll, even after the
+    race-mode and confirmation controls have grown to thumb size. */
+ .maps .deck{max-height:54%}
+ .maps .course-list{min-height:48px}
+ .maps .contour{bottom:calc(54% + var(--bottom) + 4px)}
+}
+
+/* Job 45 · a piste directory over the current map/board, not a new scene. */
+.piste-directory{box-sizing:border-box;position:fixed;inset:0;margin:auto;color:#edf5fa;background:#102b3c;border:1px solid #678391;border-radius:18px;padding:clamp(12px,2.5vw,22px);width:min(610px,calc(100% - 22px));height:min(660px,calc(100% - 30px));max-height:calc(100dvh - 30px);box-shadow:0 16px 60px #04162470}
+.piste-directory[open]{display:flex;flex-direction:column;gap:10px}
+.piste-directory::backdrop{background:#051622af}
+.piste-directory .dir-header,.piste-directory .dir-filters,.piste-directory .dir-rows button{display:flex;align-items:center;gap:8px}
+.piste-directory .dir-header{justify-content:space-between}.piste-directory .dir-header small{color:#bbd9d7;font-weight:700;letter-spacing:.13em}
+.piste-directory h2{margin:2px 0;font-size:clamp(26px,4.5vw,38px);line-height:1.04}
+.piste-directory select,.piste-directory button,.piste-directory input{min-height:44px;border-radius:9px;border:1px solid #68818d;background:#173a4b;color:#fff;padding:7px 10px;font:inherit}
+.piste-directory label,.piste-directory small{font-size:.84rem}.piste-directory label input{display:block;width:100%;margin-top:3px;background:#0a2230;box-sizing:border-box}
+.piste-directory input::placeholder{color:#b0c7d0}
+.piste-directory .dir-filters{flex-wrap:wrap}.piste-directory .dir-filters :is(button,select){min-width:0;max-width:100%;flex:auto;font-size:.84rem}
+.piste-directory .dir-count{color:#c7dce2}
+.piste-directory .dir-rows{min-height:0;overflow:auto;overscroll-behavior:contain;touch-action:pan-y}
+.piste-directory .dir-rows button{width:100%;margin-bottom:5px;text-align:left;justify-content:flex-start}
+.piste-directory .dir-rows span{flex:1;min-width:0;overflow-wrap:anywhere}.piste-directory .dir-rows small{display:block;font-size:.78rem;color:#c7dce2}
+.piste-directory [aria-current=true]{border-color:#ffdc86}.piste-directory :is(button,input,select):focus-visible{outline:3px solid #ffdc86;outline-offset:-3px}
+@media(max-height:450px){.piste-directory[open]{gap:4px}.piste-directory .dir-header small{display:none}.piste-directory .dir-filters{flex-wrap:nowrap}.piste-directory h2{font-size:23px}.piste-directory label input{margin-top:0}}
+
+/* Job 45: an original resort field sheet; the WebGL world rests behind it. */
+.maps:has(.pano){background:#192d39}
+.pano{display:flex;flex-direction:column;border:1px solid #c8bd9e;border-radius:15px;background:#eee7d6;color:#1b393e;overflow:hidden;isolation:isolate;cursor:auto;box-shadow:0 8px 28px #06101951}
+.pano-mast,.pano-detail{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:8px 14px;flex:none;background:#f8f2e3;border-bottom:1px solid #a8aba0}
+.pano-mast div,.pano-detail>div:first-child{display:grid;gap:1px;min-width:0}
+.pano-mast small,.pano-detail small,.pano-mast>span{font:800 10px/1.25 Manrope,system-ui;letter-spacing:.13em;color:#42615d}
+.pano-mast b{font:bold 26px/1.05 Georgia,serif;letter-spacing:-.03em}
+.pano-mast>span{text-align:right}
+.pano-sheet{position:relative;flex:1;min-height:0;background:#d3e2df;overflow:hidden}
+.pano-art{width:100%;height:100%;display:block;touch-action:none;cursor:grab;font-family:Manrope,system-ui}
+.pano-art:active{cursor:grabbing}
+.pano-art [role=button]{cursor:pointer}
+.pano-art [role=button]:focus-visible{outline:3px solid #d95525}
+.pano-caption{font:800 10px/1 Manrope,system-ui;letter-spacing:2px;fill:#254846;paint-order:stroke;stroke:#fbf3df;stroke-width:2.8px;stroke-linejoin:round}
+.pano-zooms{position:absolute;right:7px;top:7px;display:flex;gap:2px}
+.pano-zooms button,.pano-departs button{background:#fcf6e8;color:#25444a;border:1px solid #798d86;border-radius:7px;box-shadow:none;min-height:38px;height:auto;font-weight:800}
+.pano-zooms button{width:38px;font:600 23px/1 Georgia,serif;padding:0}
+.pano-detail{border-bottom:0;border-top:1px solid #a8aba0;gap:7px}
+.pano-detail strong{font:700 20px/1.04 Georgia,serif}
+.pano-detail span{font-size:12px;font-weight:650}
+.pano-departs{display:flex;gap:4px;flex-wrap:wrap;justify-content:flex-end}
+.pano-departs button{padding:4px 8px;line-height:1.07;font-size:12px}
+.pano-departs button:first-child{background:#224b4b;color:#fff8e3}
+@media(pointer:coarse){.pano-zooms button,.pano-departs button{min-height:44px;min-width:44px}}
+@media(max-width:680px),(max-height:500px){.pano{border-radius:10px}.pano-mast,.pano-detail{padding:4px 7px}.pano-mast b{font-size:17px}.pano-mast small,.pano-mast>span,.pano-detail small{font-size:8px}.pano-detail strong{font-size:15px}.pano-detail span,.pano-departs button{font-size:10px}.pano-departs{max-width:48%;flex-wrap:nowrap}.pano-zooms{right:3px;top:3px}}
+.pano-mast{position:static}
+.pano-mast small{color:#647a72}
+.pano-sheet{background:linear-gradient(#c4dfe2 0%,#e2e7d9 48%,#ede6d5 100%)}
+@media(max-aspect-ratio:89/100){.maps .contour.pano{top:calc(var(--top) + 105px)}}
+.maps.map-folio-open>:not(.pano){display:none!important}
+.maps.map-folio-open .contour.pano{position:absolute;inset:var(--top) var(--right) var(--bottom) var(--left);z-index:8}
+
+/* The handset keeps its original touch footprint and never captures the skis. */
+[data-ride-nav]{color:#edf4ef;display:grid;gap:.55em;min-width:0}
+[data-ride-nav] header{display:block;position:static;background:none;padding:0;min-height:0}
+[data-ride-nav] header small,.ride-map-facts small{font:700 9px/1.3 system-ui;letter-spacing:.07em;color:#a3c7b9}
+[data-ride-nav] h3{font-size:18px;line-height:1.1;margin:2px 0 0}
+.ride-chart{overflow:hidden;aspect-ratio:5/3;background:#d8e7e8;border-radius:8px;pointer-events:none}
+.ride-chart svg{display:block;width:100%;height:100%}
+.ride-map-facts{display:grid;gap:5px}.ride-map-facts p{margin:0;display:grid;gap:1px}
+.ride-map-facts b{font-size:12px;line-height:1.25;overflow-wrap:anywhere}
+.ride-map-key{font-size:10px;color:#b5c9c3;border-top:1px solid #47665d;padding-top:4px}
+
+/* Direct-invite UI is shown only by the single-file Co-op screen. */
+.friend-form label,.friend-form small,.friend-form textarea{display:block}
+.friend-form label{font-weight:700;margin:10px 0}
+.friend-form textarea,.friend-form input{width:100%;box-sizing:border-box;background:#0c2639;color:#fff;border:1px solid #728c99;border-radius:8px;padding:9px;font:inherit}
+.friend-form textarea{resize:vertical;min-height:54px;max-height:112px}
+.friend-form small,.friend-status{color:#c7dbe8}
+.friend-form button,.friend-lobby button{min-height:44px;margin:3px 4px 3px 0}
+.friend-form .friend-buttons{display:flex;flex-wrap:wrap;gap:4px}
+
+/* Friend codes: a small printed lift ticket; the live lobby stays underneath. */
+.aw-short-join{display:grid;gap:.55rem;padding:12px 0;border-block:1px solid #7b9aa655}
+.aw-short-join h3,.aw-short-join small{margin:0}.aw-short-join>div{display:flex;align-items:center;gap:8px}.aw-short-join input{flex:1 1 8ch;min-width:0;text-transform:uppercase;letter-spacing:.18em}
+.aw-friend-code{z-index:1000;box-sizing:border-box;position:fixed;inset:0;margin:auto;width:min(440px,calc(100% - 24px));max-height:calc(100% - 28px);overflow:auto;padding:clamp(16px,4vw,28px);border:1px solid #abc6c8;border-radius:16px;color:#f4f5ef;background:#122f40;box-shadow:0 18px 65px #0015239e}
+.aw-friend-code::backdrop{background:#061b29aa}.aw-friend-code h2{margin:.35rem 0 .8rem;font:700 clamp(24px,6vw,38px)/1.05 Georgia,serif;color:#fff8df}.aw-friend-code small{letter-spacing:.12em;font-weight:750;color:#c1e2da}.aw-friend-code p{margin:.8rem 0;line-height:1.42}
+.aw-friend-ticket{display:block;padding:12px 14px;border-radius:6px;background:#fff5d5;color:#12383d;text-align:center;letter-spacing:.15em;font:700 clamp(28px,8vw,44px)/1.1 ui-monospace,monospace;user-select:all}
+.aw-friend-code button{border:1px solid #84a4ac;border-radius:8px;padding:6px 12px;min-height:44px;margin:3px 5px 0 0;background:#244955;color:white;font:inherit;cursor:pointer}
+.aw-friend-code button[data-code-action=allow]{background:#f7d978;color:#183529}.aw-friend-knock{border-top:1px solid #65868b;margin:8px 0;padding-top:8px}.aw-friend-knock span{display:block;overflow-wrap:anywhere}
+
+/* Direct Free Ride: this compact strip is DOM only, never a mesh or draw. */
+.friend-game-panel{position:absolute;z-index:5;left:var(--left,10px);top:calc(var(--top,8px) + 150px);max-width:min(270px,48vw);font-size:clamp(11px,1.5vw,14px);color:#f6fcfa;pointer-events:none}
+.friend-game-panel details,.friend-game-panel summary,.friend-game-choices button{pointer-events:auto}
+.friend-game-panel summary{cursor:pointer;list-style:inside;padding:8px 12px;width:max-content;min-height:38px;box-sizing:border-box;background:#10303eef;color:white;border:1px solid #8aa9b4;border-radius:9px;font-weight:750}
+.friend-game-panel details[open] summary{background:#e8f1d4;color:#19312f}
+.friend-game-drawer,.friend-game-line,.friend-sign-announce{padding:7px 10px;margin:3px 0;background:#102e3eeb;border-radius:7px;line-height:1.36;text-shadow:none}
+.friend-sign-announce{color:#ffe8a5;font-weight:750}
+.friend-game-panel [hidden]{display:none}
+.friend-game-choices{display:flex;flex-wrap:wrap;gap:4px;margin:4px 0}
+.friend-game-choices button{margin:0;padding:5px 8px;min-height:36px;border:1px solid #89a7b1;border-radius:7px;background:#244752;color:white;font:inherit;font-weight:650;cursor:pointer}
+.friend-game-choices button:hover,.friend-game-choices button:focus-visible{background:#385f63;outline:2px solid #e4eebe;outline-offset:0}
+.friend-game-lobby,.friend-game-summary{padding:9px 12px;margin:8px 0;border:1px solid #69838c;border-radius:8px}
+.friend-game-lobby p{margin:.2em 0 .4em}
+@media(max-width:760px),(max-height:520px){.friend-game-panel{left:max(6px,var(--left));top:calc(var(--top) + 112px)}.friend-game-drawer{max-height:38vh;overflow-y:auto}.friend-game-choices button,.friend-game-panel summary{min-height:40px}}
+/* The start sign names the piste; its card would sit under the friend panel. */
+.play:has(.friend-game-panel)>.run-card{display:none}
+.friend-round-picker label{display:flex;align-items:center;justify-content:space-between;gap:12px;margin:8px 0}
+.friend-round-picker select{flex:0 1 62%;min-width:0;min-height:44px;font:inherit}
+#opponents [data-sign]::before{content:attr(data-sign);display:block;color:#ffe8a5;font-weight:850;line-height:1.25}
+
+/* World-space boarding prompt is thumb reachable; standings use normal flow. */
+.friend-lift-panel{display:flex;flex-wrap:wrap;gap:.35rem;align-items:center;padding:.55rem .7rem;background:#122b38ed;color:white;border:1px solid #aac6ce;border-radius:.75rem;font-size:.88rem;pointer-events:auto}
+#view>.friend-lift-panel{position:absolute;left:50%;bottom:max(18%,env(safe-area-inset-bottom));transform:translateX(-50%);z-index:7;width:max-content;max-width:90%;justify-content:center}
+#view>.friend-lift-deck{bottom:max(5%,env(safe-area-inset-bottom));text-align:center}
+.friend-lift-panel button{min-height:42px;padding:.3rem .65rem;color:white;cursor:pointer}
+
+/* Replay is a separate, dismissible broadcast desk; the real result panel and
+   its focused controls stay mounted underneath it. */
+.watching-replay :is(#view,#pop,#meter,#toast){visibility:hidden!important}
+.aw-replay[open]{position:fixed;z-index:19;inset:0;display:block;margin:0;width:100%;height:100%;max-width:none;max-height:none;border:0;padding:0;background:transparent;color:#f4f8fa;overflow:hidden}
+.aw-replay::backdrop{background:transparent}
+.aw-replay .rp-bug,.aw-replay .rp-desk{position:absolute;background:#102332eb;color:white;box-shadow:0 4px 20px #07111a42}
+.aw-replay .rp-bug{top:max(14px,env(safe-area-inset-top));left:max(14px,env(safe-area-inset-left));padding:9px 14px;border-left:4px solid #dbfc45;border-radius:2px;line-height:1.2}
+.aw-replay .rp-bug span{display:block;font-size:10px;letter-spacing:.15em;font-weight:750;color:#e1fb64}
+.aw-replay .rp-bug b{display:block;margin-top:4px;font-size:15px}
+.aw-replay .rp-desk{bottom:max(12px,env(safe-area-inset-bottom));left:50%;transform:translateX(-50%);padding:10px 12px;border-radius:7px;width:min(94%,415px);box-sizing:border-box}
+.aw-replay .rp-desk strong,.aw-replay output{font-size:13px;line-height:1.3;display:inline-block}
+.aw-replay output{float:right;color:#dcf991;font-variant-numeric:tabular-nums}
+.aw-replay progress{display:block;height:4px;width:100%;margin:7px 0;accent-color:#d8fa53}
+.aw-replay nav{display:flex;gap:5px}
+.aw-replay nav button{min-height:44px;min-width:0;flex:1;border:1px solid #78909b;border-radius:4px;background:#243e4d;color:white;padding:5px;font-weight:700;font-size:13px;line-height:1.1;touch-action:manipulation}
+.aw-replay button:focus-visible,.rp-watch:focus-visible{outline:3px solid #dcfc45;outline-offset:2px}
+.rp-watch{min-height:44px}
+@media(max-height:380px){.aw-replay .rp-desk{padding:5px 9px}.aw-replay .rp-bug{top:5px}.aw-replay progress{margin:3px 0}}
+
+/* Tarnholt enamel-marker field trials. A quiet card clear of the ski controls. */
+.trail-card{position:absolute;z-index:5;top:70px;left:50%;transform:translateX(-50%);width:min(305px,calc(100% - 26px));box-sizing:border-box;padding:11px 51px 12px 15px;background:#113636f2;border:1px solid #9ab4a1;border-left:4px solid #e5b65e;border-radius:8px;color:#fbf6e7;box-shadow:0 3px 14px #071e2899;pointer-events:auto;text-align:left}
+.trail-card[hidden]{display:none}.trail-card small,.trail-card strong,.trail-card output,.trail-card b{display:block}.trail-card small{font:700 10px/1.35 system-ui;letter-spacing:.07em;color:#efd697;text-transform:uppercase}.trail-card strong{font:750 17px/1.15 system-ui}.trail-card p,.trail-card output{margin:4px 0;font:500 13px/1.32 system-ui}.trail-card b{font:700 12px/1.2 system-ui;color:#f1ca79}
+.trial-leave,.trial-invite,.trial-map-link{min-height:44px;min-width:44px;cursor:pointer}.trial-leave{position:absolute;right:3px;top:3px;border:0;border-radius:6px;background:transparent;color:#fff;font-size:27px}.trial-invite,.trial-map-link{border:1px solid #93aaa0;border-radius:6px;background:#e8ede4;color:#143b37;font:700 13px/1.2 system-ui;padding:4px 10px}.trial-invite{margin-top:6px}.trial-map-link{width:100%;margin:4px 0}.trial-medal{display:inline-block;width:12px;height:12px;border-radius:50%;border:1px solid #eadbc4;vertical-align:middle}.trial-medal.none{background:transparent}.trial-medal.bronze{background:#d38f64}.trial-medal.silver{background:#c7d4d3}.trial-medal.gold{background:#f2bc4a}
+.panel.trial-map-modal{width:min(770px,96vw);max-height:94dvh;overflow:auto}.trial-guide{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);align-items:start;gap:14px}.trial-chart{background:#d9e6e3;border-radius:8px;overflow:hidden}.trial-chart svg{width:100%;display:block}.trial-guide ol{list-style:none;padding:0;margin:0}.trial-guide li{display:flex;align-items:center;gap:8px;border-bottom:1px solid #75908d66;padding:4px 3px;line-height:1.2}.trial-guide strong,.trial-guide small{display:block}.trial-guide small{font-size:12px}.trial-ordinal{border-radius:4px;background:#eed9ad;color:#163733;text-align:center;font-weight:bold;min-width:26px;padding:4px 0}.trial-guide li .trial-medal{margin-left:auto;flex:0 0 auto}
+@media(max-width:550px){.trail-card{top:max(86px,16dvh);left:10px;transform:none;width:min(268px,calc(100% - 26px))}.trial-guide{grid-template-columns:1fr}.trial-chart{max-width:360px}.trial-guide li{min-height:36px}}
+@media(max-height:500px) and (min-width:551px){.trail-card{top:9px;max-width:260px}.panel.trial-map-modal{max-height:94dvh}.trial-guide ol{font-size:14px}}
+
+/* Tarnholt friends: stable hit targets away from the ski controls. */
+.open-friend-dock{position:absolute;z-index:6;left:max(8px,var(--left));top:calc(var(--top) + 112px);display:flex;align-items:flex-start;gap:5px;flex-wrap:wrap;max-width:min(310px,65vw);pointer-events:auto;font-size:14px}
+.open-friend-dock button,.open-friend-dock span:not(:empty){color:#fff;background:#0b2637ed;border:1px solid #7995a2;border-radius:9px;padding:8px 11px;font-weight:700;overflow-wrap:anywhere}
+.open-friend-dock button{min-height:44px;min-width:44px;text-align:left;cursor:pointer}.open-friend-dock button:focus-visible{outline:3px solid #e3fb56}
+.open-friend-dock[hidden],.open-friend-dock [hidden],.open-friend-dock span:empty{display:none}
+@media(max-height:500px){.open-friend-dock{top:calc(var(--top) + 66px);max-width:48vw}}
+
+@media(max-width:550px){
+ .open-friend-dock{top:auto;bottom:calc(max(8px,var(--bottom,8px)) + 134px);max-width:min(310px,84vw)}
+}
+
+/* Job 54 A3: the phone is a real touch surface, not a scaled-down desktop UI.
+   Keep its action row fixed; long content (not the whole game) scrolls. */
+@media(pointer:coarse){
+  #phone :is(button,.ph-own,input[type=range]){min-height:44px}
+  #phone :is(.ph-keys button,.ph-thread-head button){min-width:44px}
+  #phone .ph-vol input{height:44px}
+  #phone .ph-list button,.ph-nav,.ph-out,.ph-camkeys{flex-shrink:0}
+  .friend-game-panel summary,.friend-game-choices button,.friend-lift-panel button,
+  .friend-form input{min-height:44px}
+}
+#phone .ph-cover small,#phone .ph-cover span,#phone .ph-app,#phone .ph-device small,
+#phone .ph-readings dt,.pano .pano-mast small,.pano .pano-mast>span,
+.pano .pano-detail small,.pano .pano-departs button{font-size:max(11px,.76rem)}
+#phone [data-ride-nav] header small,#phone .ride-map-facts small,#phone .ride-map-key{
+  font-size:11px;line-height:1.3;letter-spacing:.035em
+}
+/* Map and directions use the open space between the two driving pads.
+   Portrait remains one column; no ski controls move or become modal. */
+@media (orientation:landscape) and (min-width:740px), (min-width:900px){
+  #phone.open:has([data-ride-nav]){--pw:clamp(280px,38vw,380px);left:50%;margin-left:calc(var(--pw)*-.5)}
+  #phone [data-ride-nav]{grid-template-columns:minmax(0,1.34fr) minmax(0,1fr);align-items:start}
+  #phone [data-ride-nav]>header,#phone [data-ride-nav]>small,#phone [data-ride-nav]>button{grid-column:1/-1}
+  #phone [data-ride-nav] .ride-chart{grid-area:2/1;align-self:center}
+  #phone [data-ride-nav] .ride-map-facts{grid-area:2/2;gap:7px}
+}
+/* The catalogue grows by mountain. Group a long directory in reading order
+   without moving individual routes or relying on a seven-piste assumption. */
+@media(min-width:960px) and (min-height:600px){
+  .piste-directory:has(.dir-rows button:nth-child(8)){width:min(850px,calc(100% - 40px))}
+  .piste-directory .dir-rows:has(button:nth-child(8)){display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:5px 8px;align-content:start}
+  .piste-directory .dir-rows:has(button:nth-child(8)) button{margin:0;min-height:48px}
+}
+.maps .course>span{min-width:0;white-space:normal;overflow-wrap:anywhere}
+.photo-tools{max-width:calc(100% - 24px)}
+.photo-tools label{display:flex;gap:5px;align-items:center;min-width:0}
+.photo-tools input{width:clamp(68px,22vw,150px);height:44px;min-width:0}
+.photo-tools :is(a,button){display:grid;place-items:center;min-width:44px;min-height:44px;padding:4px 7px;font:inherit}
+@media(pointer:coarse){
+  #phone .ph-own input[type=file]{min-height:44px}
+}
+@media (min-aspect-ratio:89/100) and (max-height:565px) and (min-width:740px){
+  body #phone{--pw:clamp(226px,31vw,268px)}
+  body #phone.open:has([data-ride-nav]){--pw:clamp(320px,43vw,380px)}
+}
+@media (orientation:landscape) and (min-width:740px), (min-width:900px){
+  #phone [data-ride-nav]:has(>.trial-map-link)>header{grid-area:1/1}
+  #phone [data-ride-nav]>.trial-map-link{grid-area:1/2;align-self:center;min-width:0}
+}
+@media(pointer:coarse){
+  .share .pair [data-share],.results [data-do="name-skip"],
+  .gate [data-do="lift-skip"],.gate [data-do="phone"],.lift-phone,
+  #view .lift-skip{min-height:44px;min-width:44px}
+}
+.pano-mast .pano-find{display:none}
+.map-folio-open .pano-mast .pano-find{display:inline-flex;min-height:44px;min-width:44px;padding:4px 10px;
+  color:#204648;border:1px solid #6c8680;border-radius:7px;background:#f7f5e8;font:700 13px/1.2 Manrope,system-ui}
+@media(pointer:coarse){
+  #pop .career button,#pop .tour summary,#pop .atlas summary,
+  #pop .lodge button,#pop .radio-strip button{min-height:44px;min-width:44px}
+  #pop .lodge .lodge-exit{width:44px;height:44px}
+}
+@media(pointer:coarse){
+  #pop .tweak input[type=range]{height:44px;max-width:100%}
+}
+/* A side-on phone has width to spare but cannot afford a filter stack above
+   twelve routes. Keep the filters beside, never on top of, the scroll area. */
+@media(min-width:740px) and (max-height:520px){
+  .piste-directory[open]{display:grid;grid-template-columns:minmax(180px,.72fr) minmax(0,1.8fr);
+    grid-template-rows:auto auto minmax(0,1fr) auto;column-gap:12px;width:min(96vw,860px)}
+  .piste-directory .dir-header,.piste-directory .dir-search,.piste-directory .dir-filters,.piste-directory .dir-count{grid-column:1}
+  .piste-directory .dir-filters{display:grid;align-content:start;gap:4px}
+  .piste-directory .dir-rows{grid-area:1 / 2 / 5 / 3;min-width:0}
+  .piste-directory .dir-rows:has(button:nth-child(8)){display:grid;grid-template-columns:repeat(2,minmax(0,1fr));
+    align-content:start;gap:5px}
+  .piste-directory .dir-rows button{margin:0}
+}
+
+/* Field camera: the clean view and PNG are the actual WebGL frame, not a screen grab of the controls. */
+.composing-photo :is(#view,#pop,#meter,#toast,#phone){visibility:hidden!important}
+dialog.ps-studio[open]{display:flex;align-items:flex-end;justify-content:center;position:fixed;inset:0;margin:0;border:0;padding:0;width:100%;height:100%;max-width:none;max-height:none;background:transparent;touch-action:none;color:#f7f6e9}
+.ps-studio::backdrop{background:transparent}
+.ps-studio .photo-tools{box-sizing:border-box;width:min(640px,calc(100% - 20px));max-width:none;max-height:min(64dvh,440px);overflow:auto;touch-action:pan-y;margin:0 0 max(8px,env(safe-area-inset-bottom));padding:12px 16px;border:1px solid #b1d6d85c;border-radius:16px;background:#0d242bef;color:#f7f6e9;font:500 13px/1.28 Manrope,system-ui}
+.ps-studio .photo-tools[hidden]{display:none}
+.ps-studio header,.ps-studio footer{display:flex;align-items:center;gap:8px}.ps-studio header>div,.ps-studio footer>span{flex:1}
+.ps-studio small,.ps-studio strong{display:block}.ps-studio small{font-size:9px;letter-spacing:.15em;color:#9bdad5}.ps-studio strong{font-size:18px}
+.ps-studio .ps-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:4px 12px}
+.ps-studio .photo-tools label{display:flex;align-items:stretch;flex-direction:column;gap:0;margin:4px 0}
+.ps-studio .photo-tools input,.ps-studio select{width:100%;min-width:0;height:44px;accent-color:#a8e1dc}
+.ps-studio select,.ps-studio .photo-tools :is(a,button){border:1px solid #7d9fa3;border-radius:8px;background:#29424b;color:white;text-decoration:none}
+.ps-studio .photo-tools a{background:#b7ebdf;color:#11352d}.ps-studio summary{min-height:44px;line-height:44px;cursor:pointer}.ps-studio footer span{font-size:11px;color:#cee0de}
+@media(max-width:640px){.ps-studio .ps-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.ps-studio .photo-tools{padding:8px 10px}.ps-studio .photo-tools footer{flex-wrap:wrap}}
+
+.ps-studio header{position:static;inset:auto;margin:0 0 5px;transform:none}
+.composing-photo #toast{transition:none!important;display:none!important;visibility:hidden!important}
+
+/* D4: local field journal. Isolated from the live HUD and native Photo Studio. */
+.aw-album{color-scheme:light;box-sizing:border-box;width:min(880px,94vw);max-width:none;max-height:min(88dvh,850px);padding:0;border:1px solid #bdd0c4;border-radius:18px;background:#f5f4e9;color:#17392e;box-shadow:0 18px 72px #031c25a8;overflow:hidden;font-size:15px}
+.aw-album[open]{display:flex;flex-direction:column}.aw-album::backdrop{background:#10202bd9}
+.aw-head{padding:18px 25px 15px;border-bottom:1px solid #c5cbbc;display:grid;grid-template-columns:minmax(0,1fr) auto;gap:3px 12px;align-items:center;background:#e4eadf}
+.aw-head small,.aw-controls>small,.aw-empty small,.aw-tile small{font:750 10px/1.4 Manrope,sans-serif;letter-spacing:.15em;text-transform:uppercase}
+.aw-head h2{font-size:clamp(27px,4vw,43px);grid-column:1;overflow-wrap:anywhere}.aw-head button{grid-column:2;grid-row:1/3}
+.aw-album button,.aw-album input,.aw-album select{min-height:44px;color:inherit;background:#fffdf1;border:1px solid #bdc5b9;border-radius:8px;padding:8px 13px}
+.aw-album button:focus-visible,.aw-album input:focus-visible,.aw-album select:focus-visible{outline:3px solid #056d98;outline-offset:1px}
+.aw-album button.aw-primary,.aw-album button[aria-pressed=true]{color:#fffdf1;background:#224d3b;border-color:#224d3b}.aw-album button.aw-danger{background:#873b30;color:white}
+.aw-body{padding:20px 25px;overflow:auto;min-height:0;overscroll-behavior:contain}.aw-filter,.aw-actions{display:flex;align-items:center;gap:8px;flex-wrap:wrap}.aw-count{margin-left:auto;font-size:13px}.aw-empty{padding:52px 16px;text-align:center}.aw-empty h3{font:italic 800 28px Display,sans-serif;margin:.4em 0}.aw-empty p{margin:auto;max-width:420px}
+.aw-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(155px,1fr));gap:12px;margin:16px 0}.aw-album button.aw-tile{padding:6px;display:flex;align-items:stretch;flex-direction:column;border-radius:4px;text-align:left;justify-content:start;background:#fffcf3}.aw-tile img{width:100%;height:126px;object-fit:cover;background:#dce2da}.aw-tile-note{padding:6px 5px;display:grid;gap:3px}.aw-tile-note span,.aw-fine,.aw-loc{color:#486052;font-size:13px}.aw-tile strong,.aw-loc{overflow-wrap:anywhere}.aw-fine{margin:18px 0 0}.aw-full{display:block;max-width:100%;max-height:45dvh;object-fit:contain;margin:12px auto 16px}.aw-notice{padding:0 25px 12px;font-size:13px;min-height:1em}.aw-notice:empty{display:none}
+.aw-editor{display:grid;grid-template-columns:minmax(0,1.8fr) minmax(190px,1fr);align-items:center;gap:18px}.aw-controls{display:grid;gap:8px}.aw-controls h3{font:italic 800 25px Display,sans-serif}.aw-controls label{display:grid;gap:3px}.aw-controls input,.aw-controls select{width:100%;user-select:text}.aw-paper{display:grid;place-items:center;min-width:0;padding:12px;background:#d8dfd3;border-radius:6px}.aw-print{display:block;max-width:100%;max-height:49dvh;width:auto;height:auto;box-shadow:1px 4px 12px #29392b40}
+@media(max-width:620px){.aw-album{width:96vw;max-height:94dvh}.aw-head{padding:12px 14px}.aw-body{padding:14px}.aw-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}.aw-editor{grid-template-columns:minmax(0,1fr);gap:10px}.aw-print{max-height:33dvh}.aw-notice{padding:0 14px 8px}.aw-empty{padding:30px 6px}.aw-tile img{height:90px}}
+
+/* Mountain challenge noticeboard: scoped native dialog and result receipt. */
+.mc-panel{margin:auto;padding:0;width:min(740px,calc(100vw - 26px));max-width:none;max-height:88vh;max-height:88dvh;border:1px solid #62959d;border-radius:16px;background:#102d39;color:#f5f8ef;box-shadow:0 20px 70px #071826aa;overflow:auto;overscroll-behavior:contain;color-scheme:dark}
+.mc-panel::backdrop{background:#041018bb}
+.mc-wrap{padding:clamp(15px,3.1vw,30px);text-align:left}
+.mc-head,.mc-card header,.mc-card footer,.mc-foot{display:flex;align-items:center;justify-content:space-between;gap:12px}
+.mc-head small,.mc-card header small{color:#a9ded7;font:700 11px/1.4 system-ui;letter-spacing:.14em}
+.mc-head h2{font:750 clamp(23px,4vw,34px)/1.15 system-ui;margin:4px 0 13px;color:#fff}
+.mc-x{align-self:flex-start;min-width:42px;min-height:42px;border-radius:50%;font:23px system-ui;color:#eef8ef;background:#264758;border:1px solid #5d7c84}
+.mc-panel label{display:block;font:650 13px system-ui;margin:6px 0;color:#d2e8e5}
+.mc-panel select{width:min(100%,430px);min-height:44px;padding:7px 12px;font:650 16px system-ui;margin:0;background:#183f4c;color:white;border:1px solid #76a4ab;border-radius:8px}
+.mc-panel :focus-visible{outline:3px solid #f6dc84;outline-offset:2px}
+.mc-locale,.mc-policy{margin:6px 0 14px;color:#c0d6d6;font:13px/1.45 system-ui}
+.mc-cards{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.mc-card{display:flex;flex-direction:column;padding:14px;background:#f4f2e6;color:#193944;border-radius:8px;border-top:4px solid #78b9ac}
+.mc-card:nth-child(2){border-color:#e2ac5b}.mc-card header{align-items:baseline}.mc-card header small{color:#326063}.mc-card header span{font:650 12px system-ui}
+.mc-card h3{font:750 21px/1.18 system-ui;margin:11px 0 4px;color:#163947}
+.mc-card p,.mc-card dl,.mc-card footer{font:14px/1.4 system-ui;line-height:1.4}
+.mc-card p{margin:0 0 8px}.mc-card dl{margin:0 0 12px}.mc-card dl div{display:grid;grid-template-columns:53px 1fr;gap:7px;border-bottom:1px solid #c8d4cc;padding:3px 0}.mc-card dt{font-weight:700}.mc-card dd{margin:0}
+.mc-card footer{border-top:1px solid #9aafa7;margin-top:auto;padding-top:7px;flex-wrap:wrap;gap:3px 8px}.mc-card footer small{font-size:11px;color:#475f61}
+.mc-foot{margin-top:14px;align-items:center}.mc-foot button{min-height:44px;white-space:normal;flex-shrink:0}.mc-foot .mc-policy{margin:0;max-width:320px}
+.mc-receipt{margin-top:6px;padding:7px 10px;border-left:3px solid #77b9ad;display:grid;gap:2px;text-align:left}.mc-receipt b{font-size:14px}.mc-receipt span{font-size:12px}
+.mc-receipt button{justify-self:start;padding:1px 0;min-height:34px}
+@media(max-width:630px){.mc-cards{grid-template-columns:1fr}.mc-card{padding:10px 12px}.mc-card h3{font-size:18px;margin:6px 0 3px}.mc-foot{flex-direction:column;align-items:stretch}.mc-panel{max-height:92dvh}.mc-foot .mc-policy{max-width:none}}
+/* The legacy game's global header is pinned over the mountain scene. These
+   are ordinary headings inside a scrolling dialog, not game HUD elements. */
+.mc-panel header{position:static;inset:auto;z-index:auto!important;margin:0;padding:0;width:auto;max-width:100%}
+/* D6: shape-and-text map key. Native details works with touch, keyboard and no hover. */
+.d6-map-key{font:500 13px/1.2 system-ui,sans-serif;color:#123447;background:#fff9ea;border:1px solid #45616b;border-radius:8px;min-width:0;max-width:100%;text-align:left;box-sizing:border-box}
+.d6-map-key>summary{cursor:pointer;font-weight:750;min-height:40px;padding:8px 12px;box-sizing:border-box;align-content:center}
+.d6-map-key>summary:focus-visible{outline:3px solid #1567bd;outline-offset:-3px;border-radius:8px}
+.d6-map-key ul{margin:0;padding:0 8px 4px;list-style:none}
+.d6-map-key li{display:flex;align-items:center;gap:6px;padding:3px 0;border-top:1px solid #c3cecb;line-height:1.15}
+.d6-map-key svg{display:block;width:55px;height:24px;flex:none}
+.d6-map-key b,.d6-map-key small{font:inherit;color:inherit;letter-spacing:normal;text-transform:none}
+.d6-map-key b{font-weight:750}.d6-map-key small{display:block}
+.pano-sheet>.d6-map-key{position:absolute;bottom:5px;left:5px;z-index:3;max-width:calc(100% - 10px);max-height:calc(100% - 10px);overflow:auto}
+[data-ride-nav]>.d6-map-key{grid-column:1/-1}
+html[data-map-clarity="symbols"] .grade-0{clip-path:polygon(50% 0,100% 95%,0 95%);border-radius:0}
+html[data-map-clarity="symbols"] .grade-3{clip-path:polygon(25% 0,75% 0,100% 50%,75% 100%,25% 100%,0 50%);transform:none;border-style:solid;border-radius:0}
+
+/* D6: standard sizing is unchanged. Large text reflows inside a scrollable panel, not by zooming the ski world. */
+.d6-entry{display:flex;align-items:center;flex-wrap:wrap;gap:.5em 1em;margin-bottom:1em;padding:4px}
+.d6-entry button{min-height:44px;padding:.55em .9em}
+.d6-entry p,.d6-intro,.d6-row small,.d6-access fieldset>small{color:#d9e8f3;font-size:.94em;line-height:1.4}
+.d6-access.modal{max-width:min(100%,52rem);width:52rem;min-height:0}
+.d6-access .m-head,.d6-access>.done{flex:none}
+.d6-access .d6-scroll{min-height:0;overflow-y:auto;overflow-x:hidden;padding:3px 6px 8px;scroll-padding:8px}
+.d6-groups{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.8em .9em;margin-top:.85em}
+.d6-access fieldset{min-width:0;margin:0;padding:.6em .9em .9em;border:1px solid #7791a3;border-radius:12px}
+.d6-access legend{font-weight:800;color:#e1ff80;padding:0 .3em}
+.d6-row{min-width:0;display:grid;grid-template-columns:minmax(0,1fr);gap:.28em;margin-bottom:.8em}
+.d6-row:last-child{margin-bottom:0}
+.d6-row label{font-weight:800}
+.d6-row select{width:100%;min-width:0;min-height:44px;font:inherit;color:#fbfdff;background:#122d40;border:1px solid #91a7b7;border-radius:8px;padding:.36em .5em;cursor:pointer}
+.d6-row select:disabled{opacity:.68;cursor:default}
+.d6-center{min-height:44px;padding:.5em .7em;margin-bottom:.3em}.d6-status,.d6-access fieldset>small{display:block}.d6-status{color:#e3fb9c;margin-top:.3em}
+html[data-text-size=large]{--d6-ratio:1.18;--d6-caption:16px}
+html[data-text-size=largest]{--d6-ratio:1.36;--d6-caption:18px}
+html:is([data-text-size=large],[data-text-size=largest]) body{font-size:calc(var(--ui) * var(--d6-ratio))}
+html:is([data-text-size=large],[data-text-size=largest]) :is(.prefs p,.guide p,.help-row small,.hud-route,.live,#toast,.d6-map-key,.pano-detail p,.d6-row small,.d6-access fieldset>small){font-size:max(.92em,var(--d6-caption));line-height:1.28}
+html:is([data-text-size=large],[data-text-size=largest]) :is(.modal,.d6-row,.toggle span,.d6-map-key){overflow-wrap:anywhere}
+html:is([data-text-size=large],[data-text-size=largest]) .prefs :is(.pair,.options),html:is([data-text-size=large],[data-text-size=largest]) .set-foot{flex-wrap:wrap}
+@media(max-width:650px),(max-height:560px){.d6-groups{grid-template-columns:minmax(0,1fr)}.d6-access.modal{gap:.5em}.d6-access .m-head h2{font-size:1.5em}.d6-access>.done{min-height:40px;height:auto;padding:.45em}}
+
+/* Headset practice settings are a screen menu; nothing is applied to the normal helmet camera. */
+.d7-vr .kicker{margin:.15em 0 .25em;font-size:.78em;letter-spacing:.11em;color:#c5eea3}
+.d7-vr .d7-support{margin:0;line-height:1.4;color:#e1edf4;font-size:.96em}
+.d7-vr .d7-profile{display:flex;align-items:baseline;flex-wrap:wrap;gap:.3em .9em;background:#163346;border-left:3px solid #d1f28a;border-radius:4px;padding:.55em .85em;margin-top:.8em}
+.d7-profile span{font-size:.73em;letter-spacing:.1em;color:#bcd6e6}.d7-profile strong{font-size:.95em}
+.d7-help{margin:.75em 0}.d7-help summary{cursor:pointer;min-height:44px;line-height:1.3;padding:.7em 0;font-weight:700}
+.d7-help p{color:#d9e8f3;font-size:.95em;line-height:1.4;margin:.4em 0}.d7-reset{min-height:44px;padding:.45em .8em}.d7-status:not(:empty){color:#ddf49e;font-size:.92em;margin:.6em 0}
+
+/* D8: a portable split ticket, usable without an account or a live room. */
+.fg-cabin{color:#eaf6ff;background:#102331;border:1px solid #456272;border-radius:18px;padding:clamp(18px,4vw,30px);width:min(520px,calc(100% - 24px));max-height:90vh;max-height:90dvh;overflow:auto;box-sizing:border-box;overscroll-behavior:contain;text-align:left;box-shadow:0 18px 70px #0009}
+.fg-cabin::backdrop{background:#04111cbd}
+.fg-cabin .fg-head{display:flex;align-items:center;justify-content:space-between;gap:12px}
+.fg-cabin h2,.fg-cabin h3{margin:2px 0 6px;line-height:1.15}.fg-cabin small{font-weight:750;font-size:11px;letter-spacing:.11em;color:#86dccc}
+.fg-cabin p{line-height:1.4;margin:7px 0 12px;color:#cfdfeb;font-size:14px}
+.fg-cabin section{padding:15px 0 9px;margin-top:9px;border-top:1px solid #3a5566}
+.fg-cabin button,.fg-cabin select,.fg-file{background:#24475c;color:#f4faff;border:1px solid #6995ac;border-radius:9px;padding:8px 11px;font:inherit;min-height:44px;max-width:100%}
+.fg-cabin button{cursor:pointer}.fg-cabin button:disabled{opacity:.5;cursor:default}.fg-cabin button:focus-visible,.fg-cabin select:focus-visible,.fg-file:focus-within{outline:3px solid #a9f2d7;outline-offset:2px}
+.fg-cabin select{display:block;margin-top:4px;width:100%;text-overflow:ellipsis}.fg-cabin .fg-file{display:inline-flex;align-items:center;position:relative;cursor:pointer;box-sizing:border-box}.fg-file input{position:absolute;inset:0;opacity:0;width:100%;height:100%;cursor:pointer}
+.fg-cabin [hidden]{display:none!important}.fg-cabin [data-fg=card]{margin-top:12px;border-left:3px solid #88d8c1;padding:5px 0 4px 12px}.fg-cabin [data-fg=race]{background:#b0edca;color:#0a2c25}.fg-cabin [data-fg=status]{margin:7px 0 0;font-weight:650;color:#a8ead6}.fg-cabin [data-fg=close]{font-size:23px;width:44px;flex-shrink:0}
+[data-friend-pace]{align-self:flex-start;font-size:clamp(.65rem,2vw,.82rem);line-height:1.4;letter-spacing:.025em;padding:.2em .55em;border-radius:.4em;background:#0c333e;color:#b8f5e6}.fg-total{font-size:clamp(1.55rem,5vw,2.4rem);line-height:1.15;margin:1rem 0 .25rem}
+
+/* A new skier chooses before the renderer builds a piste. The ridge is the
+   same Vento art as on the hill; the solid card remains legible without it. */
+#loading.choosing > :not(.trailhead){display:none}
+.trailhead{height:100%;width:100%;position:relative;isolation:isolate;overflow:auto;display:grid;align-items:safe center;justify-items:center;padding:max(14px,env(safe-area-inset-top)) max(16px,env(safe-area-inset-right)) max(14px,env(safe-area-inset-bottom)) max(16px,env(safe-area-inset-left));background:linear-gradient(165deg,#3e7896,#b9d2d7 57%,#32526a 58%,#183245)}
+.trailhead-ridge{position:absolute;inset:0;z-index:-1;width:100%;height:100%;object-fit:cover;object-position:center;pointer-events:none}
+.trailhead-card{width:min(100%,27rem);display:grid;gap:.7rem;padding:clamp(18px,4vmin,36px);background:#0a2135f5;border:1px solid #8cacc1;border-radius:18px;box-shadow:0 12px 45px #0a20373d;text-align:left}
+#loading .trailhead-card .brand{font-size:1.25rem;margin-bottom:.55em}
+#loading .trailhead-card p{max-width:none;text-align:left;padding:0}
+#loading .trailhead-card .kicker{color:var(--accent)}
+.trailhead-card h1{font-size:clamp(34px,6.7vmin,58px);line-height:.98}
+.trailhead-card .primary,.trailhead-card .glass,.trailhead-card .text-btn{min-height:48px;white-space:normal;justify-content:center}
+.trailhead-card .primary{margin-top:.35rem}
+.first-snow .timing{min-width:0}
+.first-snow #first-steer{font-size:.94em;line-height:1.3;color:var(--accent);font-weight:800;max-width:19ch;margin:.25em 0 0}
+.first-snow #clock,.first-snow #delta,.first-snow .run-card,.first-snow .track-progress{display:none}
+.first-conversation{margin-top:.4em;flex-shrink:0}
+.first-conversation summary{min-height:44px;cursor:pointer;align-content:center}
+.first-conversation[open]{max-height:26vh;overflow:auto}
+@media(max-height:470px){.trailhead-card{gap:.25rem;max-width:34rem;padding:12px 20px}.trailhead-card h1{font-size:30px}#loading .trailhead-card .brand{margin:0}.trailhead-card .primary{margin-top:0}}
+
+/* An empty FPS label is not a control. */
+#meter:empty{display:none}

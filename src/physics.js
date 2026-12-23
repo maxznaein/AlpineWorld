@@ -3,6 +3,7 @@ import * as tricks from './tricks.js'
 import {hitSolids} from './solids.js'
 import * as crash from './crash.js'
 import * as park from './park.js'
+import {bound as sideBound} from './offpiste.js'
 const {abs,atan,atan2,sin,cos,max,min,tan,hypot,floor}=Math
 export const step = 1/120
 export const penalty=2
@@ -57,16 +58,30 @@ export function tumble(r,side,emit,how={}){
 // `o` carries the player's settings (save.js prefs): o.gentle keeps bank and
 // ice falls away (absent, the assist does as it always did). o.classic is the
 // 2.8 unassisted steering, which the medal pilot still rides so par stays put.
+// A short Suncrest Free Ride pilot. Fractions of piste width keep the
+// treatment consistent on bends, with soft changes at each boundary.
+export const suncrestSnow=Object.freeze({from:245,to:365})
+export function snowFeel(c,x,d,r={}){
+  if(c.mode!=='free'||c.line<2||c.m?.id!=='vento'||c.route!==0||c.park||r.form!=null||d<=suncrestSnow.from||d>=suncrestSnow.to)return null
+  const intensity=smooth(245,257,d)*(1-smooth(351,365,d))
+  const side=(x-c.center(d))/max(1,c.half(d))
+  const soft=smooth(.63,.98,abs(side)),ice=smooth(273,289,d)*(1-smooth(323,338,d))*smooth(.18,.38,-side)*(1-soft)
+  return {ice:ice*intensity,soft:soft*intensity,groomed:(1-soft-ice)*intensity}
+}
 export function tick(r,c,u,dt,assist=true,emit=()=>{},o=null){
   if(r.ended)return
   const gentle=o?.gentle??assist,manual=!assist&&!o?.classic
-  const board=r.board
+  const board=r.board,freeTricks=tricks.freeTricks(c)
   r.time+=dt
+  // The open mountain answers for the piste the rider is on now.
+  c.follow?.(r)
+  // By hand in free ride the powder beside the run can be skied (offpiste.js), once what stands in it is solid.
+  r.wide=(manual||!!c.open)&&c.mode==='free'&&!!c.solids
   // On a rail, a box, a jib or the wall, or in the halfpipe (park.js).
   if((r.grind||r.pipe)&&park.ride(r,c,u,dt,emit,o,tumble))return settle(r,c,r.x,r.d,emit)
   // Evaluate the fall line and ski pressure at two contact points.
   const x=r.x,d=r.d, c0=c.center(d), w=c.half(d), offset=x-c0
-  const off=abs(offset)-w
+  const off=c.border?c.border(x,d):abs(offset)-w
   const speed=r.speed, speedK=smooth(1,16,speed)
   const traveling = r.contact
   const field=c.moguls?.zone(d)||0
@@ -98,6 +113,11 @@ export function tick(r,c,u,dt,assist=true,emit=()=>{},o=null){
   const poling=manual&&!!u.tuck&&!brake&&!down&&traveling&&speed<5
   const tuck=!!u.tuck&&!brake&&!down&&low>0&&!poling
   const snow=traveling&&c.surface?c.surface(x,d,r.snow??={}):null
+  const feel=traveling&&!down?snowFeel(c,x,d,r):null
+  if(feel||r.snowFeel)r.snowFeel=feel
+  const edgeDrag=feel?.soft||0
+  if(edgeDrag>.48&&speed>5&&!r.edgePuff){r.edgePuff=true;emit('snow-puff',edgeDrag)}
+  else if(r.edgePuff&&edgeDrag<.23)r.edgePuff=false
   // Earlier passes changed this spot. A packed line carries the rider
   // higher and holds better, until a thin snowpack is polished to ice.
   // A pile pushed up by somebody's skid is soft and catches the skis.
@@ -119,12 +139,14 @@ export function tick(r,c,u,dt,assist=true,emit=()=>{},o=null){
   // board has more area than two skis and planes sooner.
   const loose=min(.5,c.m.snow*.0055)
   const plane=smooth(3,17,speed)*(board?.8:.62)
-  r.sink=damp(r.sink,snow?snow.soft*loose*(1-plane):0,6,dt)
+  // Off the piste nobody has packed it: the further out, the deeper and slower.
+  const deep=r.wide?smooth(2.4,11,off):0
+  r.sink=damp(r.sink,snow?snow.soft*loose*(1-plane)+.13*deep:0,6,dt)
   const bogged=clamp(r.sink/.25)
   r.crust=damp(r.crust,snow?snow.crust:0,12,dt)
   // At speed a rider pivots across the fall line to shed velocity. A
   // slower skier can brake with a wedge and the board uses its uphill edge.
-  if(brake&&r.brake<.05)r.skidSide=board?(r.switch?-1:1):(Math.sign(r.turn)||Math.sign(r.edge)||1)
+  if(brake&&r.brake<.05)r.skidSide=Math.sign(r.turn)||Math.sign(r.edge)||(board?(r.switch?-1:1):1)
   r.brake=damp(r.brake,brake?1:0,8,dt)
   const check=board?1.10:.91*smooth(5,15,speed)
   // When the edges let go the tails step out, so the skis point further
@@ -163,7 +185,7 @@ export function tick(r,c,u,dt,assist=true,emit=()=>{},o=null){
     const swing=-sin(r.yaw-atan2(cross,max(.04,fall)))*min(1,hypot(fall,cross)*2.5)*smooth(1,8,speed)*(1-abs(steer))*.03
     target=clamp(r.yaw+steer*turnLimit*pressure*.45+swing,-1.5,1.5)
   }else{
-    const wall=smooth(w*.67,w+3.15,abs(offset))
+    const wall=c.open?0:smooth(w*.67,w+3.15,abs(offset))
     target=clamp(aim*(1-abs(steer)*.85)+steer*turnLimit*pressure,-1.08,1.08)
     target=mix(target,-side*.75,wall*wall)
   }
@@ -174,7 +196,8 @@ export function tick(r,c,u,dt,assist=true,emit=()=>{},o=null){
   // An edge holds only so much. Groomed snow carries well over two g for a
   // strong skier, a little less for one board edge, and ice far less.
   // Past that the turn opens out whatever the rider asks for.
-  const hold=9.81*(board?2.1:2.3)*(snow?snow.grip:1)*(1-.28*r.off)*(1-.2*weak)*grip
+  const pilotGrip=feel?1+.14*feel.groomed-.38*feel.ice-.12*feel.soft:1
+  const hold=(9.81*(board?2.1:2.3)*(snow?snow.grip:1)*(1-.28*r.off)*(1-.2*weak)*grip)*pilotGrip
   let demand=speed*abs(twist)/dt
   if(traveling&&demand>hold*1.22){twist*=hold*1.22/demand;demand=hold*1.22}
   r.yaw+=twist
@@ -225,7 +248,10 @@ export function tick(r,c,u,dt,assist=true,emit=()=>{},o=null){
   r.takeoff=damp(r.takeoff,0,9,dt)
   // Turned across a rail (park.js), the body comes back round off it.
   if(r.slide)r.slide=damp(r.slide,0,10,dt)
-  if(u.jump&&traveling&&!down&&speed>1.4&&r.time-r.lastTakeoff>.58&&r.launch===0)r.launch=.088
+  if(u.jump&&traveling&&!down&&(speed>1.4||freeTricks)&&r.time-r.lastTakeoff>.58&&r.launch===0){
+    r.launch=.088
+    if(freeTricks)r.trickPop=!!(u.tuck||u.brake)
+  }
   const released=r.launch>0&&r.launch<=dt
   r.launch=max(0,r.launch-dt)
   let accel=0
@@ -241,11 +267,13 @@ export function tick(r,c,u,dt,assist=true,emit=()=>{},o=null){
     // A carved turn costs little. A skidded one ploughs snow sideways,
     // though on ice there is not much to plough.
     const turning=demand*(.03+.07*r.slip*(1-.45*ice))
-    const friction=((board?.34:.29)+c.m.snow*.0021)*(snow?snow.glide:1)+r.off*(1.2+.08*speed)+turning+(down?3.1:0)
+    // Powder drags with speed more than at a standstill, so a gentle slope still carries the rider.
+    const powder=r.wide?r.off:0
+    const friction=((board?.34:.29)+c.m.snow*.0021)*(snow?snow.glide:1)+r.off*(r.wide?.04+.04*speed:1.2+.08*speed)+turning+(down?3.1:0)
     const gravity=9.81*along/hypot(1,along)
     // Loose snow piles up ahead of a skidding edge. On packed snow the
     // same steering angle costs less speed, especially on a clean carve.
-    const resistance=(c.m.snow/75)*(.12+.88*r.off)*speed*(.029+.083*abs(r.skid)+.035*r.carve)+r.sink*6*(.3+.06*speed)
+    const resistance=(c.m.snow/75)*(.12+.88*r.off)*speed*(.029+.083*abs(r.skid)+.035*r.carve)+r.sink*6*(.3-.24*powder+(.06+.03*powder)*speed)
     if(c.pack&&snow){
       // Leave this pass in the snow for the next one.
       const firm=1-.7*ice
@@ -259,6 +287,7 @@ export function tick(r,c,u,dt,assist=true,emit=()=>{},o=null){
       if(trod&&trod.pile>.5&&speed>9)r.wobble=max(r.wobble,.3*trod.pile*speedK)
     }
     accel=gravity-drag-friction-resistance-r.brake*(6.6+.18*speed)
+    if(feel)accel-=edgeDrag*(.55+.055*speed)
     // Climbing out of a turn costs speed, and stopped across the hill the
     // edges hold the rider where they are.
     if(manual){
@@ -282,13 +311,19 @@ export function tick(r,c,u,dt,assist=true,emit=()=>{},o=null){
   r.length+=r.speed*dt
   if(r.pipeAir)park.hold(r,c)
   // A catch of the uphill edge scrubs speed in the deep snow.
-  const edge=r.x-c.center(r.d), bound=c.half(r.d)+3.45
+  const edge=r.x-c.center(r.d), bound=sideBound(c,r,r.x,r.d)
   if(abs(edge)>bound){
     r.x=c.center(r.d)+Math.sign(edge)*bound
     // Steering by hand, only a rider still heading into the bank bounces off
     // it, back along the piste. One sliding along it or creeping is held there.
     const into=!manual||r.speed*sin(r.yaw-c.direction(r.d))*Math.sign(edge)>1.2
-    if(r.collision<=0&&into){
+    if(manual&&into&&!(r.speed>17&&!gentle)){
+      // Steering by hand, the deep snow drags and turns the skis along the edge; nothing throws the rider back.
+      r.yaw=damp(r.yaw,c.direction(r.d)-Math.sign(edge)*.05,5,dt)
+      r.speed*=Math.exp(-1.2*dt)
+      if(r.collision<=0)emit('bank')
+      r.collision=1.2
+    }else if(r.collision<=0&&into){
       if(r.speed>17&&!gentle)tumble(r,Math.sign(edge),emit)
       else r.wobble=1
       r.speed*=.55
@@ -349,11 +384,16 @@ export function tick(r,c,u,dt,assist=true,emit=()=>{},o=null){
   // The big kicker's lip always throws a rider who is on it, even where
   // the run around it is steeper than the lip.
   const k=c.kicker,lip=k&&d<k.d&&r.d>=k.d&&r.speed>6&&k.on(abs(r.x-c.center(r.d)),c.half(r.d))
+  let tookOff=false
   if(traveling && (released||lip||(r.speed>10+field*8&&r.vy-slopeSpeed>dt*(10.25+field*13)&&r.vy>-.7 && r.time-r.lastTakeoff>1))){
     r.spin=0;r.spinVelocity=0;r.lastTakeoff=r.time;r.takeoff=1
     r.grabTime=0
     r.contact=false
-    r.vy+=released||r.launch>0?3.72:.26
+    const hopping=released||r.launch>0
+    const boosted=freeTricks&&hopping&&(r.trickPop||u.tuck||u.brake)
+    r.vy+=hopping?(boosted?tricks.trickPop:3.72):.26
+    if(freeTricks){r.trickAir=!!boosted;r.trickPop=false;r.hopped=hopping}
+    tookOff=true
     r.launch=0
     tricks.takeoff(r)
     emit('air')
@@ -368,6 +408,7 @@ export function tick(r,c,u,dt,assist=true,emit=()=>{},o=null){
     // Without Trick assist (o.trickassist false) the rider turns the spin
     // and the flip themselves; with it, or for a scripted rider, they finish.
     if(tricks.freestyle(c))tricks.air(r,u,dt,tap,c,!(o?.trickassist??true),c.layout?park.height(r,c):r.jump)
+    else if(freeTricks)tricks.freeAir(r,u,dt,tap&&!tookOff,r.trickAir&&tookOff,!(o?.trickassist??true))
     else r.peak=max(r.peak||0,r.jump)
     r.maxAir=max(r.maxAir,r.air)
     // Hold the tuck in the air to reach down for the board or a ski. The
@@ -405,7 +446,8 @@ export function tick(r,c,u,dt,assist=true,emit=()=>{},o=null){
     }
   }
   if(r.contact){
-    r.y=ground;r.vy=slopeSpeed
+    // No lip lifts by more than half the speed. Without the limit the half-pipe's walls, met side on, throw 400 m high.
+    r.y=ground;r.vy=min(slopeSpeed,.55*r.speed)
     r.spin=damp(r.spin,0,14,dt)
   }
   r.ground=ground
@@ -424,7 +466,7 @@ function settle(r,c,x,d,emit){
     r.bestStreak=max(r.bestStreak,r.streak)
     emit(ok?'pass':'miss',gate)
   }
-  if((!r.trace.length || r.time>=r.trace.length*.1) && r.trace.length<3600){
+  if((!r.trace.length || r.time>=r.trace.length*.1) && r.trace.length<9000){
     r.trace.push([r.x,r.d,r.y,r.yaw,r.edge].map(k=>Math.round(k*100)))
   }
   if(r.d>=c.length){

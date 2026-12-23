@@ -335,6 +335,13 @@ export function mount(r,c,u,emit,tumble,dt=1/120){
   const P=c.layout
   if(!P||r.grind||r.pipe||r.crash||r.down>0||r.ended)return false
   if(r.contact&&inPipe(c,r.x,r.d))return enter(r,c,u,dt)
+  // Where the pipe begins and ends its walls stand already, or still: whoever is between them slides back to the floor.
+  // Climbed as snow, those walls threw a rider hundreds of metres up.
+  const p=P.pipe
+  if(p&&r.contact&&r.d>p.d0&&r.d<p.d1&&abs(r.x-c.center(r.d))<p.edge&&r.y<p.base(r.d)-.05){
+    const v=r.x-c.center(r.d),s=Math.sign(v),out=abs(v)-p.F-.4*p.R,along=c.direction(r.d)
+    if(out>0){r.x-=s*min(out,6*dt);if((r.yaw-along)*s>0)r.yaw=along}
+  }
   if(r.d<P.from||r.d>P.linesEnd+10)return false
   const o=tmp
   for(const it of P.near(r.d)){
@@ -432,7 +439,9 @@ function enter(r,c,u,dt){
   const p=c.layout.pipe,dir=c.direction(r.d),x=r.x-c.center(r.d)
   const s=arcOf(p,x),w=across(p,s,where)
   const hx=r.speed*sin(r.yaw-dir),va=r.speed*cos(r.yaw-dir)
-  r.pipe={s,vs:clamp(hx/max(.3,cos(w.th)),-25,25),va:max(1,va)}
+  // No faster across than the rider came: over the upright lip the division alone gave three times the speed.
+  const top=min(25,r.speed)
+  r.pipe={s,vs:clamp(hx/max(.3,cos(w.th)),-top,top),va:max(1,va)}
   place(r,c,u,dt)
   return true
 }

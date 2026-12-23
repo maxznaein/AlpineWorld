@@ -12,11 +12,13 @@
 // r.crash while down:
 //   kind    skis: forward back side tumble; board: toe heel tumble
 //   phase   fall roll slide rest strap up walk clickin turn
-//   gear    loose skis [{side,x,d,y,yaw,pitch,bank,v,spin,on}] (none on a board)
+//   gear    loose skis [{side,x,d,y,yaw,pitch,bank,on,at}] (none on a board): where each is
+//           drawn, and `at` {x,d,yaw,dir,v,spin} where it is for the rules (trail())
 //   strap   board: the back binding has to be done up again
 // o.quickup (the Quick recovery setting) or r.quickup (set for lessons)
 // stands the rider up and brings the gear back without input.
 import {contact,body as person} from './solids.js'
+import {bound} from './offpiste.js'
 const {abs,sin,cos,atan,atan2,hypot,max,min,PI,floor,ceil}=Math
 const TAU=2*PI
 const clamp=(v,a=0,b=1)=>v<a?a:v>b?b:v
@@ -85,8 +87,9 @@ export function begin(r,side=1,how={}){
   for(let i=0;i<n;i++){
     const k=i?-first:first,h=hash(seed*91+i,k)
     const yaw=r.yaw+(h-.5)*.9
-    s.gear.push({side:k,x:r.x+cos(r.yaw)*k*.2,d:r.d-sin(r.yaw)*k*.2,y:r.y,yaw:r.yaw+(h-.5)*1.6,pitch:0,bank:0,
-      dir:yaw,v:speed*(i?.55+.35*h:.15+.3*h),spin:(h-.5)*9,on:false})
+    const x=r.x+cos(r.yaw)*k*.2,d=r.d-sin(r.yaw)*k*.2
+    s.gear.push({side:k,x,d,y:r.y,yaw:r.yaw,pitch:0,bank:0,on:false,
+      at:{x,d,yaw:r.yaw+(h-.5)*1.6,dir:yaw,v:speed*(i?.55+.35*h:.15+.3*h),spin:(h-.5)*9}})
   }
   return s
 }
@@ -98,6 +101,8 @@ const loose=s=>s.gear.filter(g=>!g.on)
 // Skis go head over heels (about x) onto the back; a board rolls over its
 // toe edge (about z) and comes up sat on the heel side.
 const restRoll=board=>board?TAU-.35:PI*1.5
+// Out of the roll into it at about the pace of the roll, never a whip.
+const unroll=(s,dt)=>{if(s.kind==='tumble')s.roll+=min((s.rest-s.roll)*7,6)*dt}
 function lie(g,c){
   const L=.9,sx=sin(g.yaw),cx=cos(g.yaw)
   g.y=c.heightAt(g.x,g.d)
@@ -111,7 +116,7 @@ function keep(g,r,c,from=r){
   const dx=g.x-r.x,dd=g.d-r.d,far=hypot(dx,dd)
   if(far>values.reach){g.x=r.x+dx*values.reach/far;g.d=r.d+dd*values.reach/far}
   g.d=clamp(g.d,1,c.length-4)
-  const mid=c.center(g.d),w=c.half(g.d)+2.4
+  const mid=c.center(g.d),w=bound(c,r,g.x,g.d)-1.05
   g.x=clamp(g.x,mid-w,mid+w)
   // Never in a trunk, where nobody could reach it.
   for(const t of c.trees||[]){
@@ -144,14 +149,35 @@ function clear(g,c,from){
   }
   g.x=from.x+dx*u;g.d=from.d+dd*u
 }
+// Where a loose ski is drawn. The rules above put it within reach of the
+// rider in one step, metres away; the eye sees it slide there, never further
+// off than that. Fetched, or brought back by Quick recovery, it slides under the boot.
+function trail(g,r,c,s,dt,quick){
+  const a=g.at,held=s.gear[s.target]===g&&s.phase==='clickin',back=quick&&s.phase==='up'
+  if(held||back){
+    // The time left until it is on; all of it is covered by then.
+    const left=held?values.click*.5-s.t:values.up-s.t,k=clamp(dt/max(dt,left))
+    if(back&&left>.8)return
+    const f=g.side*(r.switch?-1:1)*.19
+    g.x=mix(g.x,r.x+cos(s.yaw)*f,k);g.d=mix(g.d,r.d-sin(s.yaw)*f,k);g.yaw+=wrap(s.yaw-g.yaw)*k
+  }else{
+    // While the rider slides it follows them; once they lie still it runs to its spot.
+    const k=1-Math.exp(-8*dt),far=moving(s)?max(1,hypot(a.x-r.x,a.d-r.d)/values.reach):1
+    const from=moving(s)?g.from??={x:r.x,d:r.d}:r
+    g.x+=r.x-from.x;g.d+=r.d-from.d
+    if(from!==r)from.x=r.x,from.d=r.d
+    g.x+=(r.x+(a.x-r.x)/far-g.x)*k;g.d+=(r.d+(a.d-r.d)/far-g.d)*k;g.yaw+=wrap(a.yaw-g.yaw)*k
+  }
+  lie(g,c)
+}
 // Every loose ski within reach; the second one from where the first is,
 // and that is the one the walk goes to first.
 function settle(s,r,c){
   const off=loose(s)
-  for(const g of off)keep(g,r,c),lie(g,c)
+  for(const g of off)keep(g.at,r,c)
   if(off.length<2)return
-  const [a,b]=hypot(off[0].x-r.x,off[0].d-r.d)<=hypot(off[1].x-r.x,off[1].d-r.d)?off:[off[1],off[0]]
-  keep(b,r,c,a);lie(b,c)
+  const [a,b]=hypot(off[0].at.x-r.x,off[0].at.d-r.d)<=hypot(off[1].at.x-r.x,off[1].at.d-r.d)?off:[off[1],off[0]]
+  keep(b.at,r,c,a.at)
   s.target=s.gear.indexOf(a)
 }
 function go(s,phase){s.phase=phase;s.t=0;s.press=0}
@@ -174,13 +200,16 @@ export function step(r,c,u,dt,emit=()=>{},o=null,manual=false){
   const active=abs(u.steer||0)>.05||!!u.brake||!!u.tuck||!!u.jump
   // Loose skis run on a little way on their brakes, turning as they go.
   for(const g of s.gear){
-    if(g.on||g.v<=0)continue
-    const v0=g.v
-    g.v=max(0,g.v-7.5*dt)
-    g.x+=sin(g.dir)*g.v*dt;g.d+=cos(g.dir)*g.v*dt
-    g.yaw+=g.spin*dt*clamp(v0/6)
-    lie(g,c)
-    if(!g.v||!moving(s)){const t=s.gear[s.target];keep(g,r,c,t&&t!==g&&!t.on?t:r);lie(g,c)}
+    if(g.on)continue
+    const a=g.at
+    if(a.v>0){
+      const v0=a.v
+      a.v=max(0,a.v-7.5*dt)
+      a.x+=sin(a.dir)*a.v*dt;a.d+=cos(a.dir)*a.v*dt
+      a.yaw+=a.spin*dt*clamp(v0/6)
+      if(!a.v||!moving(s)){const t=s.gear[s.target];keep(a,r,c,t&&t!==g&&!t.on?t.at:r)}
+    }
+    trail(g,r,c,s,dt,quick)
   }
   switch(s.phase){
     case 'fall':
@@ -196,9 +225,8 @@ export function step(r,c,u,dt,emit=()=>{},o=null,manual=false){
       }
       break
     case 'slide':
-      if(s.kind==='tumble')s.roll=mix(s.roll,s.rest,clamp(dt*7))
+      unroll(s,dt)
       if(s.stopped){
-        if(s.kind==='tumble')s.roll=s.rest
         s.yaw=r.yaw
         settle(s,r,c)
         go(s,'rest')
@@ -206,6 +234,7 @@ export function step(r,c,u,dt,emit=()=>{},o=null,manual=false){
       }
       break
     case 'rest':
+      unroll(s,dt)
       if(quick){if(s.t>=values.quick)up(r,s,emit)}
       else if(s.t>=values.wait){
         s.press=active?s.press+dt:0
@@ -230,21 +259,21 @@ export function step(r,c,u,dt,emit=()=>{},o=null,manual=false){
       let g=s.gear[s.target]
       if(!g||g.on){
         let near=1e9
-        for(const o of off){const k=hypot(o.x-r.x,o.d-r.d);if(k<near){near=k;g=o}}
+        for(const o of off){const k=hypot(o.at.x-r.x,o.at.d-r.d);if(k<near){near=k;g=o}}
         s.target=s.gear.indexOf(g);s.walked=0
       }
-      const best=hypot(g.x-r.x,g.d-r.d)
+      const at=g.at,best=hypot(at.x-r.x,at.d-r.d)
       // However it went, a long way on foot ends at the ski.
       if(best<.32||s.walked>3*values.reach+6){go(s,'clickin');say(s,emit,'Click in');break}
       if(quick||active){
         // Turn to face it, then across or down the hill at walking pace and
         // up it a sidestep at a time. The heading only ever turns, never jumps.
-        const err=wrap(atan2(g.x-r.x,g.d-r.d)-s.yaw)
+        const err=wrap(atan2(at.x-r.x,at.d-r.d)-s.yaw)
         s.yaw+=clamp(err,-5*dt,5*dt)
-        const climb=(c.heightAt(g.x,g.d)-c.heightAt(r.x,r.d))/max(.5,best)
+        const climb=(c.heightAt(at.x,at.d)-c.heightAt(r.x,r.d))/max(.5,best)
         const pace=mix(values.walk,values.climb,smooth(0,.35,climb))*smooth(0,.4,s.t)*max(0,cos(err))
         const k=min(best-.3,pace*dt)/best
-        r.x+=(g.x-r.x)*k;r.d+=(g.d-r.d)*k
+        r.x+=(at.x-r.x)*k;r.d+=(at.d-r.d)*k
         s.walked+=pace*dt
         s.stride+=max(pace,.4)*dt*4.4
       }else if(s.age-s.said>values.say)say(s,emit,loose(s).length>1?'Walk to your skis: hold any control':'Walk to your ski: hold any control')
@@ -253,7 +282,7 @@ export function step(r,c,u,dt,emit=()=>{},o=null,manual=false){
     case 'clickin':{
       // Square up over the ski, then the boot goes down into the binding.
       const g=s.gear[s.target]
-      if(g)s.yaw+=clamp(wrap(g.yaw-s.yaw),-3*dt,3*dt)
+      if(g)s.yaw+=clamp(wrap(g.at.yaw-s.yaw),-3*dt,3*dt)
       if(g&&s.t>=values.click*.5&&!g.on){g.on=true;emit('clickin')}
       if(s.t>=values.click)next(r,s,emit)
       break
@@ -405,9 +434,9 @@ export function pose(r,out={}){
       out.on=1
       if(s.phase==='slide'||s.phase==='rest'||s.phase==='strap'){
         copy(k.rest,out)
-        if(roll&&s.phase==='slide'){
+        if(roll&&s.phase!=='strap'&&s.rest-s.roll>1e-3){
           // Uncurl into the lie as the roll runs out.
-          const u=smooth(0,.5,s.t)
+          const u=(s.phase==='slide'?smooth(0,.5,s.t):1)*(1-smooth(.4,2.4,s.rest-s.roll))
           blend(k.roll,k.rest,u,out)
           spin(s.roll)
         }
@@ -430,10 +459,10 @@ export function pose(r,out={}){
       }else{
         out.on=0;out.ax=out.az=0
         if(s.phase==='walk'){
-          // A rider on foot steps; the springs in rider.js ease it in.
-          out.walk=1
+          out.walk=smooth(0,.25,t)
         }else if(s.phase==='clickin'){
           const g=s.gear[s.target]
+          out.walk=1-smooth(0,.25,t)
           out.stomp=sin(PI*clamp(t/values.click))
           out.stompSide=g?.side||1
         }

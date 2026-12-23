@@ -1,0 +1,91 @@
+<!doctype html><title>drape</title><script type="module">
+// Cloth on the graphics card (extended position-based dynamics, small steps). drape.py serves the garment and collects the folds.
+const say=s=>{window.log=(window.log||'')+s+'\n'}
+const get=async n=>(await fetch('/data/'+n)).arrayBuffer()
+window.run=async()=>{
+  const J=JSON.parse(new TextDecoder().decode(await get('job.json'))),ad=await navigator.gpu.requestAdapter({powerPreference:'high-performance'})
+  const big=ad.limits.maxStorageBufferBindingSize,dev=await ad.requestDevice({requiredFeatures:['float32-filterable'],requiredLimits:{maxStorageBufferBindingSize:big,maxBufferSize:ad.limits.maxBufferSize,maxStorageBuffersPerShaderStage:10}})
+  dev.addEventListener('uncapturederror',e=>say('GPU: '+e.error.message.slice(0,600)))
+  const U=GPUBufferUsage,buf=(d,u=U.STORAGE)=>{const b=dev.createBuffer({size:Math.max(16,d.byteLength),usage:u|U.COPY_DST|U.COPY_SRC});dev.queue.writeBuffer(b,0,d);return b}
+  const N=J.points,x=buf(await get('x.bin')),v=buf(new Float32Array(4*N)),p=buf(await get('x.bin')),rest=buf(await get('rest.bin')),c2=buf(await get('c2.bin')),c4=buf(await get('c4.bin')),pins=buf(await get('pins.bin'))
+  const [gx,gy,gz]=J.cells,slots=8,count=dev.createBuffer({size:gx*gy*gz*4,usage:U.STORAGE|U.COPY_DST}),cell=dev.createBuffer({size:gx*gy*gz*4*slots,usage:U.STORAGE}),fix=buf(new Float32Array(4*N))
+  const par=dev.createBuffer({size:256,usage:U.UNIFORM|U.COPY_DST}),ranges=[...J.c2,...J.c4],align=256,rb=new Uint32Array(align/4*Math.max(1,ranges.length));ranges.forEach(([a,n],i)=>{rb[i*64]=a;rb[i*64+1]=n})
+  const rng=buf(rb,U.UNIFORM)
+  const sdf=[];for(let k=0;k<J.keys;k++){const [w,h,d]=J.grid,t=dev.createTexture({size:[w,h,d],dimension:'3d',format:'r32float',usage:GPUTextureUsage.TEXTURE_BINDING|GPUTextureUsage.COPY_DST});dev.queue.writeTexture({texture:t},await get(`sdf${k}.bin`),{bytesPerRow:w*4,rowsPerImage:h},[w,h,d]);sdf.push(t.createView({dimension:'3d'}))}
+  const head=`
+struct P{h:f32,t:f32,n:u32,thick:f32, g:vec4f, lo:vec4f, size:vec4f, cells:vec4u, clo:vec4f, damp:f32,mu:f32,self_:f32,press:f32, bendk:f32,yield_:f32,maxv:f32,smu:f32, gap:f32,shear:f32,a:f32,b:f32, grow:f32,z0:f32,z1:f32,z2:f32}
+@group(0) @binding(0) var<uniform> u:P;
+@group(0) @binding(1) var<storage,read_write> x:array<vec4f>;
+@group(0) @binding(2) var<storage,read_write> p:array<vec4f>;
+@group(0) @binding(3) var<storage,read_write> v:array<vec4f>;
+struct R{first:u32,count:u32}
+@group(1) @binding(0) var<uniform> r:R;
+`
+  const mod=c=>dev.createShaderModule({code:head+c})
+  const L0=dev.createBindGroupLayout({entries:[{binding:0,visibility:4,buffer:{type:'uniform'}},...[1,2,3].map(b=>({binding:b,visibility:4,buffer:{type:'storage'}}))]})
+  const L1=dev.createBindGroupLayout({entries:[{binding:0,visibility:4,buffer:{type:'uniform',hasDynamicOffset:true,minBindingSize:16}}]})
+  const lay=(...e)=>dev.createBindGroupLayout({entries:e.map((k,i)=>({binding:i,visibility:4,...k}))}),st={buffer:{type:'storage'}},ro={buffer:{type:'read-only-storage'}},tx={texture:{sampleType:'float',viewDimension:'3d'}},sm={sampler:{type:'filtering'}}
+  const L2={c2:lay(ro),c4:lay(ro),body:lay(tx,tx,sm,ro,ro),self:lay(st,st,ro,st)}
+  const pipe=(l2,code)=>dev.createComputePipeline({layout:dev.createPipelineLayout({bindGroupLayouts:[L0,L1,l2]}),compute:{module:mod(code),entryPoint:'main'}})
+  const P2=pipe(L2.c2,`struct C{i:u32,j:u32,l:f32,a:f32,l0:f32,z:f32}
+@group(2) @binding(0) var<storage,read> c:array<C>;
+@compute @workgroup_size(64) fn main(@builtin(global_invocation_id) id:vec3u){if(id.x>=r.count){return;}var k=c[r.first+id.x];k.l=mix(k.l0,k.l,u.grow);let a=x[k.i];let b=x[k.j];let w=a.w+b.w;if(w==0.){return;}
+ let d=a.xyz-b.xyz;let l=max(length(d),1e-7);var al=abs(k.a);if(k.a<0.){al*=u.shear;if(l<k.l){al*=6.;}}let s=(l-k.l)/(w+al/(u.h*u.h));let q=d*(s/l);x[k.i]=vec4f(a.xyz-q*a.w,a.w);x[k.j]=vec4f(b.xyz+q*b.w,b.w);}`)
+  const P4=pipe(L2.c4,`struct C{i:vec4u,k:vec4f,s:vec4f}
+@group(2) @binding(0) var<storage,read> c:array<C>;
+@compute @workgroup_size(64) fn main(@builtin(global_invocation_id) id:vec3u){if(id.x>=r.count){return;}let q=c[r.first+id.x];let a=x[q.i.x];let b=x[q.i.y];let e=x[q.i.z];let f=x[q.i.w];
+ let w=vec4f(a.w,b.w,e.w,f.w);let m=dot(w,q.k*q.k);if(m==0.){return;}let n=a.xyz*q.k.x+b.xyz*q.k.y+e.xyz*q.k.z+f.xyz*q.k.w;let C0=length(n);if(C0<1e-9){return;}
+ // stiff until it creases: past the yield curvature the cloth gives way, which makes sharp folds between flat faces
+ let soft=1.+pow(C0*q.s.y/u.yield_,2.);let al=soft/(q.s.x*u.bendk*u.h*u.h);let g=n*(1./(m+al));
+ x[q.i.x]=vec4f(a.xyz-g*q.k.x*a.w,a.w);x[q.i.y]=vec4f(b.xyz-g*q.k.y*b.w,b.w);x[q.i.z]=vec4f(e.xyz-g*q.k.z*e.w,e.w);x[q.i.w]=vec4f(f.xyz-g*q.k.w*f.w,f.w);}`)
+  const field=`@group(2) @binding(0) var s0:texture_3d<f32>;@group(2) @binding(1) var s1:texture_3d<f32>;@group(2) @binding(2) var sa:sampler;@group(2) @binding(3) var<storage,read> pin:array<vec4f>;@group(2) @binding(4) var<storage,read> rest:array<vec4f>;
+fn D(q:vec3f)->f32{let c=(q-u.lo.xyz)/u.size.xyz;return mix(textureSampleLevel(s0,sa,c,0.).x,textureSampleLevel(s1,sa,c,0.).x,u.t);}
+fn G(q:vec3f)->vec3f{let e=.006;return normalize(vec3f(D(q+vec3f(e,0,0))-D(q-vec3f(e,0,0)),D(q+vec3f(0,e,0))-D(q-vec3f(0,e,0)),D(q+vec3f(0,0,e))-D(q-vec3f(0,0,e)))+vec3f(1e-9));}
+fn T(i:u32)->vec3f{return mix(pin[i+u32(u.a)*u.n].xyz,pin[i+u32(u.b)*u.n].xyz,u.t);}
+`
+  const Pi=pipe(L2.body,field+`@compute @workgroup_size(64) fn main(@builtin(global_invocation_id) id:vec3u){let i=id.x;if(i>=u.n){return;}var a=x[i];p[i]=a;if(a.w==0.){x[i]=vec4f(T(i),0.);return;}
+ var w=v[i].xyz+u.g.xyz*u.h;if(u.press>0.){let d=D(a.xyz);w+=G(a.xyz)*u.press*rest[i].w*a.w*u.h*exp(-max(d,0.)*40.);}let s=length(w);if(s>u.maxv){w*=u.maxv/s;}x[i]=vec4f(a.xyz+w*u.h,a.w);}`)
+  const Pb=pipe(L2.body,field+`@compute @workgroup_size(64) fn main(@builtin(global_invocation_id) id:vec3u){let i=id.x;if(i>=u.n){return;}var a=x[i];if(a.w==0.){return;}
+ let hold=pin[i].w;if(hold>0.){a=vec4f(mix(a.xyz,T(i),1.-exp(-hold*u.h)),a.w);}
+ let d=D(a.xyz);if(d<u.gap){let n=G(a.xyz);let push=u.gap-d;a=vec4f(a.xyz+n*push,a.w);var s=a.xyz-p[i].xyz;s-=n*dot(s,n);let l=length(s);if(l>1e-9){a=vec4f(a.xyz-s*min(1.,u.mu*push/l),a.w);}}x[i]=a;}`)
+  const Pv=pipe(L2.body,field+`@compute @workgroup_size(64) fn main(@builtin(global_invocation_id) id:vec3u){let i=id.x;if(i>=u.n){return;}v[i]=vec4f((x[i].xyz-p[i].xyz)/u.h*u.damp,0.);}`)
+  const sh=`@group(2) @binding(0) var<storage,read_write> cnt:array<atomic<u32>>;@group(2) @binding(1) var<storage,read_write> cell:array<u32>;@group(2) @binding(2) var<storage,read> rest:array<vec4f>;@group(2) @binding(3) var<storage,read_write> fix:array<vec4f>;
+fn at(q:vec3f)->vec3i{return clamp(vec3i(floor((q-u.clo.xyz)/u.clo.w)),vec3i(0),vec3i(u.cells.xyz)-1);}fn id3(c:vec3i)->u32{return u32(c.x)+u.cells.x*(u32(c.y)+u.cells.y*u32(c.z));}
+`
+  const Pg=pipe(L2.self,sh+`@compute @workgroup_size(64) fn main(@builtin(global_invocation_id) id:vec3u){let i=id.x;if(i>=u.n){return;}let k=id3(at(x[i].xyz));let n=atomicAdd(&cnt[k],1u);if(n<8u){cell[k*8u+n]=i;}}`)
+  const Ps=pipe(L2.self,sh+`@compute @workgroup_size(64) fn main(@builtin(global_invocation_id) id:vec3u){let i=id.x;if(i>=u.n){return;}let a=x[i];fix[i]=vec4f(0.);if(a.w==0.){return;}let c=at(a.xyz);var s=vec3f(0.);var m=0.;let ri=rest[i].xyz;
+ for(var dz=-1;dz<2;dz++){for(var dy=-1;dy<2;dy++){for(var dx=-1;dx<2;dx++){let q=c+vec3i(dx,dy,dz);if(any(q<vec3i(0))||any(q>=vec3i(u.cells.xyz))){continue;}let k=id3(q);let n=min(8u,atomicLoad(&cnt[k]));
+  for(var e=0u;e<n;e++){let j=cell[k*8u+e];if(j==i){continue;}let b=x[j];let d=a.xyz-b.xyz;let l=length(d);if(l>=u.self_||l<1e-8){continue;}let rl=distance(ri,rest[j].xyz);let want=min(u.self_,rl*.9);if(l>=want){continue;}
+   let w=a.w/(a.w+b.w);s+=d/l*(want-l)*w;let mv=(a.xyz-p[i].xyz)-(b.xyz-p[j].xyz);s-=mv*u.smu*w;m+=1.;}}}}
+ if(m>0.){fix[i]=vec4f(s/max(1.,m*.5),1.);}}`)
+  const Pf=pipe(L2.self,sh+`@compute @workgroup_size(64) fn main(@builtin(global_invocation_id) id:vec3u){let i=id.x;if(i>=u.n){return;}x[i]=vec4f(x[i].xyz+fix[i].xyz,x[i].w);}`)
+  const bg=(l,...r)=>dev.createBindGroup({layout:l,entries:r.map((resource,binding)=>({binding,resource:resource.size!==undefined&&!resource.buffer?{buffer:resource}:resource}))})
+  const B0=bg(L0,par,x,p,v),B1=dev.createBindGroup({layout:L1,entries:[{binding:0,resource:{buffer:rng,size:16}}]}),B2=bg(L2.c2,c2),B4=bg(L2.c4,c4),samp=dev.createSampler({magFilter:'linear',minFilter:'linear'}),Bs=bg(L2.self,count,cell,rest,fix)
+  const field2=(a,b)=>dev.createBindGroup({layout:L2.body,entries:[{binding:0,resource:sdf[a]},{binding:1,resource:sdf[b]},{binding:2,resource:samp},{binding:3,resource:{buffer:pins}},{binding:4,resource:{buffer:rest}}]})
+  const wg=n=>Math.ceil(n/64),groups=wg(N),out=[]
+  const read=async()=>{const b=dev.createBuffer({size:N*16,usage:U.MAP_READ|U.COPY_DST}),e=dev.createCommandEncoder();e.copyBufferToBuffer(x,0,b,0,N*16);dev.queue.submit([e.finish()]);await b.mapAsync(1);const d=b.getMappedRange().slice(0);b.destroy();return d}
+  const t0=performance.now()
+  for(const [i,s] of J.stages.entries()){
+    for(let f=0;f<s.frames;f++){
+      const at=s.from+(s.to-s.from)*(f+1)/s.frames,k=Math.min(J.keys-1,Math.floor(at)),k2=Math.min(J.keys-1,k+1),h=1/60/s.sub,q=new ArrayBuffer(256),F=new Float32Array(q),I=new Uint32Array(q)
+      const g=J.gravity[k].map((n,j)=>(n+(J.gravity[k2][j]-n)*(at-k))*(s.gravity??1))
+      F[0]=h;F[1]=at-k;I[2]=N;F[3]=J.thick;F.set(g,4);F.set(J.lo,8);F.set(J.size,12);I.set(J.cells,16);F.set([...J.clo,J.cell],20);F[24]=Math.exp(-(s.damp??4)*h);F[25]=s.mu??.4;F[26]=J.self*(s.self??1);F[27]=s.press??0;F[28]=s.bend??1;F[29]=s.yield??1e9;F[30]=s.maxv??6;F[31]=s.selfmu??.15;F[32]=J.gap;F[33]=s.shear??1;F[34]=k;F[35]=k2;F[36]=s.grow?s.grow[0]+(s.grow[1]-s.grow[0])*(f+1)/s.frames:1
+      dev.queue.writeBuffer(par,0,q);const Bf=field2(k,k2)
+      for(let done=0;done<s.sub;){const e=dev.createCommandEncoder(),n=Math.min(8,s.sub-done)
+        for(let c=0;c<n;c++,done++){
+          const own=(s.self??1)>0&&done%(s.every??2)===0;if(own)e.clearBuffer(count)
+          const y=e.beginComputePass();y.setBindGroup(0,B0);y.setBindGroup(1,B1,[0]);y.setPipeline(Pi);y.setBindGroup(2,Bf);y.dispatchWorkgroups(groups)
+          y.setPipeline(P2);y.setBindGroup(2,B2);J.c2.forEach(([,m],a)=>{y.setBindGroup(1,B1,[a*256]);y.dispatchWorkgroups(wg(m))})
+          y.setPipeline(P4);y.setBindGroup(2,B4);J.c4.forEach(([,m],a)=>{y.setBindGroup(1,B1,[(a+J.c2.length)*256]);y.dispatchWorkgroups(wg(m))})
+          y.setBindGroup(1,B1,[0]);if(own){y.setBindGroup(2,Bs);for(const z of [Pg,Ps,Pf]){y.setPipeline(z);y.dispatchWorkgroups(groups)}}
+          y.setBindGroup(2,Bf);y.setPipeline(Pb);y.dispatchWorkgroups(groups);y.setPipeline(Pv);y.dispatchWorkgroups(groups);y.end()
+        }
+        dev.queue.submit([e.finish()])
+      }
+      if(f%8===7)await dev.queue.onSubmittedWorkDone()
+    }
+    if(s.keep){const d=await read();await fetch('/keep/'+s.keep,{method:'POST',body:d});say(`${s.keep} after ${((performance.now()-t0)/1000).toFixed(1)} s`)}
+  }
+  await dev.queue.onSubmittedWorkDone();say('done '+((performance.now()-t0)/1000).toFixed(1)+' s');return window.log
+}
+</script>

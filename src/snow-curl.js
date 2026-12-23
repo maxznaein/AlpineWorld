@@ -24,7 +24,7 @@ void main(){
 }`
 const fragmentShader=`
 uniform sampler2D grain;
-uniform vec3 tint;
+uniform vec3 lit,dim;
 varying vec4 roll;
 varying vec2 light;
 varying vec3 world;
@@ -35,16 +35,14 @@ void main(){
   vec3 a=texture2D(grain,p).rgb;
   vec3 b=texture2D(grain,2.81*p+a.gb*.137).rgb;
   float lump=dot(a,vec3(.32,.28,.11))+.19*b.r+.10*b.g;
-  float breakup=(lump-.5)*1.98+(b.b-.5)*.53+(a.b-.5)*.3;
+  float breakup=(lump-.5)*1.3+(b.b-.5)*.3+(a.b-.5)*.2;
   float softEdge=smoothstep(.0,.19,s)*(1.-smoothstep(.39,1.,s-.21*breakup))*(1.-smoothstep(.7,1.,s));
   float sheet=clamp(k+breakup*1.13+.03,0.,1.);
   float scatter=smoothstep(.12,.65,lump+breakup-s*.171);
   float opacity=sheet*softEdge*(.08+.5*scatter)*smoothstep(.0,.17,k);
   if(opacity<.007)discard;
   float key=.3+.84*roll.w+.78*breakup;
-  vec3 snow=mix(vec3(.4,.55,.76),vec3(1.2,1.22,1.25),smoothstep(-.21,.99,key));
-  snow+=vec3(.28,.26,.21)*light.y*roll.w;
-  snow*=tint*mix(vec3(1.),vec3(.50,.64,.84),light.x);
+  vec3 snow=mix(dim,lit*(1.+.2*light.y*roll.w),smoothstep(-.21,.99,key)*(1.-.9*light.x));
   gl_FragColor=vec4(snow,opacity);
   #include <colorspace_fragment>
 }`

@@ -2,7 +2,7 @@ import {clamp,mix,smooth} from './trails.js'
 const {cos,sin,max,atan,atan2,abs,tan,tanh,exp,hypot,sign}=Math
 // The ride camera, as plain numbers so it can be run without a renderer.
 // `s` carries what lasts between frames (followAngle, followPitch, extraY,
-// camY: the world itself in the game) and says which view is wanted
+// camY, camPace ...: the world itself in the game) and says which view is wanted
 // (cameraMode, calm). The answer is left in s.shot: a position and a YXZ
 // rotation.
 
@@ -49,7 +49,7 @@ export function chase(s,r,c,aspect,dt){
   // A new run, a restart, a move to another place or another view: nothing
   // to ease from (what was eased in the other view is long out of date).
   let m=s.rig
-  if(!m||abs(r.d-m.at)>12||s.anim<.045||m.mode!==s.cameraMode){m=s.rig={mode:s.cameraMode};s.camY=s.seenY=s.dodge=s.dip=undefined}
+  if(!m||abs(r.d-m.at)>12||s.anim<.045||m.mode!==s.cameraMode){m=s.rig={mode:s.cameraMode};s.camY=s.seenY=s.dodge=s.dip=s.camLean=s.camPace=s.camAway=s.camLoad=undefined}
   m.at=r.d
   const k=clamp(r.speed/32)
   const fp=s.cameraMode==='eyes'
@@ -67,7 +67,14 @@ export function chase(s,r,c,aspect,dt){
   glide(s,m,'extraY',r.jump,6.5,dt)
   const ratio=clamp(aspect/.91,.5,1)
   // The horizon banks a little in a hard carve and not at all on a straight.
-  const lean=s.calm?0:r.edge*smooth(.15,.6,abs(r.edge))
+  // It follows the edges softly, so a quick change of side is one sway.
+  const lean=s.calm?0:glide(s,m,'camLean',r.edge*smooth(.15,.6,abs(r.edge)),9,dt)
+  // Speed is felt: a rider who picks up speed draws away and one who brakes
+  // comes close (metres back); the view sinks as they load a turn and lifts
+  // as they let go (metres up); and it opens out the faster they go.
+  const pace=glide(s,m,'camPace',r.speed,1.5,dt),open=s.calm?0:clamp(pace/32)**2
+  const away=s.calm?0:glide(s,m,'camAway',.5*tanh(.17*(r.speed-pace)),5,dt)
+  const lift=s.calm?0:-.16*glide(s,m,'camLoad',r.contact?k*smooth(.2,.95,abs(r.edge)):0,6,dt)
   // Rough snow is felt as a slow, small sway. Never a rattle.
   const rough=s.calm?0:smooth(.12,.5,r.rough||0)*k,t=r.time
   if(fp){
@@ -88,10 +95,10 @@ export function chase(s,r,c,aspect,dt){
     v.pitch=-slope.eyes*tilt-.237+r.jump*.009+.003*rough*sin(t*6.7+2)
     // And the eyes go a little further into the turn than the shoulders.
     v.yaw=-a-(s.calm?0:.07*(r.turn||0)*smooth(2,12,r.speed))
-    v.roll=-lean*.08
-    v.fov=70+8*k
+    v.roll=-lean*(.08+.03*k)
+    v.fov=70+8*k+4*open
   }else{
-    const back=((far?7.45:4.42)+.48*k)/(ratio*.25+.75)
+    const back=((far?7.45:4.42)+.48*k+away)/(ratio*.25+.75)
     let x=r.x-sin(a)*back
     const z=-r.d+cos(a)*back
     // Swinging out behind a turn must not carry the camera through the
@@ -121,19 +128,19 @@ export function chase(s,r,c,aspect,dt){
     // A lip or the crest of a roller between the two must not hide the rider.
     for(const u of [.4,.7])targetY=max(targetY,(c.heightAt(mix(x,r.x,u),mix(-z,r.d,u))+.35-(r.y+.9)*u)/(1-u))
     const rate=c.moguls?10:21
-    const y=max(glide(s,m,'camY',targetY,rate,dt),floor+1.33)
+    const y=max(glide(s,m,'camY',targetY,rate,dt)+lift,floor+1.33)
     v.x=x;v.y=y;v.z=z
     // Aim at where the rider is on the whole, not at every ripple under the
     // skis, so they ride the bumps and the horizon stays put.
-    const dir=atan((y-glide(s,m,'seenY',r.y,rate,dt)-.90)/reach)-(portrait?.105:.111)
+    const dir=atan((y-lift-glide(s,m,'seenY',r.y,rate,dt)-.90)/reach)-(portrait?.105:.111)
     // Look a little ahead of the rider into the turn.
     const lead=s.calm?0:clamp(.25*(r.yaw-a),-.09,.09)
     // (slope.lift can raise the aim on steeps; at 0 the skis stay clear of the speed dial on phones.)
     v.pitch=-dir+slope.lift*tilt+.003*rough*sin(t*6.7+2)
     v.yaw=-atan2(r.x-x,r.d+z)-lead
-    v.roll=-lean*.04+.0025*rough*sin(t*5.1)
+    v.roll=-lean*(.04+.035*k)+.0025*rough*sin(t*5.1)
     v.y+=.02*rough*(sin(t*8.3)+.5*sin(t*12.7+1))
-    v.fov=(far?61:55)+6*k+(1-ratio)*15
+    v.fov=(far?61:55)+6*k+5*open+(1-ratio)*15
   }
   return v
 }

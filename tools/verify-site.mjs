@@ -14,7 +14,7 @@ assert.equal(html,await readFile('build/index.html','utf8'))
 let count=0
 for(const folder of ['assets','fonts']){
   for(const name of await readdir('public/'+folder)){
-    if(!/\.(webp|woff2)$/.test(name))continue
+    if(!/\.(webp|woff2|bin)$/.test(name))continue
     const path='/'+folder+'/'+name
     const asset=await fetch(path)
     assert.equal(asset.status,200)

@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import {layers,ride,surface,noise,shots,clips,hum,towers,span,asleep} from '../src/audio-mix.js'
-import {MountainSound} from '../src/audio.js'
+import {layers,ride,needles,rollers,surface,noise,shots,clips,hum,towers,span,asleep} from '../src/audio-mix.js'
+import {MountainSound,voiceId} from '../src/audio.js'
 
 const rider=(o={})=>({speed:15,contact:true,edge:.5,load:1.4,slip:.1,skid:0,brake:0,carve:.4,tuck:0,down:0,rough:.2,press:.3,ice:0,soft:0,sink:0,wet:0,pile:0,grab:0,land:0,...o})
 const sum=m=>layers.reduce((a,k)=>a+m[k][0],0)
@@ -266,7 +266,7 @@ test('helmet wind follows relative motion through a turn without changing ski sp
   assert.ok(tail.wind[1]<cross.wind[1]&&cross.wind[1]<head.wind[1])
   assert.equal(mix(1,0,Math.PI/2).wind[0],tail.wind[0])
   assert.deepEqual(tail.hiss,head.hiss)
-  assert.equal(ride(null,{action:false,wind:{x:0,z:1,speed:20}}).wind[0],.01)
+  assert.equal(ride(null,{action:false,wind:{x:0,z:1,speed:20}}).wind[0],.003)
 })
 test('crust crackles under pressure, quiets on a repeat line and stops in air',()=>{
   const mix=o=>ride(rider({crust:1,slip:0,press:1,load:2.4,...o}),{temp:-15})
@@ -278,4 +278,36 @@ test('crust crackles under pressure, quiets on a repeat line and stops in air',(
     assert.equal(mix(o).scrape[0],0)
     assert.equal(mix(o).squeak[0],0)
   }
+})
+test('a board sounds lower than skis; wind gains 13 to 16 dB per doubling; hard snow rumbles, powder does not',()=>{
+  const ski=ride(rider({slip:.8})),board={...ride(rider({slip:.8,board:true}))}
+  assert.ok(board.scrape[1]<ski.scrape[1]&&board.scrape[0]>ski.scrape[0]&&board.body[1]<ski.body[1])
+  const wind=v=>ride(rider({speed:v})).wind[0],db=20*Math.log10(wind(24)/wind(12))
+  assert.ok(db>13&&db<16,'wind '+db)
+  assert.ok(ski.body[0]>0&&ride(rider({soft:1,sink:.2})).body[0]===0)
+  assert.equal(needles({speed:8,gust:1},0)[0],0,'no trees, no needles')
+  assert.ok(needles({speed:4,gust:1},1)[1]>needles({speed:2,gust:1},1)[1])
+  assert.deepEqual(needles(null,1),[0,450])
+  assert.equal(rollers([10,50],50),1);assert.equal(rollers([10,50],30),0)
+})
+test('on foot each step is heard once, a tumble thumps, and the effects step back under a voice line',async()=>{
+  const {env,made}=fakeEnv({state:'running'}),s=new MountainSound(true,env)
+  s.unlock()
+  const heard=[];s.fire=l=>heard.push(l[0][0])
+  const crash={phase:'walk',stride:0,roll:0}
+  for(let i=0;i<=40;i++){crash.stride=i*Math.PI/10;s.update(rider({speed:0,crash}),true)}
+  assert.equal(heard.length,4)
+  s.update(rider({speed:0}),true);s.update(rider({speed:0}),true,0);s.update(rider({speed:0}),true,0);s.update(rider({speed:0}),true,1)
+  assert.equal(heard.length,5)
+  s.update(rider(),true)
+  crash.phase='roll';for(let i=0;i<=20;i++){crash.roll=i*Math.PI/10;s.update(rider({crash}),true)}
+  assert.equal(heard.length,7)
+  env.ALPINE_ASSETS={['voices/'+voiceId('a','b')+'.mp3']:'data:audio/mpeg;base64,AAAA'}
+  made[0].decodeAudioData=async()=>({duration:1,sampleRate:8000,getChannelData:()=>new Float32Array(8000).fill(.2)})
+  await s.say('a','b')
+  assert.ok(s.fx.gain.value<=.15&&s.mouth()>.5)
+  s.speech.src.onended()
+  assert.equal(s.fx.gain.value,1);assert.equal(s.speech.over,true)
+  await s.say('a','b');s.say()
+  assert.equal(s.fx.gain.value,1,'skipped: back at once')
 })

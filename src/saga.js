@@ -9,6 +9,14 @@ export const sagaKey='alpineworld.saga.v1'
 // Points on the list that put a name forward for the Games.
 export const selection=200
 export const parts=['Home','The club','The circuit','Lumière','The knee','The way back','The Games']
+// Where the story stands as each part opens, for its first scene.
+export const soFar=['Vento, a small ski town in the Italian mountains. You are six. Dad runs the ski rental shop, and this winter he teaches you to ski.',
+  'Dad has taught you all he can on the home runs. Next is the ski club, and a coach who wants more: Lena.',
+  'You are eighteen and in the national speed group. Lena coaches. Gamper wants the same start places as you.',
+  'Next race: Lumière, in France. Dad’s racing ended there, in a crash he never talks about.',
+  'You fell at Lumière, on the same hill as Dad. The knee is torn. You have to learn to trust it again, from the first green run.',
+  'The knee holds. Four racers go to the Olympic downhill. 200 ranking points put your name forward.',
+  'You are on the Olympic team. The race is at Lumière, on the hill that stopped Dad and then stopped you.']
 // One world: the people of the lift company are the people of "One winter
 // at Vento". Parents are called what the rider calls them.
 export const people=Object.freeze({...cast,
@@ -744,12 +752,24 @@ export const script=Object.freeze([
      ['dad','Bosco, as far as the barn. You go first. I want to look at your hands.']]}])
 ])
 const clamp=(x,a=0,b=1)=>Math.min(b,Math.max(a,x))
+// Text-only calls after selected jobs. They make no changes to the
+// chapter, dialogue choices, rewards or story save.
+const phoneAfter=Object.freeze({
+  road:['dad','Take the road easy on your way back. I’ll leave the shop door open.'],
+  juniors:['lena','Leave the time on the board for tonight. Meet me by the lift in the morning and we’ll look at one turn.'],
+  sled:['patrol','The sled is back in the bay. Thank you for staying with it all the way down.'],
+  coppa:['lena','You finished the downhill. We can talk about the clock tomorrow.']
+})
 export const book=Object.freeze({id:'saga',title:'Fall Line',key:sagaKey,script,start:Object.freeze({form:50,points:0}),
   range:{form:[0,100],points:[0,9999]},hold:{form:[0,100],points:[0,9999]},unlock:roamKey,
   role:step=>'Age '+script[step].age+' · Part '+script[step].part+' of '+parts.length+', '+parts[script[step].part-1],
   // Full strength from 80 up. At 20 the legs have as little as the physics allows for.
   fitness:s=>clamp((s.form-20)/60),
   view(out,s){
+    if(s.stage==='debrief'){
+      const id=script[s.step].id,call=phoneAfter[id]
+      if(call)out.phoneCall={key:'saga:'+id,id:call[0],text:call[1]}
+    }
     out.selection=selection
     out.named=s.step>script.findIndex(i=>i.id==='named')
   }})

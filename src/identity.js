@@ -1,4 +1,4 @@
-// Run identity: what makes each of the 63 runs its own (the 45 and the 18 solo runs). Every run has a
+// Run identity: what makes each run its own. Every run has a
 // signature shape (a bowl, a couloir, a road with tight bends, a dam and a
 // frozen lake...), three named sections, and an honest difficulty colour
 // measured from its real steepness (European marking: green, blue, red,
@@ -6,6 +6,10 @@
 // Pure and three-free. trails.js composes these layers into the course; they
 // have their own seeded noise and never touch the course's random sequence,
 // so the gates (and so what the online service checks) stay as they were.
+import {expansion} from './expansion.js'
+import {expansion2} from './expansion-2.js'
+import {moreRuns,like} from './more-runs.js'
+import {soloRuns} from './solo-runs.js'
 import {modes} from './config.js'
 
 // The signature lives between `from` and the zone's end: clear of the start
@@ -56,7 +60,12 @@ export const levelFor=steep=>steep<=limits.green?'green':steep<=limits.blue?'blu
 //  width    ['w',u0,u1,half,soft]
 //  banks    ['wall'|'cut'|'rim',u0,u1,h,side,beat] (side -1 left, 1 right, 0 both)
 //           ['drop',u0,u1,h,side], ['tilt',u0,u1,k], ['rough',u0,u1,h]
+//           ['dish',u0,u1,h]       the edges h above the middle: a natural half-pipe, or a whale's back (h<0)
 //  snow     ['ice'|'crust'|'powder',u0,u1,amount], ['calm',u0,u1,f] (rolls times f)
+//  play     ['berm',u0,u1,h]       the outside of every bend banked up, h at the tightest
+// A row may also carry `play`, for free ski alone: a score of side lines from top to bottom, one letter for each equal stretch of the run
+// (a small letter on the left, a capital on the right, `.` nothing): w waves, g a weaving gully, b a bank to ride up,
+// s a ridge that parts the way, u a short half-pipe across the whole piste. Beside w, b and g one half stays smooth: the easy way past.
 const runs=[
   // Vento
   [{shape:'terraces',level:'green',g:.129,roll:.03,half:14,bend:.75,f:[['w',.3,.68,22,60],['steps',.06,.94,3,.06,-.16]],sec:[[.05,'Sun Deck'],[.38,'Larch Meadow'],[.72,'Nursery']]},
@@ -155,7 +164,13 @@ const more=[
 // The owner chose to reshape every run; old records stay, marked as from the
 // earlier line (save.js recordKey with c.line).
 export const lineVersion=2
-export const runOf=(n,r)=>r<5?runs[n]?.[r]:more[n]?.[r-5]
+// Solo free ski has more to do on the first seven pistes of the mountains in solo-runs.js; everything else keeps line 2.
+export const soloLine=3
+export const lineFor=(mode,route,n=0)=>mode==='free'&&soloRuns[n]?.[route]?soloLine:lineVersion
+const added=[...expansion,...expansion2]
+export const runOf=(n,r)=>r>6&&moreRuns[n]?moreRuns[n][r-7]:n>=runs.length?added[n-runs.length]?.rows[r]:r<5?runs[n]?.[r]:more[n]?.[r-5]
+// Which of the first five a new run is peopled like, by its colour; routes up to 6 are themselves.
+export const kindOf=(n,r)=>r>6?like[runOf(n,r).level]??0:r
 // The grade as shown everywhere (lists, map, signs, run card). Cheap: no
 // course is built.
 export function levelOf(n,r){
@@ -173,12 +188,12 @@ export function levelOn(c){
   if(c.mode==='park')return {...parkSign,level:'park',itinerary:false,own:own.level,note:''}
   const level=c.level??own.level,l=levels[level],order=['green','blue','red','black']
   const tuned=c.tuning&&(c.tuning.pitch!==100||c.tuning.bends!==100)
-  const note=level===own.level||own.itinerary?'':`${tuned?'Studio piste':modes[c.mode]+' line'}: ${order.indexOf(level)>order.indexOf(own.level)?'steeper':'gentler'} than the run's usual ${own.level}`
+  const note=c.open||level===own.level||own.itinerary?'':`${tuned?'Studio piste':modes[c.mode]+' line'}: ${order.indexOf(level)>order.indexOf(own.level)?'steeper':'gentler'} than the run's usual ${own.level}`
   return {level,itinerary:level==='itinerary',color:l.color,paint:l.paint,label:l.label,index:l.index,own:own.level,note}
 }
 // A run as it was up to 2.9 (line 1): none of its own shape. trails.js builds
 // it only for the medal a best set then keeps (boards.js keptMedal).
-export const asBefore=(n,r)=>({run:runOf(n,r),sections:[],from,to:from,meander:()=>1,line:()=>0,width:null,weight:()=>0,lift:()=>0,walls:null,cuts:null,rims:null,drops:null,beat:null,tilt:null,rough:null,ice:null,crust:null,powder:null})
+export const asBefore=(n,r)=>({run:runOf(n,r),sections:[],from,to:from,meander:()=>1,line:()=>0,width:null,weight:()=>0,lift:()=>0,walls:null,cuts:null,rims:null,drops:null,beat:null,tilt:null,dish:null,rough:null,ice:null,crust:null,powder:null})
 // In the Snow park the sections are the park's own parts, where park.js laid
 // them: the S, M and L lines from their boards, the halfpipe, the big air.
 export function parkSections(p,kicker){
@@ -219,7 +234,7 @@ export const maxHeading=52*Math.PI/180
 //  width(d) the half-width it blends to by weight(d), lift(d) metres added to
 //  the floor, banks for heightAt off the piste, and the snow flags.
 export function layers(n,r,length,o){
-  const run=runOf(n,r)
+  const row=runOf(n,r),gain=o.solo&&soloRuns[n]?.[r],run=gain?{...row,play:gain[0],f:[...row.f,...gain[1]],marks:gain[2]}:row
   if(!run)return null
   const {mode,bends=1,downhill=false,grade,base,snake=()=>0}=o
   const d0=from,d1=zoneEnd(r,length),Z=d1-d0,N=Math.ceil(length)+2,at=u=>d0+u*Z
@@ -341,17 +356,73 @@ export function layers(n,r,length,o){
   const flag=kind=>{let a=null;each(kind,([,u0,u1,v,soft=30])=>{a??=band();for(let i=0;i<=N;i++)a[i]+=v*win(i,at(u0),at(u1),soft)});return a}
   // The park keeps its piste as it was designed: only the banks beyond it change.
   const tilt=park?null:flag('tilt'),rough=park?null:flag('rough'),ice=park?null:flag('ice'),crust=park?null:flag('crust'),powder=park?null:flag('powder')
+  const dish=park?null:flag('dish')
+  // A cross course builds walls of its own round every bend (trails.js).
+  const play=park||mode==='cross'?null:playOf(run,at,i=>centre(i+8,k)-2*centre(i,k)+centre(i-8,k),
+    i=>base.grade-(base.roll(i+6)-base.roll(i-6)+H[Math.min(N,i+6)]-H[i-6])/12,band,mode==='free')
   const L=fn=>fn?linear(fn):null
   const sections=run.sec.map(([u,name])=>({d:Math.round(at(u)),name}))
   return {
     run,sections,from:d0,to:d1,
     meander:park?()=>1:curve(M),line:curve(line),width:park?null:curve(W),weight:park?()=>0:curve(weight),lift:park?()=>0:curve(H),
-    walls:used.has('wall')?[L(sides.wall[0]),L(sides.wall[1])]:null,
+    walls:used.has('wall')?[L(sides.wall[0]),L(sides.wall[1])]:null,ledged:r>6||o.solo,
     cuts:used.has('cut')?[L(sides.cut[0]),L(sides.cut[1])]:null,
     rims:used.has('rim')?[L(sides.rim[0]),L(sides.rim[1])]:null,
     drops:used.has('drop')?[L(sides.drop[0]),L(sides.drop[1])]:null,
-    beat:L(beat),tilt:L(tilt),rough:L(rough),ice:L(ice),crust:L(crust),powder:L(powder)
+    beat:L(beat),tilt:L(tilt),dish:L(dish),play,rough:L(rough),ice:L(ice),crust:L(crust),powder:L(powder)
   }
+}
+// What the banked bends and the side lines add to the snow at `o` metres from the middle of a piste `w` wide each way,
+// or null for none. `turn` is how hard the line bends (+ to the right) metre by metre, `pitch` its gradient. Every shape
+// is zero at both its ends, a wave is only as high as the flattest snow under it allows, so that hardly anybody has to climb
+// it, and all are broad enough across for a rider who turns over them at 55 km/h to stay near the snow. On a green or a blue
+// waves and gullies are lower, so that they hide no snow. A gully grows with the piste.
+const TAU=2*Math.PI
+const shapes={
+  w:(o,t,w,q)=>t<q.n*q.l?q.each[Math.floor(t/q.l)]*.5*(1-Math.cos(t*TAU/q.l))*smooth(0,.6,o/w):0,
+  g:(o,t,w,q)=>{
+    const k=Math.max(1,w/16),v=Math.abs(o-.52*w-k*Math.min(2.6,.16*w)*Math.sin(t*TAU/q.l))/k
+    return v<9?q.h*(.36*Math.exp(-(((v-4.8)/2)**2))-(v<4.4?(1-(v/4.4)**2)**2:0)):0
+  },
+  b:(o,t,w,q)=>o>0?Math.min(q.h,.36*w)*Math.min(1,o*o/(w*w)):0,
+  s:(o,t,w,q)=>{const v=(o-.1*w)/Math.max(3.8*Math.sqrt(q.h),.12*w);return Math.abs(v)<2.6?q.h*Math.exp(-v*v):0},
+  u:(o,t,w,q)=>Math.min(q.h,.36*w)*Math.min(1,o*o/(w*w))
+}
+function playOf(run,at,turn,pitch,band,free){
+  const list=[],score=free&&run.play||'',slot=1/score.length,soft={green:.45,blue:.55}[run.level]??1
+  let berm=null
+  for(const [kind,u0,u1,h] of run.f)if(kind==='berm'){
+    const a=at(u0),b=at(u1)
+    let top=0
+    berm??=band()
+    for(let i=Math.ceil(a);i<b;i++)top=Math.max(top,Math.abs(turn(i)))
+    for(let i=0;i<berm.length;i++)berm[i]-=h*Math.sign(turn(i))*smooth(.12,.75,Math.abs(turn(i))/(top||1))*win(i,a,b,30)
+  }
+  // Short bends would bank up in a step: spread over 30 m.
+  berm&&=berm.map((_,i)=>{let y=0;for(let j=-15;j<=15;j++)y+=berm[i+j]??0;return y/31})
+  for(let j=0;j<score.length;j++){
+    const kind=score[j].toLowerCase()
+    if(!shapes[kind])continue
+    const a=at((j+.06)*slot),L=Math.min(150,at((j+.94)*slot)-a)
+    let g=0
+    for(let i=Math.ceil(a);i<a+L;i++)g+=pitch(i)/L
+    const l=kind==='g'?62:Math.min(46,Math.max(30,52-60*g)),big=k=>k[0]+k[1]*g,each=[]
+    if(kind==='w')for(let n=0;(n+1)*l<=L;n++){
+      let low=1
+      for(let i=Math.ceil(a+n*l);i<a+(n+1)*l;i++)low=Math.min(low,pitch(i))
+      each.push((soft<1?.5:.8)*Math.max(0,low)*l/Math.PI)
+    }
+    list.push({kind,a,L,side:score[j]===kind?-1:1,y:shapes[kind],l,each,n:each.length,
+      h:kind==='w'?Math.max(...each):kind==='g'?Math.min(1.9,big([.9,5.5]))*soft:kind==='s'?big([1,4.5])*(run.level==='green'?.5:1):big([2.2,9])})
+  }
+  if(!berm&&!list.length)return null
+  const lean=berm&&linear(berm)
+  return Object.assign((o,d,w)=>{
+    let y=0
+    if(lean){const h=lean(d),e=h>0?o/w:-o/w;if(h&&e>0)y+=Math.abs(h)*Math.min(1,e*e)}
+    for(const q of list){const t=d-q.a;if(t>0&&t<q.L)y+=q.y(o*q.side,t,w,q)*(q.y===shapes.w?1:smooth(0,30,t)*(1-smooth(q.L-34,q.L,t)))}
+    return y
+  },{lines:list})
 }
 // The height the banks add off the piste: `off` metres past the edge (as
 // trails.js counts it, from 0.4 m inside), on the side `s` (0 left, 1 right),
@@ -360,6 +431,14 @@ export function layers(n,r,length,o){
 // walls rise only past `foot`, beyond any boulder that reaches into that
 // band (scenery.js keeps a boulder's centre within 7.1 m of the edge then).
 export const clear=4.65,foot=7.2
+// The walls of routes 7 to 11 and of solo free ski climb in three faces that step in and out along the piste, with ledges between them
+// flat enough to hold snow. Every 50 m or so a gully full of snow comes down through them.
+const ledges=(t,d)=>{
+  const a=t-.8-.5*Math.sin(.23*d)-.3*Math.sin(.61*d+1),b=t-5.6-.9*Math.sin(.13*d+2)-.5*Math.sin(.47*d),c=t-11.6-1.4*Math.sin(.09*d+4)-.6*Math.sin(.37*d)
+  const gully=smooth(.8,.96,Math.sin(.12*d+2*Math.sin(.031*d))),tall=.8+.2*Math.sin(.051*d+1)
+  const face=.39*smooth(0,1.6,a)+.09*clamp((a-1.6)/3)+tall*(.29*smooth(0,2,b)+.08*clamp((b-2)/3.6)+.15*smooth(0,3,c))
+  return face+(.6*clamp(t/17)-face)*gully
+}
 export function bank(id,d,off,s,y,x){
   if(off<=clear)return y
   let v=y
@@ -367,7 +446,7 @@ export function bank(id,d,off,s,y,x){
     const h=id.drops[s](d)
     if(h>0){const k=clamp(h/8);v=y*(1-k*smooth(clear,clear+6,off))-h*smooth(clear,clear+15,off)}
   }
-  if(id.walls){const h=id.walls[s](d);if(h>0)v+=h*id.beat(d)*smooth(foot,foot+6,off)*(1+.12*Math.sin(.31*d+.7*x)+.08*Math.sin(.9*x-.17*d))}
+  if(id.walls){const h=id.walls[s](d);if(h>0&&id.ledged)v*=1-.6*clamp(h/8)*smooth(foot,foot+4,off);if(h>0)v+=h*id.beat(d)*(id.ledged?ledges(off-foot,d+37*s):smooth(foot,foot+6,off))*(1+.12*Math.sin(.31*d+.7*x)+.08*Math.sin(.9*x-.17*d))}
   if(id.cuts){const h=id.cuts[s](d);if(h>0)v+=h*smooth(foot,foot+1.8,off)}
   if(id.rims){const h=id.rims[s](d);if(h>0)v+=h*smooth(foot,foot+28,off)}
   return v

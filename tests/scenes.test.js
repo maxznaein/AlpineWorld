@@ -1,8 +1,9 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {script} from '../src/saga.js'
-import {stage,block,choose,keyOf,overrides,dress,nameOf,portrait,wardrobe,whereOf,sizeAt,open} from '../src/scenes.js'
+import {stage,block,choose,keyOf,overrides,dress,nameOf,portrait,wardrobe,whereOf,sizeAt,open,roomSize} from '../src/scenes.js'
 import {Film} from '../src/cutscene.js'
+import {roomGeometry} from '../src/indoors.js'
 import {makeCourse,mountains} from '../src/trails.js'
 import {colors} from '../src/rider.js'
 
@@ -51,7 +52,6 @@ test('every conversation in the story stages as a scene, at every detail level',
     staged++
   }
   assert.equal(staged,views().length*3)
-  // Only conversations away from any loaded run (the kitchen, the ticket office) fall back to text.
   assert.ok(away===0,'fell back '+away)
 })
 
@@ -61,7 +61,7 @@ test('a job brief asks for its own run, a debrief plays where the run ended, els
   assert.deepEqual(far.need,{n:0,r:4,mode:'free',day:'3-0'})
   assert.equal(stage(v,{loaded:{n:0,r:4}}).need,null)
   const named=script.find(i=>i.id==='named')
-  assert.equal(stage({book:'saga',item:named,stage:'brief',lines:named.brief},{loaded:{n:1,r:2}}).fallback,'elsewhere')
+  assert.equal(stage({book:'saga',item:named,stage:'brief',lines:named.brief},{loaded:{n:1,r:2}}).place.room,'office') // a room plays over any mountain
   assert.equal(stage({book:'saga',item:named,stage:'brief',lines:named.brief},{loaded:{n:0,r:1}}).fallback,undefined)
   // The ending is worth a load of its own: home, the green road.
   const end=script.at(-1)
@@ -117,6 +117,7 @@ test('people stand on the snow, apart, skis level with the ground, facing in',()
     if(!p||p.fallback)continue
     const c=makeCourse(p.place.n,p.place.r,{},'free'),b=block(c,p)
     assert.equal(b.marks.filter(m=>!m.extra).length,p.cast.length,p.key)
+    if(b.room)continue
     for(const m of b.marks){
       // Sitting is on the bench, everybody else on the snow.
       if(p.cast.find(k=>k.id===m.id)?.pose==='sit')assert.ok(m.y>=c.heightAt(m.x,m.d)-.05,p.key+' bench in the snow')
@@ -137,17 +138,47 @@ test('people stand on the snow, apart, skis level with the ground, facing in',()
   }
 })
 
+test('every indoor chapter gets its room: a flat floor, inside the walls, apart, seats for whoever sits, no outdoor shots',()=>{
+  const seen={},triangles={}
+  for(const v of views())for(const loaded of [{n:0,r:4},{n:7,r:0}]){
+    const p=stage(v,{loaded})
+    if(!p||!p.place?.room)continue
+    const c=makeCourse(loaded.n,loaded.r,{},'free'),b=block(c,p),{w,front,back}=roomSize
+    seen[v.item.id]=b.room
+    assert.equal(p.need,null,p.key+' loads another mountain')
+    assert.equal(b.marks.length,p.cast.length,p.key)
+    for(const beat of p.beats)assert.ok(!['piste','lip','empty','vista'].includes(beat.shot),p.key+' '+beat.shot)
+    for(const [i,m] of b.marks.entries()){
+      const x=m.x-b.home.x,d=m.d-b.home.d
+      assert.equal(m.y,b.floor)
+      assert.ok(Math.abs(x)<w/2-.4&&d<back-.4&&d>.4-front,p.key+' '+m.id+' in the wall')
+      assert.ok(b.floor>c.heightAt(m.x,m.d)+4,p.key+' snow in the room')
+      if(m.pose==='sit')assert.ok(i<(b.room==='kitchen'?2:1),p.key+' '+m.id+' sits on nothing')
+      for(const o of b.marks.slice(i+1))assert.ok(Math.hypot(m.x-o.x,m.d-o.d)>.8,p.key+' '+m.id+' on top of '+o.id)
+    }
+    triangles[b.room]??=roomGeometry(b.room).attributes.position.count/3
+  }
+  assert.deepEqual(seen,{school:'kitchen',kitchen:'kitchen',line:'hotel',ward:'ward',knee:'ward',named:'office',test:'van'})
+  for(const [k,n] of Object.entries(triangles))assert.ok(n>200&&n<60000,k+' '+n)
+})
+
 test('shots take as long as the line, and the director steps through them and skips',()=>{
   const item=script.find(i=>i.id==='club'),v={book:'saga',item,stage:'brief',tier:'',pick:-1,lines:item.brief}
   const p=stage(v,{loaded:{n:0,r:1}})
   assert.ok(p.beats[0].dur<p.beats[2].dur,'a longer line holds longer')
   assert.equal(p.beats[0].shot,'wide')
+  assert.deepEqual([p.beats[0].role,p.beats[1].role],['Coach',undefined],'who she is, once')
+  const opens=script.filter(i=>[0,4].some(n=>stage({book:'saga',item:i,stage:'brief',lines:i.brief,pick:-1},{loaded:{n,r:4}}).open?.soFar)).map(i=>i.part)
+  assert.deepEqual(opens,[1,2,3,4,5,6,7],'the story so far opens each part')
   const el=()=>({hidden:false,textContent:'',innerHTML:'',style:{},className:'',classList:{add(){},remove(){},toggle(){}}})
   const f=new Film(),done=[]
   Object.assign(f,{plan:p,i:-1,beatT:0,world:{rider:null},made:[],ctx:{done:()=>done.push(1)},
-    ui:{line:el(),face:el(),name:el(),tag:el(),text:el(),card:el(),cardTitle:el(),cardText:el(),next:el(),when:el()}})
+    ui:{line:el(),face:el(),name:el(),tag:el(),text:el(),card:el(),cardTitle:el(),cardText:el(),next:el(),when:el(),open:{children:[el(),el(),el()]}}})
   f.next(true)
   assert.equal(f.beat.who,'lena')
+  assert.deepEqual([f.ui.open.hidden,f.ui.line.hidden,f.ui.open.children[1].textContent],[false,true,'Tuesdays'],'the title comes before the first line')
+  f.beatT=1;f.next()
+  assert.deepEqual([f.i,f.ui.open.hidden,f.ui.line.hidden],[0,true,false],'a tap on the title brings the first line')
   f.next()
   assert.equal(f.i,0,'a second tap at once is not a second line')
   f.beatT=1;f.next()

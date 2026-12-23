@@ -4,8 +4,8 @@ import {snapshot,restore,decode} from '../src/backup.js'
 import {figure} from '../src/crowd-rig.js'
 import {mountains,makeCourse} from '../src/trails.js'
 import {createGovernor} from '../src/governor.js'
-test('nine mountains and 45 pistes',()=>{
- assert.equal(mountains.length,9)
+test('the nine original mountains and their 45 shared pistes',()=>{
+ assert.deepEqual(mountains.slice(0,9).map(m=>m.id),['vento','arolla','kestrel','asahi','lumiere','boreal','tasman','cairn','condor'])
  for(let i=0;i<9;i++)for(let j=0;j<5;j++)assert.ok(makeCourse(i,j,{},'free').length>100)
 })
 test('all poses have matched motion attributes within budget',()=>{
@@ -69,5 +69,5 @@ test('a save carries the 2.10 leaderboards, jump boards, the name and line-2 rec
 import {readFileSync} from 'node:fs'
 test('a side-by-side seat keeps nothing on the device, the Highest Jump board included',()=>{
  const main=readFileSync(new URL('../src/main.js',import.meta.url),'utf8')
- assert.match(main,/leap=seat\|\|session\|\|/)
+ assert.match(main,/leap=(?:ghost\|\|)?(roam\.on\|\|)?seat\|\|session\|\|/)
 })

@@ -16,7 +16,7 @@ import {roomForm,Session} from '../src/network.js'
 import {shiftCourse,startLedger} from '../workspace/resort-ledger.js'
 
 const deg=Math.PI/180,solo=[5,6]
-const each=f=>{for(let n=0;n<mountains.length;n++)for(const r of solo)f(n,r)}
+const each=f=>{for(let n=0;n<9;n++)for(const r of solo)f(n,r)}
 const free=new Map()
 const course=(n,r)=>{const k=n+'-'+r;if(!free.has(k))free.set(k,makeCourse(n,r,{},'free'));return free.get(k)}
 const head=(c,d)=>Math.atan((c.center(d+1)-c.center(d-1))/2)/deg
@@ -35,24 +35,26 @@ function ride(c,board,assist=false){
   return r
 }
 
-test('seven runs a mountain: the five the online service knows and two solo runs',()=>{
+test('twelve runs a mountain: the five the online service knows and seven solo runs',()=>{
   assert.equal(shared,routeCount)
   for(const [n,m] of mountains.entries()){
     // workspace/ reads `runs` (resort-ledger.js rotates through it, mcp.js lists it): still five.
     assert.equal(m.runs.length,routeCount)
-    assert.equal(m.more.length,2)
-    assert.equal(runCount(n),7)
-    assert.deepEqual(m.all,[...m.runs,...m.more])
-    assert.equal(new Set(m.all.map(r=>r[0])).size,7,m.name+' names')
+    // The newest four carry their seven in `more`, the others five of them in more-runs.js.
+    assert.equal(m.more.length,n<12?2:7)
+    assert.equal(runCount(n),12)
+    assert.deepEqual(m.all.slice(0,5+m.more.length),[...m.runs,...m.more])
+    assert.equal(new Set(m.all.map(r=>r[0])).size,12,m.name+' names')
     for(const [name,length] of m.more){
       assert.ok(name&&!/\d/.test(name))
       // A length that fits the mountain: between its nursery slope and its home run.
-      assert.ok(length>=m.runs[0][1]&&length<=m.runs[4][1],name+' '+length)
+      if(n<12)assert.ok(length>=m.runs[0][1]&&length<=m.runs[4][1],name+' '+length)
+      else assert.ok(length>=1500&&length<=4000,name+' '+length)
     }
     for(const r of solo){assert.ok(soloRun(r));assert.ok(!validCourse(n+'-'+r),'the service never accepts '+n+'-'+r)}
     for(let r=0;r<5;r++)assert.ok(!soloRun(r))
   }
-  assert.equal(runCount(9),0)
+  assert.equal(runCount(mountains.length),0)
   // One blue and one red on every mountain.
   for(let n=0;n<mountains.length;n++)assert.deepEqual(solo.map(r=>levelOf(n,r).level).sort(),['blue','red'],mountains[n].name)
 })
@@ -213,7 +215,7 @@ test('a saved route 5 or 6 comes back; old saves read as before',async()=>{
     const back=loadPlayer()
     assert.deepEqual([back.n,back.r],[n,r])
   }
-  for(const [saved,want] of [[{n:2,r:3},3],[{n:2,r:7},0],[{n:2,r:-1},0],[{n:2,r:'5'},0],[{n:12,r:6},6],[{n:2,r:6.5},0]]){
+  for(const [saved,want] of [[{n:2,r:3},3],[{n:2,r:11},11],[{n:2,r:12},0],[{n:2,r:-1},0],[{n:2,r:'5'},0],[{n:12,r:6},6],[{n:2,r:6.5},0]]){
     s['aw2.player']=JSON.stringify({...saved,mode:'race'})
     assert.equal(loadPlayer().r,want,JSON.stringify(saved))
   }
@@ -248,17 +250,17 @@ test('records, medals, boards and jumps work on the new runs, with no 2.9 refere
   assert.deepEqual(jumps(j,{board:false}).map(e=>[e.h,e.r,e.mountain]),[[4.2,6,2]])
 })
 
-test('the piste map draws seven lanes apart, gentlest on the left',()=>{
-  const lanes=[0,1,2,3,4,5,6].map(laneOf)
-  assert.equal(new Set(lanes).size,7)
+test('the piste map draws twelve lanes apart, gentlest on the left',()=>{
+  const lanes=Array.from({length:12},(_,r)=>laneOf(r))
+  assert.equal(new Set(lanes).size,12)
   const order=[...lanes.keys()].sort((a,b)=>lanes[a]-lanes[b])
-  assert.deepEqual(order,[4,0,5,1,6,2,3])
-  for(let i=1;i<7;i++)assert.ok(lanes[order[i]]-lanes[order[i-1]]>=.89)
+  assert.deepEqual(order,[4,7,0,8,5,9,1,6,10,2,11,3])
+  for(let i=1;i<12;i++)assert.ok(lanes[order[i]]-lanes[order[i-1]]>=.65)
 })
 
 test('co-op and rooms only ever get routes 0-4: a solo run says so',async()=>{
   // The shared resort's piste of the day rotates through the five the service knows.
-  for(let n=0;n<mountains.length;n++)for(let r=0;r<5;r++){
+  for(let n=0;n<9;n++)for(let r=0;r<5;r++){
     const s={base:{n,r,tuning:settingsFor(mountains[n],{})},round:1,progress:startLedger(),plan:{}}
     for(let day=1;day<=16;day++){s.progress.day=day;const c=shiftCourse(s);assert.ok(validCourse(c.n+'-'+c.r)&&c.r<5,`${n}-${r} day ${day}: ${c.r}`)}
   }

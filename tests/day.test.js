@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {makeCourse,mountains} from '../src/trails.js'
-import {conditions,hours,skies,parseDay,dayKey,lights} from '../src/day.js'
+import {conditions,hours,skies,forecastSkies,parseDay,dayKey,lights} from '../src/day.js'
 import {makePack} from '../src/snowpack.js'
 import {spawn,tick,step} from '../src/physics.js'
 import {par,pilot} from '../src/goals.js'
@@ -145,4 +145,14 @@ test('slow riders sink into soft snow and a board floats better than skis',()=>{
   const slow=sinkAt(3,false),fast=sinkAt(20,false),board=sinkAt(10,true),skis=sinkAt(10,false)
   assert.ok(slow>.12&&fast<slow*.6,slow+' '+fast)
   assert.ok(board<skis)
+})
+test('fog, storm and peak glow have codes of their own and leave the old five alone',()=>{
+  assert.deepEqual(forecastSkies.slice(0,5),skies)
+  assert.equal(forecastSkies.length,8)
+  for(let hour=0;hour<hours.length;hour++)for(let sky=0;sky<8;sky++){
+    const key=dayKey({hour,sky})
+    assert.equal(key,sky<5?hour+'-'+sky:hour+'-k'+sky)
+    assert.deepEqual(parseDay(key),{hour,sky})
+  }
+  for(const bad of ['0-5','0-k4','0-k8','5-k5','k5'])assert.equal(parseDay(bad),null)
 })

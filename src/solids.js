@@ -10,12 +10,13 @@
 // round radius rr. A circle is ex=ez=0; a box is rr=0. `top` is the height
 // of its top (world y): a rider in the air above it passes over.
 import {clamp} from './trails.js'
+import {edge,band,bound} from './offpiste.js'
 const {abs,sin,cos,hypot,atan2,max,min,sign}=Math
 
 // The rider as a disc: skis, boots and arms.
 export const body=.4
-// The side bound in physics.js: no rider gets further out than this.
-export const reach=3.45
+// The side bound on the piste; free ride by hand goes further (offpiste.js).
+export const reach=edge
 // Rigid: a hit above `fall` m/s into the surface is a fall.
 const rigid=new Set(['building','gantry','tower','cannon','machine','rock','tree','sign'])
 export const kinds=['building','tree','pole','net','cannon','sign','gantry','tower','rock','machine','person']
@@ -40,7 +41,13 @@ export function colliders(c,props,extra=[]){
   const list=[]
   for(const p of props.concat(extra)){
     const o=shape(p)
-    if(abs(o.x-c.center(o.d))-o.R>c.half(o.d)+reach+body+.05)continue
+    // The bound moves less than .25 m a metre, so this covers it all along the prop.
+    // A finish-village footprint is kept for the skier and chase camera
+    // even when the present base side bound closes before its walls.
+    if(!p.village){
+      const x=o.x-c.center(o.d),room=band(c,o.d,sign(x))
+      if(abs(x)-o.R>c.half(o.d)+room+(room>reach?.25*o.R:0)+body+.05)continue
+    }
     o.top=c.heightAt(o.x,o.d)+o.h
     list.push(o)
   }
@@ -89,16 +96,21 @@ export function hitSolids(r,c,dt,emit,tumble){
       const o=all[j]
       if(r.y>o.top)continue
       let k=contact(o,r.x,r.d)
-      if(k&&beyond(c,r.x+k.nx*k.pen,r.d+k.nd*k.pen))k=within(c,o,r.x,r.d)||k
+      if(k&&beyond(c,r,r.x+k.nx*k.pen,r.d+k.nd*k.pen))k=within(c,r,o)||k
       if(k&&meet(r,c,o,k,j,emit,tumble))touch=j
     }
   }
   // People on the hill (folk.js folkAt through scenery.js Lift), by the run clock.
+  c.skier=r
   const folk=c.people?.(r.d-1.5,r.d+1.5,r.time)
   if(folk)for(const p of folk){
     if(r.y>c.heightAt(p.x,p.d)+1.7*p.s)continue
     const k=contact({x:p.x,d:p.d,a:0,ex:0,ez:0,rr:.3*p.s},r.x,r.d)
-    if(k&&meet(r,c,{kind:'person'},k,-2-p.i,emit,tumble))touch=-2-p.i
+    if(!k)continue
+    // Hit hard enough, they go down too (folk.js knock): the rider's speed into them.
+    const vx=sin(r.yaw)*r.speed,vd=cos(r.yaw)*r.speed
+    folk.knock?.(p.i,-(vx*k.nx+vd*k.nd),vx,vd)
+    if(meet(r,c,{kind:'person'},k,-2-p.i,emit,tumble))touch=-2-p.i
   }
   r.touch=touch
   // A genuinely stuck rider is returned to a clear, uphill point on the run.
@@ -135,12 +147,13 @@ function nudge(r,dx,dd){r.x+=dx;r.d+=dd;r.sx+=dx;r.sd+=dd}
 // hill, whichever is shortest, never out past the bound, where the bound
 // would put the rider straight back in and the two would trade them to and
 // fro for ever.
-const beyond=(c,x,d)=>abs(x-c.center(d))>c.half(d)+reach+.01
-function within(c,o,x,d){
+const beyond=(c,r,x,d)=>abs(x-c.center(d))>bound(c,r,x,d)+.01
+function within(c,r,o){
+  const {x,d}=r
   const s=sign(c.center(d)-x)||1
   for(let t=.05;t<=4;t+=.05)for(const [nx,nd] of [[s,0],[0,-1],[0,1]]){
     const u=x+nx*t,v=d+nd*t
-    if(!contact(o,u,v)&&!beyond(c,u,v))return {nx,nd,pen:t}
+    if(!contact(o,u,v)&&!beyond(c,r,u,v))return {nx,nd,pen:t}
   }
   return null
 }

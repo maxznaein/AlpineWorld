@@ -23,7 +23,8 @@ export function ride(c,board){
   const r=spawn(c,board),u={steer:0},clean=Object.defineProperties({},{...Object.getOwnPropertyDescriptors(c),solids:{value:null,writable:true,enumerable:true},people:{value:null,writable:true,enumerable:true}})
   let i=0
   return {run(until=Infinity){
-    while(i<40000&&!r.ended){
+    // Fifteen minutes: the longest greens take ten in fresh snow.
+    while(i<108000&&!r.ended){
       const steer=pilot(c,r)
       u.steer=steer??0
       tick(r,clean,u,step,steer===null,undefined,classic)
@@ -98,7 +99,7 @@ export function medal(c,board,value){
   return t.findIndex(goal=>c.mode==='park'?value>=goal:value<=goal)
 }
 // A saved best run is replayed from its ten-per-second trace.
-export const validTrace=t=>Array.isArray(t)&&t.length>20&&t.length<=3600&&t.every(p=>Array.isArray(p)&&p.length===5&&p.every(Number.isFinite))
+export const validTrace=t=>Array.isArray(t)&&t.length>20&&t.length<=9000&&t.every(p=>Array.isArray(p)&&p.length===5&&p.every(Number.isFinite))
 export function ghostState(trace,time,c,out={}){
   const f=time*10,i=floor(f)
   if(i<0||i+1>=trace.length)return null
@@ -120,4 +121,32 @@ export function gap(trace,r,state){
   if(i+1>=trace.length)return null
   const a=trace[i][1],b=trace[i+1][1]
   return r.time-(i+(b>a?(r.d*100-a)/(b-a):0))/10
+}
+
+// Compare both traces at the first named landmark, not at the same clock
+// time. Lateral x is skier's right, and speed comes from the recorded
+// planar displacement around the crossing, never from an assumed line.
+export function lineLandmark(c){
+  return c?.sections?.find(p=>typeof p.name==='string'&&Number.isFinite(p.d)&&p.d>=55&&p.d<c.length-20)??null
+}
+export function lineCrossing(trace,d){
+  const mark=d*100
+  for(let i=1;i<trace.length;i++){
+    const a=trace[i-1],b=trace[i],span=b[1]-a[1]
+    if(span<=0||a[1]>mark||b[1]<mark)continue
+    const h=trace[max(0,i-2)],k=trace[Math.min(trace.length-1,i+1)],width=Math.min(trace.length-1,i+1)-max(0,i-2)
+    if(!width)return null
+    return {x:(a[0]+(b[0]-a[0])*(mark-a[1])/span)/100,speed:hypot(k[0]-h[0],k[1]-h[1])/(10*width)}
+  }
+  return null
+}
+export function lastLineCue(previous,trace,mark,state){
+  if(!mark||!previous||state.done)return null
+  const current=lineCrossing(trace,mark.d)
+  if(!current)return null
+  state.done=true
+  const side=Math.round(current.x-previous.x),speed=Math.round((current.speed-previous.speed)*3.6)
+  const route=side?Math.abs(side)+' m farther '+(side>0?'right':'left'):'similar line'
+  const pace=speed?Math.abs(speed)+' km/h '+(speed>0?'faster':'slower'):'similar speed'
+  return mark.name+': '+route+', '+pace+' than last time.'
 }

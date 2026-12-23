@@ -6,8 +6,9 @@
 // and no Three.js; every function takes the storage it reads, so tests can
 // hand it a stub.
 import {mountains,makeCourse} from './trails.js'
-import {modes} from './config.js'
-import {parseDay,hours,skies} from './day.js'
+import {modes,settingsFor} from './config.js'
+import {lineFor} from './identity.js'
+import {parseDay,hours,forecastSkies as skies} from './day.js'
 import {medal,par,ride,soon,parSoon,targetsKnown} from './goals.js'
 import {lineOf,recordKey} from './save.js'
 import {modes29,par29,jumps29} from './boards-29.js'
@@ -49,25 +50,25 @@ export const who=(entry,s=store)=>entry?.n||nameOf(s)||'You'
 // What to fill the box with: the name, or the nickname used online on this device.
 export const nameHint=(s=store)=>nameOf(s)||cleanName(json(s,'aw2.nickname')||'')
 
-// The line the runs are on now (every course has the same one).
-let line=0
-export const lineNow=()=>line||(line=lineOf(makeCourse(0,4,{},'free')))
+// The line a solo run is on now.
+export const lineNow=lineFor
+// Solo free ski's line 2 is no old line: the Winter Atlas, stories and pasted runs are ridden on it.
+export const plainLine='Without the side lines'
+const plain=(mode,route,line,n)=>line===2&&lineNow(mode,route,n)>2
+export const lineName=(mode,route,line,n)=>plain(mode,route,line,n)?plainLine:earlierLine
 const stockOf=(n,tuning)=>Object.entries(tuning||{}).every(([k,v])=>v===(k==='powder'?mountains[n].snow:100))
 
 // Which best a piste shows, in this order: this line with the player's own
 // steering setting, this line with steering assist (2.8's default), then the
-// same two from the earlier line. `get` reads a save.js key (main.js read).
+// same two from each earlier line. `get` reads a save.js key (main.js read).
 // In the park, Trick assist picks its own bests (save.js recordKey): `trick`.
 export function bestOf(c,mode,player,get){
-  const own=!!player.prefs.assist,old=lineOf(c)>1?{...c,line:1}:null
-  const at=(course,assist)=>{
-    const v=get(recordKey(course,mode,{...player,prefs:{...player.prefs,assist}}))
-    return typeof v==='number'&&v>0?v:0
-  }
-  const tries=[[c,own],...own?[]:[[c,true]],...old?[[old,own],...own?[]:[[old,true]]]:[]]
-  for(const [course,assist] of tries){
-    const v=at(course,assist)
-    if(v)return {v,assist:assist&&!own,earlier:course===old,...mode==='park'&&course!==old&&lineOf(course)>1&&player.prefs.trickassist?{trick:true}:{}}
+  const own=!!player.prefs.assist,{m,route,tuning,dayKey}=c
+  // The map asks a race course for its free ski best, which is on a line of its own.
+  const now=c.mode===mode||lineOf(c)<2?lineOf(c):lineNow(mode,route,c.mountain)
+  for(let line=now;line>0;line--)for(const assist of own?[true]:[false,true]){
+    const v=get(recordKey({m,route,tuning,dayKey,line},mode,{...player,prefs:{...player.prefs,assist}}))
+    if(typeof v==='number'&&v>0)return {v,assist:assist&&!own,earlier:line<now,...plain(mode,route,line,c.mountain)?{plain:true}:{},...mode==='park'&&line>1&&player.prefs.trickassist?{trick:true}:{}}
   }
   return {v:0,assist:false,earlier:false}
 }
@@ -87,25 +88,35 @@ const timed29=p=>p?[p*.965,p*1.05,p*1.18]:null
 // Which 2.9 reference a best needs: [frozen targets] or {key, old()} for one to ride.
 function ref29(c,board){
   const n=c.mountain??mountains.indexOf(c.m),id=mountains[n]?.id,mode=c.mode,day=(c.dayKey||'').replace(/n$/,'')
-  if(!id)return [null]
-  if(stockOf(n,c.tuning)&&!day){
+  // New peaks have no earlier-line times or park references.
+  if(!id||!Object.hasOwn(par29,id))return [null]
+  const tuning=settingsFor(mountains[n],c.tuning),stock=stockOf(n,tuning)
+  if(stock&&!day){
     if(mode==='park'){const j=jumps29[id][c.route];return [j?[j*330,j*200,j*100]:null]}
     const i=modes29.indexOf(mode)
     return [timed29(i<0?0:par29[id][c.route]?.[i*2+(board?1:0)])]
   }
   if(mode==='free'||!mountains[n].runs[c.route])return [null]
-  return {key:[id,c.route,mode,+board,...Object.values(c.tuning||{}),day].join('.'),park:mode==='park',
+  // Board rows omit default tuning; Records hands us a full course. Both
+  // describe the same ride. Older boards stored default snow reports using
+  // the shorter key, so continue to read it without rewriting the save.
+  const prefix=[id,c.route,mode,+board]
+  return {key:[...prefix,...Object.values(tuning),day].join('.'),oldKey:stock&&day?[...prefix,day].join('.'):null,park:mode==='park',
     // Its own seed for goals.js's cache, which would otherwise take it for today's piste.
     // Copied without reading its getters: the lift plan (c.lift) would cost more than the slice.
-    old:()=>{const old=makeCourse(n,c.route,c.tuning||{},mode,parseDay(day),1);return Object.defineProperties({},{...Object.getOwnPropertyDescriptors(old),seed:{value:'line1.'+old.seed,writable:true,enumerable:true}})}}
+    old:()=>{const old=makeCourse(n,c.route,tuning,mode,parseDay(day),1);return Object.defineProperties({},{...Object.getOwnPropertyDescriptors(old),seed:{value:'line1.'+old.seed,writable:true,enumerable:true}})}}
 }
 // The 2.9 references ridden on this device, kept so each is ridden once (a
 // best on the earlier line never changes, nor does the piste it was set on).
 // {<ref29 key>: par} under aw2.ref29, newest last, at most refMost.
 export const refKey='aw2.ref29',refMost=400
-function refRead(s,key){
-  const all=json(s,refKey),v=all&&typeof all==='object'?all[key]:undefined
-  return typeof v==='number'&&v>=0&&Number.isFinite(v)?v:undefined
+function refRead(s,{key,oldKey}){
+  const all=json(s,refKey)
+  if(!all||typeof all!=='object')return
+  for(const k of oldKey?[key,oldKey]:[key]){
+    const v=all[k]
+    if(Number.isFinite(v)&&v>=0)return v
+  }
 }
 function refKeep(s,key,p){
   const all=json(s,refKey),o=all&&typeof all==='object'&&!Array.isArray(all)?all:{}
@@ -121,7 +132,7 @@ function targets29(c,board,ride=true,s=store){
   if(!before.has(ref.key)){
     if(ref.park)before.set(ref.key,park29(ref.old()))
     else{
-      let p=refRead(s,ref.key)
+      let p=refRead(s,ref)
       if(p===undefined){
         if(!ride)return undefined
         p=par(ref.old(),board)
@@ -206,8 +217,8 @@ export function addRun(s,{c,mode,board:b,assist,trick=false,value,medal:m=-1,dat
   return board(s,{n,route:c.route,mode,board:b},entry.l).now.find(e=>!e.old&&e.v===entry.v&&e.t===entry.t)?.rank||0
 }
 // What the board for one piste shows: this line's top ten and, labelled,
-// the earlier line's. `line` is the line the runs are on now.
-export function board(s,{n,route,mode,board:b},line=lineNow()){
+// each earlier line's own, newest first. `line` is the line the runs are on now.
+export function board(s,{n,route,mode,board:b},line=lineNow(mode,route,n)){
   const own=stored(s,n,route,mode,b),all=[...own]
   for(const key of keys(s)){
     const p=parseBest(key)
@@ -219,7 +230,7 @@ export function board(s,{n,route,mode,board:b},line=lineNow()){
     all.push({v,n:'',t:'',a:p.assist,l:p.line,d:p.day,m:-1,old:true,...p.trick?{k:true}:{}})
   }
   const part=f=>ranked(all.filter(f),mode).slice(0,top)
-  return {line,now:part(e=>e.l>=line),earlier:part(e=>e.l<line)}
+  return {line,now:part(e=>plain(mode,route,line)?e.l===line:e.l>=line),earlier:Array.from({length:line-1},(_,i)=>part(e=>e.l===line-1-i)).flat()}
 }
 // What a snow report adds to a row: the hour and the sky, or night.
 export function dayNote(d){
@@ -246,11 +257,12 @@ export function keepGhosts(list,key,most=12){
 // is the best ten of all of them.
 export const jumpKey=(id,board)=>`aw2.jumps.${id}.${+board}`
 export const leastJump=.5
-const okJump=e=>!!e&&typeof e==='object'&&typeof e.h==='number'&&e.h>0&&e.h<200&&Number.isInteger(e.r)&&mountains[0].all[e.r]!==undefined
+const okJump=(e,m)=>!!e&&typeof e==='object'&&typeof e.h==='number'&&e.h>0&&e.h<200&&Number.isInteger(e.r)&&!!m?.all[e.r]
 const byHeight=(a,b)=>b.h-a.h||(a.t||'').localeCompare(b.t||'')
 function jumpList(s,id,b){
   const list=json(s,jumpKey(id,b))
-  return Array.isArray(list)?list.filter(okJump).map(e=>({h:e.h,n:typeof e.n==='string'?cleanName(e.n):'',t:typeof e.t==='string'?e.t:'',r:e.r,o:Object.hasOwn(modes,e.o)?e.o:'free',l:Number.isInteger(e.l)?e.l:1,k:typeof e.k==='string'?e.k:'',id})):[]
+  const m=mountains.find(p=>p.id===id)
+  return Array.isArray(list)?list.filter(e=>okJump(e,m)).map(e=>({h:e.h,n:typeof e.n==='string'?cleanName(e.n):'',t:typeof e.t==='string'?e.t:'',r:e.r,o:Object.hasOwn(modes,e.o)?e.o:'free',l:Number.isInteger(e.l)?e.l:1,k:typeof e.k==='string'?e.k:'',id})):[]
 }
 // One mountain (index) or, with n=null, every mountain.
 export function jumps(s,{n=null,board:b}){

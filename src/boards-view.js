@@ -9,7 +9,7 @@ import {modes} from './config.js'
 import {elapsedText} from './physics.js'
 import {medalNames} from './goals.js'
 import {icon} from './icons.js'
-import {store,board,jumps,who,nameOf,setName,askName,nameHint,nameMax,dateText,dayNote,valueText,heightText,earlierLine,keptMedal,keptKnown,keptSoon} from './boards.js'
+import {store,board,jumps,who,nameOf,setName,askName,nameHint,nameMax,dateText,dayNote,valueText,heightText,earlierLine,lineName,keptMedal,keptKnown,keptSoon} from './boards.js'
 
 export const esc=v=>String(v).replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';')
 const btn=(a,i,txt='',cls='',attrs='')=>`<button type="button" data-do="${a}" class="${cls}" ${attrs}>${i?icon(i):''}${txt?'<span>'+txt+'</span>':''}</button>`
@@ -56,11 +56,14 @@ function runsBody(s){
   const m=mountains[state.n],run=m.all[state.route][0],sport=sportName(state.board).toLowerCase()
   const v=board(s,state),title=`${run}, ${modes[state.mode]}, ${sport}`
   return `${stepper()}
+    ${btn('piste-find:boards:'+state.n+','+state.route,'map','Find a mountain or piste','text-btn')}
     <div class="bd-chips scroll-x" role="group" aria-label="Piste">${m.all.map((r,i)=>pick('bd:run:'+i,dot(i)+esc(r[0]),i===state.route,`title="${levelOf(state.n,i).label}"`)).join('')}</div>
     <div class="bd-chips scroll-x" role="group" aria-label="Discipline">${Object.entries(modes).map(([k,name])=>pick('bd:mode:'+k,name,k===state.mode)).join('')}</div>
     <h3>${dot(state.route)}${esc(run)} · ${modes[state.mode]}</h3>
-    ${v.now.length?list(v.now.map(e=>runRow(e,state.mode,s)),'Top ten: '+title):`<p class="bd-empty">No ${state.mode==='park'?'scores':'times'} on ${sport} here yet. Finish a run and it goes on the board.</p>`}
-    ${v.earlier.length?`<h3 class="bd-earlier">${icon('history',16)}${earlierLine}</h3><p class="bd-note">Set before the runs were reshaped. Kept as they were; the ghost is raced only on its own line.</p>${list(v.earlier.map(e=>runRow(e,state.mode,s)),earlierLine+': '+title)}`:''}`
+    ${v.now.length?list(v.now.map(e=>runRow(e,state.mode,s)),'Top ten: '+title):`<p class="bd-empty">No ${state.mode==='park'?'scores':'times'} on ${sport} here yet. ${v.earlier.some(e=>lineName(state.mode,state.route,e.l,state.n)!==earlierLine)?'Finish a run in solo free ski':'Finish a run'} and it goes on the board.</p>`}
+    ${[...new Set(v.earlier.map(e=>e.l))].map(l=>{
+      const name=lineName(state.mode,state.route,l,state.n)
+      return `<h3 class="bd-earlier">${icon('history',16)}${name}</h3><p class="bd-note">${name===earlierLine?'Set before the runs were reshaped. Kept as they were':'The piste as the Winter Atlas, the stories and pasted runs have it, and as it was in older versions'}; the ghost is raced only on its own line.</p>${list(v.earlier.filter(e=>e.l===l).map(e=>runRow(e,state.mode,s)),name+': '+title)}`}).join('')}`
 }
 function jumpBody(s){
   const all=state.scope==='all',rows=jumps(s,{n:all?null:state.n,board:state.board})
@@ -173,11 +176,17 @@ export function act(key,a,b,ctx){
   if(a==='tab')state.tab=b==='jump'?'jump':'runs'
   if(a==='sport')state.board=b==='1'
   if(a==='peak')state.n=(state.n+mountains.length+(+b|0))%mountains.length
+  if(a==='goto'){
+    const [n,r]=String(b).split(',').map(Number)
+    if(!Number.isInteger(n)||!Number.isInteger(r)||!mountains[n]?.all[r])return
+    state.n=n;state.route=r
+  }
+  if(!mountains[state.n].all[state.route])state.route=0
   if(a==='run')state.route=Math.max(0,Math.min(mountains[state.n].all.length-1,+b|0))
   if(a==='mode'&&Object.hasOwn(modes,b))state.mode=b
   if(a==='scope')state.scope=b==='all'?'all':'peak'
   if(a==='edit')state.editing=b==='1'
-  redraw(ctx,a==='edit'?'bd:edit:1':a==='peak'?'bd:peak:'+b:'bd:'+a+':'+b)
+  redraw(ctx,a==='goto'?'bd:run:'+state.route:a==='edit'?'bd:edit:1':a==='peak'?'bd:peak:'+b:'bd:'+a+':'+b)
 }
 // Enter in the name box saves it, wherever the box is.
 if(typeof document!=='undefined')document.addEventListener('keydown',e=>{

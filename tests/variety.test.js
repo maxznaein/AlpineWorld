@@ -19,13 +19,13 @@ function ride(c,board=false,steer=pilot){
   return {r,events}
 }
 test('the mountain table, the course keys and the story agree',()=>{
-  assert.equal(mountains.length,peakCount)
-  assert.equal(new Set(mountains.map(m=>m.id)).size,peakCount)
-  assert.equal(new Set(mountains.map(m=>m.seed)).size,peakCount)
+  assert.equal(peakCount,9)
+  assert.equal(new Set(mountains.map(m=>m.id)).size,mountains.length)
+  assert.equal(new Set(mountains.map(m=>m.seed)).size,mountains.length)
   for(const [n,m] of mountains.entries()){
     assert.equal(m.runs.length,routeCount)
     assert.ok(m.weather>=0&&m.weather<=5)
-    for(let r=0;r<routeCount;r++)assert.ok(validCourse(n+'-'+r))
+    for(let r=0;r<routeCount;r++)assert.equal(validCourse(n+'-'+r),n<peakCount)
   }
   assert.ok(!validCourse(peakCount+'-0')&&!validCourse('0-'+routeCount)&&!validCourse('00-1'))
   assert.equal(grades.length,routeCount)

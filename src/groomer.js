@@ -7,6 +7,11 @@
 import * as T from 'three'
 import {Parts,group,put,disposeTree,vec} from './mesh.js'
 import {clamp,damp,mix,smooth,random} from './trails.js'
+import {palette} from './folk.js'
+import {body} from './crowd-body.js'
+import {dressed} from './crowd-people.js'
+import {pose,skinned,WIDTH,SIZES} from './crowd-pose.js'
+import {strike} from './rescue.js'
 const {abs,atan,sin,cos,max,min,floor,hypot}=Math
 
 // Metres from the middle of the machine to the blade, to the tiller and to
@@ -158,44 +163,209 @@ export class GroomRun{
   }
 }
 
-const red='#c4202b',dark='#2b2d30',steel='#8f99a3',navy='#1f2c38',yellow='#f2c21b',lamp='#fff3c4',warm='#eebc6c',amber='#ffa51f'
+const red='#bd252b',paintLight='#e24d3d',paintDark='#872e2a',dark='#242a30',rubber='#20262a',
+  steel='#828e97',edgeSteel='#b5bfc4',navy='#303a43',yellow='#f2c21b',lamp='#fff3c4',warm='#eebc6c',amber='#ffa51f'
+const trackSpan=2.08,trackY=.44,trackRadius=.386,trackPitch=4*trackSpan+2*Math.PI*trackRadius,trackCount=29
+// One belt coordinate for the straight runs and two curves. Positive travel
+// moves the lower run rearwards by exactly the distance the cat goes forward.
+export function trackPose(distance,out={}){
+  let q=(distance%trackPitch+trackPitch)%trackPitch
+  const straight=2*trackSpan,arc=Math.PI*trackRadius
+  if(q<straight){out.y=trackY+trackRadius;out.z=trackSpan-q;out.angle=0}
+  else if((q-=straight)<arc){const a=q/trackRadius;out.y=trackY+trackRadius*cos(a);out.z=-trackSpan-trackRadius*sin(a);out.angle=-a}
+  else if((q-=arc)<straight){out.y=trackY-trackRadius;out.z=-trackSpan+q;out.angle=Math.PI}
+  else {const a=(q-straight)/trackRadius;out.y=trackY-trackRadius*cos(a);out.z=trackSpan+trackRadius*sin(a);out.angle=Math.PI-a}
+  return out
+}
+
+function belt(width){
+  const s=new T.Shape(),a=trackSpan,y=trackY,r=trackRadius-.018
+  s.moveTo(-a,y+r);s.lineTo(a,y+r);s.absarc(a,y,r,Math.PI/2,-Math.PI/2,true)
+  s.lineTo(-a,y-r);s.absarc(-a,y,r,-Math.PI/2,Math.PI/2,true)
+  return new T.ExtrudeGeometry(s,{depth:width,bevelEnabled:false,curveSegments:5}).translate(0,0,-width/2).rotateY(Math.PI/2)
+}
+class CatParts extends Parts{
+  // Eight straight pressings for a bevelled sheet-metal corner. Tiny
+  // handles, lights, and tool edges don't need spherically rounded boxes.
+  block(c,x,y,z,w,h,d,r=0,rx=0,ry=0,rz=0){
+    if(r<.07)return super.block(c,x,y,z,w,h,d,0,rx,ry,rz)
+    const a=w/2,b=d/2,k=min(r,a*.9,b*.9),s=new T.Shape()
+    s.moveTo(a-k,b);s.lineTo(-a+k,b);s.lineTo(-a,b-k);s.lineTo(-a,-b+k)
+    s.lineTo(-a+k,-b);s.lineTo(a-k,-b);s.lineTo(a,-b+k);s.lineTo(a,b-k);s.closePath()
+    return this.add(new T.ExtrudeGeometry(s,{depth:h,bevelEnabled:false}).translate(0,0,-h/2).rotateX(Math.PI/2),c,x,y,z,rx,ry,rz)
+  }
+  bar(c,r,a,b,rt=r,n=8){
+    const from=vec(...a),end=vec(...b),axis=end.clone().sub(from)
+    // Ends disappear into flanges, rails and mount blocks.
+    const g=new T.CylinderGeometry(rt,r,axis.length(),min(n,6),1,true)
+    g.applyQuaternion(new T.Quaternion().setFromUnitVectors(vec(0,1,0),axis.normalize()))
+    return this.add(g,c,...from.lerp(end,.5).toArray())
+  }
+}
+const quad=(a,b,c,d)=>{
+  const g=new T.BufferGeometry()
+  g.setAttribute('position',new T.Float32BufferAttribute([...a,...b,...c,...d],3))
+  g.setIndex([0,1,2,0,2,3])
+  g.computeVertexNormals()
+  return g
+}
+const sweep=(levels,thickness=0,reverse=false)=>{
+  const pos=[],ids=[],wings=[[-2.74,-.14],[-2.26,-.04],[-1.6,0],[0,.025],[1.6,0],[2.26,-.04],[2.74,-.14]]
+  for(const [x,off] of wings)for(const [y,z] of levels)pos.push(x,y,z+off+thickness)
+  const n=levels.length
+  for(let j=1;j<wings.length;j++)for(let i=1;i<n;i++){
+    const a=(j-1)*n+i-1,b=a+n
+    ids.push(...(reverse?[a,b,a+1,b,b+1,a+1]:[a,a+1,b,b,a+1,b+1]))
+  }
+  const g=new T.BufferGeometry()
+  g.setAttribute('position',new T.Float32BufferAttribute(pos,3));g.setIndex(ids);g.computeVertexNormals()
+  return g
+}
+// One road wheel, a metre across its radius, drawn twelve times: dished disc, five openings that show it turning, steel boss.
+const wheelAt=[[-2.08,.36],[-1.25,.26],[-.42,.27],[.42,.27],[1.25,.26],[2.08,.36]]
+function wheel(){
+  const n=16,points=[],colors=[],ids=[],rings=[[.46,.98],[.55,1],[.565,.80],[.545,.74],[.555,.36],[.60,.30],[.605,0]]
+  const tints=[rubber,rubber,steel,navy,navy,edgeSteel,edgeSteel].map(c=>new T.Color(c)),hole=new T.Color('#0b0f13')
+  for(const [i,[x,k]] of rings.entries())for(let j=0;j<n;j++){
+    const a=j*Math.PI*2/n,open=(i===3||i===4)&&j%4<2
+    points.push(open?x-.03:x,k*sin(a),k*cos(a))
+    ;(open?hole:tints[i]).toArray(colors,colors.length)
+    if(i){const b=i*n+j,c=i*n+(j+1)%n,a=b-n,d=c-n;ids.push(a,b,c,a,c,d)}
+  }
+  const g=new T.BufferGeometry()
+  g.setAttribute('position',new T.Float32BufferAttribute(points,3));g.setAttribute('color',new T.Float32BufferAttribute(colors,3))
+  g.setIndex(ids);g.computeVertexNormals()
+  return g
+}
+// The driver: the crowd's own body (crowd-body.js) from the waist up, in the seat with both hands on the controls, in a
+// woolly hat for the helmet and goggles. Baked in the light of the cab lamp, so it costs no draw and no light of its own.
+function driver(glow){
+  const {steady}=dressed([4,6,12,15],false,0,palette.map(c=>new T.Color(c))),row=pose(new Float32Array(4*WIDTH),0,3)
+  row.set(steady,SIZES)
+  strike(row,0,{hip:[0,0,0],pelvis:[-.06,0],chest:[.10,.04],head:[.14,-.10],foot:[[-.12,-.4,.45,0,0],[.12,-.4,.45,0,0]],knee:[[0,1,.3],[0,1,.3]],
+    hand:[[-.26,.17,.36],[.24,.20,.38]],elbow:[[-.8,-.5,-.4],[.8,-.5,-.4]]})
+  const pos=[],nor=[],col=[],ids=[],p=vec(),n=vec(),c=new T.Color(),lampAt=vec(0,1.05,.25),warmth=new T.Color('#ffd9a0')
+  for(const level of [1,0]){
+    const g=body(3,level),a=g.attributes,seen=new Map()
+    for(let t=0;t<g.index.count;t+=3){
+      const i0=g.index.getX(t),zone=a.joint.getX(i0),dye=a.joint.getZ(i0)
+      // Torso and head from the near body, arms from the far one; no hair, goggles or legs.
+      if(level?!(zone===1&&dye===1||zone===2&&(dye===3||dye===5||dye===8)):zone!==5)continue
+      for(let m=0;m<3;m++){
+        const i=g.index.getX(t+m)
+        if(!seen.has(i)){
+          seen.set(i,pos.length/3)
+          p.fromBufferAttribute(a.position,i)
+          if(dye===8)p.y=min(p.y,-.075) // the buff down round the neck
+          skinned(row,0,zone,a.skin.getX(i),a.skin.getY(i),a.skin.getZ(i),p,n.fromBufferAttribute(a.normal,i))
+          c.fromArray(steady,16+4*(dye?dye-1:8))
+          const k=.22+.95*max(0,n.dot(lampAt.clone().sub(p).normalize()))
+          c.multiply(warmth).multiplyScalar(k*glow*.6)
+          pos.push(p.x,p.y,p.z);nor.push(n.x,n.y,n.z);col.push(c.r,c.g,c.b)
+        }
+        ids.push(seen.get(i))
+      }
+    }
+    g.dispose()
+  }
+  const g=new T.BufferGeometry().setIndex(ids)
+  for(const [name,v] of [['position',pos],['normal',nor],['color',col]])g.setAttribute(name,new T.Float32BufferAttribute(v,3))
+  // Eyes and brows, on the face where the goggles would be.
+  const head=vec().fromArray(row,8*4+4),turned=new T.Quaternion().fromArray(row,8*4),b=new Parts().add(g,null)
+  for(const s of [-1,1])for(const [y,w,h,paint] of [[.083,.0095,.0065,'#171310'],[.100,.017,.004,'#3a2a1e']])
+    b.add(new T.CircleGeometry(1,6).scale(w,h,1).translate(s*.031,y,.1075).applyQuaternion(turned).translate(head.x,head.y,head.z),paint)
+  return b.geo()
+}
 function model(night){
-  // b is the painted machine, g everything that glows: cab glass and lamps.
-  // The blade (f) and the tiller (t) hang on arms and follow the snow.
-  const b=new Parts(),g=new Parts(),f=new Parts(),t=new Parts()
+  const b=new CatParts(),g=new CatParts(),f=new CatParts(),t=new CatParts(),panes=new CatParts()
+  // Inside the cab, everything is painted as the cab lamp lights it: full at night, a dim interior by day.
+  const glow=mix(.45,2.1,night),inside=(c,k=1)=>new T.Color(c).multiply(new T.Color('#ffdca8')).multiplyScalar(k*glow)
   for(const s of [-1,1]){
     const x=s*1.55
-    b.block(dark,x,.4,0,1.06,.8,4.3)
-    for(const z of [-2.15,2.15])b.bar(dark,.4,[x-.53,.4,z],[x+.53,.4,z],.4,10)
-    for(let i=0;i<13;i++)b.block(steel,x,.81,-2.1+i*.35,1.12,.05,.07).block(steel,x,.02,-2.1+i*.35,1.12,.06,.07)
-    for(let i=0;i<5;i++)b.bar(navy,.27,[x+s*.5,.4,-1.7+i*.85],[x+s*.56,.4,-1.7+i*.85],.27,10)
-    b.block(red,x,.95,.1,1.14,.06,4.1)
-    // Cab posts, mirrors, the arms of the blade and of the tiller.
-    for(const z of [-1.93,-1.02,-.07])b.block(red,s*1.19,2.22,z,.1,1.04,.1)
-    b.block(dark,s*1.52,2.1,-1.9,.07,.32,.2).bar(dark,.025,[s*1.2,2.1,-1.9],[s*1.5,2.1,-1.9])
-    f.bar(dark,.09,[s*.8,.75,-2.1],[s*.8,.5,-3.42]).block(red,s*2.32,.6,-3.66,.8,1,.12,0,-.2,s*.4)
-    t.bar(dark,.08,[s*.7,.8,2.1],[s*.7,.5,3.05]).block(red,s*2.83,.3,3.42,.05,.5,1.1)
-    g.block(lamp,s*.95,1.3,-2.07,.3,.16,.04).block(lamp,s*.4,2.92,-2.04,.22,.14,.04).block(lamp,s*.95,2.92,-2.04,.22,.14,.04)
-     .block(lamp,s*.9,2.9,.1,.24,.14,.04).block('#ff3b2a',s*1.2,1.5,2.22,.18,.1,.04)
+    b.add(belt(1.08),rubber,x)
+    b.block(red,x,.91,.04,1.13,.11,4.2,.035,0,0,0,1)
+     .block(steel,s*1.27,1.03,-1.29,.29,.13,.62,.025,0,0,0,1)
+     .block(paintDark,s*1.23,1.39,-.98,.10,.68,1.53,.045,0,0,0,1)
+     .block(edgeSteel,s*1.291,1.65,-1.28,.025,.055,.24)
+     .block(dark,s*1.51,2.24,-1.64,.08,.31,.20,.035,0,0,0,1)
+     .bar(dark,.027,[s*1.13,2.15,-1.6],[s*1.52,2.19,-1.65])
+     .bar(steel,.023,[s*1.33,1.27,-.91],[s*1.29,1.95,-.51])
+    // Tapered cab pillars and a side window above each separate door.
+    const botF=[s*1.19,1.74,-1.96],topF=[s*1.045,2.72,-1.73],botR=[s*1.2,1.74,.10],topR=[s*1.08,2.72,.015]
+    b.bar(red,.055,botF,topF,.067,6).bar(red,.055,botR,topR,.068,6)
+     .bar(dark,.039,[s*1.205,1.75,-.64],[s*1.07,2.72,-.58],.039,6)
+     .bar(dark,.036,botF,botR,.039,6)
+    panes.add(s===1?quad(botR,botF,topF,topR):quad(botF,botR,topR,topF),lamp)
+    // Vented engine cover and rear stop lamp; lamps sit inside shallow
+    // housings, so they're legible without becoming blocks of light.
+    for(let z=.53;z<1.85;z+=.25)b.block(dark,s*1.33,1.58,z,.023,.18,.105,0,0,0,s*.24)
+    for(const [y,z,xx,w,h] of [[1.26,-2.22,.94,.29,.16],[2.82,-1.92,.40,.27,.16],[2.82,-1.92,.91,.27,.16],[2.82,.24,.86,.27,.15]]){
+      b.block(dark,s*xx,y,z,w+.10,h+.07,.15,.035,0,0,0,1)
+      g.block(lamp,s*xx,y,z+(z<0?-.08:.08),w,h,.031,.013,0,0,0,1)
+    }
+    b.block(dark,s*1.2,1.49,2.22,.32,.20,.10,.023,0,0,0,1)
+    g.block('#e45a40',s*1.2,1.49,2.285,.24,.105,.035)
+    // Push arms, greased cylinders and exposed chromed ram. The portion
+    // nearest each hinge follows the existing surface-following blade.
+    b.bar(dark,.145,[s*.93,.64,-1.94],[s*.99,.64,-2.86],.115,8)
+     .bar(paintDark,.16,[s*.89,.96,-1.91],[s*.99,.57,-2.73],.092,8)
+    f.bar(steel,.089,[s*.99,.53,-2.53],[s*1.15,.39,-3.53],.069,8)
+     .bar(navy,.093,[s*.95,.83,-2.65],[s*1.34,.73,-3.52],.078,8)
+     .bar(edgeSteel,.095,[s*1.16,.41,-3.44],[s*1.16,.41,-3.62],.095,8)
+    t.bar(navy,.12,[s*.81,.89,2.0],[s*1.05,.41,3.13],.095,8)
+     .bar(edgeSteel,.044,[s*.78,.9,2.38],[s*1.22,.64,3.11],.044,8)
+     .block(paintDark,s*2.75,.32,3.43,.08,.58,1.10,.03,0,0,0,1)
+     .block(yellow,s*2.67,.45,3.69,.13,.22,.046)
   }
-  b.block(navy,0,.75,0,2,.5,4.2)
-   .block(red,0,1.45,1.05,2.7,.9,2.3,.1,0,0,0,1)
-   .block(red,0,1.35,-1.05,2.5,.7,2,.08,0,0,0,1)
-   .block(red,0,1.15,-2.2,2.3,.4,.5)
-   .block(red,0,2.8,-1,2.56,.12,2.1)
-   .block(dark,0,2.92,-1.95,2.2,.12,.14).block(dark,0,2.9,.02,2,.12,.12)
-   .block(navy,0,1.86,-1.86,2.2,.1,.22)
-   .bar(dark,.07,[1.1,1.9,1.75],[1.1,2.75,1.75])
-  // Blade with its cutting edge, then the tiller, its drum and the flap that combs the snow.
-  f.block(red,0,.6,-3.5,3.9,1,.12,0,-.2).block(steel,0,.13,-3.58,3.9,.1,.05)
-  t.block(red,0,.44,3.3,5.6,.4,.7,.1,0,0,0,1)
-   .bar(dark,.2,[-2.78,.22,3.3],[2.78,.22,3.3],.2,8)
-   .block(yellow,0,.11,3.95,5.6,.04,.7,0,.12)
-  // Tinted glass by day, a lit cab once it is dark.
-  g.block(new T.Color('#33414f').lerp(new T.Color(warm),.2+.8*night),0,2.22,-1,2.3,1,1.84)
-  // The driver and the seat, dark against the lit rear window.
-  b.block(red,0,1.86,-.055,2.3,.3,.04).block(dark,0,2.14,-.07,.5,.4,.02).oval(dark,0,2.47,-.07,.12,.14,.012,0,0,0,8)
-  return [b.geo(),g.geo(),f.geo(),t.geo()]
+  b.block(navy,0,.73,0,2.25,.55,4.25,.1,0,0,0,1)
+   .block(paintDark,0,1.1,-1.93,2.26,.39,.66,.1,0,0,0,1)
+   .block(red,0,1.52,-1.02,2.40,.66,2.08,.09,0,0,0,1)
+   .block(red,0,1.43,1.12,2.68,.87,2.27,.1,0,0,0,1)
+   .block(paintLight,0,1.88,1.19,2.53,.09,1.93,.035,0,0,0,1)
+   .block(navy,0,1.65,2.255,1.57,.44,.035)
+   .block(dark,0,2.76,-.85,2.28,.15,2.02,.06,0,0,0,1)
+   .block(red,0,2.84,-.86,2.34,.10,2.12,.045,0,0,0,1)
+   .bar(dark,.065,[1.15,1.78,1.76],[1.15,2.7,1.76],.065,8)
+   .bar(steel,.11,[1.15,1.91,1.76],[1.15,2.42,1.76],.11,8)
+   .bar(navy,.071,[1.15,2.63,1.76],[1.15,2.73,1.58],.069,8)
+  for(let x=-.67;x<=.7;x+=.21)b.block(steel,x,1.66,2.275,.047,.29,.032)
+  // Single-sided sloped glass leaves the real first-person work view
+  // open. Layer darker rear passenger silhouette and wiper over the panes.
+  panes.add(quad([1.19,1.79,-1.96],[-1.19,1.79,-1.96],[-1.045,2.72,-1.73],[1.045,2.72,-1.73]),lamp)
+   .add(quad([-1.19,1.79,.105],[1.19,1.79,.105],[1.075,2.72,.018],[-1.075,2.72,.018]),lamp)
+  // Seats, dash with its screens, the levers and the headlining with a lamp in it. Then the driver, facing the blade.
+  for(const x of [-.38,.44])g.block(inside('#3a3f47',.75),x,1.88,-.60,.50,.10,.50).block(inside('#434a54',.9),x,2.10,-.33,.48,.46,.12,0,-.10).block(inside('#434a54',.95),x,2.42,-.29,.27,.15,.09,0,-.10)
+  g.block(inside('#23282e',.7),0,1.87,-1.62,2.1,.10,.36).block(inside('#1b2025',.6),0,1.865,-.75,2.2,.02,1.55)
+   .block(inside('#2a3036',.8),-.02,1.98,-1.15,.16,.24,.42).block(inside('#d9d2c2',.5),0,2.675,-.85,2.0,.02,1.55)
+   .block(new T.Color('#ffe9bd').multiplyScalar(mix(.35,1,night)),0,2.655,-.95,.34,.02,.14)
+   .block(new T.Color('#4fd0a2').multiplyScalar(.75),.10,2.02,-1.47,.26,.17,.02,0,.35).block(new T.Color('#e8a94a').multiplyScalar(.7),-.72,2.00,-1.49,.20,.13,.02,0,.35)
+  for(const x of [-.64,-.12])g.bar(inside('#15191d',.9),.014,[x,1.88,-1.02],[x,2.01,-.98]).block(inside('#15191d',1),x,2.02,-.98,.05,.07,.05)
+  g.add(driver(glow),null,-.38,1.87,-.62,0,Math.PI)
+  g.bar(amber,.087,[.75,2.88,-.50],[.75,3.055,-.50],.064,8)
+  b.bar(dark,.025,[.26,1.91,-1.95],[.05,2.29,-1.87]).bar(dark,.018,[-.25,2.15,-1.91],[.31,2.40,-1.86])
+   .block(navy,0,1.85,-1.89,2.19,.13,.22,.035,0,0,0,1)
+  // Rolled steel blade, narrow polished cutting strip, bolted wear plates
+  // and framing ribs. The width stays within the existing cat reach.
+  const curve=[[.10,-3.68],[.25,-3.57],[.47,-3.48],[.72,-3.47],[.97,-3.53],[1.16,-3.68]]
+  f.add(sweep(curve),paintDark).add(sweep(curve,.075,true),red)
+   .add(sweep([[.07,-3.72],[.19,-3.62]]),edgeSteel)
+   .add(sweep([[.11,-3.69],[.15,-3.65]],.059,true),steel)
+   .add(sweep([[1.10,-3.65],[1.17,-3.70]],.017),paintLight)
+  for(const s of [-1,1])for(const x0 of [.6,1.3,2]){
+    const x=x0*s
+    f.bar(navy,.045,[x,.31,-3.47],[x,.98,-3.435],.037,6)
+     .bar(steel,.032,[x,.21,-3.64],[x,.218,-3.58],.035,6)
+  }
+  t.block(navy,0,.29,3.41,5.48,.34,.93,.07,0,0,0,1)
+   .block(red,0,.52,3.32,5.6,.28,.67,.08,0,0,0,1)
+   .bar(dark,.19,[-2.75,.21,3.40],[2.75,.21,3.40],.19,10)
+   .block(yellow,0,.16,3.91,5.6,.09,.60,.018,.14)
+  for(let i=0;i<12;i++){
+    const x=(i-5.5)*.46
+    t.block(dark,x,.153,4.147,.04,.092,.025)
+  }
+  for(const s of [-1,1])for(let i=0;i<3;i++)t.block(dark,s*(2.22+i*.145),.38,3.858,.064,.11,.026,0,0,-.47)
+  return [b.geo(),g.geo(),f.geo(),t.geo(),panes.geo()]
 }
 function glowMap(){
   const n=32,data=new Uint8Array(n*n*4)
@@ -225,6 +395,55 @@ function cordMap(){
   map.needsUpdate=true
   return map
 }
+// Cab glass: clear face on, a mirror at a glancing angle. It gives back the snow, a dark line of peaks and the sky of the hour.
+function glassMaterial(night){
+  const at=(day,dark)=>({value:new T.Color(day).lerp(new T.Color(dark),night)})
+  return new T.ShaderMaterial({transparent:true,depthWrite:false,uniforms:{sky:at('#5d8fcb','#0c1a33'),low:at('#cfe0f2','#2c4468'),snow:at('#dfe9f5','#43587c'),peak:at('#5b6a80','#10192a')},
+    vertexShader:'varying vec3 P;varying vec3 N;void main(){vec4 w=modelMatrix*vec4(position,1.);P=w.xyz;N=mat3(modelMatrix)*normal;gl_Position=projectionMatrix*viewMatrix*w;}',
+    fragmentShader:`uniform vec3 sky,low,snow,peak;varying vec3 P;varying vec3 N;
+    void main(){
+      vec3 V=normalize(cameraPosition-P),n=normalize(N),r=reflect(-V,n);
+      float ridge=.10+.06*sin(atan(r.x,r.z)*9.)+.035*sin(atan(r.x,r.z)*23.+1.),f=.13+.87*pow(1.-max(0.,dot(V,n)),3.);
+      vec3 c=r.y<ridge?mix(peak,snow,smoothstep(ridge-.02,ridge-.16,r.y)):mix(low,sky,smoothstep(ridge,.7,r.y));
+      // A long soft streak, the way curved safety glass catches the light.
+      f+=.16*smoothstep(.07,.0,abs(fract((P.x+P.z)*.33+P.y*.55)-.5)-.05);
+      gl_FragColor=vec4(c,min(.85,f));
+      #include <colorspace_fragment>
+    }`})
+}
+// Light that shows in the frosty air: each beam is one strip that turns about its own axis to face the viewer, so it is soft
+// from every side, and the lamp gets a round glare for somebody it shines at.
+function shafts(beams,color,k){
+  const at=[],axis=[],spot=[],col=[],c=new T.Color(color).convertLinearToSRGB(),index=[]
+  for(const {at:from,dir,length,spread} of beams)for(const glare of [0,1]){
+    const a=vec(...dir).normalize(),n=at.length/3
+    for(const l of [0,1])for(const q of [-1,1]){
+      const p=vec(...from).addScaledVector(a,glare?0:length*l)
+      at.push(p.x,p.y,p.z);axis.push(a.x,a.y,a.z);spot.push(l,q,glare?0:.12+(spread-.12)*l,glare);col.push(c.r*k,c.g*k,c.b*k)
+    }
+    index.push(n,n+1,n+2,n+2,n+1,n+3)
+  }
+  return new T.BufferGeometry().setIndex(index).setAttribute('position',new T.Float32BufferAttribute(at,3))
+    .setAttribute('normal',new T.Float32BufferAttribute(axis,3)).setAttribute('spot',new T.Float32BufferAttribute(spot,4))
+    .setAttribute('color',new T.Float32BufferAttribute(col,3))
+}
+// Added to the finished picture as they are, without the colour conversion, or the faint edges would show as hard ones.
+const shaftMaterial=()=>new T.ShaderMaterial({transparent:true,blending:T.AdditiveBlending,depthWrite:false,side:T.DoubleSide,vertexColors:true,
+  vertexShader:`attribute vec4 spot;varying vec3 C;varying vec4 S;varying float A;
+    void main(){
+      vec4 p=modelViewMatrix*vec4(position,1.);
+      vec3 a=normalize((modelViewMatrix*vec4(normal,0.)).xyz),v=normalize(-p.xyz),w=cross(a,v);
+      C=color;S=spot;A=S.w>.5?pow(max(0.,dot(a,v)),6.):smoothstep(.25,.95,length(w));
+      if(S.w>.5)p.xyz+=vec3((S.x*2.-1.)*1.7,S.y*1.7,0.)+v*.25;
+      else p.xyz+=w/max(length(w),.001)*S.y*S.z;
+      gl_Position=projectionMatrix*p;
+    }`,
+  fragmentShader:`varying vec3 C;varying vec4 S;varying float A;
+    void main(){
+      float r=length(vec2(S.x*2.-1.,S.y)),side=1.-S.y*S.y;
+      float beam=2.2*side*side*(1.-S.x)*(1.-S.x),glare=9.*pow(max(0.,1.-r),3.);
+      gl_FragColor=vec4(C*A*(S.w>.5?glare:beam),1.);
+    }`})
 // How dark it is, 0 at midday to 1 at night: sets how hard the lamps work.
 export const darkness=c=>c.m.weather===5?1:c.day?clamp(1-c.day.sun):[.2,.2,.65,.6,.65][c.m.weather]??.3
 const across=8
@@ -236,27 +455,49 @@ export class Snowcat{
     this.root=group(scene)
     const night=darkness(c),glow=glowMap()
     this.late=c.m.weather!==5&&c.day?.day.hour===4
-    const [body,lit,blade,tiller]=model(night),paint=new T.MeshLambertMaterial({vertexColors:true})
+    const [body,lit,blade,tiller,panes]=model(night),paint=new T.MeshLambertMaterial({vertexColors:true})
     this.cat=group(this.root)
     put(this.cat,body,paint)
     this.hung=[[put(this.cat,blade,paint),-3.5],[put(this.cat,tiller,paint),3.4]]
     put(this.cat,lit,new T.MeshBasicMaterial({vertexColors:true})).castShadow=false
-    this.beacon=put(this.cat,new T.CylinderGeometry(.1,.12,.2,8),new T.MeshBasicMaterial({color:amber}),.75,2.96,-.5)
-    this.beacon.castShadow=false
+    this.glass=put(this.cat,panes,glassMaterial(night))
+    this.glass.castShadow=false
+    // Steel grousers that stand up off the belt.
+    const links=new Parts().add(new T.BoxGeometry(1.14,.05,.075),'#6d7b83',0,.012,0)
+    this.treads=new T.InstancedMesh(links.geo(),paint,trackCount*2)
+    this.treads.instanceMatrix.setUsage(T.DynamicDrawUsage)
+    this.treads.frustumCulled=false
+    this.treadMatrix=new T.Matrix4();this.treadPoint={}
+    this.cat.add(this.treads)
+    this.wheels=new T.InstancedMesh(wheel(),paint,wheelAt.length*2)
+    this.wheels.instanceMatrix.setUsage(T.DynamicDrawUsage)
+    this.wheels.frustumCulled=false
+    this.cat.add(this.wheels)
+    this.walkTracks(0)
     const one=new T.BufferGeometry()
     one.setAttribute('position',new T.BufferAttribute(new Float32Array([.75,3,-.5]),3))
     this.flash=new T.Points(one,new T.PointsMaterial({map:glow,color:amber,size:2,transparent:true,blending:T.AdditiveBlending,depthWrite:false}))
     this.flash.frustumCulled=false
     this.cat.add(this.flash)
+    // The beacon's two lenses, back to back: a fan of amber each way that goes round with them.
+    const lenses=[-1,1].map(s=>({at:[0,0,0],dir:[s,-.09,0],length:9,spread:1.5}))
+    this.beacon=put(this.cat,shafts(lenses,amber,night>.9?.15:0),shaftMaterial(),.75,2.98,-.5)
+    this.beacon.castShadow=false
+    // Headlight beams in the air, after dark and only on Ultra: frame() shows them.
+    if(night>.9&&!remote){
+      const lamps=[-.91,-.40,.40,.91].map(x=>({at:[x,2.82,-2.02],dir:[x*.14,-.15,-1],length:13,spread:1.5}))
+      this.beams=put(this.cat,shafts(lamps,'#ffeccb',.09),shaftMaterial())
+      this.beams.castShadow=false
+    }
     // Work lights: one pool ahead of the blade, one on the fresh corduroy.
     const spot=(z,to,angle,reach,power)=>{
-      const s=new T.SpotLight('#fff0d2',power*(.3+.7*night),reach,angle,1,1)
+      const s=new T.SpotLight('#ffe9c4',power*(.3+.7*night),reach,angle,1,1)
       s.position.set(0,2.95,z)
       s.target.position.set(0,-.6,to)
       this.cat.add(s,s.target)
       return s
     }
-    this.lights=remote?[]:[spot(-1.9,-24,.56,60,38),spot(.1,9,.8,24,30)]
+    this.lights=remote?[]:[spot(-1.9,-17,.62,60,46),spot(.1,9,.8,24,30)]
     // Corduroy: one row of vertices a metre, laid as the tiller moves on.
     const rows=this.rows=Math.ceil(c.length-run.lane.start)+40,n=across+1
     const g=new T.BufferGeometry(),index=new Uint16Array((rows-1)*across*6)
@@ -314,6 +555,29 @@ export class Snowcat{
     this.at=vec()
     this.stand()
   }
+  // One instanced draw for all the moving steel links, in place of the
+  // separate old beacon draw. No geometry allocation per frame, and a
+  // parked machine doesn't upload a new set of link poses.
+  // `left` and `right`: how far each belt has gone. In a turn the outer one goes further.
+  walkTracks(left,right=left){
+    if(this.travel&&abs(this.travel[0]-left)<.018&&abs(this.travel[1]-right)<.018)return
+    this.travel=[left,right]
+    const o=this.treadPoint,m=this.treadMatrix
+    for(const [side,distance] of this.travel.entries()){
+      const x=side?1.55:-1.55,s=side?1:-1
+      for(let i=0;i<trackCount;i++){
+        trackPose(i*trackPitch/trackCount+distance,o)
+        const a=cos(o.angle),b=sin(o.angle)
+        this.treads.setMatrixAt(i+side*trackCount,m.set(1,0,0,x,0,a,-b,o.y,0,b,a,o.z,0,0,0,1))
+      }
+      for(const [i,[z,r]] of wheelAt.entries()){
+        // Rolling toward the blade (-z); the left wheels are the same casting turned round.
+        const a=-distance/r,c=cos(a)*r,k=sin(a)*r
+        this.wheels.setMatrixAt(i+side*wheelAt.length,m.set(s,0,0,x,0,c,-k*s,trackY,0,k,c*s,z,0,0,0,1))
+      }
+    }
+    this.treads.instanceMatrix.needsUpdate=this.wheels.instanceMatrix.needsUpdate=true
+  }
   // Stand every wand on the snow, or lay it where the machine left it.
   stand(){
     const c=this.c,wands=this.run.lane.wands,o=new T.Object3D(),at=this.lamps.geometry.attributes.position
@@ -369,10 +633,17 @@ export class Snowcat{
       const p=this.cat.localToWorld(this.at.set(0,0,z))
       part.position.y=clamp((c.heightAt(p.x,-p.z)-p.y)/cos(r.pitch),-.6,.6)
     }
-    // A slow sweep of the beacon, not a strobe.
-    const beat=w.calm?.6:.25+.75*max(0,sin(time*4.4))**2
-    this.beacon.material.color.set(amber).multiplyScalar(.35+.65*beat)
+    // A slow sweep of the beacon, not a strobe: it is brightest when a lens looks this way.
+    const p=this.cat.worldToLocal(this.at.copy(cam.position)),turn=w.calm?0:time*2.6
+    this.beacon.rotation.y=turn
+    this.beacon.visible=!w.calm
+    const beat=w.calm?.6:.15+.85*abs(cos(Math.atan2(-(p.z+.5),p.x-.75)-turn))**6
+    if(this.beams)this.beams.visible=w.rung===0
+    this.flash.material.opacity=.45+.55*beat
     this.flash.material.size=.6+2.6*beat
+    // A crewmate's machine reports its speed but not its distance (work.js Mate).
+    this.gone=remote?(this.gone||0)+r.speed*motion:r.length||0
+    this.walkTracks(this.gone+r.yaw*1.55,this.gone-r.yaw*1.55)
     // Rows the tiller has finished, then one that follows the flap itself.
     const path=run.path,g=this.cord.geometry,last=min(path.length,this.rows-1)
     const from=this.laid

@@ -2,7 +2,7 @@
 
 The story that plays in the lodge of an online resort. All of it lives in `workspace/resort-story.js`. It plugs into the resort contract (`newStory`, `advanceStory`, `storyCard`) and needs nothing else: the server calls the reducer once per recorded event and sends the card to every rider as `room.resort.brief`. The client only draws it. Cards use line breaks, so give the card text `white-space: pre-line`.
 
-Tests: `node --test tests/resort-story.test.js`.
+For a new writer, start at [Author handoff](#author-handoff). This page documents the existing story and its integration; it does not install a replacement story.
 
 ## The story in six lines
 
@@ -94,17 +94,59 @@ At most two shift lines and one lodge line go on a card. Shift news is cleared w
 
 ### The checkpoint
 
-`{version, through, at, card, ch, ask, picks, mids, epi, shifts, tin, told, project, won, news, seen, hi, bye}`
+`{version, through, at, card, ch, ask, picks, mids, epi, shifts, tin, aced, told, project, won, news, seen, hi, bye}`
 
 `at` is `lodge` or `hill`. `card` is which kind of card is up (`pro`, `ch`, `re`, `built`, `mid`, `last`, `epi` or empty). `ch` is the number of signatures the story has told. `ask` is the question waiting on the lead. `picks` holds the answers. `news` holds the last shift's lines. `seen` holds what has been said once. The rest are small counters.
 
-## Adding to it
+## Author handoff
 
-- **A line.** Add it to the table it belongs to (`lines`, `since`, `codas`, `after`, `grades`). Placeholders: `{L}` lodge keeper, `{C}` driver, `{I}` inspector, `{K}` the girl, `{M}` mountain, `{N}` the piste being worked, `{P}` the piste signed last, `{a}` a nickname, `{cr}` credits, `{W}` who grants the lease.
-- **A chapter with a question.** Add the question to `decisions` and `unsaid`, a `[heading, scene, labels]` entry to `chapters`, one `[heading, scene]` per answer in `replies`, and a `since` entry so the next card remembers it. The reducer asks `order[k-1]` after the k-th signature. The ending is fixed at the fifth: to move it, change the `5`s in `apply` and `show`.
-- **A mountain.** Add a row to `places` and a line to `codas.place`.
-- Keep a scene plus the longest remembered line under 500 characters with the longest names. The test “The scene and its question always fit whole” fails if one is cut.
-- Run the tests. They will tell you about a card that is too long, a placeholder left in, or an answer that changes nothing later.
+Write the replacement against the five existing signature beats, not as a new game mode. There is one active server-side story module, [`workspace/resort-story.js`](../workspace/resort-story.js), shared by all co-op rooms; there is no per-room story picker or narrative upload endpoint. A writer can hand over plain text keyed to the slots below. Apply it and test in a separate local checkout. Do not edit the solo stories, job rules, routes, scoring, room protocol, or database migrations to install copy.
+
+### What to hand over and where to put it
+
+| Writer supplies | Put it here |
+|---|---|
+| Opening card and four character roles for each existing co-op mountain | `prologue` / its title in `show`, `places[mountain]`, and the mountain’s `codas.place[mountain]`. Keep mountain numbers aligned with `src/trails.js`; a name is copy, an index is not. |
+| Five signature cards, each with a title, scene and options | `chapters[k] = [title, text, {answerId: label, ...}]`, k = 1–5. The question at k is `order[k-1]`, drawn from the ordered keys of `decisions`. Chapter 0 is a placeholder. |
+| A response for each option, plus what a later card remembers if an option was picked or a question went unanswered | `replies[questionId][answerId] = [title, text]`; `since[questionId]` for the next signature’s opening line; `unsaid[questionId]` for the default, plus the relevant `none` branch where present. Check every downstream use of `said` and `choice` before swapping copy. |
+| Result of the fifth decision, unresolved fifth decision, and later consequences | `finale` and `last` for the fifth decision (it goes straight to the ending, not an ordinary reply); `codas` for the sixth through eighth opens; `after` for standing cards. Include callbacks for prior answers that these cards already read. |
+| Short material between signatures and optional reactions | `first`, `between`, `form`, `grades`, `radio`, `built`, `waiting`, `hello` / `goodbye`, and `lines`. These are optional flavour around the authored scenes. A project card must keep an outstanding question. |
+
+Keep question IDs `tickets`, `kid`, `pay`, `pump`, `next`, their order and their option IDs in [the five questions](#the-five-questions). For an existing ID, keep the meaning recognizable across saved rooms, not only the spelling. Change the visible label independently of its ID. The event stores only the answer ID, and saved `picks` use the question ID as their key. Renaming or reusing either for a different meaning, or inserting a chapter before an existing one, would reinterpret a saved story or drop a previous answer. Leave truly incompatible changes for a separately approved versioned design. An existing default such as `pots` may be only a fallback, not an exposed button; do not add it to the choices just to make a branch reachable.
+
+Use plain text with explicit newlines, no HTML. The lodge escapes and renders it. Placeholders include `{L}` lodge keeper, `{C}` driver, `{I}` inspector, `{K}` girl, `{M}` mountain, `{N}` current piste, `{P}` last signed piste, `{a}` sanitized nickname in event lines, `{cr}` credits, `{O}` inspector’s office, `{W}` lease authority and `{H}` village households. Check `words` / `fill` for the values available in a particular card; a misspelled placeholder is printed literally. Include the longest names, day prefix, and remembered line when testing the limits: title 80, body 500, up to four choices with labels of at most 60 and IDs of 1–32 ASCII letters, digits, underscores or hyphens. The code will slice oversized copy; that is not a substitute for a scene fitting whole.
+
+### Protocol 4: persisted state and API path
+
+Co-op uses the three existing tables in [`drizzle/0002_resort.sql`](../drizzle/0002_resort.sql). Nothing new is needed:
+
+| Table | Story significance |
+|---|---|
+| `resort_rooms` | One revisioned room snapshot. The reducer’s checkpoint lives inside the JSON state at `progress.story`; ledger counts, credits, opens and projects live beside it, under service control. |
+| `resort_events` | Ordered, append-only room events keyed by `(room,id)`. The service appends them within the same transaction that advances the room revision. These are not direct writer inputs or messages from the client. |
+| `resort_positions` | Latest movement per seat, separately saved. Do not keep story facts here or advance the story on pose/pulse updates without a recorded event. |
+
+1. [`workspace/resort-ledger.js`](../workspace/resort-ledger.js) calls `newStory()` at room creation. For each recorded event it calls `advanceStory(previous, event, context)` with already-applied game facts: `day`, `opened`, `credits`, `stars`, `counts`, `built`, `today`, `round`, `mountain`, `piste`. Read these; never recalculate or award work, credits, a signature, or a project in the story.
+2. Three different successful roles can open a piste over one or more shifts. The service records `piste_opened` on the hill. The next `lodge_opened` (after `shift_ended` / Next shift) is when the corresponding question appears. No new signature means an interlude, not an extra chapter. Keep the fifth signature ending, later codas and the silent/default branches. For event names and fields, see [Events the story can use](RESORT-ONLINE.md#events-the-story-can-use).
+3. `storyCard(state, context)` returns `{title, text, choices:[{id,label}]}` or `null`. The public room state projects it as `room.resort.brief` with a `revision` equal to the current `progress.eventId`, not the SQL room revision. Every seat sees the same card; only the current lead’s choice buttons are enabled. The private checkpoint is not sent to the browser.
+4. The client’s normal session posts to `/api/resort` with the current protocol (`4`), code, ticket, round and sequence, plus `{op:'choice', choice:<answerId>, revision:<cardRevision>}`. The existing same-origin workspace service authenticates the seat and accepts a choice only from the lead, between shifts, with the latest revision and an offered ID. It records `story_choice` with `choice` and returns the updated room. A stale or disallowed choice reports `409` / `conflict`; reload the current card rather than resending an old answer. The lodge UI asks the lead to answer before starting. The reducer still handles an unanswered question when a valid shift starts without an answer: the question lapses, and later copy uses the existing default.
+5. The last eight events are at `room.resort.recent`. An authorized joined seat can request the ordered history with `{op:'history', protocol:4, code, ticket, after:<lastSeenId>}`; the response carries `{schema:1, through, events}`, up to 50 entries. Use redacted test histories for writing. Do not put account IDs, tickets, contact information or free-form player writing in cards or checkpoints.
+
+Keep the reducer pure and deterministic. Preserve the current checkpoint shape and `through` watermark: duplicates or older IDs cannot replay an answer; an unknown safe event type can advance the watermark without changing the narrative. Existing saves load field by field; an old room should resume at its current progress, not be reset or replayed from the prologue. Normal checkpoint fixtures are below 1,024 serialized characters; the service enforces a ceiling of 8,192. Keep narrative content in source tables, not in the checkpoint. Do not change schema or protocol numbers, add a migration, or clear a live room to test copy.
+
+### Verify locally before handing it back
+
+Use Node with `node:sqlite` available (this checkout was checked with Node 24).
+
+```sh
+npm ci
+node --test tests/resort-story.test.js tests/resorts.test.js
+npm test
+```
+
+- The story suite walks all supported mountains, starts and answer branches. Update wording-specific expectations to the newly approved copy, but keep assertions for stable IDs, old checkpoint compatibility, duplicate and stale events, defaults, later callbacks, size, and unexpanded placeholders. A changed story should not weaken protocol or progression tests.
+- For a two-seat check, use `npm run rooms` and open **127.0.0.1:4311** and **127.0.0.1:4312** in local test browsers. The loopback service supplies two test identities and an in-memory database; no real account or publishing is needed. Check a new room, one opened piste, the same question on both seats, disabled guest choices, the lead’s answer on both seats, a project while a question is pending, and reconnect without losing the answer. Also check a seeded later checkpoint or the reducer fixtures through the fifth answer and missed-answer ending. Keep the server bound to loopback.
+- If Playwright with Chromium is already available, `node tools/build.mjs --test --workspace`, then `node tests/resort.mjs` (without `npm run rooms` already holding those ports) exercises real local seats and an accepted story choice. `AW_CHROMIUM` can point to an existing Chromium binary. Report what ran and list any browser or saved-room case not tested; do not publish or touch a live room.
 
 ## One playthrough, start to finish
 

@@ -2,7 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import {makeCourse,mountains} from '../src/trails.js'
 import {cable,dragLine,dragMaze,dragStep,taken,raised,loaded,operatorHut,sag,chair,restraint} from '../src/chairlift.js'
-import {folkPlan,place,caps,openModes,skierFigure,boarderFigure,walkerFigure,passengers} from '../src/folk.js'
+import {Crowd,folkPlan,mood,place,caps,openModes,skierFigure,boarderFigure,walkerFigure,passengers,boarded,LEAD} from '../src/folk.js'
 import {crowdSpots} from '../src/scenery.js'
 
 const courses=function*(){
@@ -18,21 +18,30 @@ test('people on the piste keep to its sides, clear of the racing line',()=>{
       for(let t=0;t<900;t+=3.7){
         const o=place(plan,a,t,c)
         assert.ok(Number.isFinite(o.x+o.d+o.yaw+o.roll),`${c.name} ${t}`)
-        if(!o.show)continue
+        // On the way up again by the drag lift they are off the run.
+        if(!o.show||o.off)continue
         const k=Math.abs(o.x-c.center(o.d))/c.half(o.d)
-        assert.ok(k>.48&&k<.93,`${c.name} skier at ${k.toFixed(2)} of the half width, d ${o.d|0}`)
-        assert.ok(o.d>20&&o.d<c.length-15)
+        // Those who stop rest on the very edge, out of everybody's way.
+        // Past the finish they keep between the houses. The patrol looks all over the run on the last round of the day.
+        assert.ok(k>(a.patrol?.14:o.d<c.length?.48:.25)&&k<(o.k?1.01:.93),`${c.name} skier at ${k.toFixed(2)} of the half width, d ${o.d|0}`)
+        // From over the brow above the start until they are out of sight below the finish.
+        assert.ok(o.d>-52&&o.d<=plan.out)
       }
     }
   }
 })
-test('ski school on the green runs only, a snake of five pupils in the same tracks',()=>{
+// An evening under the lamps, or a snowstorm on a mountain that is open at the top.
+const quiet=c=>mood(c.m)==='evening'||c.m.weather===3&&c.exposure(c.length/3)>.5
+test('children\'s ski school on the green runs only, snakes of five pupils in the same tracks',()=>{
   for(let n=0;n<mountains.length;n++)for(const r of [0,1,4]){
-    const c=makeCourse(n,r,{},'free'),plan=folkPlan(c),kids=plan.list.filter(a=>a.scale<1)
-    assert.equal(kids.length,r===1?0:5)
-    if(!kids.length)continue
+    const c=makeCourse(n,r,{},'free'),plan=folkPlan(c),small=plan.list.filter(a=>a.scale<1&&a.school)
+    assert.equal(small.length%5,0)
+    // No class on a red, nor where few are out.
+    assert.ok(quiet(c)||c.level==='red'?!small.length:small.length>=(c.level==='green'?10:5),`${n}/${r}: ${small.length} children`)
+    for(let g=0;g<small.length;g+=5){
+    const kids=small.slice(g,g+5)
     // Each pupil follows two metres behind the one in front, on the instructor's own trail.
-    const lead=plan.list.find(a=>a.type==='cruise'&&a.back===0&&a.wave===kids[0].wave&&a.v===kids[0].v)
+    const lead=plan.list.find(a=>a.type==='cruise'&&a.back===0&&a.wave===kids[0].wave&&a.v===kids[0].v&&a.d0===kids[0].d0)
     assert.ok(lead.scale===1)
     for(const k of kids)for(const key of ['side','band','af','wave','phase','v','ride','rest','d0'])assert.equal(k[key],lead[key])
     for(let t=10;t<600;t+=13.1){
@@ -43,36 +52,107 @@ test('ski school on the green runs only, a snake of five pupils in the same trac
         if(p.show)assert.ok(Math.abs(o.d-p.d-k.back)<1e-6,`${n}/${r} pupil not ${k.back} m behind`)
       }
     }
+    }
   }
+})
+test('every open run but the itineraries has beginners, classes, good skiers and a few very fast ones; more of them on longer runs',()=>{
+  for(let n=0;n<mountains.length;n++)for(let r=0;r<5;r++){
+    const c=makeCourse(n,r,{},'free'),people=folkPlan(c).list.filter(a=>a.type==='cruise')
+    if(c.itinerary){assert.ok(people.filter(a=>!a.patrol).length<5);continue}
+    if(quiet(c)){assert.ok(people.length>8&&!people.some(a=>a.school));continue} // half of them, and no class
+    const slow=people.filter(a=>a.v<3.8).length,good=people.filter(a=>a.v>=8.5&&!a.fast).length,fast=people.filter(a=>a.fast).length
+    assert.ok(good>=4&&fast>=2&&fast<good,`${n}/${r}: ${slow} slow, ${good} good, ${fast} fast`)
+    if(r!==2)assert.ok(slow>=8,`${n}/${r}: ${slow} slow`)
+    if(c.level==='black')assert.ok(!people.some(a=>a.lag!=null),`${n}/${r} has a class`)
+    assert.ok(people.length>c.length/40,`${n}/${r}: ${people.length} people on ${c.length|0} m`)
+  }
+})
+test('a fast skier coming past gives the rider room and never jumps sideways',()=>{
+  let passes=0,tight=0
+  for(let n=0;n<mountains.length;n++)for(const r of [0,1,2]){
+    const c=makeCourse(n,r,{},'free'),alone=makeCourse(n,r,{},'free'),plan=folkPlan(c),q={},own={}
+    for(const a of plan.list.filter(a=>a.fast)){
+      let last=null
+      for(let t=600;t<600+(c.length-120)/8;t+=1/30){
+        // A rider at 8 m/s, weaving across the piste.
+        const d=60+(t-600)*8
+        c.skier={d,x:c.center(d)+c.half(d)*.8*Math.sin(t*.4)}
+        place(plan,a,t,c,q);place(plan,a,t,alone,own)
+        if(!q.show||q.speed<.9){last=null;continue}
+        const gap=Math.hypot(q.x-c.skier.x,q.d-d),k=Math.abs(q.x-c.center(q.d))/c.half(q.d),aside=q.x-own.x
+        assert.ok(k<(q.k?1.01:.93),`${n}/${r} off the piste at ${k.toFixed(2)}`)
+        if(gap<8)passes++
+        if(gap<1.3)tight++
+        if(last!=null)assert.ok(Math.abs(aside-last)<.5,`${n}/${r} jumped ${(aside-last).toFixed(2)} m`)
+        last=aside
+      }
+    }
+  }
+  assert.ok(passes>100,`only ${passes} close passes seen`)
+  // This rider swerves from edge to edge without looking: now and then into somebody's way.
+  assert.ok(tight<passes*.03,`${tight} of ${passes} moments too close`)
+})
+test('a sledge goes by the clock of the run, as the skiers do: it is where the rider hits it on every device',()=>{
+  const c=makeCourse(1,0,{},'free'),plan=folkPlan(c),a=plan.list.find(a=>a.type==='haul'),at=(t,shift)=>{plan.shift=shift;const {x,d}=place(plan,a,t,c,{});return [x,d]}
+  const [here,there]=[at(5,95),at(80,20)]
+  assert.ok(Math.hypot(here[0]-there[0],here[1]-there[1])<1e-9)
+  assert.notDeepEqual(at(5,107),here) // 12 s on: longer than its rest
 })
 test('standing, walking and queuing people stay off the piste and out of the lifts',()=>{
   for(const c of courses()){
-    const plan=folkPlan(c),{nodes}=cable(c),line=dragLine(c),{spots,hut,bench,sign}=crowdSpots(c),props=[hut,bench,sign]
+    const plan=folkPlan(c),{nodes}=cable(c),line=dragLine(c),{hut,bench,sign}=crowdSpots(c),props=[hut,bench,sign]
     for(const a of plan.list){
       if(a.type==='cruise')continue
       for(let t=0;t<400;t+=2.3){
         const o=place(plan,a,t,c)
-        assert.ok(Math.abs(o.x-c.center(o.d))>c.half(o.d)+1.5,`${c.name} ${a.type} on the piste`)
+        // On a bar, or on the way to it.
+        if(!o.show||o.off===2)continue
+        // On a balcony they are as far from the run as the house is.
+        if(a.id==null||a.y==null)assert.ok(Math.abs(o.x-c.center(o.d))>c.half(o.d)+1.5,`${c.name} ${a.type} on the piste`)
         for(const p of [nodes[0],nodes.at(-1)])assert.ok(Math.hypot(o.x-p.x,o.d+p.z)>4,`${c.name} ${a.type} in the bullwheel`)
         // The towed track runs at at(d)+.9 between d0 and the bottom wheel at d1.
         if(line&&o.d>line.d0-2&&o.d<line.d1+1.5)assert.ok(Math.abs(o.x-line.at(o.d)-.9)>1.2,`${c.name} ${a.type} on the tow track ${o.x-line.at(o.d)} ${o.d-line.d0} ${line.d1-o.d}`)
-        for(const s of spots)if(s.kind!=='groomer'&&s.kind!=='cannon')assert.ok(Math.hypot(o.x-s.x,o.d-s.d)>.7,`${c.name} ${a.type} inside a ${s.kind}`)
-        for(const p of props)assert.ok(Math.hypot(o.x-p.x,o.d-p.d)>1.6,`${c.name} ${a.type} inside a hut, bench or board`)
+        if(!a.seat)for(const p of props)assert.ok(Math.hypot(o.x-p.x,o.d-p.d)>1.6,`${c.name} ${a.type} inside a hut, bench or board`)
         if(a.type==='stroll'){const h=operatorHut(c);assert.ok(Math.abs(o.x-h.x)>1.3||Math.abs(o.d-h.d)>1.3)}
       }
     }
   }
 })
+test('the attendants, the people at the finish and the ski school are the crowd\'s own, each with room',()=>{
+  for(const c of courses()){
+    const plan=folkPlan(c),{list}=plan,{spots}=crowdSpots(c),still=list.filter(a=>a.type==='stand'),of=k=>spots.filter(k)
+    for(const s of of(p=>p.kind==='attendant'))assert.ok(still.some(a=>a.tool===1&&a.x===s.x&&a.d===s.d),c.name)
+    for(const s of of(p=>p.d>c.length&&p.kind!=='attendant'&&p.kind!=='groomer'&&p.kind!=='cannon'))assert.ok(still.some(a=>a.base&&Math.hypot(a.x-s.x,a.d-s.d)<6.1),c.name)
+    still.forEach((a,i)=>still.slice(i+1).forEach(b=>assert.ok(!a.base&&!b.base||Math.hypot(a.x-b.x,a.d-b.d)>.6,`${c.name} ${a.x-b.x} ${a.d-b.d}`)))
+    // At work: the tool in both hands, digging at one time and looking about at another.
+    const at=still.find(a=>a.tool===1),busy=Array.from({length:120},(_,t)=>place(plan,at,t,c).work)
+    assert.ok(Math.max(...busy)===1&&Math.min(...busy)===0)
+  }
+})
 test('the drag-lift queue moves up one place for each taken hanger and its maze stays clear',()=>{
   for(let n=0;n<mountains.length;n++){
-    const c=makeCourse(n,0,{},'free'),plan=folkPlan(c),line=dragLine(c),{step,per}=dragStep(c,line),q=plan.list.filter(a=>a.type==='queue')
-    assert.equal(q.length,11)
-    // The person at the gate just before a departure is gone just after it, if that hanger was taken.
-    for(let k=1;k<40;k++){
-      const before=place(plan,q[0],k*step-.01,c),after=place(plan,q[0],k*step+step*.6,c)
-      const moved=Math.hypot(before.x-after.x,before.d-after.d)
-      assert.ok(taken(k)?true:moved<1e-6,`${n} queue moved for an empty hanger ${k}`)
+    const c=makeCourse(n,0,{},'free'),plan=folkPlan(c),line=dragLine(c),{step,per}=dragStep(c,line),q=plan.list.filter(a=>a.type==='queue'&&a.top==null)
+    // Everybody has a number and keeps it, the strangers from behind the hut and those who ski up to it from the run, through
+    // the maze and the gate to the bar. Nobody jumps, and for an empty hanger the queue stays where it is.
+    let last=new Map(),went=0
+    for(let t=600;t<700;t+=.1){
+      const now=new Map(),k=Math.floor((t+LEAD)/step)
+      for(const a of plan.list){
+        if(a.type!=='cruise'&&!q.includes(a))continue
+        const o=place(plan,a,t,c,{}),own=a.on?.l.kind==='tow',id=own?a.on.l.id+a.m:a.type==='queue'?o.who:null
+        if(id!=null&&o.show){assert.ok(!now.has(id),`${n} two people with number ${id}`);now.set(id,{x:o.x,d:o.d,own,in:id-boarded(k,per)})}
+      }
+      assert.ok([...now.values()].filter(o=>o.in>=0&&Math.abs(o.d-line.d1)<13).length>=9,`${n} hardly a queue at ${t}`)
+      for(const [id,o] of now){
+        const b=last.get(id);if(!b)continue
+        const moved=Math.hypot(o.x-b.x,o.d-b.d);if(moved>.01)went++
+        assert.ok(moved<(o.own?.75:.35),`${n} number ${id} jumped ${moved.toFixed(2)} m at ${t.toFixed(1)}`)
+        // The last ones are still coming.
+        if(o.in>=0&&o.in<7&&!taken(k)&&(t+LEAD)%step>.2&&Math.abs(o.d-line.d1)<6)assert.ok(moved<1e-6||o.own,`${n} queue moved for an empty hanger ${k}`)
+      }
+      last=now
     }
+    assert.ok(went>100)
     const boardedBy=t=>{const k=Math.floor(t/step);return per*(k-Math.floor((k+1)/3))}
     assert.equal(boardedBy(30*step+1),per*20)
     // Maze: off the piste, below the bottom wheel, clear of the static extras.
@@ -92,9 +172,9 @@ test('people are seeded: the same course and time give the same crowd',()=>{
 test('distant people are cheap: small figures and a hard cap per detail level',()=>{
   const per=[skierFigure(),boarderFigure(),walkerFigure()].map(tris)
   for(const n of per)assert.ok(n<400)
-  // At most 4.3k, 9.3k and 14.6k triangles of people a frame, three instanced draws (plus shadows above level 0).
+  // At most 4.3k, 11.9k and 22.1k triangles of people a frame, three instanced draws (plus shadows above level 0).
   const budget=caps.map(c=>c.reduce((s,k,i)=>s+k*per[i],0))
-  assert.ok(budget[0]<4500&&budget[1]<10000&&budget[2]<15000,String(budget))
+  assert.ok(budget[0]<4500&&budget[1]<12000&&budget[2]<22500,String(budget))
   assert.ok(caps[0].every((k,i)=>k<caps[1][i]&&caps[1][i]<caps[2][i]))
   // A full chair is half what it was (2,540 triangles) and an empty one is lighter too (836).
   assert.ok(tris(chair(true))<1300&&tris(chair(false))<560)
@@ -184,8 +264,76 @@ test('after dark the lifts are closed: no public, empty chairs and hangers; Bore
   assert.ok(seated>0)
   lift.dispose()
 })
-test('every resort paints its gondola cabins its own colour',async()=>{
+test('the original resorts retain their unique gondola liveries',async()=>{
   const {liveries}=await import('../src/gondola-view.js')
-  for(const id of mountains.map(m=>m.id))assert.ok(liveries[id]?.length===2,`${id} has a gondola livery`)
-  assert.equal(new Set(mountains.map(m=>liveries[m.id].join())).size,mountains.length,'no two resorts share a livery')
+  for(const id of mountains.slice(0,9).map(m=>m.id))assert.ok(liveries[id]?.length===2,`${id} has a gondola livery`)
+  assert.equal(new Set(mountains.slice(0,9).map(m=>liveries[m.id].join())).size,9,'no two resorts share a livery')
+})
+test('the chair queue: whoever goes through the gate is on the next chair, nobody jumps or stands in another, no rider comes near',async()=>{
+  const T=await import('three'),{Chairlift}=await import('../src/chairlift.js')
+  for(const [m,r] of [[0,4],[3,1],[8,2]]){
+    const c=makeCourse(m,r,{},'free'),lift=new Chairlift(new T.Group(),c),other=folkPlan(makeCourse(m,r,{},'free')),plan=lift.crowd.plan,W=plan.waiting,low=cable(c).nodes.at(-1),left=new Map()
+    let was=null,seated=lift.chairs.map(()=>0),sat=0
+    for(let i=0;i<20*150;i++){
+      const t=300+i/20,now=W.map((a,k)=>{const q=place(plan,a,t,c,{});return {x:q.x,d:q.d,show:q.show,look:a.look.slice(0,3).join()}})
+      // Another device that has only just come by has them at the same places.
+      if(i%500===0)other.waiting.forEach((a,k)=>{const q=place(other,a,t,c,{});assert.deepEqual([q.x,q.d,a.look.slice(0,3).join()],[now[k].x,now[k].d,now[k].look])})
+      const here=now.filter(q=>q.show)
+      here.forEach((q,k)=>{
+        assert.ok(Math.abs(q.x-c.center(q.d))-c.half(q.d)>3.45,'out of a rider\'s reach (offpiste.js edge)')
+        for(const o of here.slice(0,k))assert.ok(Math.hypot(o.x-q.x,o.d-q.d)>.6,`${m}/${r} two in one place at ${t}`)
+        if(was){const e=Math.min(...was.map(o=>Math.hypot(o.x-q.x,o.d-q.d)));assert.ok(e<.2||Math.abs(q.x-low.x)>11,`${m}/${r} a jump of ${e} at ${t}`)}
+      })
+      // The last moment each was seen by the foot of the wheel.
+      for(const q of here)if(Math.hypot(q.x-low.x,q.d+low.z)<2.6)left.set(q.look,t)
+      lift.update(t,-low.z-20)
+      lift.chairs.forEach((ch,k)=>{
+        if(t>308&&ch.mask&&!seated[k]&&ch.at.distanceTo(low)<6)for(let j=0;j<3;j++)if(ch.mask&1<<j){
+          const id=k*3+j,look=[(ch.look[0]+j*3)%10,(ch.look[1]+id)%10,12+id%4].join()
+          assert.ok(t-left.get(look)<7,`${m}/${r} a stranger on the chair at ${t}`);sat++
+        }
+        seated[k]=ch.mask
+      })
+      was=here
+    }
+    assert.ok(sat>15)
+    lift.dispose()
+  }
+})
+test('at the base they read, stamp, wave, carry skis and get in and out of them; people on foot cost Medium no batch of their own',async()=>{
+  const T=await import('three'),c=makeCourse(0,4,{},'free'),plan=folkPlan(c),seen={},s=plan.list.find(a=>a.type==='stroll')
+  for(let t=0;t<200;t+=.25)for(const a of [...plan.list.filter(a=>a.type==='queue'||a.base||a===s),...plan.waiting]){
+    const q=place(plan,a,t,c,{})
+    for(const k of ['read','stamp','wave','shuffle','foot','left','right'])if(q[k]>.9)seen[k]=(seen[k]||0)+1
+    if(q.foot>.99&&q.speed>.5)assert.ok(!q.left||q.left===1,'walks with both boots out')
+  }
+  for(const k of ['read','stamp','wave','shuffle','foot','left','right'])assert.ok(seen[k]>3,k)
+  const crowd=new Crowd(new T.Group(),c),low=cable(c).nodes.at(-1),cam=new T.PerspectiveCamera()
+  for(const level of [0,1]){
+    crowd.setDetail(level)
+    for(let t=0;t<60;t+=5){crowd.update(t,-low.z-12);crowd.eye=low;crowd.draw(null);assert.equal(crowd.meshes[3].count,0)}
+  }
+})
+test('life at the chalets: off the racing line, on level snow, another mix for every weather and hour, and after dark only staff',()=>{
+  const seen=new Set(),day=makeCourse(0,0,{},'free',{hour:2,sky:0})
+  for(let m=0;m<12;m++){
+    const c=makeCourse(m,m%5,{},'free'),plan=folkPlan(c),there=plan.list.filter(a=>a.id!=null&&(a.prop>4||a.seat)),kind=mood(c.m)
+    seen.add(kind+there.map(a=>a.prop).join())
+    if(kind==='staff')assert.ok(there.every(a=>a.prop===9),`${c.m.id} ${there.map(a=>a.prop)}`)
+    else assert.ok(there.length>3,c.m.id)
+    for(const a of plan.list.filter(a=>a.id!=null&&a.y==null&&!a.tool))for(let t=0;t<(a.type==='haul'?40:1);t+=1.7){
+      const p=place(plan,a,t,c)
+      assert.ok(Math.abs(p.x-c.center(p.d))>c.half(p.d)+1.4,`${c.m.id} ${a.type} ${a.prop} on the piste`)
+    }
+  }
+  assert.ok(seen.size>9)
+  assert.equal(mood(day.m),'sun')
+  day.m.dark=true
+  assert.deepEqual(folkPlan(day).list.filter(a=>a.id!=null),[])
+})
+test('a full crowd fits its batches, with those on foot in the skiers\' one',async()=>{
+  const T=await import('three'),{Chairlift}=await import('../src/chairlift.js'),c=makeCourse(9,3,{},'free'),L=new Chairlift(new T.Group(),c)
+  L.crowd.setDetail(2)
+  for(let d=20;d<c.length+30;d+=60){L.crowd.update(50,d);L.crowd.draw(null)}
+  for(const [i,m] of L.crowd.meshes.entries())assert.ok(m.instanceMatrix.count>=caps[2][Math.max(0,i-1)])
 })

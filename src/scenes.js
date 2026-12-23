@@ -3,31 +3,32 @@
 // stage of the job) and a few scenes are blocked by hand below. Pure: no
 // three.js here, so node tests can stage the whole script. cutscene.js
 // turns a plan into figures, shots and captions.
-import {people,labels,script} from './saga.js'
+import {people,labels,script,soFar} from './saga.js'
 import {mountains,clamp} from './trails.js'
 import {crowdSpots} from './scenery.js'
 import {cable} from './chairlift.js'
+import {contact} from './solids.js'
 
 // How each person dresses: palette slots of rider.js (jacket, pants, helmet,
 // goggles, deck, pack), what is on the head, hair, skin, the colour of their
 // name on the caption, height against an adult, and what they carry.
 const L=(jacket,pants,helmet,goggles,deck,pack,more)=>({look:{jacket,pants,helmet,goggles,deck,pack},...more})
 export const wardrobe=Object.freeze({
-  dad:L(3,0,0,4,3,5,{hat:'#c8c1b2',hair:'#8d877d',skin:'#d39b78',tint:'#8fe0b0',size:1,moustache:true}),
-  mum:L(5,0,1,2,5,5,{hair:'#3b2a20',tail:true,skin:'#e2ad8b',tint:'#d7b3ff',size:.94}),
-  lena:L(1,0,0,1,2,0,{hair:'#d9b66a',tail:true,skin:'#e9b896',tint:'#b7a6ff',size:.97,carry:'board'}),
-  hannes:L(0,2,4,0,1,5,{hat:'#39424d',hair:'#6b6158',skin:'#c98f6c',tint:'#b9c4d0',size:1.02,moustache:true}),
-  ilaria:L(6,5,5,3,4,5,{hair:'#2a1d17',tail:true,skin:'#d9a27f',tint:'#8fe4cd',size:.93}),
-  margit:L(7,2,3,0,5,5,{hair:'#b9b4ad',skin:'#e0aa88',tint:'#f2b36b',size:.95}),
-  davide:L(2,0,1,5,1,1,{hair:'#2b2220',skin:'#c48a63',tint:'#ff9d8a',size:1,cross:true}),
-  gamper:L(0,0,4,5,1,5,{hair:'#6d4a2b',skin:'#e7b08e',tint:'#ffc46b',size:.99}),
-  gerard:L(7,0,2,0,2,1,{hair:'#4a4440',skin:'#c99272',tint:'#7cc7ff',size:1.01,moustache:true,carry:'shovel',cross:true}),
-  marta:L(4,4,1,2,3,5,{hair:'#141010',tail:true,skin:'#c98d68',tint:'#e6f56a',size:.92}),
-  pip:L(6,3,3,1,0,4,{hat:'#2f6b4f',hair:'#c2753f',skin:'#f0c2a2',tint:'#9ee6ff',size:.95}),
-  morag:L(3,2,3,0,3,5,{hat:'#7a2b3a',hair:'#a3532c',skin:'#efbea0',tint:'#9fd0ff',size:.94}),
-  kenji:L(7,2,0,3,5,2,{hair:'#161412',skin:'#d6a27c',tint:'#f6a6c8',size:.98}),
-  dana:L(2,0,1,0,2,1,{hair:'#8a5a33',tail:true,skin:'#b97b55',tint:'#ffd76b',size:.96,cross:true}),
-  corinne:L(6,0,1,4,5,5,{hair:'#1d1714',skin:'#e8b493',tint:'#e8edf2',size:.95})
+  dad:L(3,0,0,4,3,5,{face:{wide:1.03,jaw:1.1,nose:1.14,age:.85,hollow:.6,cheek:.9,brow:1.1,hook:.5,fem:0},hat:'#c8c1b2',hair:'#8d877d',skin:'#d39b78',tint:'#8fe0b0',size:1,moustache:true}),
+  mum:L(5,0,1,2,5,5,{face:{wide:.99,jaw:.99,nose:.90,age:.38,cheek:1.15,plump:.60,fem:1},hair:'#3b2a20',tail:2,skin:'#e2ad8b',tint:'#d7b3ff',size:.94}),
+  lena:L(1,0,0,1,2,0,{face:{wide:.97,jaw:.95,nose:.84,cheek:1.3,plump:.65,snub:.9,tilt:1.5,freckle:.8,fem:1},hair:'#d9b66a',tail:true,skin:'#e9b896',tint:'#b7a6ff',size:.97,carry:'board'}),
+  hannes:L(0,2,4,0,1,5,{face:{wide:1.05,jaw:1.2,nose:1.24,age:1,stubble:.8,brow:1.4,hook:1,fem:0},hat:'#39424d',hair:'#6b6158',skin:'#c98f6c',tint:'#b9c4d0',size:1.02,moustache:true}),
+  ilaria:L(6,5,5,3,4,5,{face:{wide:.95,jaw:.94,nose:.98,cheek:1.1,hook:.5,tilt:1,fem:1},hair:'#2a1d17',tail:true,skin:'#d9a27f',tint:'#8fe4cd',size:.93}),
+  margit:L(7,2,3,0,5,5,{face:{wide:1.01,jaw:1.04,nose:1.02,age:1,plump:.5,fem:1},hair:'#b9b4ad',tail:1,skin:'#e0aa88',tint:'#f2b36b',size:.95}),
+  davide:L(2,0,1,5,1,1,{face:{wide:.98,jaw:1.08,nose:1.1,age:.2,stubble:.9,brow:1.2,hook:.8,fem:0},hair:'#2b2220',skin:'#c48a63',tint:'#ff9d8a',size:1,cross:true}),
+  gamper:L(0,0,4,5,1,5,{face:{wide:1.03,jaw:.98,nose:.92,age:.08,plump:.7,brow:.55,snub:.7,cheek:1.1,fem:.15},hair:'#6d4a2b',skin:'#e7b08e',tint:'#ffc46b',size:.99}),
+  gerard:L(7,0,2,0,2,1,{face:{wide:.97,jaw:1.12,nose:1.22,age:.65,stubble:.6,hollow:1,brow:1.5,hook:1.1,chin:1.6,fem:0},hair:'#4a4440',skin:'#c99272',tint:'#7cc7ff',size:1.01,moustache:true,carry:'shovel',cross:true}),
+  marta:L(4,4,1,2,3,5,{face:{wide:.98,jaw:.90,nose:.92,plump:.3,snub:.4,cheek:1.2,fem:1},hair:'#141010',tail:true,skin:'#c98d68',tint:'#e6f56a',size:.92}),
+  pip:L(6,3,3,1,0,4,{face:{wide:1.02,jaw:.92,nose:.84,snub:1,plump:.5,freckle:1,brow:.6,fem:.3},hat:'#2f6b4f',hair:'#c2753f',skin:'#f0c2a2',tint:'#9ee6ff',size:.95}),
+  morag:L(3,2,3,0,3,5,{face:{wide:1,jaw:.98,nose:.94,age:.2,snub:.5,freckle:1,cheek:1.2,fem:1},hat:'#7a2b3a',hair:'#a3532c',skin:'#efbea0',tint:'#9fd0ff',size:.94}),
+  kenji:L(7,2,0,3,5,2,{face:{wide:1.03,jaw:.99,nose:.88,age:.15,brow:.6,cheek:1.3,fem:.1},hair:'#161412',skin:'#d6a27c',tint:'#f6a6c8',size:.98}),
+  dana:L(2,0,1,0,2,1,{face:{wide:.97,jaw:.98,nose:.98,age:.1,cheek:1.2,fem:.85},hair:'#8a5a33',tail:true,skin:'#b97b55',tint:'#ffd76b',size:.96,cross:true}),
+  corinne:L(6,0,1,4,5,5,{face:{wide:.94,jaw:.93,nose:1.02,age:.5,hollow:.7,cheek:1.3,hook:.3,fem:1},hair:'#1d1714',tail:2,skin:'#e8b493',tint:'#e8edf2',size:.95})
 })
 // A speaker nobody has dressed (a line added later) still gets a steady look of their own.
 const hash=s=>[...String(s)].reduce((h,ch)=>Math.imul(h^ch.charCodeAt(0),16777619)>>>0,2166136261)
@@ -62,9 +63,9 @@ const palette={jacket:['#ff5016','#209cde','#ee2440','#037567','#c3ed19','#763eb
 // Where a scene stands. Spots are places every run has: the start, the
 // finish area, the bottom station of the chair, the ticket hut, the bench
 // past the finish, a point on the run (the hay barn, the Verrou) and the
-// fence beside it. Indoor places are played just outside: a kitchen at the
-// shop by the lift, a hotel or a hospital by the bench at the bottom.
-const indoor=[[/ticket office/i,'hut',0],[/kitchen/i,'hut',0],[/hospital|room \d/i,'bench'],[/hotel/i,'hut'],[/van/i,'queue'],[/board room|village hall/i,'hut',0]]
+// fence beside it. A place with a fourth word is a room (indoors.js), built
+// over whatever mountain is loaded.
+const indoor=[[/ticket office/i,'hut',0,'office'],[/kitchen/i,'hut',0,'kitchen'],[/hospital|room \d/i,'bench',undefined,'ward'],[/hotel/i,'hut',undefined,'hotel'],[/van/i,'queue',undefined,'van'],[/board room|village hall/i,'hut',0]]
 const named=when=>{
   const i=mountains.findIndex(m=>new RegExp('·\\s*'+m.name+'\\b').test(when||''))
   return i<0?null:i
@@ -86,14 +87,14 @@ export function whereOf(item){
 // with ":fail", ":ok", ":good" or ":pick0" for what is said after a run or a
 // decision. A shot map names lines by a few words of their text, so a line
 // can move without breaking it. Cast entries set a pose, another spot (a
-// voice down the hill), or "voice" for someone heard and not seen.
+// voice down the hill), or "voice" for someone heard and not seen. `boots`: skis off, so people can walk (story-acting.js).
 export const overrides=Object.freeze({
   // The first morning on snow: Dad down on one knee at the bottom of the lift.
   road:{spot:'queue',cast:{dad:{pose:'crouch',near:true}},
     shots:{'Boots on':'wide','Button lift up':'piste','only turn properly':'ots','If it gets fast':'close','hands where you':'two','two coffees':'close'}},
   // Lena tells it at the finish of La Face: the empty corner while she talks.
-  'face:ok':{spot:'finish',shots:{'I was at Lumière':'close','second split':'empty','That’s what I saw':'ots'}},
-  'face:good':{spot:'finish',shots:{'I was at Lumière':'close','second split':'empty','That’s what I saw':'ots'}},
+  'face:ok':{spot:'finish',boots:true,shots:{'I was at Lumière':'close','second split':'empty','That’s what I saw':'ots'}},
+  'face:good':{spot:'finish',boots:true,shots:{'I was at Lumière':'close','second split':'empty','That’s what I saw':'ots'}},
   // Arriving at the club: Lena with her clipboard at the top of Falcon Ridge,
   // the other thirteens behind her, Dad off to one side.
   club:{spot:'top',extras:2,cast:{dad:{apart:true}},
@@ -104,19 +105,25 @@ export const overrides=Object.freeze({
   'inspect:good':{spot:'run',at:.66,
     shots:{'Stand here':'lip','bib seven':'close','straight off the lip':'lip','forty minutes':'close','shave the lip':'two'}},
   // In the net below the Verrou. Gérard down beside you, Lena and the sled.
-  'lumiere:good':{spot:'net',at:.62,props:['sled'],cast:{you:{pose:'down'},gerard:{pose:'crouch',near:true}},
+  'lumiere:good':{spot:'net',at:.62,boots:true,props:['sled'],cast:{you:{pose:'down'},gerard:{pose:'crouch',near:true}},
     shots:{'Don’t move':'down','in the net':'up','a metre right':'close','on the blue':'close','It’s the knee':'two'}},
-  ward:{spot:'bench',props:['crutches'],cast:{you:{pose:'sit'}}},
-  knee:{spot:'bench',props:['crutches'],cast:{you:{pose:'sit'}}},
+  ward:{cast:{you:{pose:'sit'}},shots:{'I’ve seen the scan':'wide','wheel on this bed':'two','Zip tie':'close','Fourteenth':'ots','your bag from the hotel':'two','ranking’s protected':'close'}},
+  knee:{cast:{you:{pose:'sit'}}},
+  kitchen:{cast:{you:{pose:'sit'},mum:{pose:'sit'}}},
+  school:{cast:{you:{pose:'sit'},mum:{pose:'sit'}}},
+  // The team garage: you on the step of the van.
+  test:{cast:{you:{pose:'sit'}}},'test:pick0':{cast:{you:{pose:'sit'}}},'test:pick1':{cast:{you:{pose:'sit'}}},
   // The first day back: the same lift, the same man, the same words.
   barn:{spot:'queue',shots:{'One green run':'wide','waxed everything':'two','Shop’s quiet':'close','I go first':'ots','Hands':'close'}},
+  // At the barn the skis come off: he sits down in the snow to tell it.
+  'barn:ok':{boots:true},'barn:good':{boots:true},
   // The start gate at the Games. Gérard is down at the Verrou fence, with Dad.
   games:{spot:'top',cast:{gerard:{spot:'run',at:.64,with:'dad'},dad:{spot:'run',at:.64,silent:true}},
     shots:{'Bib eleven':'wide','nothing to tell you':'close','beside me at the fence':'away'}},
-  'games:good':{spot:'finish',cast:{gerard:{voice:'radio'},lena:{pose:'crouch'}},
+  'games:good':{spot:'finish',boots:true,cast:{gerard:{voice:'radio'}},
     shots:{'Green at every split':'wide','going to sit down':'close','Three hundredths':'two','started the watch':'listen','walking down':'close'}},
   // What it opens: home, the sign at the bottom of the lift, the road.
-  end:{spot:'queue',load:{n:0,r:4,mode:'free',day:'3-0'},
+  end:{spot:'queue',boots:true,load:{n:0,r:4,mode:'free',day:'3-0'},
     shots:{'Hannes watched':'wide','sign going up':'close','doesn’t need two names':'ots','The medal':'two','Eighty-eight':'close','as far as the barn':'piste'}}
 })
 
@@ -152,7 +159,9 @@ export function stage(v,{loaded=null,detail=1}={}){
   const place={...whereOf(it),spot:o.spot||spotFor(v,it),at:o.at??(it.crash||it.until||.5)}
   let need=null
   if(o.load)Object.assign(place,o.load)
-  const here=loaded&&loaded.n===place.n&&(place.r==null||loaded.r===place.r)
+  const room=it.type!=='job'&&!o.load&&indoor.find(([re])=>re.test(it.when||''))?.[3]
+  if(room)place.room=room
+  const here=room||loaded&&loaded.n===place.n&&(place.r==null||loaded.r===place.r)
   // A job's run is loaded before its brief, since the job loads it next anyway.
   if(!here){
     if(it.type==='job'&&v.stage==='brief'||o.load)need={n:place.n,r:place.r??4,mode:place.mode,day:place.day}
@@ -163,13 +172,13 @@ export function stage(v,{loaded=null,detail=1}={}){
   // Speakers in the order they first talk; the ones with most to say are seen.
   const said=new Map()
   for(const [who] of lines)if(who!=='note'&&who!=='text')said.set(who,(said.get(who)||0)+1)
-  const room=detail<1?1:3
+  const most=detail<1?1:3
   const marked=Object.entries(o.cast||{})
   const hidden=new Set(marked.filter(([,c])=>c.voice).map(([id])=>id))
   const ranked=[...said.keys()].filter(id=>!hidden.has(id)&&id!=='you').sort((a,b)=>said.get(b)-said.get(a))
   // Hand-blocked people who stand elsewhere and never speak here still appear.
   const extraIds=marked.filter(([id,c])=>c.silent&&!said.has(id)).map(([id])=>id)
-  const seen=new Set([...ranked.slice(0,room),...(detail<1?[]:extraIds)])
+  const seen=new Set([...ranked.slice(0,most),...(detail<1?[]:extraIds)])
   const cast=[{id:'you',name:'You',you:true,size:you,pose:o.cast?.you?.pose||'stand',slot:0}]
   for(const id of [...said.keys(),...extraIds])if(seen.has(id)){
     const w=dress(id),c=o.cast?.[id]||{}
@@ -194,6 +203,7 @@ export function stage(v,{loaded=null,detail=1}={}){
       else if(who===last)shot=i%2?'two':'close'
       else shot=i%3===1?'ots':'close'
     }
+    if(room&&['piste','lip','empty','vista'].includes(shot))shot='close'
     // Lite: two set-ups and nothing that travels.
     if(detail<1&&!['wide','card','listen'].includes(shot))shot=kind==='say'?'close':'card'
     if(kind==='say'&&['listen','card'].includes(shot)&&!on(who))shot='listen'
@@ -201,10 +211,13 @@ export function stage(v,{loaded=null,detail=1}={}){
     const beat={who,name:kind==='note'?labels.note:kind==='text'?labels.text:nameOf(who),text,kind,shot,to,dur:dur(text),move:detail>0}
     if(kind==='text'){const m=/^([^:]{1,20}):\s*(.*)$/.exec(text);if(m){beat.from=m[1];beat.text=m[2]}}
     if(kind==='voice')beat.tag=voices.get(who)||'off'
+    // Who somebody is, the first time they speak in a scene.
+    if((kind==='say'||kind==='voice')&&!lines.slice(0,i).some(l=>l[0]===who))beat.role=people[who]?.[1]
     if(who!=='note'&&who!=='text')last=who
     return beat
   })
-  return {key,id:it.id,title:it.title,when:it.when,place,need,cast,extras,props:detail<1?[]:o.props||[],beats,detail,
+  const first=script.find(i=>i.part===it.part)===it
+  return {key,id:it.id,title:it.title,when:it.when,open:v.stage==='debrief'||v.stage==='fail'?null:{role:v.role||'',soFar:first?soFar[it.part-1]:''},place,need,cast,extras,boots:!!o.boots,props:detail<1?[]:o.props||[],beats,detail,
     length:beats.reduce((s,b)=>s+b.dur,0)}
 }
 
@@ -236,6 +249,26 @@ export function open(c,x,d,margin=1){
   const room=d>c.length-50&&d<c.length+44?11:d<30?2:1.6
   return Math.abs(x-c.center(Math.max(0,d)))<c.half(Math.max(0,d))+room-margin
 }
+// A mark is wider than its root: allow space for feet, elbows and equipment.
+// Use the actual rounded prop shapes when the scene is played in the world;
+// pure course callers need not build the scenery. Bench sitting is handled
+// separately: that mark is deliberately placed on furniture, not in snow.
+export function clearMark(c,x,d,r=.48){
+  if(!open(c,x,d,Math.max(.5,r)))return false
+  const all=c.solids
+  if(!all?.length)return true
+  const reach=all.reach
+  let i=0,end=all.length
+  if(Number.isFinite(reach)){
+    while(i<end){const m=(i+end)>>1;if(all[m].d<d-reach-r)i=m+1;else end=m}
+  }
+  for(;i<all.length;i++){
+    const o=all[i]
+    if(Number.isFinite(reach)&&o.d>d+reach+r)break
+    if(Math.abs(o.d-d)<o.R+r&&Math.abs(o.x-x)<o.R+r&&contact(o,x,d,r))return false
+  }
+  return true
+}
 // The way the wide shot looks: the spot's own, or the nearest turn of it
 // that keeps the camera and its line of sight out of the trees.
 export function aim(c,x,d,view,D){
@@ -259,18 +292,19 @@ export function grade(c,x,d,e=1){
 // steadily (skiers stand across it), but a bank, a lip or a hollow under
 // somebody's skis is what shows, so unevenness counts most.
 export function settle(c,a,reach=10,R=2){
-  if(a.edge||a.bench)return {x:a.x,d:a.d}
+  if(a.bench)return {x:a.x,d:a.d}
   let best=null
   const ring=[[R,0],[-R,0],[0,R],[0,-R],[.7*R,.7*R],[-.7*R,.7*R],[.7*R,-.7*R],[-.7*R,-.7*R]]
   for(let i=-reach;i<=reach;i+=2)for(let j=-reach;j<=reach;j+=2){
     const x=a.x+i,d=a.d+j,h=c.heightAt(x,d),[gx,gd]=grade(c,x,d,R*.7),fall=Math.hypot(gx,gd)
-    if(!open(c,x,d,R)&&(i||j))continue
+    if(!clearMark(c,x,d,.65))continue
     const rough=Math.max(...ring.map(([u,v])=>Math.abs(c.heightAt(x+u,d+v)-h-gx*u-gd*v)))
     const crowd=(a.avoid||[]).reduce((s,p)=>s+Math.max(0,R+2.4-Math.hypot(p.x-x,p.d-d)),0)
-    const score=3*rough+.5*fall+6*Math.max(0,fall-.3)+.008*Math.hypot(i,j)+.5*crowd
+    const blocked=ring.reduce((n,[u,v])=>n+!clearMark(c,x+u,d+v,.6),0)
+    const score=3*rough+.5*fall+6*Math.max(0,fall-.3)+(a.edge?.12:.012)*Math.hypot(i,j)+.5*crowd+.24*blocked
     if(!best||score<best.score)best={x,d,score,rough,fall}
   }
-  return best
+  return best||{x:a.x,d:a.d}
 }
 // How far the tips and tails of a pair of skis standing here would be from
 // the snow, once the figure is tilted to the ground (as far as cutscene.js tilts).
@@ -279,15 +313,77 @@ export function lie(c,x,d,yaw,tilt=.2){
   const pitch=Math.max(-tilt,Math.min(tilt,Math.atan2(c.heightAt(x+fx*.8,d+fd*.8)-c.heightAt(x-fx*.8,d-fd*.8),1.6)))
   return Math.max(...[-.9,.9].map(t=>Math.abs(c.heightAt(x+fx*t,d+fd*t)-y-Math.tan(pitch)*t)))
 }
+const radius=pose=>pose==='down'?.78:pose==='crouch'?.62:.49
+const ski=pose=>pose!=='down'&&pose!=='sit'
+// Try the authored position first, then in an expanding pinwheel. Cost
+// favours easy sight lines for the head, level skis and the intended mark;
+// crowding/scenery always outrank a slightly better stance or face angle.
+function place(c,marks,m,x,d,face,reserve=[]){
+  const r=radius(m.pose),flat=ski(m.pose)
+  const minSpace=k=>r+radius(k.pose)+.27
+  let best=null
+  const tryAt=(u,v,dist)=>{
+    const crowded=marks.some(k=>Math.hypot(k.x-u,k.d-v)<minSpace(k))
+    const blocked=!clearMark(c,u,v,r)||reserve.some(p=>Math.hypot(u-p.x,v-p.d)<r+p.r)
+    const y=c.heightAt(u,v),faceYaw=face(u,v)
+    for(const t of [0,-.22,.22,-.43,.43,-.67,.67]){
+      const yaw=faceYaw+t,fx=-Math.sin(yaw),fd=Math.cos(yaw)
+      const gap=flat?lie(c,u,v,yaw):0
+      const gear=flat&&[-.85,.85].some(s=>{
+        const px=u+fx*s,pd=v+fd*s
+        return !clearMark(c,px,pd,.26)||marks.some(k=>{
+          if(Math.hypot(k.x-px,k.d-pd)<radius(k.pose)+.22)return true
+          return ski(k.pose)&&[-.85,.85].some(t=>Math.hypot(k.x-Math.sin(k.yaw)*t-px,k.d+Math.cos(k.yaw)*t-pd)<.32)
+        })
+      })
+      const cost=2.6*gap+dist*.11+Math.abs(t)*.07+(crowded?60:0)+(blocked?80:0)+(gear?20:0)
+      if(!best||cost<best.cost)best={id:m.id,x:u,d:v,y,yaw,pose:m.pose,cost}
+    }
+  }
+  tryAt(x,d,0)
+  if(best.cost>.13)for(const rr of [.55,1.1,1.7,2.4,3.25,4.1,5.2,6.5]){
+    for(let i=0;i<12;i++){
+      const a=(i+(rr===.55?0:.5))*Math.PI/6
+      tryAt(x+Math.cos(a)*rr,d+Math.sin(a)*rr,rr)
+    }
+    if(best.cost<.11*(rr+.7))break
+  }
+  delete best.cost
+  return best
+}
 // Positions and headings for everybody in a plan: a loose half ring on
 // the far side of the group from the camera, open toward it. The player
 // stands at one end and whoever says most at the other, facing each other;
 // the rest fill the middle. On a slope the camera looks along the fall line,
 // so the two at the ends face across the hill, skis level, as skiers stand.
+// Indoors: metres across and toward the back wall from the middle of the room,
+// for the player and then the others, most talkative first.
+export const roomSize={w:8,front:3.1,back:2.2,h:2.65}
+const places={
+  ward:[[0,1.0],[1.62,.62],[-1.62,.62],[-2.5,-.4]],
+  kitchen:[[-1,.5],[1,.5],[0,1.45],[2.3,-.3]],
+  hotel:[[-.8,.1],[.8,.1],[0,1.05],[1.95,-.6]],
+  office:[[-.8,.2],[.85,.2],[.05,1],[2,-.5]],
+  van:[[0,.34],[1.4,-.2],[-1.4,-.2],[2.4,-.75]]
+}
+export function roomBlock(c,plan){
+  const d0=60,x0=c.center(d0),floor=c.heightAt(x0,d0)+18,kind=plan.place.room
+  const said=id=>plan.beats.filter(b=>b.who===id).length
+  // Whoever sits gets a chair before anybody stands.
+  const rank=m=>m.you?99:said(m.id)+(m.pose==='sit'?20:0)
+  const order=[...plan.cast].sort((p,q)=>rank(q)-rank(p))
+  const marks=order.map((m,i)=>{
+    const [x,d]=places[kind][i],[tx,td]=i?places[kind][0]:kind==='ward'||kind==='van'?[0,-9]:places[kind][1]
+    // Two at the kitchen table face each other; the third looks over it at the room.
+    return {id:m.id,x:x0+x,d:d0+d,y:floor,yaw:kind==='kitchen'&&i===2?heading(0,-1):heading(tx-x,td-d),pose:m.pose}
+  })
+  return {room:kind,floor,home:{x:x0,d:d0},view:[0,1],fall:[0,0],center:{x:x0,d:d0+.3},marks}
+}
 export function block(c,plan){
+  if(plan.place.room)return roomBlock(c,plan)
   const local=plan.cast.filter(m=>!m.spot)
   const n=local.length,R=1.3+.18*n
-  const a=anchor(c,plan.place.spot,plan.place.at),home=settle(c,a,10,R+.9)
+  const a=anchor(c,plan.place.spot,plan.place.at),home=settle(c,a,a.edge?6:10,R+.9)
   const [gx,gd]=grade(c,home.x,home.d,1.5),fall=Math.hypot(gx,gd)
   let want=norm(...a.view)
   if(fall>.06){const up=[gx/fall,gd/fall],dot=up[0]*want[0]+up[1]*want[1];want=dot>=0?up:[-up[0],-up[1]]}
@@ -305,49 +401,39 @@ export function block(c,plan){
     if(fall>.2){const ux=-gd/fall,ud=gx/fall,sg=Math.sign(fx*ux+fd*ud)||1,l=Math.hypot(fx,fd)||1;fx=ux*sg+fx/l*.35;fd=ud*sg+fd/l*.35}
     return heading(fx,fd)
   }
-  const ry=down?0:R*(you?.size<.8?.9:1)
+  const ry=down?0:R*(you?.size<.8?.9:1),reserved=plan.props?.includes('crutches')?
+    [-.5,.5].map(k=>({x:home.x+.58,d:home.d+k,r:.2})):[]
   order.forEach((m,i)=>{
+    if(m.pose==='sit'&&a.bench){
+      // The seat is about .42 m front-to-back; the seated rig's hips
+      // sit .06 m behind its root. Keep them over the seat, not out front.
+      marks.push({id:m.id,x:a.bench.x-.04,d:a.bench.d,y:c.heightAt(a.bench.x,a.bench.d),yaw:heading(-1,0),pose:m.pose})
+      return
+    }
     let deg=arcs[i]??0,r=R
     if(m===you){r=ry;if(down)deg=0}
     else if(m.apart)deg=deg<0?deg-35:deg+35
     // Down on one knee in front of a child, or beside somebody lying in the snow.
-    if(m.near&&you){r=down?.95:Math.max(.25,1.75-ry);deg=down?70:arcs[i]}
-    // A mark on a bank or a lip moves round the ring until the skis lie on the snow.
-    let best=null
-    for(const [dr,dd] of [[1,0],[1,-2],[.8,1],[1,20],[1,-20],[.75,-1],[1.15,1],[.6,1]]){
-      const g=dd===-2?-deg:deg+(Math.abs(dd)>1?dd:0),[x,d]=at(r*dr,g),gap=lie(c,x,d,facing(x,d))
-      const crowded=marks.some(k=>Math.hypot(k.x-x,k.d-d)<(m.near?.9:1.3))
-      const cost=gap+(crowded?9:0)
-      if(!best||cost<best.cost-.02)best={x,d,cost}
-      if(cost<.1||m===you&&down)break
-    }
-    marks.push({id:m.id,x:best.x,d:best.d,near:m.near&&!!you})
+    if(m.near&&you){r=down?1.8:Math.max(.42,1.93-ry);deg=down?70:arcs[i]}
+    const [x,d]=at(r,deg),ym=marks.find(k=>k.id===you?.id)
+    const target=m.near&&ym?ym:home
+    const face=m===you&&down?()=>heading(-vx,-vd):(u,v)=>facing(u,v,target)
+    marks.push({...place(c,marks,m,x,d,face,reserved),near:m.near&&!!you})
   })
-  const ym=marks.find(k=>k.id===you?.id)
-  // A bench scene sits its first person down on the seat.
-  if(a.bench){
-    const sit=plan.cast.find(m=>m.pose==='sit')
-    const mk=sit&&marks.find(k=>k.id===sit.id)
-    if(mk){mk.x=a.bench.x-.42;mk.d=a.bench.d;mk.yaw=heading(-1,0);mk.y=c.heightAt(a.bench.x,a.bench.d)}
-  }
   const cx=marks.reduce((s,k)=>s+k.x,0)/Math.max(1,marks.length),cd=marks.reduce((s,k)=>s+k.d,0)/Math.max(1,marks.length)
-  for(const k of marks){
-    k.y??=c.heightAt(k.x,k.d)
-    if(k.yaw!=null)continue
-    const to=k.near&&ym?ym:k===ym&&down?null:home
-    k.yaw=to?facing(k.x,k.d,to):heading(-vx,-vd)
-  }
   // Somebody blocked at another spot stands there, side by side with whoever they are with.
   for(const m of plan.cast.filter(m=>m.spot)){
     const b=anchor(c,m.spot,m.at??.5),p=settle(c,b,4,1.6),pair=plan.cast.filter(o=>o.spot===m.spot&&o.at===m.at),i=pair.indexOf(m)
     const [ux,ud]=grade(c,p.x,p.d,1.5),f=Math.hypot(ux,ud)||1,k=i-.5*(pair.length-1)
     const x=p.x-ud/f*k*1.5,d=p.d+ux/f*k*1.5
-    marks.push({id:m.id,x,d,y:c.heightAt(x,d),yaw:heading(-b.view[0],-b.view[1]),away:true,view:b.view})
+    const face=(u,v)=>heading(-b.view[0]+(p.x-u)*.4,-b.view[1]+(p.d-v)*.4)
+    marks.push({...place(c,marks,m,x,d,face),away:true,view:b.view})
   }
   // Extras: the rest of a group, standing behind the one who speaks.
   for(let i=0;i<(plan.extras||0);i++){
     const k=(i-.5*(plan.extras-1))*1.6,x=home.x+vx*(R+1.8)+rx*k,d=home.d+vd*(R+1.8)+rd*k
-    marks.push({id:'extra'+i,extra:true,x,d,y:c.heightAt(x,d),yaw:heading(-vx,-vd)})
+    marks.push({...place(c,marks,{id:'extra'+i,pose:'stand'},x,d,(u,v)=>facing(u,v)),extra:true})
   }
-  return {home,view:[vx,vd],fall:[gx,gd],center:{x:cx,d:cd},marks}
+  const view=aim(c,cx,cd,[vx,vd],7+1.6*n)||[vx,vd]
+  return {home,view,fall:[gx,gd],center:{x:cx,d:cd},marks}
 }

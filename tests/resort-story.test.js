@@ -2,6 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import {newStory,advanceStory,storyCard,decisions,order,roles,cast,version} from '../workspace/resort-story.js'
 import {mountains} from '../src/trails.js'
+import {peakCount} from '../src/config.js'
 
 const cost={workshop:80,snow:100,patrol:135}
 const wide='Wwwwwwwwwwwwwwwwwwwww'
@@ -431,9 +432,9 @@ test('Checkpoints from before the story, empty ones and damaged ones all carry o
   assert.deepEqual(odd.seen,['scout'])
   assert.ok(!('extra' in odd)&&JSON.stringify(odd).length<400)
 })
-test('Each mountain has its own four people and its own pistes in the story',()=>{
+test('Each shared mountain has its own four people and its own pistes in the story',()=>{
   const names=new Set()
-  mountains.forEach((m,n)=>{
+  mountains.slice(0,peakCount).forEach((m,n)=>{
     const who=cast(n),{cards,g}=season({mountain:n,piste:n%5,crew:['Ana','Ben','Cy']},n%3)
     Object.values(who).forEach(x=>names.add(x))
     const all=cards.map(c=>c.title+'\n'+c.text).join('\n')

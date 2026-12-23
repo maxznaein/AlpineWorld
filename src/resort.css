@@ -213,3 +213,17 @@
  .lodge-lap{flex-wrap:wrap}
  .lodge-lap button{flex:1}
 }
+
+/* Reports for this shift, distinct from the lifetime totals in Crew. */
+.shift-contributions{background:#071623a6;border-radius:12px;padding:12px 14px}
+.shift-contributions ul{list-style:none;margin:6px 0 8px;padding:0}
+.shift-contributions li{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:baseline;gap:3px 13px;padding:8px 0;border-bottom:1px solid #eff7ff21;overflow-wrap:anywhere}
+.shift-contributor{display:flex;flex-wrap:wrap;align-items:baseline;gap:3px 9px;min-width:0}
+.shift-contributor span,.shift-duties,.shift-awards{color:var(--pale);font-size:.86em}
+.shift-duties{grid-row:2}
+.shift-awards{display:flex;flex-wrap:wrap;justify-content:flex-end;gap:3px 12px;text-align:right}
+.shift-awards b{color:var(--green)}
+@media(max-width:500px){
+ .shift-contributions li{grid-template-columns:minmax(0,1fr)}
+ .shift-awards{grid-row:3;justify-content:flex-start;text-align:left}
+}

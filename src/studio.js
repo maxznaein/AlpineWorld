@@ -4,6 +4,7 @@ import {icon} from './icons.js'
 import {modal} from './ui.js'
 import {post} from './network.js'
 import {soloRun} from './trails.js'
+import {runCode,readRun,shareBox,shareWith} from './share-code.js'
 
 export class Project{
   constructor(){
@@ -11,10 +12,10 @@ export class Project{
   }
   async sync(){}
   get(n,r){return this.values[courseKey(n,r)]}
-  open(parent,c,exit,toast){
+  open(parent,c,exit,toast,play){
     const draft=settingsFor(c.m,c.tuning),course=courseKey(c.mountain,c.route)
     // The team's values are kept by the online service, which knows routes 0-4: a solo run is tuned on this device.
-    const shared=!!window.ALPINE_WORKSPACE&&!soloRun(c.route)
+    const shared=!!window.ALPINE_WORKSPACE&&!soloRun(c.route,c.mountain)
     const sliders=Object.entries(fields).map(([k,f])=>`
       <label>${f.label} <output>${draft[k]}${f.unit}</output>
         <input type="range" min="${f.min}" max="${f.max}" step="${f.step}" value="${draft[k]}" name="${k}">
@@ -27,7 +28,7 @@ export class Project{
           <div id="tasks"></div>
           <form id="task-form"><input id="task-label" maxlength="100" aria-label="New task" required placeholder="New task">
           <button class="glass" type="submit">Add task</button></form>
-        </details></div>`:''}${sliders}</div>
+        </details></div>`:''}${sliders}${shareBox('run')}</div>
       <button class="primary" id="apply-tune">${icon('check')}Apply on this device</button>`)
     const find=selector=>parent.querySelector(selector)
     const slidersByKey={}
@@ -43,6 +44,8 @@ export class Project{
       if(!write('tune',this.values))toast('Settings saved for this session only.')
       exit()
     }
+    // The code carries the sliders as they stand. A pasted one is only ridden: Apply is what keeps it.
+    shareWith(parent,{make:()=>runCode(c.mountain,c.route,draft),use:code=>play(readRun(code))})
     if(!shared)return
     const state=find('#team-state'),tasks=find('#tasks'),form=find('#task-form')
     const versions={}

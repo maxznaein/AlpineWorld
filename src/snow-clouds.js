@@ -1,18 +1,19 @@
-// Draws the snow that snow-flow.js throws. The mist is a soft, lit, billowing
-// cloud whose outline keeps changing; the grains are hard flecks with a short
-// streak; the clods are small solid lumps that hide what is behind them.
+import {facetLight} from './snow-air-detail.js'
+// Draws the snow that snow-flow.js throws. The mist is soft powder that hangs
+// over the track; the grains are hard flecks with a short streak; the clods
+// are small solid lumps that hide what is behind them.
 import * as T from 'three'
-import {limits,MIST,GRAIN,CLOD} from './snow-flow.js'
+import {limits,bedNormal,MIST,GRAIN,CLOD} from './snow-flow.js'
 import {clamp,smooth} from './trails.js'
 
 const mistVS=`
-uniform vec3 sunlight;
+uniform vec3 sunlight,bed;
 uniform float focal,cap;
 attribute vec4 centre,shape,flight;
 varying vec2 vUV;
 varying vec4 life;
-varying vec3 sun;
-varying float forward;
+varying vec4 sun;
+varying float high;
 void main(){
   vec4 eye=modelViewMatrix*vec4(centre.xyz,1.);
   vec3 travel=mat3(modelViewMatrix)*flight.xyz;
@@ -21,87 +22,65 @@ void main(){
   vec2 along=m>.01?speed/m:vec2(1.,0.);
   // However near, one puff never covers more than its share of the picture.
   vec2 offset=position.xy*min(centre.w,cap*max(.25,-eye.z)/focal);
-  float stretch=clamp(m*.048,0.,.61)*(1.-shape.z);
+  float stretch=clamp(m*.06,0.,.9)*(1.-shape.z);
   offset+=along*dot(offset,along)*stretch;
   eye.xy+=offset;
+  // Metres over the snow at this corner: a puff melts into it and is not cut off by it.
+  high=flight.w+dot(vec3(offset,0.),mat3(viewMatrix)*bed);
   vUV=position.xy*2.;
   life=shape;
   // Thin out and vanish before reaching the lens.
   life.y*=smoothstep(.78,2.65,-eye.z);
-  sun=mat3(viewMatrix)*sunlight;
-  forward=pow(max(0.,dot(normalize(centre.xyz-cameraPosition),sunlight)),5.);
+  sun=vec4(mat3(viewMatrix)*sunlight,pow(max(0.,dot(normalize(centre.xyz-cameraPosition),sunlight)),5.));
   gl_Position=projectionMatrix*eye;
 }`
 
-// SNOW_MIST 2 is the whole cloud: four reads of the noise. 1 leaves out the
-// finest flecks and the second self-shadow read, for half the cost a pixel.
+// Fine powder in the air: soft, faintly streaked, never lumpy. SNOW_MIST 2
+// reads the noise twice, 1 once.
 const mistFS=`
 uniform sampler2D grain;
-uniform vec3 tint;
+uniform vec3 lit,dim;
 uniform float sunK;
 varying vec2 vUV;
 varying vec4 life;
-varying vec3 sun;
-varying float forward;
+varying vec4 sun;
+varying float high;
 void main(){
   vec2 q=vUV;
   float r2=dot(q,q);
-  if(r2>1.||life.y<.003)discard;
-  float age=life.z;
-  float phase=life.x;
-  vec2 centre=vec2(fract(phase*3.114),fract(phase*2.718));
-  // The large lobe rolls over the tail. Smaller eddies stretch apart as
-  // it dilutes. The detail moves with the puff, so it never flickers.
-  float angle=phase*6.283+age*(1.41-.6*r2)*sign(phase);
+  if(r2>1.||life.y<.003||high<.0)discard;
+  float age=life.z,phase=life.x;
+  // It rolls as it thins, and the pattern goes with the puff, so it never flickers.
+  float angle=phase*6.283+age*(1.2-.6*r2)*sign(phase);
   vec2 turn=vec2(cos(angle),sin(angle));
-  vec2 curl=mat2(turn.x,turn.y,-turn.y,turn.x)*q;
-  vec2 p=centre+curl*vec2(.111,.128)+age*vec2(.034,-.026);
+  vec2 p=vec2(fract(phase*3.114),fract(phase*2.718))+mat2(turn.x,turn.y,-turn.y,turn.x)*q*vec2(.05,.085)+age*vec2(.03,-.02);
   vec3 billow=texture2D(grain,p).rgb;
-  vec2 warp=(billow.rg-.5)*.091;
-  vec3 trail=texture2D(grain,p*2.31+warp+vec2(.0,age*.062)).rgb;
   #if SNOW_MIST > 1
-    vec3 fleck=texture2D(grain,p*6.13+.77*warp+age*.099).rgb;
-    vec2 shift=vec2(.014,.009)*sun.xy;
-    float fold=clamp((billow.r-texture2D(grain,p+shift+warp*.11).r)*2.56,-.79,.86);
+    vec3 fine=texture2D(grain,p*3.7+.05*billow.rg).rgb;
   #else
-    vec3 fleck=trail.brg;
-    float fold=clamp((billow.r-billow.b)*1.3,-.79,.86);
+    vec3 fine=billow.brg;
   #endif
-  float detail=dot(billow,vec3(.34,.19,.11))+.25*trail.r+.11*fleck.g;
-  float breakup=.67*trail.b+.33*fleck.g;
-  float h=1.-r2+2.07*(detail-.53)+.5*(trail.g-.47)+.36*(breakup-.49);
-  float rim=smoothstep(.02,.56,h)*(1.-smoothstep(.56,1.,h));
-  float profile=smoothstep(-.03,.77,h)*(1.-smoothstep(.58,1.,r2));
-  float density=profile*clamp(.79+2.39*(detail-.50)+.88*(fleck.r-.5),.0,1.55);
-  density*=.71+.45*smoothstep(.24,.69,breakup);
-  // Light scattered many times inside, blue sky in the lower eddies and a
-  // warm fringe when looking toward the sun. Flat light under cloud or at
-  // night (sunK) takes the modelling away.
-  vec3 normal=normalize(vec3(q+.88*(billow.rg-.5)+.43*(trail.gr-.5),max(.17,h)));
-  float key=.46+sunK*(.49*dot(normal,sun)+fold*.36)+.22*q.y+.8*(detail-.47);
-  float rimLight=clamp(.59+.38*q.y+dot(sun.xy,q)*.26,0.,1.);
-  float shade=life.w;
-  vec3 lit=mix(vec3(.52,.64,.83),vec3(1.17,1.19,1.22),smoothstep(-.3,.8,key));
-  lit*=mix(vec3(.74,.82,.91),vec3(1.),smoothstep(-.49,.38,.78*q.y+.79*age));
-  lit+=vec3(.19,.174,.143)*rimLight*rim*sunK;
-  lit+=forward*vec3(.37,.30,.18)*(.13+.87*rimLight)*sunK*(1.-shade);
-  lit*=1.+.46*(fleck.g-.5)+.37*(breakup-.5);
-  lit*=tint*mix(vec3(1.),vec3(.44,.595,.808),shade);
-  gl_FragColor=vec4(lit,min(.86,life.y*density));
+  float h=1.-r2+1.2*(billow.r-.5)+.55*(fine.g-.5);
+  float density=smoothstep(.0,1.05,h)*(1.-smoothstep(.45,1.,r2))*(.9+.7*(fine.r-.5));
+  density*=smoothstep(0.,.16,high);
+  float key=.52+sunK*(.3*dot(q,sun.xy)+.5*(billow.g-.5))+.3*q.y+.5*(fine.b-.5)+sun.w*sunK*.4;
+  vec3 c=mix(dim,lit,clamp(key,0.,1.)*(1.-.9*life.w));
+  gl_FragColor=vec4(c,min(.8,life.y*density));
   #include <colorspace_fragment>
 }`
 
 const clodVS=`
-uniform vec3 sunlight,tint;
+uniform vec3 sunlight,lit,dim;
 uniform float sunK;
 attribute vec4 centre,shape;
-varying vec3 lit;
+varying vec3 snow;
 void main(){
   float seed=shape.x,age=shape.z;
   vec3 p=position;
+  vec4 eye=modelViewMatrix*vec4(centre.xyz,1.);
   // Shared corners are moved together, so the lump stays closed.
   float bump=fract(sin(dot(p,vec3(3.,17.,7.))+32.*seed)*957.113);
-  p*=vec3(.85+seed*.54,.655+.29*bump,1.)*(.87+.37*bump);
+  p*=vec3(.85+seed*.54,.655+.29*bump,1.)*(.7+.7*bump);
   float a=seed*16.+age*(11.5+7.*seed);
   float b=seed*31.-age*(7.+15.*seed);
   mat2 r=mat2(cos(a),sin(a),-sin(a),cos(a));
@@ -110,25 +89,27 @@ void main(){
   p.xy=r*p.xy;n.xy=r*n.xy;
   p.xz=s*p.xz;n.xz=s*n.xz;
   float key=dot(n,sunlight)*.61*sunK+.31+.32*n.y;
-  lit=tint*mix(vec3(.316,.43,.639),vec3(1.19,1.21,1.25),smoothstep(-.33,.76,key));
-  lit*=mix(vec3(1.),vec3(.52,.66,.83),shape.w);
-  gl_Position=projectionMatrix*modelViewMatrix*vec4(centre.xyz+p*centre.w,1.);
+  snow=mix(dim*.8,lit,smoothstep(-.33,.76,key)*(1.-.9*shape.w));
+  // Right in front of the lens a lump would be a boulder.
+  gl_Position=projectionMatrix*modelViewMatrix*vec4(centre.xyz+p*centre.w*smoothstep(.6,2.2,-eye.z),1.);
 }`
 const clodFS=`
-varying vec3 lit;
+varying vec3 snow;
 void main(){
-  gl_FragColor=vec4(lit,1.);
+  gl_FragColor=vec4(snow,1.);
   #include <colorspace_fragment>
 }`
 
 const grainVS=`
+uniform float b4Sun,b4Time;
+uniform vec3 b4Light;
 attribute vec3 custom;
 attribute vec4 motion;
 uniform float focal,cap,sunK;
 uniform vec3 sunlight,observer;
 varying vec3 sprite;
 varying vec4 streak;
-varying float sun;
+varying float sun,b4Ice;
 void main(){
  vec4 pt=modelViewMatrix*vec4(position,1.);
  float scale=focal/max(.25,-pt.z);
@@ -142,14 +123,15 @@ void main(){
  gl_PointSize=clamp(size+smear,1.08,cap);
  streak=vec4(axis,(size+smear)/max(.001,size),motion.w);
  sprite=vec3(custom.y*smoothstep(.55,1.74,-pt.z),custom.z,custom.x);
+ ${facetLight}
  sun=sunK*pow(max(0.,dot(normalize(position-cameraPosition),sunlight)),4.);
  gl_Position=projectionMatrix*pt;
 }`
 const grainFS=`
 varying vec3 sprite;
 varying vec4 streak;
-varying float sun;
-uniform vec3 tint;
+varying float sun,b4Ice;
+uniform vec3 lit,dim;
 void main(){
  vec2 uv=gl_PointCoord*2.-1.;
  float seed=sprite.y;
@@ -161,15 +143,15 @@ void main(){
  float glint=pow(max(0.,1.-abs(seed-.84)*8.),3.);
  // Ice and snow scatter most of the light: even the shaded side of a fleck
  // is pale, never a grey speck.
- vec3 lit=tint*(.64+.6*seed+sun*.34+.15*p.x-.2*rim+glint*.62);
- lit*=mix(vec3(1.),vec3(.50,.638,.806),streak.w);
- gl_FragColor=vec4(lit,clamp(a*sprite.x,0.,.97));
+ float key=clamp(.4+.6*seed+sun*.34+.15*p.x-.2*rim+glint*.62,0.,1.2);
+ vec3 c=mix(dim,lit,key*(1.-.9*streak.w))+vec3(1.,.96,.83)*b4Ice*1.6*(1.-smoothstep(.03,.56,d));
+ gl_FragColor=vec4(c,clamp(a*sprite.x*(1.+.65*b4Ice),0.,.97));
  #include <colorspace_fragment>
 }`
 
 function batch(root,uniforms,kind){
   const mist=kind===MIST
-  const source=mist?new T.PlaneGeometry():new T.IcosahedronGeometry(.5,0)
+  const source=mist?new T.PlaneGeometry():new T.IcosahedronGeometry(.5,1)
   const geometry=new T.InstancedBufferGeometry()
   geometry.setIndex(source.index)
   geometry.setAttribute('position',source.attributes.position)
@@ -219,9 +201,10 @@ function upload(batch,count){
 
 export class SnowClouds{
   // `sunlight` points at the sun; `sunK` is how much of the light is direct.
-  constructor(root,{tint='#f7fdff',noise=null,sunlight=new T.Vector3(.6,.6,-.5),sunK=1}={}){
-    const uniforms=this.uniforms={tint:{value:new T.Color(tint)},grain:{value:noise},focal:{value:700},cap:{value:240},
-      sunlight:{value:sunlight.clone().normalize()},sunK:{value:sunK},observer:{value:new T.Vector3()}}
+  // Snow in the air is `lit` where the sun has it and `dim` in its own shade.
+  constructor(root,{lit=new T.Color(1.15,1.17,1.2),dim=new T.Color(.5,.58,.72),noise=null,sunlight=new T.Vector3(.6,.6,-.5),sunK=1}={}){
+    const uniforms=this.uniforms={lit:{value:lit},dim:{value:dim},grain:{value:noise},focal:{value:700},cap:{value:240},
+      sunlight:{value:sunlight.clone().normalize()},sunK:{value:sunK},bed:{value:new T.Vector3(0,1,0)},observer:{value:new T.Vector3()},b4Sun:{value:0},b4Time:{value:0},b4Light:{value:sunlight.clone().normalize()}}
     this.mist=batch(root,uniforms,MIST)
     this.clods=batch(root,uniforms,CLOD)
     this.grains=points(root,uniforms)
@@ -245,6 +228,7 @@ export class SnowClouds{
   draw(flow,cam,shadow){
     const dir=cam.getWorldDirection(this.front),eye=cam.position
     const pool=flow.pools[MIST],view=this.visible
+    const up=bedNormal(flow.current,this.uniforms.bed.value)
     let count=0,dense=0
     for(let i=0;i<pool.count;i++){
       const p=pool.items[i]
@@ -273,12 +257,14 @@ export class SnowClouds{
     }
     view.length=count
     view.sort((a,b)=>b.sortDepth-a.sortDepth)
+    // With the fan (Ultra) around it the mist is only the haze between the grains.
+    const share=flow.fan?.6:1
     let data=this.mist.buffer.array,k=0
     for(const p of view){
       data[k++]=p.x;data[k++]=p.y;data[k++]=p.z;data[k++]=p.width
-      data[k++]=p.side*(.01+p.seed);data[k++]=p.opacity
+      data[k++]=p.side*(.01+p.seed);data[k++]=p.opacity*share
       data[k++]=clamp(p.age/p.ttl);data[k++]=p.cover
-      data[k++]=p.vx;data[k++]=p.vy;data[k++]=p.vz;data[k++]=0
+      data[k++]=p.vx;data[k++]=p.vy;data[k++]=p.vz;data[k++]=(p.y-p.ground)*up.y
     }
     upload(this.mist,count)
     const chips=flow.pools[CLOD]
@@ -286,7 +272,8 @@ export class SnowClouds{
     k=0
     for(let i=0;i<chips.count;i++){
       const p=chips.items[i]
-      const size=p.size*(1-smooth(.64,1,p.age/p.ttl))*smooth(0,.026,p.age)
+      // Crumbs of the piste, never snowballs.
+      const size=.06*Math.tanh(p.size/.06)*(1-smooth(.64,1,p.age/p.ttl))*smooth(0,.026,p.age)
       data[k++]=p.x;data[k++]=p.y;data[k++]=p.z;data[k++]=size
       data[k++]=p.seed;data[k++]=p.alpha;data[k++]=p.age;data[k++]=p.cover
     }

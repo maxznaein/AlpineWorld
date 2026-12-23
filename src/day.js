@@ -46,10 +46,22 @@ export const skies=[
   {id:'thaw',label:'Spring thaw',type:'sun',cloud:.15,warm:7.5,wind:.9},
   {id:'frost',label:'Hard frost',type:'sun',cloud:0,warm:-7,wind:.8}
 ]
-export const dayKey=day=>day?day.hour+'-'+day.sky:''
+// Keep the original export for existing pickers and scripted rotations.
+// An opted-in forecast can present the same five rows, then the three new
+// looks. The physical family ID stays Bluebird/Snowing for snow and tracks;
+// only the separate visual ID selects the new atmosphere art.
+export const forecastSkies=[
+  ...skies,
+  {...skies[0],label:'Valley fog',visual:'valley-fog'},
+  {...skies[2],label:'Alpine storm',visual:'alpine-storm'},
+  {...skies[0],label:'Peak glow',visual:'peak-glow'}
+]
+// New choices have their own weather namespace: no existing valid key
+// changes, and formerly invalid legacy codes such as 0-5 stay invalid.
+export const dayKey=day=>day?day.hour+'-'+(forecastSkies[day.sky]?.visual?'k':'')+day.sky:''
 export function parseDay(text){
-  const m=/^([0-4])-([0-4])$/.exec(typeof text==='string'?text:'')
-  return m?{hour:+m[1],sky:+m[2]}:null
+  const m=/^([0-4])-(?:([0-4])|k([5-7]))$/.exec(typeof text==='string'?text:'')
+  return m?{hour:+m[1],sky:+(m[2]??m[3])}:null
 }
 
 const hex=c=>[1,3,5].map(i=>parseInt(c.slice(i,i+2),16))
@@ -78,12 +90,42 @@ function light(m,hour,sky){
   return {set,look}
 }
 
+
+// A visual-only clock. It never calls conditions(), touches a course's
+// chosen day, or writes the weather, snow, records or shared-room time.
+export const livingDaySeconds=1320
+export const livingLightAllowed=({mode,screen,roam=false,locked=false})=>
+  !locked&&mode==='free'&&(screen==='ride'||(roam&&screen==='lift'))
+
+export function liveDayLight(m,day,seconds,startHour=day?.day.hour??.65){
+  const elapsed=max(0,Number.isFinite(seconds)?seconds:0)
+  const sky=day?.sky??skies[m.weather===3?1:0]
+  const native=m.light||lights[m.weather]
+  const phase=clamp(startHour+4*elapsed/livingDaySeconds,0,4)
+  const hour=Math.floor(phase),part=phase-hour
+  const night=m.weather===5
+  const set=night||!elapsed?native:blend(native,blend(light(m,hour,sky).set,
+    light(m,min(4,hour+1),sky).set,part),smooth(0,48,elapsed))
+  const mixIn=smooth(0,48,elapsed),clear=!night&&sky.cloud<.5
+  return {phase,set,
+    // The late shadow line climbs gently from below the valley floor to
+    // above the course. The distant high crown receives the last red sun.
+    late:clear?mixIn*smooth(2.55,3.84,phase):0,
+    last:clear?mixIn*smooth(3.57,4,phase):0,
+    morning:clear?mixIn*(1-smooth(.36,1.18,phase)):0,
+    // Thin cloud still throws broad shadows in the selected atmosphere;
+    // solid overcast and falling snow don't suddenly grow little shadows.
+    shadow:clear?(.27-.28*sky.cloud)*(1-.59*smooth(3.14,4,phase)):0,
+    air:clear?mixIn:0
+  }
+}
+
 // How warm the snow surface runs: air temperature plus what the sun adds.
 const feel=(m,sky,h)=>m.temp+sky.warm+h.warm*(1-.6*sky.cloud)+3.5*h.sun*(1-.85*sky.cloud)
 
 export function conditions(m,day,drop=400){
   if(!day)return null
-  const h=hours[day.hour],sky=skies[day.sky]
+  const h=hours[day.hour],sky=forecastSkies[day.sky]
   if(!h||!sky)return null
   const air=round(m.temp+sky.warm+h.warm*(1-.6*sky.cloud))
   const now=feel(m,sky,h)

@@ -10,7 +10,7 @@ const bundle=async()=>{
   const target='es2021'
   const {outputFiles}=await build({entryPoints:['src/main.js'],bundle:true,write:false,minify:true,target,define:{__TEST__:test?'true':'false'},legalComments:'inline'})
   const code=outputFiles[0].text.replace(/<\/script/gi,'<\\/script')
-  let style=(await Promise.all(['style','resort'].map(f=>fs.readFile('src/'+f+'.css','utf8')))).join('\n')
+  let style=(await Promise.all(['style','resort','phone'].map(f=>fs.readFile('src/'+f+'.css','utf8')))).join('\n')
   const config=await fs.readFile('index.html','utf8')
   const shell=(css,script,js=code)=>config.replace('/* STYLES */',()=>css).replace('/* CONFIG */',()=>script).replace('/* GAME */',()=>js)
   const css=(await transform(style,{loader:'css',minify:true,target:'safari15'})).code
@@ -18,6 +18,8 @@ const bundle=async()=>{
   for(const path of await fs.readdir('public/assets')){
     if(path.endsWith('.webp'))assets[path]='data:image/webp;base64,'+(await fs.readFile('public/assets/'+path)).toString('base64')
   }
+  assets['heads.bin']='data:application/octet-stream;base64,'+(await fs.readFile('public/assets/heads.bin')).toString('base64')
+  for(const path of await fs.readdir('public/assets/voices'))assets['voices/'+path]='data:audio/mpeg;base64,'+(await fs.readFile('public/assets/voices/'+path)).toString('base64')
   let inline=css
   for(const path of await fs.readdir('public/fonts')){
     if(path.endsWith('.woff2'))inline=inline.replaceAll('./fonts/'+path,'data:font/woff2;base64,'+(await fs.readFile('public/fonts/'+path)).toString('base64'))

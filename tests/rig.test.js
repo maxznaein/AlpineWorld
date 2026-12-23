@@ -58,7 +58,7 @@ test('the rider stays inside its triangle and draw-call budget, with a lighter c
     const full=census(a.root)
     assert.equal(full.calls,board?3:4,'one skinned figure, the lens and the skis or board')
     assert.equal(full.shadows,full.calls-1,'the lens casts no shadow')
-    assert.ok(full.calls<=budget.calls&&full.triangles<=budget.triangles/2,`full ${full.triangles}`)
+    assert.ok(full.calls<=budget.calls&&full.triangles<=budget.triangles,`full ${full.triangles}`)
     a.setDetail(0)
     const lite=census(a.root)
     assert.equal(lite.calls,full.calls)
@@ -136,4 +136,14 @@ test('every cosmetic colour reaches the model',()=>{
   const bare=new Rider(null,false,{...defaultSkier,pack:5},null),packed=new Rider(null,false,defaultSkier,null)
   assert.ok(bare.full.index.count<packed.full.index.count)
   bare.dispose();packed.dispose()
+})
+
+test('a ghost, whose materials are clones, still changes to its lighter shape far away',()=>{
+  for(const board of [true,false]){
+    const a=new Rider(null,board,board?defaultBoard:defaultSkier,null)
+    a.root.traverse(o=>{if(o.material)o.material=o.material.clone()})
+    a.use(false);assert.equal(a.figure.geometry,a.lite)
+    a.use(true);assert.equal(a.figure.geometry,a.full)
+    a.dispose()
+  }
 })

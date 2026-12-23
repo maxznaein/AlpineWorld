@@ -135,10 +135,17 @@ test('at the side bound a rider sliding along it is not thrown about',()=>{
   ride(along,c,still(),1,false)
   assert.equal(along.collision,0)
   assert.ok(abs(along.x)<=bound+1e-9&&along.speed>14)
-  // Running into it: the bank still bounces the rider back onto the piste.
+  // Running into it by hand: deep snow slows the rider and turns them along the edge, with no bounce back.
   const into=rider(c,{x:bound-.3,yaw:.6,speed:12})
   ride(into,c,still(),.2,false)
-  assert.ok(into.collision>0&&into.yaw<0)
+  assert.ok(into.collision>0&&into.yaw>0&&into.yaw<.6,'eased, not thrown: '+into.yaw)
+  assert.ok(into.speed>8&&into.speed<12.5&&!(into.down>0),'dragged, not thumped: '+into.speed)
+  ride(into,c,still(),2,false)
+  assert.ok(abs(into.x)<=bound+1e-9&&abs(into.yaw)<.2&&!(into.down>0),'runs along the edge: '+into.yaw)
+  // With the steering assist the bank still bounces the rider back onto the piste.
+  const helped=rider(c,{x:bound-.3,yaw:.6,speed:12})
+  ride(helped,c,still(),.2,true)
+  assert.ok(helped.collision>0&&helped.yaw<0)
   // Already turned away from it: no bounce, no speed lost to it.
   const away=rider(c,{x:bound+.02,yaw:-.2,speed:12}),v=away.speed
   tick(away,c,still(),step,false)

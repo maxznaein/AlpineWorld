@@ -1,3 +1,4 @@
+import {branchLip,shapeRelease,branchReady,branchVertexBits,branchShape} from './snow-air-detail.js'
 import * as T from 'three'
 import {group,put,disposeTree,canvasTexture,vec} from './mesh.js'
 import {random,mix,clamp,smooth} from './trails.js'
@@ -7,117 +8,116 @@ import {SnowFlow,limits} from './snow-flow.js'
 import {SnowClouds} from './snow-clouds.js'
 import {SnowCurl} from './snow-curl.js'
 import {SnowBanks} from './snow-banks.js'
+import {SnowFan} from './snow-fan.js'
 import {lightSets,sunShade} from './alpine.js'
+import {drawnGround} from './homestead.js'
+import {grooveMaterial} from './groove.js'
 const {abs,cos,sin,min,max}=Math
 
-// A track is a pair of shallow, broken grooves (one wide one for a board),
-// laid from where stance.js puts the skis. The local pressure widens the
-// displaced snow and the texture repeats along the actual travel path.
-export class Tracks{
-  constructor(parent,c){
-    this.course=c
-    // Height of the pushed-up edge: a hint on hardpack, a real lip in deep snow.
-    this.berm=.012+.085*clamp(c.m.snow/55)
-    const rand=random(c.seed*3)
-    const map=canvasTexture(160,384,(ctx,w,h)=>{
-      const pixels=ctx.createImageData(w,h)
-      const pow=clamp(c.m.snow/55)
-      // Coarse cells break the edge into chunks, the way pushed snow piles up.
-      const cw=10,ch=12,cells=Array.from({length:(w/cw|0)*(h/ch|0)},rand)
-      const clump=(i,j)=>cells[((j/ch|0)%(h/ch|0))*(w/cw|0)+((i/cw|0)%(w/cw|0))]
-      for(let j=0;j<h;j++)for(let i=0;i<w;i++){
-        const wave=cos(j*.03272)*.042+sin(j*.1473)*.014+.012*sin(j*.31)
-        const grit=rand(),lump=clump(i+((j/ch|0)%2)*5,j),u=i/w*2-1+wave+(grit-.5)*(.08+pow*.1)+(lump-.5)*.09
-        const side=abs(u)
-        const trough=1-smooth(.18,.66,side)
-        const wall=Math.exp(-((side-.55)**2)*45)*(u<0?1:.55)
-        const ridge=Math.exp(-((side-.76)**2)*70)*(.55+.6*lump)
-        const spill=(1-smooth(.84,1,side))*smooth(.78,.86,side)*(lump*.7+grit*.3>.58?1:0)
-        const a=min(1,(.6*trough+.46*wall)*(.72+.28*pow)+.8*ridge+.7*spill)*(.9+.1*cos(j*.049))
-        // The floor and shaded wall take blue skylight. The rims catch the sun.
-        const lit=min(1,ridge*1.3+spill)
-        const r=mix(.6-.1*wall+.04*grit,.97+.03*grit,lit),g=mix(.67-.08*wall+.04*grit,.985,lit),b=mix(.9-.02*wall,1,lit)
-        const k=(j*w+i)*4
-        pixels.data[k]=r*255
-        pixels.data[k+1]=g*255
-        pixels.data[k+2]=b*255
-        pixels.data[k+3]=a*255
-      }
-      ctx.putImageData(pixels,0,0)
-    })
-    map.wrapT=T.RepeatWrapping
-    const mat=new T.MeshBasicMaterial({map,opacity:.86,depthWrite:false,transparent:true,polygonOffset:true,polygonOffsetUnits:-2,polygonOffsetFactor:-1,side:T.DoubleSide})
-    this.n=276
-    this.geom=new T.BufferGeometry()
-    this.pos=new T.BufferAttribute(new Float32Array(this.n*2*18*3),3)
-    this.pos.setUsage(T.DynamicDrawUsage)
-    this.uv=new T.BufferAttribute(new Float32Array(this.n*2*18*2),2)
-    this.uv.setUsage(T.DynamicDrawUsage)
-    this.geom.setAttribute('uv',this.uv)
-    this.geom.setAttribute('position',this.pos)
-    this.mesh=put(parent,this.geom,mat)
+// A track is a pair of grooves (one wide one for a board), laid from where
+// stance.js puts the skis onto the snow as it is drawn. How each one is cut
+// goes with it, and groove.js shades it.
+const corner=14 // numbers a corner: its place, `cut`, `way` and `lie`
+// A ring of so many stretches, each between two rows of `wide` corners.
+class Ribbon{
+  constructor(parent,mat,stretches,wide,order){
+    this.stretches=stretches;this.wide=wide
+    this.data=new Float32Array(stretches*2*wide*corner)
+    this.buffer=new T.InterleavedBuffer(this.data,corner).setUsage(T.DynamicDrawUsage)
+    const g=this.geom=new T.BufferGeometry(),index=[]
+    for(const [name,size,at] of [['position',3,0],['cut',4,3],['way',4,7],['lie',3,11]])g.setAttribute(name,new T.InterleavedBufferAttribute(this.buffer,size,at))
+    for(let i=0;i<stretches;i++)for(let q=0;q<wide-1;q++){
+      const a=2*wide*i+q,b=a+wide
+      index.push(a,a+1,b,b,a+1,b+1)
+    }
+    g.setIndex(index)
+    this.mesh=put(parent,g,mat)
     this.mesh.frustumCulled=false
     this.mesh.castShadow=false
-    this.mesh.renderOrder=4
+    this.mesh.renderOrder=order
+  }
+  // Only what was written goes to the graphics card.
+  lay(i,from,to){
+    const size=2*this.wide*corner,at=i*size
+    from.forEach((p,j)=>this.data.set(p,at+j*corner))
+    to.forEach((p,j)=>this.data.set(p,at+(this.wide+j)*corner))
+    this.buffer.addUpdateRange(at,size)
+    this.buffer.needsUpdate=true
+  }
+  clear(){
+    this.data.fill(0)
+    this.buffer.addUpdateRange(0,this.data.length)
+    this.buffer.needsUpdate=true
+  }
+}
+// The same rows with their cut only `k` as deep and without lips.
+const fade=(rows,k)=>rows.map(row=>row.map(p=>p.map((v,i)=>i===5?v*k:i===10?0:v)))
+export class Tracks{
+  constructor(parent,c,look={}){
+    this.course=c
+    // How deep an edge can cut: hardly on hardpack, a real trench in deep snow.
+    this.give=.013+.03*clamp(c.m.snow/55)
+    this.ground=drawnGround(c)
+    const sun=sunShade(c)
+    this.sun=sun.reach<1?(x,y,d)=>mix(.12,1,sun.at(x,y,-d)):()=>1
+    const mat=this.material=grooveMaterial(c,look)
+    this.fresh=new Ribbon(parent,mat,552,4,3)
+    this.mesh=this.fresh.mesh
     // Lines from earlier in the descent and from earlier descents stay on
-    // the snow as a coarser ribbon, and fill in slowly while it snows.
+    // the snow as a coarser ribbon, and fill in slowly while it snows. The
+    // newest is drawn first (groove.js), so it fills up from its far end.
     this.kept=6200
-    this.oldPos=new T.BufferAttribute(new Float32Array(this.kept*6*3),3)
-    this.oldUV=new T.BufferAttribute(new Float32Array(this.kept*6*2),2)
-    this.oldPos.setUsage(T.DynamicDrawUsage);this.oldUV.setUsage(T.DynamicDrawUsage)
-    const og=new T.BufferGeometry()
-    og.setAttribute('position',this.oldPos);og.setAttribute('uv',this.oldUV)
-    const om=mat.clone()
-    om.opacity=c.m.snowing?.34:.62
-    this.old=put(parent,og,om)
-    this.old.frustumCulled=false
-    this.old.castShadow=false
-    this.old.renderOrder=3
-    this.oi=0;this.written=0;this.queue=[];this.mark=-9
+    this.older=new Ribbon(parent,mat,this.kept,2,4)
+    this.fill=c.m.snowing?.6:.9
+    this.older.geom.setDrawRange(0,0)
+    this.oi=0;this.written=0;this.queue=[];this.mark=-9;this.bend=0
     this.corner=[[0,0],[0,0],[0,0],[0,0]]
-    og.setDrawRange(0,0)
     this.reset()
+  }
+  setFine(on){
+    const m=this.material
+    if(on===!!m.defines.FINE)return
+    if(on)m.defines.FINE=1;else delete m.defines.FINE
+    m.needsUpdate=true
   }
   // Hand rows that the fine ribbon has moved past to the coarse one.
   keep(until){
-    const q=this.queue
-    let wrote=false
+    const q=this.queue,faded=p=>p.map((v,i)=>i===5?v*this.fill:v)
     while(q.length>1&&q[1].length<until){
       const a=q.shift(),b=q[0]
       if(a.rows.length!==b.rows.length||b.d-a.d>6||b.d<a.d)continue
       for(let s=0;s<a.rows.length;s++){
-        const [p,q2]=a.rows[s],[u,v]=b.rows[s]
-        for(const [point,side,len] of [[p,0,a.length],[q2,1,a.length],[u,0,b.length],[u,0,b.length],[q2,1,a.length],[v,1,b.length]]){
-          this.oldPos.setXYZ(this.oi,point[0],point[1],point[2])
-          this.oldUV.setXY(this.oi,side,len*.82)
-          this.oi=(this.oi+1)%this.oldPos.count
-        }
-        this.written=min(this.oldPos.count,this.written+6)
+        this.older.lay(this.kept-1-this.oi,a.rows[s].map(faded),b.rows[s].map(faded))
+        this.oi=(this.oi+1)%this.kept
+        this.written=min(this.kept,this.written+1)
       }
-      wrote=true
-    }
-    if(wrote){
-      this.oldPos.needsUpdate=this.oldUV.needsUpdate=true
-      this.old.geometry.setDrawRange(0,this.written)
+      this.older.geom.setDrawRange((this.kept-this.written)*6,this.written*6)
     }
   }
   reset(){
     this.keep(Infinity)
     this.queue.length=0;this.mark=-9
-    this.last=null;this.head=0;this.i=0;this.pos.array.fill(0);this.pos.needsUpdate=true
+    this.last=this.before=null;this.head=0;this.i=0;this.fresh.clear()
   }
-  // Leave the snow: the stretch drawn up to the skis stays where it is.
+  // Leave the snow: the stretch drawn up to the skis stays where it is and runs out to nothing.
   lift(){
-    this.i=(this.i+this.head)%this.pos.count
-    this.head=0;this.last=null
+    if(this.last){
+      const all=this.fresh.stretches,rows=this.last.rows,n=rows.length,last=fade(rows,this.head?.6:0),tip=this.head&&fade(this.tip,0)
+      for(let s=0;s<n;s++){
+        if(this.before)this.fresh.lay((this.i-n+s+all)%all,this.before[s],last[s])
+        if(tip)this.fresh.lay((this.i+s)%all,last[s],tip[s])
+      }
+    }
+    this.i=(this.i+this.head)%this.fresh.stretches
+    this.head=0;this.last=this.before=null
   }
   // One row across each ski's mark (or the board's), at its trailing edge:
-  // [x,y,z,u,v] for a lip, the floor, the floor and the other lip. The row
-  // follows the back of the ski, so a carve starts at the tail, a skid
-  // runs along the ski's back edge and a plough leaves a V from the tips.
+  // corners of the ribbon for a lip, the floor, the floor and the other lip.
+  // The row follows the back of the ski, so a carve starts at the tail, a
+  // skid runs along the ski's back edge and a plough leaves a V from the tips.
   rows(r,st,out){
-    const c=this.course,yaw=st.travel,tx=sin(yaw),td=cos(yaw),nx=cos(yaw),nd=-sin(yaw),q=this.corner
-    const soft=r.soft||0,loose=1+.45*soft+.5*(r.off||0)+2.2*(r.sink||0)
+    const yaw=st.travel,tx=sin(yaw),td=cos(yaw),nx=cos(yaw),nd=-sin(yaw),q=this.corner
+    const soft=r.soft||0,ice=r.ice||0,loose=1+.45*soft+.5*(r.off||0)+2.2*(r.sink||0),lit=this.sun(r.x,r.y,r.d)
     const displaced=.24*abs(r.skid||0)+.043*(r.carve||0)+.056*(r.land||0)+.05*(r.slip||0)
     for(let i=0;i<st.skis.length;i++){
       const e=st.skis[i],row=out[i]
@@ -148,17 +148,18 @@ export class Tracks{
       // travel still starts its groove at the tail, not along its side.
       const back=min(q[0][1],q[1][1],q[2][1],q[3][1]),bend=smooth(.06,.24,e.length*abs(sin(e.skid)))
       const s0=back+(behind(lo)-back)*bend,s1=back+(behind(hi)-back)*bend
-      // Raised lips just outside the cut: biggest beyond the loaded edge,
-      // a hint on hardpack under a clean edge, a real berm in deep snow.
-      const margin=((st.board?.05:.03)+(st.board?.7:.34)*displaced)*loose+.012*sin(r.length*2.6+e.side)*(1-e.bite)
-      const lift=this.berm*(.55+.45*min(1,(hi-lo+2*margin)/.3))*(1-.7*e.bite)*min(2.2,loose+.6*soft)
-      const loaded=e.edge*(bx*nx+bd*nd)
-      const v=r.length*.82+e.side*.31
+      // Lips just outside the cut: a hint on hardpack under a clean edge, a real berm in deep snow.
+      const margin=((st.board?.05:.04)+(st.board?.3:.25)*displaced)*loose
+      // A set edge goes in deep, a sliding or flat base only wipes the top.
+      const deep=min(.13,this.give*(.22+(st.board?1.25:1.1)*e.bite*(.35+e.load)+1.1*displaced)*(1+1.2*soft)+.5*(r.sink||0))*(1-.8*ice)
+      const side=clamp(e.roll*(bx*nx+bd*nd)*2.4,-1,1),middle=(lo+hi)/2,half=(hi-lo)/2
       for(let j=0;j<4;j++){
-        const u=j===0?lo-margin:j===1?lo:j===2?hi:hi+margin,s=j<2?s0:s1
-        const up=j===1||j===2?0:lift*(loaded===0?1:(j===0)===(loaded<0)?1.25:.45)
+        const u=j===0?lo-margin-.08:j===1?lo:j===2?hi:hi+margin+.08,s=j<2?s0:s1
         const x=r.x+nx*u+tx*s,d=r.d+nd*u+td*s,p=row[j]
-        p[0]=x;p[1]=this.course.heightAt(x,d)+.014+up;p[2]=-d;p[3]=j===0?0:j===1?.29:j===2?.71:1;p[4]=v+s*.82
+        p[0]=x;p[1]=this.ground(x,-d)+.012;p[2]=-d
+        p[3]=u-middle;p[4]=half;p[5]=deep;p[6]=r.length+s
+        p[7]=side;p[8]=clamp(loose-.75+.5*displaced);p[9]=lit;p[10]=margin
+        p[11]=yaw;p[12]=r.pitch||0;p[13]=r.bank||0
       }
     }
     return out
@@ -166,32 +167,29 @@ export class Tracks{
   update(r,scale=this.scale||1){
     // Where the skis are comes from stance.js, the same as the figure's.
     const st=this.st=stance(r,{scale},this.st)
-    // Edges leave almost nothing on ice, so the line breaks across a patch.
-    if(!st.contact||r.d<.28||r.ice>.62){this.lift();return}
-    const n=st.skis.length,now=this.rows(r,st,this.now??=[0,1].map(()=>[0,1,2,3].map(()=>[0,0,0,0,0])))
+    // Edges leave almost nothing on ice, so the line breaks across a patch. A rider who stands may shuffle: what he drew stays.
+    if(!st.contact||r.d<.28||r.ice>.62||r.speed<.25){this.lift();return}
+    const n=st.skis.length,now=this.rows(r,st,this.now??=[0,1].map(()=>[0,1,2,3].map(()=>Array(corner).fill(0))))
     let last=this.last
     if(last&&(last.rows.length!==n||Math.hypot(r.x-last.x,r.d-last.d)>6)){this.lift();last=null}
     const copy=()=>({x:r.x,d:r.d,length:r.length,rows:now.slice(0,n).map(row=>row.map(p=>p.slice()))})
-    if(!last){this.last=copy();return}
+    if(!last){this.last={...copy(),rows:fade(now.slice(0,n),0)};return}
     // The newest stretch runs from the last row laid down to the skis as
     // they are this frame, so the mark always starts right under them.
-    let k=this.i
+    // Its lips are only being thrown up there: they get their width a stretch later.
+    const all=this.fresh.stretches,flat=this.tip=fade(now,1)
     for(let s=0;s<n;s++){
-      const a=last.rows[s],row=now[s]
-      for(let q=0;q<3;q++)for(const [x,y,z,u,v] of [a[q],a[q+1],row[q],row[q],a[q+1],row[q+1]]){
-        this.pos.setXYZ(k,x,y,z)
-        this.uv.setXY(k,u,v)
-        k=(k+1)%this.pos.count
-      }
+      if(this.before)this.fresh.lay((this.i-n+s+all)%all,this.before[s],last.rows[s])
+      this.fresh.lay((this.i+s)%all,last.rows[s],flat[s])
     }
-    this.head=n*18
-    this.pos.needsUpdate=this.uv.needsUpdate=true
+    this.head=n
     if(r.length-last.length<.156)return
     // Far enough: keep this stretch and start the next from here.
-    this.i=k;this.head=0
+    this.i=(this.i+n)%this.fresh.stretches;this.head=0;this.before=last.rows
     const rows=(this.last=copy()).rows
-    if(r.length-this.mark>=1){
-      this.mark=r.length
+    // A metre apart will do on a straight; a bend needs more, or it has corners.
+    if(r.length-this.mark>=(abs(r.yaw-this.bend)>.03?.4:1)){
+      this.mark=r.length;this.bend=r.yaw
       this.queue.push({d:r.d,length:r.length,rows:rows.map(row=>[row[0],row[3]])})
       this.keep(r.length-46)
     }
@@ -264,7 +262,7 @@ export class SnowFX{
     this.made={tint,noise:assets.noise,light}
     this.hero=hero
     this.stance={spread:0,lead:[0,0],toe:[0,0]}
-    this.tracks=new Tracks(this.root,c)
+    this.tracks=new Tracks(this.root,c,{light,noise:assets.noise})
     this.spray=particles(this.root,860,tint,assets.noise,12)
     this.drift=particles(this.root,1800,tint,assets.noise,13)
     this.data=Array.from({length:860},()=>({life:0}))
@@ -275,6 +273,10 @@ export class SnowFX{
     this.grains=Array.from({length:460},()=>[this.rng()*44,this.rng()*52,this.rng(),this.rng()])
     // Snow knocked off loaded branches.
     this.shed=particles(this.root,280,tint,assets.noise,12)
+    // Only this material receives the plate profile; the other v62 point batches are untouched.
+    const sm=this.shed.material
+    sm.vertexShader='varying float b4Plate;\n'+sm.vertexShader.replace('gl_Position=',branchVertexBits+'\ngl_Position=')
+    sm.fragmentShader='varying float b4Plate;\n'+sm.fragmentShader.replace(' gl_FragColor=',branchShape+'\n gl_FragColor=')
     this.clumps=Array.from({length:280},()=>({life:0}))
     this.clump=0
     this.air={x:0,z:-1,speed:0,gust:0}
@@ -299,6 +301,7 @@ export class SnowFX{
     level=level>=2?2:level>=1||level==null?1:0
     if(level===this.detail)return
     this.detail=level
+    this.tracks.setFine(level>1)
     const b=this.budget=fxBudget(level)
     for(let i=level?0:b.spray;i<this.data.length;i++)this.data[i].life=0
     for(let i=b.clumps;i<this.clumps.length;i++)this.clumps[i].life=0
@@ -312,8 +315,17 @@ export class SnowFX{
   // are drawn, so a device that stays on lite never builds or compiles them.
   build(){
     const c=this.c,{tint,noise,light}=this.made,set=c.m.light||lightSets[c.m.weather],sun=sunShade(c)
+    // What the lights of the scene make of white snow: sky and bounced light all round, and the sun.
+    const white=(hex,k)=>new T.Color(hex).multiplyScalar(k/Math.PI),sky=white(set[3],set[10]).lerp(white(set[4],set[10]),.4),rays=white(set[5],set[11])
+    const lit=this.lit=sky.clone().add(rays.clone().multiplyScalar(.8)),dim=this.dim=sky.clone().addScalar(.17*(rays.r+rays.g+rays.b)/3)
+    // The piste of a night run is less blue than its sky.
+    if(c.m.weather===5)for(const v of [lit,dim])v.multiply(new T.Color(1.1,.96,.88))
+    else lit.multiply(new T.Color(tint).lerp(new T.Color(1,1,1),.65))
+    // Too bright for the screen: some of its colour stays all the same.
+    const over=min(1,1.06/max(lit.r,lit.g,lit.b))
+    for(const k of 'rgb')lit[k]=mix(min(1.06,lit[k]),lit[k]*over,.4)
     this.flow=new SnowFlow(c,{shade:(x,y,d)=>1-sun.at(x,y,-d),budget:this.budget.flow})
-    this.clouds=new SnowClouds(this.root,{tint,noise,sunK:clamp(set[11]/3.2,.3,1),
+    this.clouds=new SnowClouds(this.root,{noise,lit:lit.clone(),dim:dim.clone(),sunK:clamp(set[11]/3.2,.3,1),
       sunlight:light||vec(set[8]<0?-33:33,set[9]<11.5?12:set[9]>24?26:17,-20)})
     this.clouds.setFull(this.detail>1)
     this.curl=new SnowCurl(this.root,this.clouds.uniforms)
@@ -338,6 +350,7 @@ export class SnowFX{
     this.flow?.reset()
     this.clouds?.clear()
     if(this.curl)this.curl.mesh.visible=false
+    if(this.fan)this.fan.mesh.visible=false
     this.field?.powderShade?.clear()
     this.flying=this.seen=false
   }
@@ -350,9 +363,19 @@ export class SnowFX{
     flow.wind.x=windX;flow.wind.z=windZ
     // The banks beside the cut only exist in the shade map.
     flow.banks=shade&&high?this.banks:null
+    if(this.detail>1)this.fan??=new SnowFan(this.root,u)
+    else if(this.fan)this.fan.mesh.visible=false
+    flow.fan=this.detail>1?this.fan:null
     flow.scale=this.hero?.()?.root?.scale.x||1
     flow.advance(r,dt,high,this.feet(r))
     u.focal.value=focal;u.cap.value=cap
+    if(this.c.m.weather===5){
+      // The lamps beside a night run, as alpine.js has them on the snow.
+      const x=abs(r.x-this.c.center(r.d)),along=(((r.d+16)/45+.5)%1-.5)*45,lamp=Math.exp(-.007*along*along-.008*(x-.41*this.c.half(r.d))**2)*(1-smooth(11,27,x))
+      for(const k of ['lit','dim'])u[k].value.setRGB(.45,.53,.61).multiplyScalar(lamp*(k==='lit'?.9:.5)).add(this[k])
+    }
+    u.b4Sun.value=this.airSun||0;u.b4Time.value=this.airClock||0
+    if(this.airDirection)u.b4Light.value.copy(this.airDirection)
     // A fleck streaks by how fast it crosses the picture, so the camera's
     // own speed is taken off it.
     const seen=u.observer.value
@@ -364,6 +387,7 @@ export class SnowFX{
     this.seen=true
     this.was.copy(cam.position)
     this.curl.draw(flow,high)
+    flow.fan?.draw(flow.clock,flow.wind,2*focal*Math.tan(cam.fov*Math.PI/360)*cam.aspect,2*focal*Math.tan(cam.fov*Math.PI/360))
     if(shade){
       shade.begin(r)
       flow.banks?.paint(shade,flow.current,flow.clock)
@@ -409,6 +433,7 @@ export class SnowFX{
   // lumps that drop straight through it.
   puff(x,y,z,h=8){
     const rand=this.rng,b=this.budget,n=Math.ceil((5+Math.floor(rand()*5+h*.4))*b.share)
+    const lip=this.airDetail?branchLip(x,y,z,h,this.air,this.c.heightAt(x,-z)):null
     for(let j=0;j<n;j++){
       const v=this.clumps[this.clump++%b.clumps]
       const lump=j<2
@@ -419,6 +444,7 @@ export class SnowFX{
       v.size=lump?.03+rand()*.05:(.5+rand()*.75)*(.6+h*.045)
       v.opacity=lump?.9:.16+rand()*.2
       v.seed=rand()
+      v.b4Floor=null;if(lip)shapeRelease(v,j,h,lip)
     }
   }
   tick(dt,t,cam,r,ride,angle,height,high=true,enabled=true){
@@ -560,7 +586,7 @@ export class SnowFX{
     for(const q of [this.spray,this.drift,this.snakes,this.shed])q.material.uniforms.cap.value=cap
     const drift=this.drift
     let count=enabled?(this.snow?(high?1800:890):high?210:100):0
-    count=Math.round(clamp(count*(.82+c.m.snow/83)*share,0,budget.flakes))
+    count=Math.round(clamp(count*(.82+c.m.snow/83)*share,0,budget.flakes)*(this.stormPulse==null?1:.55+.45*this.stormPulse))
     const flake=1.6-.6*share
     drift.material.uniforms.focal.value=focal
     const sx=cam.position.x,sy=cam.position.y,sz=cam.position.z
@@ -582,7 +608,7 @@ export class SnowFX{
     drift.position.needsUpdate=drift.custom.needsUpdate=true
     // Snow snakes. Transport starts near 6 m/s and loose, deep snow feeds it.
     const snakes=this.snakes
-    const blowing=enabled?clamp((air.speed-driftThreshold)/3.4)*clamp(.5+c.m.snow/46):0
+    const blowing=enabled?max(clamp((air.speed-driftThreshold)/3.4),(this.stormPulse||0)*.82*clamp(air.speed/3.5))*clamp(.5+c.m.snow/46):0
     let live=0
     if(blowing>.01){
       const total=Math.round((high?460:170)*share)
@@ -608,7 +634,7 @@ export class SnowFX{
     let falling=0
     shed.material.uniforms.focal.value=focal
     for(const v of this.clumps){
-      if(v.life<=0)continue
+      if(v.life<=0||!branchReady(v,dt,this.airDetail))continue
       v.life-=dt
       if(v.life<=0)continue
       const age=1-v.life/v.total
@@ -619,10 +645,10 @@ export class SnowFX{
       }else v.vy-=9.81*dt
       v.x+=v.vx*dt;v.y+=v.vy*dt;v.z+=v.vz*dt
       shed.position.setXYZ(falling,v.x,v.y,v.z)
-      shed.custom.setXYZ(falling++,v.size*(v.cloud?.5+age*1.7:1),v.opacity*(1-age*age)*smooth(0,.1,age),v.seed)
+      shed.custom.setXYZ(falling++,v.size*(v.cloud?.5+age*1.7:1),v.opacity*(1-age*age)*smooth(0,.1,age),v.seed+(v.b4Floor!=null&&!v.cloud?2:0))
     }
     shed.position.needsUpdate=shed.custom.needsUpdate=true
     shed.mesh.geometry.setDrawRange(0,falling)
   }
-  dispose(){disposeTree(this.root)}
+  dispose(){this.fan?.table.dispose();disposeTree(this.root)}
 }

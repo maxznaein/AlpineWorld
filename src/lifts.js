@@ -4,11 +4,12 @@
 // Nursery slopes have a drag lift, a button on some mountains and a T-bar
 // on others. The main pistes are served by the chair. The itineraries, and
 // the top runs of the highest mountains, start from the gondola.
+import {isNewMountain} from './trails.js'
 export const liftNames={button:'Button lift',tbar:'T-bar',chair:'Chairlift',gondola:'Gondola'}
 export const dragKind=c=>c.mountain%2?'tbar':'button'
 export function liftFor(c){
-  if(c.route===0||c.route===4)return dragKind(c)
-  if(c.route===3||(c.route===2&&c.m.summit>=3000))return 'gondola'
+  if(c.route===0||c.route===4||isNewMountain(c.mountain))return dragKind(c)
+  if(c.itinerary||c.route===3||((c.route===2||c.route===11)&&c.m.summit>=3000))return 'gondola'
   return 'chair'
 }
 

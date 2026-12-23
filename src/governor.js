@@ -116,3 +116,61 @@ export function createGovernor({start=1,best=1}={}){
     }
   }
 }
+
+// Give the loading card a paint opportunity between expensive mountain builders.
+// A hidden tab (or a headless test that suspends rAF) must not strand a load.
+export function nextPaint(env=globalThis){
+  return new Promise(done=>{
+    if(!env.requestAnimationFrame||env.document?.hidden){env.setTimeout(done,0);return}
+    let finished=false,frame
+    const end=()=>{if(finished)return;finished=true;env.clearTimeout(timer);env.cancelAnimationFrame?.(frame);done()}
+    const timer=env.setTimeout(end,96)
+    frame=env.requestAnimationFrame(()=>env.setTimeout(end,0))
+  })
+}
+// Use an actual task boundary for CPU work. On a congested GPU, waiting for
+// a new display callback after *each* slice needlessly idles the JS thread.
+// The first card still gets its real paint; input, compositor and rAF remain
+// free to run between subsequent slices. No gameplay timestamps are changed.
+export function yieldLoadTask(env=globalThis){
+  return env.scheduler?.yield?env.scheduler.yield():new Promise(done=>env.setTimeout(done,0))
+}
+export function loadPacer({stage,paint,pause=paint,now=()=>performance.now(),budget=12}){
+  let last=-Infinity
+  return async(label,force=false)=>{
+    if(!force&&now()-last<budget)return
+    stage(label)
+    await (force?paint:pause)()
+    last=now()
+  }
+}
+// First frame only. Poll the GPU without blocking the main thread or spending
+// forever on a lost/slow context. Never finish(), never affect the skiing loop.
+export async function settleDraw(gl,paint,now=()=>performance.now()){
+  if(!gl?.fenceSync||!gl.clientWaitSync||gl.isContextLost?.())return
+  const fence=gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE,0)
+  if(!fence)return
+  try{
+    gl.flush()
+    const start=now()
+    while(!gl.isContextLost?.()&&gl.clientWaitSync(fence,0,0)===gl.TIMEOUT_EXPIRED&&now()-start<1800)await paint()
+  }finally{gl.deleteSync(fence)}
+}
+
+// Only read KHR's explicitly nonblocking completion flag. Do not ask for
+// link status, block for a missing extension, or poll a replaced scene.
+export async function settlePrograms(gl,ext,programs,current,paint,now=()=>performance.now(),cap=650){
+  if(!ext||!gl||!current()||gl.isContextLost())return
+  const pending=new Set(programs.filter(Boolean)),start=now()
+  while(pending.size&&current()&&!gl.isContextLost()&&now()-start<cap){
+    for(const program of pending){
+      if(gl.getProgramParameter(program,ext.COMPLETION_STATUS_KHR))pending.delete(program)
+    }
+    if(pending.size)await paint()
+  }
+}
+
+// A start signal lasts real foreground time, not a fixed number of rendered frames.
+// The caller still caps *all* physics advancement to its existing 160 ms.
+// Pause/visibility handlers reset the frame clock before the next ready frame.
+export const launchClock=(remaining,frameMs)=>remaining-(Number.isFinite(frameMs)?Math.max(0,frameMs)/1000:0)

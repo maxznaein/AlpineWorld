@@ -61,6 +61,15 @@ export function edgeOrigin(r,side,along,out={},beyond=0){
   return out
 }
 
+// Straight up out of the snow the rider stands on, in world coordinates.
+export function bedNormal(r,out={}){
+  const cy=cos(r.yaw||0),sy=sin(r.yaw||0),grade=sin(r.pitch||0),cross=sin(r.bank||0)
+  out.x=-(sy*grade+cy*cross)
+  out.z=cy*grade-sy*cross
+  out.y=Math.sqrt(max(.2,1-out.x*out.x-out.z*out.z))
+  return out
+}
+
 // How loose the snow under the rider is, 0 to 1: a hint on a firm piste,
 // more in a soft pile or off the side, everything once the skis sink in.
 // Ice and meltwater bind it.
@@ -135,8 +144,9 @@ export class SnowFlow{
     this.share=[1,1,1]
     // Wind near the ground in m/s. Whoever draws the snow sets it each frame.
     this.wind={x:0,z:0}
-    // Whoever keeps the banks beside the cut (snow-banks.js) hangs them here.
+    // Whoever keeps the banks beside the cut (snow-banks.js) hangs them here, and the finest grains (snow-fan.js).
     this.banks=null
+    this.fan=null
     this.carry=[0,0,0]
     this.current={}
     this.last={}
@@ -158,6 +168,7 @@ export class SnowFlow{
   reset(){
     for(const pool of this.pools)pool.count=0
     this.banks?.clear()
+    this.fan?.clear()
     this.valid=false
     this.landings=0
     this.remainder=0
@@ -220,6 +231,7 @@ export class SnowFlow{
     const a=loading(r,this.load)
     if(!a.motion&&!impact)return
     if(high&&this.banks)this.banks.mark(r,a,this.clock+when)
+    if(high)this.fan?.throw(r,a,this.surface,this.clock+when,impact,this.cover||0)
     const rand=this.rand,board=r.board
     const waist=(board?deck:ski).waist
     const cy=cos(r.yaw),sy=sin(r.yaw)

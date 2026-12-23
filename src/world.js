@@ -1,31 +1,40 @@
-import {samplePose} from './race-protocol.js'
+import {stormFrame} from './storm-front.js'
+import {airSnowFrame} from './snow-air-detail.js'
+import {clearLiving,updateLiving} from './living-mountain.js'
+import {updateSnowCannons} from './snow-cannon.js'
+import {peerPose} from './network.js'
 import * as T from 'three'
-import {vec,group,put,disposeTree,Parts} from './mesh.js'
+import {vec} from './mesh.js'
 import {makeCourse,clamp,damp,mix,smooth} from './trails.js'
 import {Atmosphere,loadSceneAssets,clearOldRanges,SnowField} from './alpine.js'
 import {Scenery,Lift} from './scenery.js'
 import {SnowFX} from './powder.js'
 import {Rider} from './rider.js'
+import {outfitKind} from './outfit.js'
 import {towBar} from './stance.js'
 import {spawn} from './physics.js'
 import {ghostState} from './goals.js'
-import {rungs,rungOf} from './governor.js'
+import {rungs,rungOf,settlePrograms} from './governor.js'
 import {workView,Mate} from './work.js'
 import {chase} from './camera.js'
 import {gondolaRide} from './gondola-view.js'
+import {chairRide,leaveChair} from './chair-ride.js'
 import {ParkView} from './park-view.js'
+import {OpenGround,OpenScenery} from './open-view.js'
+import {OpenLifts} from './open-lifts.js'
+import {loadHeads} from './real-head.js'
 const {cos,sin,max,min,atan,abs}=Math
 export class World {
   constructor(canvas,options={}){
     this.canvas=canvas
-    this.renderer=new T.WebGLRenderer({canvas,alpha:false,antialias:true,powerPreference:'high-performance', preserveDrawingBuffer:!!options.capture})
+    this.renderer=new T.WebGLRenderer({canvas,alpha:false,antialias:true,stencil:true,powerPreference:'high-performance', preserveDrawingBuffer:!!options.capture})
     // Reading back each shader's compile log stalls Safari once per shader: the test build keeps it to catch errors.
     if(typeof __TEST__!=='undefined'&&!__TEST__)this.renderer.debug.checkShaderErrors=false
     // A rung is how much picture this device is given (governor.js).
     this.rung=options.rung??rungOf[options.quality]??1
     this.renderer.shadowMap.enabled=rungs[this.rung].shadow>0
     this.renderer.shadowMap.type=rungs[this.rung].soft?T.PCFSoftShadowMap:T.PCFShadowMap
-    this.camera=new T.PerspectiveCamera(50,1,.072,420)
+    this.camera=new T.PerspectiveCamera(50,1,.072,560)
     this.scene=new T.Scene()
     this.quality=rungs[this.rung].quality
     this.cameraMode=options.camera||'follow'
@@ -41,6 +50,7 @@ export class World {
     this.resize()
   }
   resize(){
+    if(this.renderer.xr.isPresenting)return
     const w=this.canvas.clientWidth||innerWidth,h=this.canvas.clientHeight||innerHeight
     const pixels=rungs[this.rung].pixels
     const ratio=Math.min(this.ratioLimit,window.devicePixelRatio||1,Math.sqrt(pixels/(w*h)))
@@ -50,23 +60,72 @@ export class World {
     this.width=w;this.height=h
     this.camera.updateProjectionMatrix()
   }
-  async load(course,board,look){
+  async load(course,board,look,paint=null){
     const id=++this.lastId
-    const assets=await loadSceneAssets(course.m)
+    const [assets]=await Promise.all([loadSceneAssets(course.m),rungs[this.rung].soft&&loadHeads()])
     if(id!==this.lastId)return false
-    for(const k of ['sky','field','scenery','lift','rider','fx','shade','work'])this[k]?.dispose()
+    clearLiving(this)
+    // setRider releases the old rig itself; disposing it twice wastes the entire traversal.
+    for(const k of ['sky','field','scenery','lift','fx','shade','work','snowCannons'])this[k]?.dispose()
+    this.snowCannons=null
     this.shade=this.work=null
     this.c=course
     this.assets=assets
+    if(paint){await paint('Lighting the sky…');if(id!==this.lastId)return false}
     this.sky=new Atmosphere(this.scene,course,assets,this.quality)
-    this.field=new SnowField(this.scene,course,assets)
-    this.scenery=new Scenery(this.scene,course,assets)
+    if(paint){await paint('Laying the piste…');if(id!==this.lastId)return false}
+    this.field=new (course.open?OpenGround:SnowField)(this.scene,course,assets,!!paint)
+    if(paint){
+      if(course.open)this.field.setDetail(rungs[this.rung].detail)
+      // Give slow devices paint opportunities within 90 m sections. Yield only
+      // after the frame budget is spent; a superseded load stops here.
+      const rows=course.open?this.field.prepareStart():this.field.buildSections(true)
+      for(const row of rows){
+        await paint('Laying the piste…')
+        if(id!==this.lastId)return false
+      }
+    }
+    if(paint){await paint('Preparing the mountain scenery…');if(id!==this.lastId)return false}
+    this.scenery=new (course.open?OpenScenery:Scenery)(this.scene,course,assets,this.camera,!!paint&&course.open)
+    if(paint&&course.open){
+      for(const _ of this.scenery.prepare(course,assets,this.camera)){
+        await paint('Preparing the mountain scenery…');if(id!==this.lastId)return false
+      }
+    }
     this.parkView?.dispose();this.parkView=course.layout?new ParkView(this.scene,course):null
-    this.lift=new Lift(this.scene,course)
+    if(paint){await paint('Preparing the lifts…');if(id!==this.lastId)return false}
+    this.lift=course.open?new OpenLifts(this,course,!!paint):new Lift(this.scene,course)
+    if(paint&&course.open){
+      for(const _ of this.lift.prepare()){
+        await paint('Preparing the lifts…');if(id!==this.lastId)return false
+      }
+    }
+    // The whole open mountain is in view from its top.
+    this.camera.far=course.open?course.length+1800:560
+    if(paint){await paint('Preparing the snow…');if(id!==this.lastId)return false}
     this.fx=new SnowFX(this.scene,course,assets,this.field,{light:this.sky.delta,hero:()=>this.rider})
+    if(paint){await paint('Fitting the skis…');if(id!==this.lastId)return false}
     this.setRider(board,look)
-    this.detail()
+    if(paint&&course.open){await paint('Finishing the mountain detail…');if(id!==this.lastId)return false}
+    if(paint&&course.open){
+      for(const _ of this.detailRows()){
+        await paint('Finishing the mountain detail…');if(id!==this.lastId)return false
+      }
+    }else this.detail()
     this.idle=spawn(course,board)
+    // Enqueue the material variants while the loading card is still visible.
+    // Without parallel compilation, avoid forcing a synchronous whole-scene
+    // compile on a weak device. Actual draws retain the renderer's usual path.
+    const gl=paint&&this.renderer.getContext(),ext=gl&&!gl.isContextLost()&&gl.getExtension('KHR_parallel_shader_compile')
+    if(ext){
+      await paint('Preparing the mountain light…',true)
+      if(id!==this.lastId)return false
+      this.renderer.compile(this.scene,this.camera)
+      gl.flush()
+      await settlePrograms(gl,ext,this.renderer.info.programs.map(p=>p.program),
+        ()=>id===this.lastId,()=>paint('Preparing the mountain light…',true))
+      if(id!==this.lastId)return false
+    }
     clearOldRanges(course.m)
     return true
   }
@@ -77,6 +136,7 @@ export class World {
   partner(seat,local){
     const r=seat.r,p=seat.player
     const model=this.partnerModel??=new Rider(this.scene,p.board,p.looks[+p.board],this.assets.range)
+    model.lively=true
     const gap=Math.hypot(local.x-r.x,local.d-r.d)
     model.root.visible=gap>.72&&gap<145
     if(!model.root.visible)return
@@ -91,11 +151,12 @@ export class World {
       if(p.slot===session.room.self||!p.active)continue
       const samples=session.samples.get(p.slot)
       if(!samples?.length)continue
-      const state=samplePose(samples,samples.at(-1).time-.27+Math.min(.6,(Date.now()-samples.received)/1000),this.c)
+      const state=peerPose(samples,this.c)
       active.add(p.slot)
       let model=this.others.get(p.slot)
       if(!model){
         model=new Rider(this.scene,p.gear.board,p.gear.look,this.assets.range)
+        model.lively=true
         this.others.set(p.slot,model)
       }
       const gap=Math.hypot(local.x-state.x,local.d-state.d)
@@ -117,7 +178,8 @@ export class World {
     this.shade=null
     this.pace=trace||null
     if(!trace)return
-    const model=this.shade=new Rider(this.scene,board,look,this.assets.range)
+    const model=this.shade=new Rider(this.scene,board,{...look,ghost:true},this.assets.range)
+    model.lively=true
     model.root.traverse(o=>{
       if(!o.material)return
       const from=o.material
@@ -143,6 +205,7 @@ export class World {
   setRider(board,look){
     this.rider?.dispose()
     this.rider=new Rider(this.scene,board,look,this.assets.range)
+    this.rider.lively=true
     this.board=board
   }
   setQuality(quality){this.setRung(rungOf[quality]??1)}
@@ -154,7 +217,10 @@ export class World {
     this.detail()
   }
   // Shadows and snow detail for this rung, on whatever is loaded.
-  detail(){
+  detail(){for(const _ of this.detailRows()){} }
+  *detailRows(){
+    outfitKind.now=this.rung===0?'low':'lite'
+    if(rungs[this.rung].soft)loadHeads()
     const g=rungs[this.rung],map=this.renderer.shadowMap,type=g.soft?T.PCFSoftShadowMap:T.PCFShadowMap
     // A change of filter, or shadows on or off, is compiled into every lit material:
     // without it, materials keep sampling a shadow map that is no longer drawn.
@@ -167,10 +233,17 @@ export class World {
       shadow.map=null
       shadow.mapSize.setScalar(g.shadow)
     }
+    // Medium shares the old 'high' geometry tier. Gate the new scenery
+    // on the actual preset so Medium and Battery retain the baseline.
+    const decor=this.rung===0?2:this.rung===1?1:0
+    this.sky?.setDecorDetail?.(decor);yield
+    this.scenery?.setDecorDetail?.(decor);yield
+    this.scenery?.forest?.setDecorDetail?.(decor);yield
     this.field?.setDetail?.(g.detail)
-    this.fx?.setDetail?.(g.detail)
-    this.rider?.setDetail?.(this.mode==='edit'?2:g.detail)
-    this.lift?.chairs?.setDetail?.(g.detail)
+    this.fx?.setDetail?.(g.detail);yield
+    this.rider?.setDetail?.(this.mode==='edit'?2:g.detail);yield
+    if(this.lift?.detailRows)yield* this.lift.detailRows(g.detail)
+    else this.lift?.chairs?.setDetail?.(g.detail)
   }
   view(mode){
     if(mode!=='ride')this.setWork(null)
@@ -186,12 +259,15 @@ export class World {
     this.autoAngle=true
     this.liftDone=false
     this.liftSeat=null
+    leaveChair(this)
     this.boarding=this.boarding?.stop()
   }
   frame(dt,state,freeze=false){
     if(!this.rider)return
+    airSnowFrame(this)
+    if(!this.localAmbience||this.cut)clearLiving(this)
     // A story scene films the loaded mountain its own way (cutscene.js).
-    if(this.cut)return this.cut.frame(this,dt)
+    if(this.cut&&!this.vrView){if(this.front?.active)stormFrame(this,null,0);return this.cut.frame(this,dt)}
     this.time+=dt
     this.anim+=dt
     const time=this.time,c=this.c,cam=this.camera,hero=this.rider,ar=cam.aspect,portrait=ar<.89
@@ -216,9 +292,13 @@ export class World {
     this.field.update(r.d)
     this.scenery.update(r.d,this.showFlags!==false,air,this.quality)
     if(this.snowFX!==false&&this.quality!=='eco')this.scenery.forest.shed(air,r.d,c.wind,this.puff??=(x,y,z,h)=>this.fx.puff(x,y,z,h))
+    // The people on the piste throw snow through the same puffs.
+    const crowd=this.lift.chairs.crowd,snow=this.snowFX!==false&&this.quality!=='eco'
+    crowd.puff=snow?this.puff:null
+    crowd.spray=snow?(this.throwSnow??=(who,dt,board)=>this.fx.flow?.scatter(who,dt,true,board)):null
     this.sky.update(time,r,ride)
     this.lift.update(time,r.d,air)
-    hero.root.visible=true
+    hero.root.visible=!this.vrView
     hero.root.scale.setScalar(ride&&this.riderScale||1)
     if(this.fx?.tracks)this.fx.tracks.scale=ride&&this.riderScale||1
     hero.firstPerson(ride&&this.cameraMode==='eyes')
@@ -264,64 +344,22 @@ export class World {
           point.y+(targetY-.5)*2*range*half-.041,point.z+range)
         cam.rotation.set(0,0,0)
       }
-    }else{
-      hero.root.position.set(r.x,r.y+.012-.8*(r.sink||0),-r.d)
+    }else if(!this.vrView){
+      hero.root.position.set(r.x,r.y+.012-.15*(r.sink||0),-r.d)
       hero.root.rotation.set(r.pitch,-r.yaw,r.bank,'YXZ')
       hero.pose(time,r,'ride')
       const motion=freeze?0:dt
       const v=chase(this,r,c,ar,motion)
       cam.position.set(v.x,v.y,v.z)
       cam.rotation.set(v.pitch,v.yaw,v.roll,'YXZ')
+      if(this.cameraMode==='eyes'&&!this.calm)hero.tip(cam)
       cam.fov=v.fov
     }
-    if(ride&&this.work?.frame(this,dt,r,freeze))return
+    if(ride&&!this.vrView&&this.work?.frame(this,dt,r,freeze))return
     this.present(dt,freeze,r,ride)
   }
-  // Ride one real chair up the return side of the loop; the lift runs fast-forward so the climb stays short.
-  liftFrame(dt){
-    const chairs=this.lift.chairs,{sample,total}=chairs.track,cam=this.camera,time=this.time,n=chairs.seats.length
-    if(this.liftSeat==null){
-      this.liftClock=this.time
-      const phase=i=>(this.liftClock*4.1+i*total/n)%total
-      this.liftSeat=[...Array(n).keys()].reduce((a,i)=>{const g=(phase(i)-total/2+total)%total,ga=(phase(a)-total/2+total)%total;return g<ga?i:a},0)
-      this.liftStart=total/2+((phase(this.liftSeat)-total/2+total)%total)
-      this.liftClock0=this.liftClock
-    }
-    this.liftClock+=dt*2.7
-    this.wind=(this.wind||0)+dt
-    const s=Math.min(this.liftStart+(this.liftClock-this.liftClock0)*4.1,total-.3)
-    this.liftDone=s>=total-.3
-    const {point,yaw}=sample(s%total)
-    const d=-point.z,r={...this.idle,d,x:point.x,y:point.y-1.4,speed:0}
-    this.field.update(d-150)
-    this.scenery.update(d-150,false,this.wind,this.quality)
-    this.sky.update(time,r,false)
-    this.lift.update(this.liftClock,d,this.wind)
-    chairs.seats[this.liftSeat].visible=false
-    this.rider.root.visible=false
-    cam.position.set(point.x+.06*sin(yaw),point.y-1.28,point.z+.06*cos(yaw))
-    cam.rotation.set(-.16+.012*sin(time*1.3),yaw+Math.PI,.018*sin(time*.9),'YXZ')
-    cam.fov=68
-    // Your own legs and skis (or board) hang off the seat; rebuilt when the rider's gear changes.
-    if(this.liftLegsFor!==this.rider){
-      if(this.liftLegs)disposeTree(this.liftLegs)
-      const b=new Parts(),{deck,pants}=this.rider.colors
-      for(const s of [-1,1]){
-        // Seated: thighs forward from the hips, shins hanging down.
-        b.bar(pants,.075,[s*.13,-.62,-.05],[s*.13,-.64,-.48]).bar(pants,.06,[s*.13,-.64,-.48],[s*.13,-1.05,-.55])
-         .block('#1c1f24',s*.13,-1.1,-.6,.13,.16,.3)
-        if(!this.rider.board)b.block(deck,s*.13,-1.19,-.85,.09,.03,1.7,0,.3)
-      }
-      if(this.rider.board)b.block(deck,0,-1.19,-.62,1.5,.035,.3,0,.25)
-      this.liftLegs=b.mesh(this.scene,new T.MeshLambertMaterial({vertexColors:true}))
-      this.liftLegs.castShadow=false
-      this.liftLegsFor=this.rider
-    }
-    this.liftLegs.visible=true
-    this.liftLegs.position.copy(cam.position)
-    this.liftLegs.rotation.set(0,cam.rotation.y,0)
-    this.present(dt,false,r,false)
-  }
+  // Up on a real chair of the line, and off it at the top (chair-ride.js).
+  liftFrame(dt){chairRide(this,dt)}
   // Towed up the nursery slope on a button or a T-bar, skis in the ruts of
   // the groomed track. The spring box between grip and rider gives a little:
   // it stretches more on the steeper pitches and bobs as the track changes.
@@ -375,7 +413,7 @@ export class World {
       cam.fov=70
     }else{
       // Look up the line from behind and a little to one side, eased so the camera never jolts.
-      const side=this.liftSeat%2?-1:1,cx=x+side*2.3,cd=d+6.2
+      const side=this.liftSeat%2&&!drag.line.laid?-1:1,cx=x+side*2.3,cd=d+6.2
       const want=vec(cx,Math.max(y+2.3+6.2*Math.tan(lean)*.55,c.heightAt(cx,cd)+1.3),-cd)
       tow.cam=tow.cam&&this.anim>.1?tow.cam.lerp(want,1-Math.exp(-dt*5)):want
       cam.position.copy(tow.cam)
@@ -388,10 +426,15 @@ export class World {
   gondolaFrame(dt){gondolaRide(this,dt)}
   present(dt,freeze,r,ride){
     const cam=this.camera,time=this.time
+    // Depth over kilometres needs a near plane that is not at the rider's nose, except through their own eyes.
+    cam.near=this.c.open&&this.cameraMode!=='eyes'?.13:.072
     cam.updateProjectionMatrix()
+    stormFrame(this,r,freeze?0:dt)
     this.fx.windTime=this.wind
     this.parkView?.update(ride?r:null,freeze?0:dt,this.c)
     this.fx.tick(freeze?0:dt,time,cam,r,ride,this.yaw,this.renderer.domElement.height,this.quality!=='eco',this.snowFX!==false)
+    updateSnowCannons(this,freeze?null:time)
+    updateLiving(this,r,freeze)
     this.renderer.render(this.scene,cam)
   }
 }

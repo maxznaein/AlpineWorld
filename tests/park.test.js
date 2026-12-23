@@ -19,7 +19,8 @@ test('the park keeps every course as long as 2.9 had it, with no gates',()=>{
     940,1720,2280,2360,2900,1130,1370,1700,1880,2540,1210,1640,2150,2420,2700,980,1350,1580,1690,2380,1360,1810,2190,2480,3100]
   for(const [n,i] of all){
     const c=park(n,i)
-    assert.equal(c.length,was[n*5+i],c.name)
+    if(n*5+i<was.length)assert.equal(c.length,was[n*5+i],c.name)
+    else assert.equal(c.length,mountains[n].runs[i][1],c.name)
     assert.equal(c.gates.length,0)
     assert.ok(c.layout,'a park layout')
     for(const patch of [{jumps:0},{jumps:200}]){
@@ -190,7 +191,7 @@ function line(n,i,which,board,steerAir=null){
   }
   return {c,r,got,pipe}
 }
-test('scripted riders take every line end to end, through the pipe and over the big air, on all 45 runs',()=>{
+test('scripted riders take every line end to end, through the pipe and over the big air, on every park route',()=>{
   let rides=0,airs=0
   for(const [n,i] of all)for(const which of [0,1,2]){
     const board=(n+i+which)%2===1,{c,r,got,pipe}=line(n,i,which,board)
@@ -201,7 +202,7 @@ test('scripted riders take every line end to end, through the pipe and over the 
     assert.ok(pipe.length>=2,name+' airs out of the pipe')
     rides++;airs+=pipe.length
   }
-  assert.equal(rides,135)
+  assert.equal(rides,all.length*3)
   assert.ok(airs>400)
 })
 

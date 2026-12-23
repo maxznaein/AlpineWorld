@@ -84,3 +84,48 @@ vec2 driftGradient(vec2 at){
   float d=pressedHeight(sprayShade(at-dx.yx))-pressedHeight(sprayShade(at+dx.yx));
   return vec2(x,d)*(.5/metre);
 }`
+
+// Reuse the surface samples that the snow shader already read. Bank exposure
+// follows the *interpolated* slope, rather than the hard edge of each triangle.
+// We only replace a rock mix, not the snow it blends into, and leave the outer
+// near-peak geology on its own program.
+export const bankRockShader=`
+  if(border<39.){
+    float normalSlope=1.-abs((vec4(normalize(vNormal),0.)*viewMatrix).y);
+    float ribs=dot(vCoord.xz,vec2(.053+.105*bedJoints.x,-.11-.26*bedJoints.y))
+      -(.46+.81*bedJoints.w)*vCoord.y
+      +detail.g*2.7+macrograin.b*3.;
+    float bedding=.5+.5*sin(ribs);
+    float breakUp=.14*(detail.r-.5)+.096*(hollows.b-.5)+.043*(surface.g-.5);
+    float exposure=normalSlope+breakUp+.091*(bedding-.5);
+    float bankBlend=smoothstep(3.0,8.4,border)*(1.-towLane)
+      *(1.-smoothstep(26.,39.,border));
+    float stoneMix=smoothstep(.205-bankAA,.365+bankAA,exposure);
+    float exposedCore=smoothstep(.30,.44,exposure+.10*(detail.g-.5));
+    float powderTuck=smoothstep(.32,.72,.48*hollows.r+.33*surface.b+.19*(1.-bedding));
+    float seam=1.-smoothstep(.03,.20+bankAA,abs(bedding-.17));
+    vec3 weathered=mix(bedDark*.71,bedLight*.77,smoothstep(.28,.76,.55*detail.g+.34*macrograin.r+.11*bedding))
+      *(.80+.27*surface.r-.29*seam);
+    float apron=stoneMix*mix(.78+.13*bedding,.98,exposedCore)
+      *(1.-.62*powderTuck*(1.-.74*exposedCore));
+    // Feather the apron, but keep texture in its interior: staggered joints
+    // and a lighter broken lip cross the weathered stone, not the same bands
+    // over and over. Nothing extra is read for snow or low-style settings.
+    if(apron>.18&&bankBlend>.06){
+      float cutU=dot(vCoord.xz,vec2(.22+.44*bedJoints.x,.14+.32*bedJoints.y))*bedJoints.z;
+      float cutV=vCoord.y+(.12+.22*bedJoints.x)*vCoord.x-(.08+.20*bedJoints.y)*vCoord.z;
+      vec3 face=texture2D(snowNoise,vec2(cutU*.24-.063*cutV,cutV*.145+cutU*.058)).rgb;
+      vec3 chip=texture2D(snowNoise,vec2(cutU*.51+.1*cutV,cutV*.48-cutU*.097)).rgb;
+      float jointField=face.r+.18*(chip.g-.5)+.20*(detail.g-.5);
+      float joint=(1.-smoothstep(.017,.098+bankAA,abs(jointField-.43)))*smoothstep(.32,.61,face.g);
+      float lip=(1.-smoothstep(.028,.11+bankAA,abs(jointField-.55)))*smoothstep(.35,.63,face.b);
+      float flaked=smoothstep(.36,.62,.58*face.b+.30*chip.r+.12*detail.b);
+      float sheltered=smoothstep(.36,.59,.58*face.g+.42*chip.b);
+      float exposed=smoothstep(.18,.59,apron)*smoothstep(.06,.31,bankBlend);
+      float stone=clamp(apron+.29*flaked+.24*joint-.11*sheltered,0.,.98);
+      weathered*=mix(1.,(.55+.49*flaked+.20*lip)*(1.-.59*joint)*(1.-.26*sheltered),exposed);
+      apron=mix(apron,stone,exposed);
+    }
+    rockMask=mix(rockMask,apron,bankBlend);
+    rock=mix(rock,weathered,bankBlend);
+  }`

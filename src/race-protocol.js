@@ -19,6 +19,11 @@ export function validPose(p,length){
   return p[0]>=0&&p[0]<3600&&Math.abs(p[1])<120&&p[2]>=0&&p[2]<=length+1&&Math.abs(p[3])<2000&&
     Math.abs(p[4])<=1.2&&p[5]>=0&&p[5]<=43.001&&p[18]>=0&&p[18]<=p[17]&&p[19]>=0
 }
+// What a rider plays on the phone's speaker: a song of the game by its number
+// (phone-music.js has the list, a test holds the two together), or null for
+// off. An older page sends nothing, which is off.
+export const songs=12
+export const validSong=s=>s==null||Number.isInteger(s)&&s>=0&&s<songs
 export const gearKeys=['jacket','pants','helmet','goggles','deck','pack']
 export function gearFor(player){
   return {board:player.board,look:{...player.looks[+player.board]}}

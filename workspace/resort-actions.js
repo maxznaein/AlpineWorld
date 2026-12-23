@@ -2,7 +2,7 @@
 // workspace member's sign-in identifier or private connection details.
 import {demand,first,statement as sql,token} from './common.js'
 import {profile,snapshot} from './rooms.js'
-import {activeMs,maxRiders,validCode,validPose,decodeState} from '../src/race-protocol.js'
+import {activeMs,maxRiders,validCode,validPose,validSong,decodeState} from '../src/race-protocol.js'
 import {resortLifetime,duties,roles,messages,cleanWork,reportWork,shiftPay,troubles} from '../src/resort.js'
 import {startLedger,shiftCourse,record,settle,ballot,publicProgress,brief,toll,trouble} from './resort-ledger.js'
 
@@ -58,7 +58,7 @@ export function stateFor(s,positions,self,code,now,expires){
       const motion=t?.round===s.round&&t.movement?JSON.parse(t.movement):null,cur=motion&&(motion.lap||0)===(m.lap||0)?motion:null
       return {slot:m.slot,alias:m.alias,gear:m.gear,role:m.role,ready:m.ready,
         host:m.slot===s.leader,active:live.includes(m),playing:m.playing,
-        pose:cur?.pose||null,work:cur?.work||null,result:m.result,
+        pose:cur?.pose||null,work:cur?.work||null,song:m.result?null:cur?.song??null,result:m.result,
         shifts:m.shifts,earned:m.earned,vote:m.vote,stars:m.stars||0,fixes:m.fixes||0,lapped:!!m.lapped,lap:m.lap||0,
         radio:m.radio&&now-m.radio.at<7500?m.radio:null}
     })}
@@ -103,6 +103,7 @@ function checkFinish(s,me,pose,work,now){
 export function move(s,me,p,previous,events,now){
   if(!me.playing||!s.starts||me.result||now<me.begin||p.seq<=(previous?.round===s.round?previous.seq:0))return null
   demand(validPose(p.pose,s.course.length),'Invalid rider position.')
+  demand(validSong(p.song),'Unknown song.')
   const pose=decodeState(p.pose)
   const work=cleanWork(p.work,me.role,pose,s.course.length)
   demand(work,'Invalid job report.')
@@ -116,7 +117,7 @@ export function move(s,me,p,previous,events,now){
     settle(s,events,me,result,now)
     if(result.success)s.paid.push(me.role)
   }
-  return me.lap?{pose:p.pose,work,lap:me.lap}:{pose:p.pose,work}
+  return {pose:p.pose,work,...(me.lap?{lap:me.lap}:{}),...(p.song==null?{}:{song:p.song})}
 }
 export function join(s,positions,actor,p,events,now){
   const who=profile(actor,p)
@@ -142,6 +143,9 @@ export function action(s,me,live,p,events,now){
   switch(p.op){
     case 'role':{
       demand(!me.playing&&typeof p.role==='string'&&Object.hasOwn(roles,p.role),'Choose a job at the lodge.')
+      // Re-selecting the current tile changes nothing; only a new job asks
+      // a ready crew member to review and ready up again.
+      if(me.role===p.role)break
       const other=s.people.find(m=>m!==me&&m.role===p.role)
       demand(!s.paid.includes(p.role)&&(!other||!live.includes(other)&&!s.starts),
         'Another rider has this job. Choose a free one.',409,'taken')

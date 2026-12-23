@@ -259,3 +259,27 @@ test('the Quick recovery setting reaches the fall through the prefs, and the med
   for(let i=0;i<120*1.3;i++)tick(p,c,u,step,true,()=>{},{classic:true})
   assert.ok(p.down===0&&!p.crash&&p.speed>2)
 })
+
+test('nothing jumps: loose skis slide to their place and to the boot, and a tumble runs out without a whip',()=>{
+  for(const quick of [false,true])for(const how of [{kind:'tree',speed:14},{kind:'tree',speed:18},{kind:'ice',speed:25}]){
+    const {r,c,run}=down(false,how,{quick,course:makeCourse(5,3,{},'free')}),s=r.crash
+    let last=s.gear.map(g=>({...g})),roll=0,spin=0
+    for(let i=0;i<120*60&&r.crash;i++){
+      const phase=s.phase
+      run(1/120,phase==='rest'||phase==='walk'?{tuck:true}:{})
+      if(!r.crash)break
+      s.gear.forEach((g,j)=>{
+        const p=last[j]
+        if(!g.on||!p.on)assert.ok(Math.hypot(g.x-p.x,g.d-p.d)<.3,`${how.speed} m/s: a ski jumps ${Math.hypot(g.x-p.x,g.d-p.d).toFixed(2)} m in ${s.phase}`)
+        if(!g.on)assert.ok(Math.abs(g.y-c.heightAt(g.x,g.d))<1e-9,'on the snow')
+        // It goes on where the boot is.
+        if(g.on&&!p.on)assert.ok(Math.abs(Math.hypot(g.x-r.x,g.d-r.d)-.19)<.02,'under the boot')
+        // At rest it is drawn where the walk goes to.
+        if(!g.on&&phase==='walk')assert.ok(Math.hypot(g.x-g.at.x,g.d-g.at.d)<.01,'drawn where it lies')
+      })
+      if(s.phase!=='fall')spin=Math.max(spin,(s.roll-roll)*120)
+      roll=s.roll;last=s.gear.map(g=>({...g}))
+    }
+    assert.ok(!r.crash&&spin<=11.01,`${how.speed} m/s: turned at ${spin.toFixed(1)} rad/s`)
+  }
+})

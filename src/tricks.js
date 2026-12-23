@@ -38,6 +38,38 @@ export function presses(r,u){
 }
 // Where tricks are done: the park, and a co-op shift on the park line.
 export const freestyle=c=>c.mode==='park'||!!c.park
+// Every piste can be ridden in Free Ride. Do not change timed/special modes
+// or the co-op park line: their existing traces and scoring stay intact.
+export const freeTricks=c=>c.mode==='free'&&!freestyle(c)
+export const trickPop=6.4
+const freeFlipRate=11.25
+
+export function freeAir(r,u,dt,tap,popped,manual=false){
+  r.peak=max(r.peak,r.jump)
+  // Thrown up by a roll in the middle of a turn, the rider is only steering.
+  if(r.hopped||r.picked)spin(r,u,dt,manual)
+  const brake=!!u.brake,tuck=!!u.tuck,button=brake?'brakeAt':'tuckAt'
+  // Braking or tucking over a natural roll is still just skiing. A hop
+  // with a modifier held, or pressed after take-off, asks for a flip.
+  if(r.hopped&&!r.picked&&(brake||tuck)&&(popped||r[button]>r.airAt)){
+    const turn=abs(u.steer||0)>.3
+    r.picked=true
+    r.axis=brake?2:turn?1:3
+    r.flipDir=r.axis===1?(Math.sign(u.steer)||1):1
+    r.flipGoal=TAU
+  }
+  if(!r.axis)return
+  if(tap&&r.flipGoal<3*TAU)r.flipGoal+=TAU
+  const held=r.axis===2?brake:tuck
+  const rate=freeFlipRate*(held?1:manual?.58:.92)*(r.flipGoal>TAU?double:1)
+  // By hand: hold for another turn, let go to finish this one and land it.
+  const goal=!manual?r.flipGoal:held?Infinity:Math.ceil(r.flip/TAU-.12)*TAU
+  const remaining=goal-r.flip
+  const want=remaining>1e-4?min(rate,remaining*24):0
+  r.flipVelocity+=(want-r.flipVelocity)*-Math.expm1(-dt*22)
+  const next=r.flip+r.flipVelocity*dt
+  r.flip=min(max(goal,r.flip),next)
+}
 // Leaving the snow: a new trick starts.
 export function takeoff(r){
   r.axis=0;r.flip=0;r.flipVelocity=0;r.flipGoal=0;r.flipDir=1;r.picked=false;r.folded=false
@@ -133,7 +165,7 @@ export function describe(r,board){
     grab:held?grabName(board,r.grabKind):'',held,switch:!!r.fromSwitch,pipe:!!r.pipeAir}
 }
 export function name(t){
-  const deg=t.degrees?String(t.degrees):'',two=t.flips>1?'Double ':''
+  const deg=t.degrees?String(t.degrees):'',two=t.free&&t.flips>=3?'Triple ':t.flips>1?'Double ':''
   let base
   if(t.axis===1)base=two+'Cork'+(deg?' '+deg:'')
   else if(t.axis===2)base=deg?two+'Rodeo '+deg:two+'Backflip'
@@ -201,6 +233,7 @@ export function score(t,r,landing,combo){
 export function land(r,c,board){
   const park=freestyle(c)
   const t=describe(r,board)
+  t.free=freeTricks(c)
   t.name=name(t)
   const tried=r.tried??={}
   const first=!!t.axis&&!tried[t.axis]
@@ -219,9 +252,8 @@ export function land(r,c,board){
     if(r.crash||landing!=='fall'&&!t.half&&!t.flips&&!t.held)return null
   }
   const reason=landing==='clean'?'':grab>=.6&&grade(t,{tech:r.tech,first})!==landing?'grab':t.flipOff>t.spinOff?'flip':'spin'
-  // Outside the park nobody spins or flips, and nothing there has ever put
-  // a rider down.
-  if(!park&&landing==='fall')landing='sketchy'
+  // Free-ride inversions can cause a fall. A plain spin is still recoverable.
+  if(!park&&landing==='fall'&&!(t.free&&t.axis))landing='sketchy'
   const combo=chain(r,landing)
   const points=park?score(t,r,landing,combo||1):0
   keep(r,t.name,landing,combo)

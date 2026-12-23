@@ -106,9 +106,9 @@ function needs(room){
 }
 function credit(room){
   const crew=[...room.players].sort((a,b)=>(b.earned||0)-(a.earned||0))
-  return `<div class="lodge-credit"><h3>Who did what</h3>${crew.map(p=>`<div style="--role:${roles[p.role]?.color||'#fff'}">
+  return `<div class="lodge-credit"><h3>Crew totals</h3>${crew.map(p=>`<div style="--role:${roles[p.role]?.color||'#fff'}">
     <b>${userLabel(p,room)}</b><span>${p.shifts} ${p.shifts===1?'job':'jobs'}</span><span>${p.stars||0} ★</span><span>${p.fixes||0} fixed</span><span>${count(p.earned)} cr</span></div>`).join('')}
-    <small>Reputation ${count(room.resort.stars)} ★ · every star and credit goes to the rider who earned it.</small></div>`
+    <small>Reputation ${count(room.resort.stars)} ★ · Crew totals show job earnings. Team balance also includes bonuses and spending.</small></div>`
 }
 function chooseRole(room){
   const self=me(room),r=roles[self.role],seed=room.resort.seed
@@ -131,16 +131,76 @@ function chooseRole(room){
     }).join('')}</div>
     <p class="duty-desc">${r?'<b>'+r.name+'</b> · ':''}${desc}${note}</p></div>`
 }
+const award=n=>Number.isSafeInteger(n)&&n>0?n:0
+const isDuty=r=>typeof r?.success==='boolean'&&Object.hasOwn(roles,r.role)
+const sameReport=(a,b)=>a.role===b.role&&a.success===b.success&&a.credits===b.credits&&a.stars===b.stars&&a.detail===b.detail
+// Current-shift credits are not the career totals on the Crew tab. The
+// recent ledger keeps earlier fast-quad jobs while a player's latest
+// report can be cleared or can outlive the rolling activity list.
+export function shiftContributions(room){
+  if(!room.starts)return []
+  const rows=new Map(room.players.map(p=>[p.slot,{slot:p.slot,alias:p.alias,player:p,reports:[]}]))
+  const seen=new Set()
+  for(const e of room.resort.recent||[]){
+    const {by,id,round,type}=e
+    if(type!=='duty_finished'||round!==room.round||!by?.slot||!Number.isSafeInteger(id)||seen.has(id)||!isDuty(e))continue
+    if(!rows.has(by.slot)){
+      if(!by.alias)continue
+      rows.set(by.slot,{slot:by.slot,alias:by.alias,player:null,reports:[]})
+    }
+    seen.add(id)
+    rows.get(by.slot).reports.push(e)
+  }
+  return Array.from(rows.values(),({slot,alias,player:p,reports})=>{
+    if(isDuty(p?.result)&&!reports.some(e=>sameReport(e,p.result)))reports.push(p.result)
+    let jobs=0,credits=0,stars=0
+    for(const e of reports)if(e.success){jobs++;credits+=award(e.credits);stars+=award(e.stars)}
+    let status
+    if(!p)status='Left the crew'
+    else if(!p.active)status='Disconnected'
+    else if(p.result)status=p.result.success?'Finished':'Back at base'
+    else if(p.playing)status=p.pose?'Still skiing':'Starting'
+    else status=p.lapped?'Ready for the next lap':'At the lodge'
+    return {slot,alias,status,role:p?.role,jobs,credits,stars,reports,
+      pending:!!p&&!p.result&&!!p.role,partial:!!p?.lapped&&reports.length<(p.result?2:1)}
+  })
+}
+function shiftSummary(room){
+  const rows=shiftContributions(room)
+  if(!rows.length)return ''
+  return `<section class="shift-contributions" aria-labelledby="shift-contributions-title">
+    <h3 id="shift-contributions-title">This shift · Crew contributions</h3>
+    <ul>${rows.map(p=>{
+      const reports=p.reports.map(e=>roleName(e.role)+(e.success?'':' (no credit)'))
+      const detail=reports.length?reports.join(' · ')+(p.pending?' · '+roleName(p.role)+' pending':''):p.role?roleName(p.role):'No job assigned'
+      return `<li>
+        <div class="shift-contributor"><b>${userLabel(p,room)}</b><span>${p.status}</span></div>
+        <div class="shift-duties">${detail}${p.partial?' · earlier report unavailable':''}</div>
+        <div class="shift-awards"><span>${p.jobs} ${p.jobs===1?'job':'jobs'}</span>
+          <b>${count(p.credits)} credits</b><span>${count(p.stars)} ${p.stars===1?'star':'stars'}</span></div>
+        </li>`
+    }).join('')}</ul>
+    <small>Confirmed job reports only. Team bonuses count separately.</small>
+  </section>`
+}
+function nextDuty(room){
+  const p=room.resort,self=me(room)
+  if(!steer(room)||!room.starts||!self?.playing||!self.result||self.lapped||!p.built.includes('quad'))return null
+  const busy=room.players.filter(m=>m.slot!==room.self&&(m.playing||m.active)).map(m=>m.role)
+  const free=duties.filter(r=>!(p.paid||[]).includes(r)&&!busy.includes(r))
+  const need=p.trouble?troubles[p.trouble.kind]?.need||[]:[]
+  return free.find(r=>need.includes(r)&&!p.trouble.done.some(d=>d.role===r))||free.find(r=>!p.today.includes(r))||free[0]||null
+}
 function results(room){
-  const result=me(room).result
+  const self=me(room),result=self.result
   if(!result)return '<p class="debrief-note" role="status">Sending your shift report…</p>'
-  const good=result.success
+  const good=result.success,role=roles[result.role],next=nextDuty(room)
   return `<div class="shift-result ${good?'succeeded':''}">
-    ${icon(roles[result.role].icon,26)}
-    <div><b>${good?roles[result.role].name+' complete':'No credit this shift'}</b>
+    ${icon(role?.icon||'jobs',26)}
+    <div><b>${good?(role?.name||'Job')+' complete':'No credit for this job'}</b>
     <p>${escape(result.detail)}</p></div>
-    <strong>${good?'+'+result.credits+' cr<small>'+'★'.repeat(result.stars)+'</small>':'0 cr'}</strong>
-    </div>${steer(room)&&room.resort.built.includes('quad')&&!me(room).lapped?`<div class="lodge-lap">${icon('route',20)}
+    <strong>${good?'+'+award(result.credits)+' cr<small>'+'★'.repeat(Math.min(award(result.stars),6))+'</small>':'0 cr'}</strong>
+    </div>${next?`<div class="lodge-lap">${icon('route',20)}
     <p>The fast quad is running. Ride up and take another job before the shift ends.</p>${button('crew:again','up','Ride the quad','primary')}</div>`:''}`
 }
 function projectsView(room){
@@ -247,7 +307,7 @@ export function refreshLodge(root,room,tab='shift'){
     if(b.dataset.do==='lodge:mates')b.querySelector('span').textContent='Crew '+available(room).length
   }
   const panes=tab==='works'?[projectsView(room),'','']:tab==='mates'?[teamList(room),radio(),history(room)]:
-    [objective(room),room.starts&&!room.waiting?results(room):chooseRole(room),room.starts&&!room.waiting?teamList(room):'']
+    [objective(room),room.starts&&!room.waiting?results(room):chooseRole(room),room.starts?shiftSummary(room):'']
   for(const [i,id] of ['task','options','log'].entries())patch(root.querySelector('#lodge-'+id),panes[i])
   patch(root.querySelector('#lodge-footer'),footer(room))
   view.scrollTop=scroll
@@ -311,14 +371,12 @@ export function crewAction(what,session){
     return ['plan',{night:!!plan.night,park:!!plan.park}]
   }
   if(what==='again'){
-    // The next job: one the trouble needs, then one not done today, then any free one.
-    const busy=room.players.filter(m=>m.slot!==room.self&&(m.playing||m.active)).map(m=>m.role)
-    const free=duties.filter(r=>!p.paid.includes(r)&&!busy.includes(r))
-    const need=p.trouble?troubles[p.trouble.kind].need:[]
-    const role=free.find(r=>need.includes(r)&&!p.trouble.done.some(d=>d.role===r))||free.find(r=>!p.today.includes(r))||free[0]
-    // The last lap's final report must not travel with the next one.
+    // The same eligible job powers the visible CTA. Preserve the report
+    // if the last vacancy filled while the lobby was on screen.
+    const role=nextDuty(room)
+    if(!role)return ['pulse',{}]
     session.finalWork=null
-    return ['again',{role:role||''}]
+    return ['again',{role}]
   }
   return ['pulse',{}]
 }

@@ -123,7 +123,7 @@ test('the signature of every run can be measured on it',()=>{
   }
 })
 
-test('on each mountain the seven runs (the five and the two solo runs) are told apart by their numbers alone',()=>{
+test('on each mountain the twelve runs (the five and the seven solo runs) are told apart by their numbers alone',()=>{
   const pct=(a,p)=>{const s=[...a].sort((x,y)=>x-y);return s[Math.floor(p*(s.length-1))]}
   const print=c=>{
     const half=[],pitch=[],head=[]
@@ -133,10 +133,17 @@ test('on each mountain the seven runs (the five and the two solo runs) are told 
     return [pct(half,.1)/4,pct(half,.5)/4,pct(half,.9)/4,pct(pitch,.1)*100/6,pct(pitch,.5)*100/6,pct(pitch,.9)*100/6,pct(head,.5)/deg/6,pct(head,.9)/deg/6,pct(walls,.5)/4,pct(walls,.9)/4]
   }
   for(let n=0;n<mountains.length;n++){
-    const p=mountains[n].all.map((_,r)=>print(course(n,r)))
-    assert.equal(p.length,7)
+    const courses=mountains[n].all.map((_,r)=>course(n,r)),p=courses.map(print)
+    assert.equal(p.length,12)
+    // For append-only trails the location of traverses matters as well
+    // as their overall distribution. Six normalized plan-view stations
+    // capture that order; the original seven keep the original metric.
+    const plan=courses.map(c=>[.15,.30,.45,.60,.75,.90].map(t=>(c.center(t*c.length)-c.center(0))/22))
     for(let a=0;a<p.length;a++)for(let b=a+1;b<p.length;b++){
-      const dist=Math.hypot(...p[a].map((v,i)=>v-p[b][i]))
+      const appended=b>=7
+      const extent=appended?(courses[a].distance-courses[b].distance)/400:0
+      const along=appended?plan[a].map((v,i)=>v-plan[b][i]):[]
+      const dist=Math.hypot(...p[a].map((v,i)=>v-p[b][i]),extent,...along)
       assert.ok(dist>=1.2,`${mountains[n].name}: ${course(n,a).name} and ${course(n,b).name} are ${dist.toFixed(2)} apart`)
     }
   }

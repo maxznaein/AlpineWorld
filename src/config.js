@@ -21,10 +21,14 @@ export function settingsFor(m,patch={}){
   return result
 }
 export const courseKey=(n,r)=>n+'-'+r
-// Nine mountains with five lines each. The tests keep these in step with
-// the mountain table.
+// Shared multiplayer/Studio catalogue: the original nine mountains and five
+// routes per mountain. The local atlas can include additional mountains.
 export const peakCount=9, routeCount=5
 export const validCourse=k=>typeof k==='string'&&/^[0-8]-[0-4]$/.test(k)
 export const modes={race:'Time trial',slalom:'Slalom',downhill:'Downhill',cross:'Cross',glade:'Tree run',bumps:'Moguls',park:'Snow park',free:'Free ride'}
 // Set to '1' once the main story is won. Free roam reads it; nothing else does.
 export const roamKey='alpineworld.roam.v1'
+
+// Short friend codes: clear this address to show only the manual invite exchange.
+// No request is made until a player chooses Host or Join.
+export const friendMeetingAddress='wss://0.peerjs.com:443/peerjs'

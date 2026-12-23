@@ -57,7 +57,7 @@ test('the script is well formed: seven parts, nine mountains, known speakers, a 
   assert.ok(choices.length>=3&&choices.length<=4)
   assert.equal(script.at(-1).type,'end')
   assert.equal(new Set(script.map(i=>i.id)).size,script.length)
-  assert.equal(new Set(jobs.map(j=>j.n)).size,mountains.length,'every mountain is visited')
+  assert.deepEqual([...new Set(jobs.map(j=>j.n))].sort(),[0,1,2,3,4,5,6,7,8],'every original story mountain is visited')
   assert.deepEqual([...new Set(script.map(i=>i.part))],parts.map((_,i)=>i+1))
   const ids=new Set(script.map(i=>i.id)),speakers=new Set()
   const check=lines=>{

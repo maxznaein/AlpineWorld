@@ -6,7 +6,7 @@
 import {mountains,makeCourse} from './trails.js'
 import {levelOf} from './identity.js'
 import {modes,roamKey,fields} from './config.js'
-import {parseDay,hours,skies} from './day.js'
+import {parseDay,hours,forecastSkies as skies} from './day.js'
 import {medal,medalNames} from './goals.js'
 import {elapsedText} from './physics.js'
 import {techniqueKey} from './technique.js'
@@ -14,7 +14,7 @@ import {logKey} from './roam.js'
 import {sagaKey,firstLessonPassed} from './saga.js'
 import {vento} from './career.js'
 import {icon} from './icons.js'
-import {lineNow,keptMedal,earlierLine,medalKnown,medalSoon} from './boards.js'
+import {lineNow,keptMedal,lineName,medalKnown,medalSoon} from './boards.js'
 
 export const slideNames=['Story','Co-op','Free ski']
 // '1' once the first ski lesson of the story has been finished. The story
@@ -85,7 +85,7 @@ export function bests(storage=store){
     const p=key.slice(9).split('.'),value=json(storage,key)
     const n=mountains.findIndex(m=>m.id===p[0]),route=+p[1],mode=p[2]
     if(n<0||!mountains[n].all[route]||!Object.hasOwn(modes,mode)||!(typeof value==='number'&&value>0))continue
-    const numbers=p.slice(5,5+tuned.length).map(Number),day=/^day[0-4]-[0-4]$/.test(p[5+tuned.length]||'')?p[5+tuned.length].slice(3):''
+    const numbers=p.slice(5,5+tuned.length).map(Number),dayPart=(p[5+tuned.length]||'').match(/^day(.+)$/)?.[1],day=parseDay(dayPart)?dayPart:''
     if(numbers.length<tuned.length||numbers.some(v=>!Number.isFinite(v)))continue
     const tuning=Object.fromEntries(tuned.map((k,i)=>[k,numbers[i]]))
     // A piste somebody changed in the studio is a different piste.
@@ -100,7 +100,7 @@ export const bestText=row=>row.mode==='park'?Math.round(row.value).toLocaleStrin
 // manual by default from 2.9, so it is the assisted record that is marked.
 export function bestNote(row){
   const d=parseDay(row.day)
-  return [modes[row.mode],row.board?'Snowboard':'Skis',row.assist?'Steering assist':'',row.trick?'Trick assist':'',d?hours[d.hour].clock+' '+skies[d.sky].label.toLowerCase():'',row.stock?'':'Studio piste',(row.line||1)<lineNow()?earlierLine:''].filter(Boolean).join(' · ')
+  return [modes[row.mode],row.board?'Snowboard':'Skis',row.assist?'Steering assist':'',row.trick?'Trick assist':'',d?hours[d.hour].clock+' '+skies[d.sky].label.toLowerCase():'',row.stock?'':'Studio piste',(row.line||1)<lineNow(row.mode,row.route,row.n)?lineName(row.mode,row.route,row.line||1,row.n):''].filter(Boolean).join(' · ')
 }
 // The medal a record is worth. The targets come from a reference run down
 // that exact piste, which takes a moment the first time: see fillMedals.
@@ -109,7 +109,7 @@ const medalCache=new Map()
 let built=null
 const courseOf=row=>built?.row===row?built.c:(built={row,c:makeCourse(row.n,row.route,row.tuning,row.mode,parseDay(row.day))}).c
 // One set on the earlier line of the runs keeps the medal it won there (boards.js).
-const earlier=row=>(row.line||1)<lineNow()
+const earlier=row=>(row.line||1)<lineNow(row.mode,row.route,row.n)
 export function medalFor(row){
   const id=row.key+'='+row.value
   // A time on the earlier line is judged as 2.9 judged it, as the leaderboards do: not
@@ -134,6 +134,7 @@ export function recordsBody(rows,v){
   const stage=t=>`${t.name}${t.next?' · '+number(t.next.left)+' practice to '+t.next.name.toLowerCase():''}`
   return `<div class="scroll records">
     <div class="metrics">${tile('timer',rows.length,rows.length===1?'Best':'Bests')}${tile('route',pistes+' / '+mountains.reduce((t,m)=>t+m.all.length,0),'Pistes ridden')}${tile('medal','<span id="rec-medals">…</span>','Medals')}${tile('jump',number(v.pass.total),'Lifts ridden')}</div>
+    <button class="glass" data-do="ghost-cabin">Friend ghost races</button>
     <h3>Progress</h3>
     ${line('book','Fall Line',book(v.saga,'runs'))}
     ${line('jobs','One winter at Vento',book(v.vento,'jobs'))}
@@ -146,7 +147,7 @@ export function recordsBody(rows,v){
     ${rows.length?peaks.map(n=>`<div class="rec-peak"><i class="flag flag-${mountains[n].id}" aria-hidden="true"></i>${mountains[n].name}</div>
       ${rows.filter(r=>r.n===n).map(r=>`<div class="rec-row" data-best="${rows.indexOf(r)}"><i class="grade grade-${levelOf(r.n,r.route).index}" style="--paint:${levelOf(r.n,r.route).color}" title="${levelOf(r.n,r.route).label}"></i><span><b>${r.name}</b><small>${bestNote(r)}</small></span><em></em><strong>${bestText(r)}</strong></div>`).join('')}`).join(''):
       '<p>No runs finished yet. Your best on every piste, in every discipline, is kept here.</p>'}
-    <p><small>Records, medals and ghosts stay on this device. Skis and snowboard, steering assist on and off, and each snow report keep their own.</small></p>
+    <p><small>Records and medals stay on this device. Ghosts only leave if you export a file. Skis and snowboard, steering assist on and off, and each snow report keep their own.</small></p>
   </div>`
 }
 // Medals are worked out a row at a time after the panel is up, so opening

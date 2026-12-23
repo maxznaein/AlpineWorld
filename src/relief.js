@@ -1,7 +1,7 @@
 import * as T from 'three'
 import {vec,put,group,disposeTree,Parts} from './mesh.js'
-import {clamp,smooth,random,makeCourse,mountains} from './trails.js'
-import {levelOf} from './identity.js'
+import {clamp,smooth,random,makeCourse,mountains,isNewMountain} from './trails.js'
+import {levelOf,soloLine} from './identity.js'
 
 const {sin,cos,abs,pow,max,min,hypot,exp,PI}=Math
 // A rotatable piste guide. Lengths and meanders come from the ride's
@@ -12,15 +12,16 @@ const {sin,cos,abs,pow,max,min,hypot,exp,PI}=Math
 // is the viewer's left. Bends are drawn larger than life, by the same factor
 // for every run of a mountain where it can (so a straight run looks straight
 // beside a winding one), and never so large that a line strays more than
-// 0.36 of the way to its neighbour's lane. Seven lanes, gentlest on the left:
-// the home run, the nursery, the new blue (route 5), the first red, the new
-// red (route 6), the black and the itinerary.
-export const fan=t=>1+1.3*smooth(0,.3,t)
-const gap=1.05,lanes=[-2.1,0,2.1,3.15,-3.15,-1.05,1.05]
-export const laneOf=r=>lanes[r]??0
+// 0.36 of the way to its neighbour's lane. The lanes run from the gentlest on the
+// left to the steepest: greens, blues, reds, blacks and the itinerary.
+export const fan=t=>1.8+.5*smooth(0,.3,t)
+const gap=.66,order=[4,7,0,8,5,9,1,6,10,2,11,3]
+export const laneOf=r=>(order.indexOf(r)-(order.length-1)/2)*gap
 export function mapLine(course,longest,n=148,boost=4){
   const units=(7.5+2.77*course.distance/longest)/course.length,pts=[]
-  let k=boost*units
+  // The extended atlas covers more downhill metres in the same diagram.
+  // Keep real bends legible; the original individual lane bound still wins.
+  let k=boost*units*(isNewMountain(course.mountain)?1.6:1)
   for(let i=1;i<=n;i++){const t=i/n,c=abs(course.center(t*course.length));if(c>1e-6)k=min(k,.36*gap*fan(t)/c)}
   for(let i=0;i<=n;i++){
     const t=i/n
@@ -42,13 +43,10 @@ export class Relief{
     this.scale=1
     this.labels=[]
   }
-  build(n,settings){
-    if(this.terrain)this.dispose()
-    this.n=n
-    const g=this.terrain=group(this.scene)
-    this.courses=mountains[n].all.map((_,r)=>makeCourse(n,r,settings[n+'-'+r]))
-    const longest=max(...this.courses.map(c=>c.distance))
-    const rand=random(this.courses[0].seed+49)
+  // What the map's list measures in free ski: the first seven pistes have a line of their own there.
+  get solo(){return this.free??=this.courses.map(c=>makeCourse(c.mountain,c.route,c.tuning,'free',null,soloLine))}
+  // Shared by the painted guide: use the same seeded relief, without building GPU meshes.
+  static heightSampler(rand){
     const phase=rand()*6
     const spurs=[]
     for(let i=0;i<36;i++){
@@ -71,7 +69,17 @@ export class Relief{
       return max(.1,val)
     }
     const sqrt=Math.sqrt
-    const geo=new T.PlaneGeometry(68,47,300,220).rotateX(-PI/2)
+    return h
+  }
+  build(n,settings){
+    if(this.terrain)this.dispose()
+    this.n=n
+    const g=this.terrain=group(this.scene)
+    this.courses=mountains[n].all.map((_,r)=>makeCourse(n,r,settings[n+'-'+r]))
+    const longest=max(...this.courses.map(c=>c.distance))
+    const rand=random(this.courses[0].seed+49)
+    const h=Relief.heightSampler(rand)
+    const geo=new T.PlaneGeometry(82,57,300,220).rotateX(-PI/2)
     const pos=geo.attributes.position, colors=new Float32Array(pos.count*3)
     const off=new T.Color('#6a7f96'),ice=new T.Color('#e3f3ff')
     for(let i=0;i<pos.count;i++){
@@ -100,8 +108,8 @@ export class Relief{
       const dot=put(g,new T.SphereGeometry(.155,16,12),line.material)
       dot.position.copy(track[148])
       this.lines.push(line)
-      // Labels alternate high and low from lane to lane, so neighbours never cover each other.
-      spots.push(track[[100,104,114,56,52,58,46][r]??80].clone())
+      // Labels alternate high and low from lane to lane; those that still meet are moved apart (ui.js arrangePins).
+      spots.push(track[[52,84,116][order.indexOf(r)%3]].clone())
       const base=track[148]
       const building=new Parts()
       for(let j=0;j<3;j++){
@@ -135,8 +143,8 @@ export class Relief{
     if(!this.terrain||!el)return
     const cam=this.cam,w=this.renderer.domElement.clientWidth,h=this.renderer.domElement.clientHeight
     const rect=el.getBoundingClientRect()
-    // Wide enough for seven lanes and their labels (12.35 when there were five).
-    const s=14/Math.max(.1,Math.min(rect.width,rect.height)) / this.scale
+    // Wide enough for twelve lanes and their labels (14 when there were seven).
+    const s=17/Math.max(.1,Math.min(rect.width,rect.height)) / this.scale
     cam.left=-(rect.left+rect.width*.5)*s
     cam.right=cam.left+w*s
     cam.top=(rect.top+rect.height*.5)*s

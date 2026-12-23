@@ -22,7 +22,7 @@ test('the 2.9 line is still built as it was: its reference times are the frozen 
     assert.equal(lineOf(c),1)
     assert.ok(Math.abs(par({...c,seed:'t.'+c.seed},!!b)-par29[c.m.id][r][modes29.indexOf(mode)*2+b])<.002,c.name+' '+mode)
   }
-  for(let n=0;n<mountains.length;n++)for(let r=0;r<5;r++){
+  for(let n=0;n<9;n++)for(let r=0;r<5;r++){
     const c=makeCourse(n,r,{},'park',null,1)
     assert.equal(c.rolls.length+(c.kicker?2:0),jumps29[c.m.id][r]);assert.equal(c.layout,null)
   }
@@ -70,7 +70,7 @@ test('an earlier-line park best on a studio piste or a snow report keeps exactly
   assert.equal(keptMedal(makeCourse(1,1,{jumps:150},'park'),false,648,-1),-1)
   assert.equal(keptMedal(makeCourse(1,1,{jumps:150},'park'),false,648),-1,'with today\'s medal as well (medalOf)')
   assert.equal(keptMedal(makeCourse(1,1,{jumps:150},'park'),false,900,-1),2)
-  for(let n=0;n<mountains.length;n++)for(let r=0;r<5;r++)for(const [patch,day] of [[{pitch:125},null],[{jumps:150},null],[{},'2-1']]){
+  for(let n=0;n<9;n++)for(let r=0;r<5;r++)for(const [patch,day] of [[{pitch:125},null],[{jumps:150},null],[{},'2-1']]){
     const old=makeCourse(n,r,patch,'park',parseDay(day),1),j=old.rolls.length+(old.kicker?2:0),c=makeCourse(n,r,patch,'park',parseDay(day))
     const at=v=>keptMedal(c,false,v,-1),id=`${n}-${r} ${JSON.stringify(patch)} ${day}`
     assert.deepEqual([at(j*80),at(j*100-1),at(j*100),at(j*200),at(j*330)],[-1,-1,2,1,0],id)

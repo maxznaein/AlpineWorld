@@ -94,7 +94,7 @@ for(const board of [false,true])test((board?'Board':'Skis')+' · the figure stan
     tick(r,c,u,step,true)
     if(i%6)continue
     const scale=i%4===0?.62:1
-    a.root.position.set(r.x,r.y+.012-.8*(r.sink||0),-r.d)
+    a.root.position.set(r.x,r.y+.012-.15*(r.sink||0),-r.d)
     a.root.rotation.set(r.pitch,-r.yaw,r.bank,'YXZ')
     a.root.scale.setScalar(scale)
     a.pose(r.time,r,'ride')

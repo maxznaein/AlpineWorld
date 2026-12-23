@@ -1,12 +1,17 @@
+import {treeCards} from './tree-cards.js'
+import {spruceProfileGLSL,spruceJointGLSL} from './spruce-growth.js'
 import * as T from 'three'
 import {vec,group,put,disposeTree,TAU} from './mesh.js'
 import {random,clamp,mix,smooth} from './trails.js'
-import {lightSets,sunGLSL,sunShade} from './alpine.js'
+import {lightSets,sunGLSL,sunShade,sunVector,resortCharacter,bindForestWell} from './alpine.js'
 import {windGLSL,shelter} from './wind.js'
 import {cable,dragLine} from './chairlift.js'
 import {keepClear,kept} from './folk.js'
 import {contact} from './solids.js'
+import {drawnGround} from './homestead.js'
 import {gondolaClear} from './gondola.js'
+import {cloudLightGLSL} from './living-light.js'
+import {boughArt,cardArt,crownForm,habit,leaderHeight} from './tree-forms.js'
 const {abs,min,max,sin,cos,round,floor,atan2,exp,pow,hypot}=Math
 
 // A conifer is a damped cantilever. Its natural sway frequency falls with
@@ -25,15 +30,137 @@ vec2 treeBend(vec2 root,float h,float k,float open){
 }`
 // Bend a material in world space. Billboards carry their tree in `bend`;
 // instanced crowns and trunks read it from the instance matrix.
-function sway(material,uniforms,instanced){
+function sway(material,uniforms,instanced,canopy='',shadow=false,silver=false){
+  const volume=canopy==='crown'||canopy==='trunk'
+  const colourCanopy=canopy==='crown'||canopy==='grove'
   material.onBeforeCompile=s=>{
     Object.assign(s.uniforms,uniforms)
     // Firs below the sun line are near-black against the lit range, their
     // snow loads blue. A crown that stands up into the sun is gold from the top.
-    s.fragmentShader='uniform vec3 treeShade,treeSun;uniform float deepen;varying float vSun;\n'+s.fragmentShader.replace('#include <color_fragment>',`
+    const richer=colourCanopy?'varying float vGrove;\n':''
+    if(!shadow)s.fragmentShader=(colourCanopy?'uniform vec4 forestCharacter;uniform vec2 snowSun;varying float vLit;\n':'')+richer+'uniform vec3 treeShade,treeSun;uniform float deepen,needleDetail;uniform vec4 liveRange;varying float vSun,vCloud;\n'+s.fragmentShader.replace('#include <color_fragment>',`
       #include <color_fragment>
-      diffuseColor.rgb*=mix(1.,smoothstep(.0,.3,dot(diffuseColor.rgb,vec3(.34))),deepen*(1.-vSun))*mix(treeShade,treeSun,vSun);`)
-    s.vertexShader=swayGLSL+sunGLSL+'varying float vSun;\n'+(instanced?'attribute float open;\n':'attribute vec4 bend;\n')+s.vertexShader.replace('#include <project_vertex>',instanced?`
+      #ifdef USE_MAP
+        // Use the painted needles' existing luminance, not another texture.
+        // Only distinctly green texels qualify: loaded snow, ice-blue tips
+        // and bare winter branches keep their original colour and coverage.
+        if(needleDetail>0.${silver&&canopy==='grove'?'&&vMapUv.x<.75':''}){
+          vec3 atlas=sampledDiffuseColor.rgb;
+          float green=min(atlas.g-atlas.r,atlas.g-atlas.b);
+          float needles=smoothstep(.008,.032,green);
+          float depth=mix(.60,1.10,smoothstep(.023,.23,atlas.g));
+          vec3 pine=vec3(depth*.92,depth*1.10,depth*.89);
+          diffuseColor.rgb*=mix(vec3(1.),pine,needles*needleDetail);
+          ${colourCanopy?`float coolNeedles=(1.-smoothstep(.064,.245,dot(atlas,vec3(.26,.56,.18))))
+            *smoothstep(.013,.069,max(atlas.g,atlas.b)-atlas.r);
+          vec3 stand=mix(vec3(.75,.85,.83),vec3(1.12,1.08,.93),vGrove);
+          diffuseColor.rgb*=mix(vec3(1.),stand*forestCharacter.rgb,max(needles,coolNeedles));`:''}
+        }
+ ${colourCanopy?`
+        // Snow takes the light of its side of the tree: warm in the sun, blue
+        // away from it. Needles only darken.
+        float lying=smoothstep(.16,.42,min(sampledDiffuseColor.r,sampledDiffuseColor.g));
+        ${canopy==='crown'?`
+          if(vTreeSurface>.5){
+            float arc=clamp((fract(vMapUv.x*4.)-.076)/.848,0.,1.);
+            float along=clamp((vMapUv.y-.038)/.42,0.,1.);
+            float roof=smoothstep(.06,.92,arc);
+            float arch=sin(3.141593*along);
+            // Contact darkens the loaded needles under the middle. The
+            // exposed shoulders keep soft light and fine broken ice grains.
+            float contact=(1.-smoothstep(.03,.65,arc))*arch;
+            vec2 pos=vec2(along,arc)+vec2(vGrove,.23*vGrove);
+            float rime=sin(53.*pos.x+29.*pos.y+1.4*sin(38.*pos.y-16.*pos.x))
+              *sin(41.*pos.y-37.*pos.x+1.8*sin(19.*pos.x+23.*pos.y));
+            float grain=1.+.047*rime*(1.-smoothstep(.035,.13,max(fwidth(along),fwidth(arc))));
+            diffuseColor.rgb*=mix(vec3(.69,.77,.87),vec3(1.06,1.045,1.02),roof)
+              *(.85+.15*arch)*(1.-.42*contact)*grain;
+          }else if(!gl_FrontFacing&&vMapUv.y<.5){
+            // Show actual painted needles on the underside rather than a
+            // floor/step random screen of green speckles replacing them.
+            diffuseColor.rgb*=mix(vec3(.60,.65,.65),vec3(.43,.53,.64),lying);
+            lying*=.24;
+          }
+        `:''}
+        float side=mix(.5,vLit,snowSun.x);
+        diffuseColor.rgb*=mix(vec3(mix(.72,1.18,side)),mix(vec3(.60,.73,.90),vec3(1.16,1.12,1.04),side),lying)${canopy==='grove'?silver?'*mix(vec3(.97,1.04,.90),vec3(1.),step(.75,vMapUv.x))':'*vec3(.97,1.04,.90)':''};`:''}
+      #endif
+      ${canopy==='trunk'?`{
+        // Interpolate the radial vector, not its angle: atan's seam then
+        // goes through a periodic lattice and cannot weave a stripe around
+        // the back. Long split plates meander as the bark grows upwards.
+        vec2 radial=length(vBark.xy)>.001?normalize(vBark.xy):vec2(1.,0.);
+        float height=vBark.z,wrap=atan(radial.y,radial.x)*5.09295818;
+        float bow=barkGrain(vec2(wrap*.125,height*.49),4.);
+        float run=wrap+1.74*(bow-.5);
+        vec2 grain=vec2(run,height*.45+.46*bow);
+        float body=barkGrain(grain,32.);
+        float flake=barkGrain(vec2(run*2.+.79*body,height*1.47),64.);
+        float crack=abs(body-.46+.22*(flake-.5));
+        float footprint=max(fwidth(grain.y),min(.8,length(fwidth(radial))*5.1));
+        float detail=1.-smoothstep(.42,1.10,footprint);
+        float fissure=(1.-smoothstep(.020,.085+.11*footprint,crack))*detail;
+        float grainEdge=smoothstep(.46,.72,body)*(.4+.60*flake);
+        vec3 rib=mix(vec3(.052,.035,.023),vec3(.143,.103,.065),.29+.71*body);
+        diffuseColor.rgb=rib*(.78+.40*grainEdge-.59*fissure);
+        float frost=smoothstep(.85,1.28,vBark.w+.37*(flake-.28)+.43*(body-.41));
+        diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.49,.52,.55),frost*.46);
+      }`:''}
+      diffuseColor.rgb*=mix(1.,smoothstep(.0,.3,dot(diffuseColor.rgb,vec3(.34))),deepen*(1.-vSun))*mix(treeShade,treeSun,vSun);
+      diffuseColor.rgb*=vCloud*mix(vec3(1.),mix(vec3(.70,.79,.93),vec3(1.12,1.05,.94),vSun),liveRange.x);`)
+    if(canopy==='crown')s.fragmentShader='varying float vTreeSurface;\n'+s.fragmentShader.replace('#include <map_fragment>',`
+      #ifdef USE_MAP
+        vec4 sampledDiffuseColor=vTreeSurface>.5?vec4(.91,.96,1.,1.):texture2D(map,vMapUv);
+        diffuseColor*=sampledDiffuseColor;
+      #endif
+    `)
+    if(canopy==='grove')s.fragmentShader='uniform sampler2D bareMap;\n'+s.fragmentShader.replace('#include <map_fragment>',`
+      // Larches and snags keep their old picture, the last column of its atlas.
+      vec4 sampledDiffuseColor=vMapUv.x<.75?texture2D(map,vec2(vMapUv.x*4./3.,vMapUv.y)):texture2D(bareMap,vMapUv);
+      diffuseColor*=sampledDiffuseColor;`)
+    if(canopy==='trunk'&&!shadow)s.fragmentShader=`varying vec4 vBark;
+      float barkHash(vec2 p,float period){p.x=mod(p.x,period);return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}
+      float barkGrain(vec2 p,float period){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(barkHash(i,period),barkHash(i+vec2(1.,0.),period),f.x),mix(barkHash(i+vec2(0.,1.),period),barkHash(i+1.,period),f.x),f.y);}
+      `+s.fragmentShader
+    if(canopy){
+      // A near tree is a crown, and only a card further on or behind the
+      // skier. The two trade coverage, in the shadow as well, so neither
+      // appears from one frame to the next.
+      s.fragmentShader='varying float vTreeCoverage;\n'+s.fragmentShader.replace('#include <alphatest_fragment>',`
+        #include <alphatest_fragment>
+        ${shadow?`if(vTreeCoverage<1.){
+          // Shadow maps have no multisampling. Keep tiny threshold
+          // variation in the depth pass only, where the PCF filters it.
+          vec2 cell=mod(floor(gl_FragCoord.xy),4.);
+          float pattern=mod(2.*cell.x+3.*cell.y,4.)*4.+mod(cell.x+2.*cell.y,4.);
+          if(vTreeCoverage<(pattern+.5)/16.)discard;
+        }`:`if(vTreeCoverage<1.){
+          diffuseColor.a*=vTreeCoverage;
+          if(diffuseColor.a<.005)discard;
+        }`}
+        `)
+    }
+    s.vertexShader=swayGLSL+(canopy?spruceProfileGLSL:'')+(canopy?`uniform float foliageRider,foliageReach;
+${uniforms.foliageView?`uniform vec3 foliageView;
+// An open mountain is crossed in every direction: this far round the rider, and back to a card only behind the camera.
+float nearTree(vec2 p){p-=vec2(foliageView.x,-foliageRider);
+  return (1.-smoothstep(foliageReach-14.,foliageReach-1.,length(p)))*smoothstep(-15.5,-8.8,dot(p,foliageView.yz));
+}`:`float nearTree(vec2 p){float ahead=-p.y-foliageRider;
+  // Seat the entire overlap inside the CPU instance window. Neither
+  // representation can pop when the last instance buffer refreshes.
+  return (1.-smoothstep(foliageReach-14.,foliageReach-1.,ahead))*smoothstep(-15.5,-8.8,ahead);
+}`}
+`+(shadow?'':`uniform vec3 sunSide;
+float litSide(vec3 v){return smoothstep(-.75,.8,dot(normalize(v.xz+.0001),sunSide.xz)+.25*length(v.xz));}
+`):'')+(shadow?'':sunGLSL+cloudLightGLSL+'varying float vSun,vCloud;\n')+
+      (canopy?'varying float vTreeCoverage;\n'+(shadow||canopy==='trunk'?'':'varying float vLit;\n')+(canopy==='trunk'&&!shadow?'varying vec4 vBark;\n':''):'')+
+      (instanced?'attribute float open;\n':'attribute vec4 bend;\n'+(canopy?'attribute float crowned;\n':''))+s.vertexShader.replace('#include <project_vertex>',instanced?`
+      ${volume?'vTreeCoverage=nearTree(instanceMatrix[3].xz);':''}
+      ${shadow||!volume?'':canopy==='crown'?`vLit=litSide(mat3(instanceMatrix)*vec3(position.x,0.,position.z));`:`{
+        vec2 disk=length(position.xz)>.00001?normalize(position.xz):vec2(1.,0.);
+        vec3 round=normalize(mat3(instanceMatrix)*vec3(disk.x,0.,disk.y));
+        vBark=vec4(disk,transformed.y*length(instanceMatrix[1].xyz)+instanceMatrix[3].x,-dot(round.xz,windDir));
+      }`}
       vec4 mvPosition=instanceMatrix*vec4(transformed,1.);
       {
         vec2 root=instanceMatrix[3].xz;
@@ -43,21 +170,63 @@ function sway(material,uniforms,instanced){
         float g=gustAt(root);
         float f=6.2832*(.095+5.1/max(h,2.5));
         float n=root.x*.72+root.y*.13+position.x*41.+position.z*23.;
+        ${volume?`mvPosition.xz=root+spruceProfile(mvPosition.xz-root,h,position.y,open,windDir)+windDir*(.085*h*open*position.y);`:''}
         mvPosition.xz+=treeBend(root,h,position.y,open);
         mvPosition.xz+=windDir*reach*sp*(.0042+.0052*g)*(.62+.38*sin(f*2.6*windTime+n));
         mvPosition.y+=reach*(.011+.0047*sp+.026*g)*sin(f*3.1*windTime+n+position.y*16.);
       }
-      vSun=sunReach(mvPosition.xyz);
+      ${shadow?'':'vSun=sunReach(mvPosition.xyz);vCloud=mix(1.,cloudTransmission(instanceMatrix[3].xz),.83);'}
       mvPosition=modelViewMatrix*mvPosition;
       gl_Position=projectionMatrix*mvPosition;`:`
       vec4 mvPosition=vec4(transformed,1.);
+      ${canopy?'vTreeCoverage=1.-crowned*nearTree(bend.xy);':''}${canopy&&!shadow?'vLit=.48+.3*clamp(dot(normalize(position.xz-bend.xy),sunSide.xz),-1.,1.);':''}
+      ${canopy==='grove'?`if(uv.x<.75)mvPosition.xz=bend.xy+spruceProfile(mvPosition.xz-bend.xy,bend.z,step(.5,fract(uv.y*2.)),bend.w,windDir);`:''}
       mvPosition.xz+=treeBend(bend.xy,bend.z,step(.5,fract(uv.y*2.)),bend.w);
-      vSun=sunReach(mvPosition.xyz);
+      ${shadow?'':'vSun=sunReach(mvPosition.xyz);vCloud=mix(1.,cloudTransmission(bend.xy),.83);'}
       mvPosition=modelViewMatrix*mvPosition;
       gl_Position=projectionMatrix*mvPosition;`)
+    if(canopy==='crown'){
+      s.vertexShader=(shadow?'':richer)+'uniform vec4 forestCharacter; attribute vec4 needleForm; attribute float twig,treeSurface; varying float vTreeSurface;\n'+s.vertexShader
+        .replace('#include <uv_vertex>',`
+          #include <uv_vertex>
+          // Change dusting on individual whorls, without shifting the UV
+          // island or sampling the neighboring bough view.
+          float tile=floor(vMapUv.x*4.);
+          float joint=sin(twig+needleForm.w*6.+needleForm.y*3.7);
+          float bias=needleForm.z+.46*joint+forestCharacter.w;
+          float snowTile=clamp(tile+floor(.5+bias),0.,3.);
+          vMapUv.x+=.25*(snowTile-tile);
+          vTreeSurface=treeSurface;
+          ${shadow?'':'vGrove=needleForm.w;'}
+        `).replace('#include <begin_vertex>',`
+          #include <begin_vertex>
+          float lowBranch=1.-smoothstep(.32,.92,position.y);
+          ${spruceJointGLSL}
+          transformed.xz*=mix(1.+.20*needleForm.y,needleForm.x,lowBranch);
+          transformed.y+=.15*needleForm.y*sin(position.y*3.14159265);
+          transformed.y-=.082*max(0.,forestCharacter.w)*length(position.xz)*lowBranch;
+        `)
+    }else if(canopy==='trunk'){
+      s.vertexShader='attribute float treeLeader;\n'+s.vertexShader.replace('#include <begin_vertex>',`
+        #include <begin_vertex>
+        transformed.y*=treeLeader;
+        float snapped=1.-step(.93,treeLeader);
+        transformed.y+=snapped*.014*smoothstep(.90,.983,position.y)
+          *dot(normalize(position.xz+.0001),vec2(.62,.78));
+      `)
+    }else if(canopy==='grove'&&!shadow){
+      s.vertexShader=richer+s.vertexShader.replace('#include <begin_vertex>',`
+        #include <begin_vertex>
+        vGrove=.50+.26*sin(.072*bend.x+.035*bend.y)+.18*sin(.035*bend.x-.116*bend.y);
+      `)
+    }
   }
+  if(canopy)material.customProgramCacheKey=()=>`foliage-${canopy}-${shadow?'depth':'surface'}${uniforms.foliageView?'-open':''}${silver?'-silver':''}`
   return material
 }
+// Edges by multisampling. The picture's own alpha stays whole, or the page
+// behind the canvas would shine through every half-covered needle.
+const soften=m=>Object.assign(m,{alphaToCoverage:true,blending:T.CustomBlending,blendSrc:T.OneFactor,blendDst:T.ZeroFactor,blendSrcAlpha:T.ZeroFactor,blendDstAlpha:T.OneFactor})
 const hash=(a,b)=>{const v=sin(a*12.9898+b*78.233)*43758.5453;return v-floor(v)}
 
 // Each bough carries two views rendered from the same needle structure.
@@ -116,6 +285,16 @@ function crown(type){
   g.computeBoundingSphere()
   return g
 }
+const grove=(x,z)=>.50+.26*sin(.072*x+.035*z)+.18*sin(.035*x-.116*z)
+export function dressCrown(t){
+  const cluster=grove(t.x,-t.d),vary=hash(t.x+.19,t.d-.16),spindly=hash(t.d+4.3,t.x-.61)
+  // Neighbors share some shelter and snow, but independent age and habit
+  // keep adjacent trees from repeating the same crown.
+  return [.91+.16*cluster+.07*vary-.084*t.e,
+    .69*(spindly-.5)+.46*(cluster-.5),
+    .78*(cluster-.5)+1.12*(hash(t.x-5,t.d+1)-.5)-.51*t.e,
+    .83*cluster+.17*vary]
+}
 function stem(){
   const g=new T.CylinderGeometry(.0021,.0124,.99,8,7,false).translate(0,.49,0)
   const attr=g.attributes.position
@@ -138,12 +317,15 @@ const larches={vento:.15,arolla:.2,kestrel:.09,asahi:.08,lumiere:.17,boreal:0,ta
 const laden=[0,4,6,1,4,6,0,2],dusted=[2,5,1,2,5,0,1,0]
 export const bare=tx=>tx===LARCH||tx===SNAG
 export function species(c,r,q,row,e){
-  const share=(larches[c.m.id]??.06)*(row?1:.5)*(1+e)
-  if(q<share)return LARCH
-  if(q>1-(.025+.09*e)*(row?1:.25))return SNAG
-  return (c.m.snow>23||c.m.weather===3?laden:dusted)[floor(8*r)]
+  // The high-snow grove reuses the two existing bare-card slots, now its own
+  // silver trunks and split birches. Existing resorts keep their stock art.
+  if(c.m.id==='ildervale'&&q<.84-.30*e)return r<.60?LARCH:SNAG
+  const own=c.look?.trees // (piste-looks.js)
+  if(q<(own?own[0]:(larches[c.m.id]??.06)*(row?1:.5)*(1+e)))return LARCH
+  if(q>1-(own?own[1]:(.025+.09*e)*(row?1:.25)))return SNAG
+  return ((own?own[2]:c.m.snow>23||c.m.weather===3)?laden:dusted)[floor(8*r)]
 }
-function scatter(c,d0,line,keep){
+function scatter(c,d0,line,keep,ground=drawnGround(c)){
   const density=c.m.forest*(c.tuning.trees/100)
   const rng=random(Math.floor(c.seed*620+d0*53))
   const result=[],drag=dragLine(c),nodes=line?.nodes,side=line?.side,top=nodes?-nodes[0].z:0,foot=nodes?-nodes.at(-1).z:0
@@ -191,7 +373,7 @@ function scatter(c,d0,line,keep){
     // Nor through a chalet, a cannon or a rock the scenery stands here (scenery.js clearOf).
     if(keep.solids?.some(o=>abs(o.d-d)<o.R+3&&contact(o,x,d,clamp(.2*h*width,.4,2.5))))return
     if(gondolaClear(c,x,d,h,min(3,.2*h*width)))return
-    const y=c.heightAt(x,d)-max(h*.044,.17)
+    const y=ground(x,-d)-max(h*.044,.17)
     // Bare trees stay cards up close: they have no boughs to grow.
     result.push({x,y,d,h,width,rot,sway,lean,facing,near:near&&h>2.6&&!bare(tx),tx,glow,e})
   }
@@ -199,7 +381,7 @@ function scatter(c,d0,line,keep){
     if(d0<0&&density>.25){
       for(const [d,offset,h,tx] of [[8,1.9,13.5,1],[13,3,11.2,0],[16.8,2.5,6.3,4],[23,6,9.4,0],[29,2,5.1,6],[42,4,10,2],[49,1.8,5.5,1]]){
         const distance=d+(side<0?6:0)
-        tree(distance,side*(c.half(distance)+offset),h,tx,1.08,true,true)
+        tree(distance,side*(c.half(distance)+offset),h,c.m.id==='ildervale'?(d%2<1?LARCH:SNAG):tx,1.08,true,true)
       }
     }
     for(let row=0;row<7;row++){
@@ -212,8 +394,8 @@ function scatter(c,d0,line,keep){
         if(d>c.length-53&&d<c.length+46&&row<=1)continue
         const lateral=2.03+row*5+rng()*(row?10:6)
         const offset=(c.half(d)+lateral)*side
-        const size=(row?4.65:3.58)+rng()*(row?10.91:8.67)
-        const tx=species(c,rng(),rng(),row,c.exposure(d)),young=c.m.snow>23||c.m.weather===3?4:5
+        const size=((row?4.65:3.58)+rng()*(row?10.91:8.67))*(c.look?.tall??1)
+        const tx=species(c,rng(),rng(),row,c.exposure(d)),young=c.m.id==='ildervale'?LARCH:c.m.snow>23||c.m.weather===3?4:5
         const intensity=(.68+rng()*.55)*(tx===SNAG?.86:1)
         tree(d,offset,size*(tx===LARCH?1.08:1),tx,intensity,lateral<10.55)
         if(row<=1&&rng()>.45)tree(d+1.2,offset+side*(.65+rng()),size*(.23+.24*rng()),young,intensity*.96,false)
@@ -231,53 +413,79 @@ function scatter(c,d0,line,keep){
   return result
 }
 // Every tree of the run as Forest plants it, without drawing (solids.js).
-export function plantings(c,keep=keepClear(c)){
+export function plantings(c,keep=keepClear(c),from=-28,to=c.length+229,ground){
   const line=cable(c),out=[]
-  for(let d=-28;d<c.length+229;d+=90)out.push(...scatter(c,d,line,keep))
+  for(let d=from;d<to;d+=90)out.push(...scatter(c,d,line,keep,ground))
   return out
 }
-function treeLine(parent,items,material){
-  const pos=[],uv=[],color=[],idx=[],bend=[]
-  const plane=(t,rot,width,extra)=>{
-    const {x,y,d,h,tx,sway,lean,facing,glow}=t,z=-d
-    const ax=width*cos(rot)*facing,dz=sin(rot)*width*facing
-    const u=.25*(tx%4),v=tx<4?.5:0,i=pos.length/3
-    pos.push(x-ax,y,z-dz,x+ax,y,z+dz,x+ax+sway,y+h,z+dz+lean,x-ax+sway,y+h,z-dz+lean)
-    for(let k=0;k<4;k++)bend.push(x,z,h,t.e)
-    uv.push(u+.0007,v+.001,u+.2493,v+.001,u+.2493,v+.499,u+.0007,v+.499)
-    idx.push(i,i+1,i+2,i,i+2,i+3)
-    const ambient=.56+.14*sin(x)
-    const bright=glow*(extra?.74:1)
-    for(const f of [ambient,ambient,1,1])color.push(f*bright,f*bright*(.965+.035*f),bright*(.59+.41*f))
+export function treeLine(parent,items,material,silver=false){
+  const rows=treeCards(parent,items,material,silver,bare)
+  let r;do{r=rows.next()}while(!r.done)
+  return r.value
+}
+// One snap-aligned local height impression for all the visible trunks.
+// Nothing stand-alone is drawn: the real snow material uses this signed
+// depression/shallow rim and its lighting derivatives only off the piste.
+const wellStep=.17,wellWidth=512,wellDepth=416,wellSnap=46
+const wellMid=128
+function wellArt(){
+  const pixels=new Uint8Array(wellWidth*wellDepth)
+  const t=new T.DataTexture(pixels,wellWidth,wellDepth,T.RedFormat)
+  t.minFilter=t.magFilter=T.LinearFilter;t.generateMipmaps=false
+  return {pixels,texture:t,rect:new T.Vector4(),row:Infinity,column:Infinity}
+}
+export function placeWells(art,forest,c,d){
+  const row=floor(d/(wellStep*wellSnap)),column=floor(c.center(d)/(wellStep*wellSnap))
+  if(row===art.row&&column===art.column)return
+  art.row=row;art.column=column
+  const left=(column*wellSnap-wellWidth*.50)*wellStep
+  const start=(row*wellSnap-wellDepth*.45)*wellStep
+  art.rect.set(left,start,1/(wellWidth*wellStep),1/(wellDepth*wellStep))
+  art.pixels.fill(wellMid)
+  for(const q of forest.sections){
+    if(q.d+(q.size??90)<start-2||q.d>start+wellDepth*wellStep+2)continue
+    for(const tree of q.trees){
+      if(tree.solid||tree.h<1.85||bare(tree.tx))continue
+      const plantedEdge=c.border?c.border(tree.x,tree.d):abs(tree.x-c.center(tree.d))-c.half(tree.d)
+      if(plantedEdge<2.55)continue
+      const x=(tree.x-left)/wellStep-.5,z=(tree.d-start)/wellStep-.5
+      const radius=clamp(.275+.053*tree.h,.40,.98)
+      if(x<5||x>=wellWidth-5||z<5||z>=wellDepth-5)continue
+      const reach=radius*1.28/wellStep,a=hash(tree.x+7,tree.d-2)*TAU
+      const ca=cos(a),sa=sin(a),size=.65+.35*hash(tree.d,tree.x)
+      for(let i=max(0,floor(z-reach));i<=min(wellDepth-1,Math.ceil(z+reach));i++){
+        for(let j=max(0,floor(x-reach));j<=min(wellWidth-1,Math.ceil(x+reach));j++){
+          const X=(j-x)*wellStep/radius,Z=(i-z)*wellStep/radius
+          const q=hypot(.90*(X*ca+Z*sa),1.19*(-X*sa+Z*ca))
+          const nest=(1-smooth(.18,.86,q))*(.68+.27*size)
+          const lip=(1-smooth(.08,.235,abs(q-.89)))*(.30+.23*X-.12*Z)
+          const relief=clamp(round(wellMid+128*(lip-nest)),0,255),k=i*wellWidth+j
+          const old=art.pixels[k]
+          art.pixels[k]=old<wellMid?min(old,relief):relief<wellMid?relief:max(old,relief)
+        }
+      }
+    }
   }
-  for(const tree of items){
-    const width=.25*tree.h*tree.width
-    plane(tree,tree.rot,width,false)
-    // Every tree gets a crossed card so none turns into an edge-on sliver when seen from the side or the lift.
-    plane(tree,tree.rot+1.38,width*.89,true)
-  }
-  if(!pos.length)return
-  const g=new T.BufferGeometry()
-  g.setIndex(idx)
-  g.setAttribute('position',new T.Float32BufferAttribute(pos,3))
-  g.setAttribute('uv',new T.Float32BufferAttribute(uv,2))
-  g.setAttribute('color',new T.Float32BufferAttribute(color,3))
-  g.setAttribute('bend',new T.Float32BufferAttribute(bend,4))
-  const m=put(parent,g,material)
-  m.renderOrder=4
+  art.texture.needsUpdate=true
+  bindForestWell(forest.scene,art.texture,art.rect)
 }
 export class Forest{
   constructor(parent,c,assets,keep=keepClear(c)){
+    this.course=c;this.scene=parent;this.silver=c.m.id==='ildervale'
+    while(this.scene&&!this.scene.isScene)this.scene=this.scene.parent
     this.root=group(parent)
     this.sections=[]
     this.count=0
     const color=(c.m.light||lightSets[c.m.weather])[12]
     const wind=this.wind=c.wind.uniforms(),shade=sunShade(c),low=shade.low
-    Object.assign(wind,{sunEdge:shade.uniforms.sunEdge,deepen:{value:.85*low},
+    Object.assign(wind,{sunEdge:shade.uniforms.sunEdge,cloudLight:shade.uniforms.cloudLight,liveRange:shade.uniforms.liveRange,deepen:{value:.85*low},needleDetail:{value:0},
+      foliageRider:{value:0},foliageReach:{value:50},...(c.open&&{foliageView:{value:vec()}}),sunSide:{value:vec()},snowSun:{value:new T.Vector2(shade.clear?1:.25,0)},bareMap:{value:assets.spruce},forestCharacter:{value:new T.Vector4(...(resortCharacter[c.m.id]?.forest||[1,1,1,0]))},
       treeShade:{value:new T.Color().setRGB(mix(1,.4,low),mix(1,.5,low),mix(1,.78,low))},treeSun:{value:new T.Color().setRGB(1+.16*low,1,1-.2*low)}})
+    const sun=sunVector(c);wind.sunSide.value.set(sun.x,0,sun.z).normalize()
     const tree=sway(new T.MeshBasicMaterial({map:assets.spruce,color,alphaTest:.31,side:T.DoubleSide,vertexColors:true}),wind,false)
     const branches=sway(new T.MeshBasicMaterial({map:assets.boughs,color,alphaTest:.38,side:T.DoubleSide,vertexColors:true}),wind,true)
     const bark=sway(new T.MeshLambertMaterial({vertexColors:true}),wind,true)
+    this.cardMaterial=tree;this.boughMaterial=branches;this.barkMaterial=bark;this.cards=[]
     const withInstances=(g,m,limit)=>{
       g.setAttribute('open',new T.InstancedBufferAttribute(new Float32Array(limit),1))
       g.attributes.open.setUsage(T.DynamicDrawUsage)
@@ -293,15 +501,19 @@ export class Forest{
     }
     this.stem=withInstances(stem(),bark,312)
     this.boughs=Array.from({length:4},(_,i)=>withInstances(crown(i),branches,204))
+    this.crowns=this.boughs.map(o=>o.geometry)
     const pivot=new T.Object3D()
-    const line=cable(c)
+    const line=c.open?null:cable(c)
     this.snowy=c.m.snow>23||c.m.weather===3
-    for(let d=-28;d<c.length+229;d+=90){
+    // The open mountain plants its own (open-view.js).
+    for(let d=-28;d<(c.open?-28:c.length+229);d+=90){
       const g=group(this.root)
       const extra=group(g)
       const trees=scatter(c,d,line,keep)
-      treeLine(g,trees.filter(t=>t.near||t.h>.01&&abs(t.x-c.center(t.d))<41),tree)
-      treeLine(extra,trees.filter(t=>!t.near&&abs(t.x-c.center(t.d))>=41),tree)
+      for(const card of [
+        treeLine(g,trees.filter(t=>t.near||t.h>.01&&abs(t.x-c.center(t.d))<41),tree,this.silver),
+        treeLine(extra,trees.filter(t=>!t.near&&abs(t.x-c.center(t.d))>=41),tree,this.silver)
+      ])if(card)this.cards.push(card)
       this.count+=trees.length
       const near=[]
       for(const t of trees)if(t.near){
@@ -309,7 +521,7 @@ export class Forest{
         pivot.scale.set(t.h*t.width,t.h,t.h*t.width)
         pivot.rotation.y=t.d*.39
         pivot.updateMatrix()
-        near.push({d:t.d,x:t.x,y:t.y,h:t.h,e:t.e,loaded:t.tx===4||t.tx===6,matrix:pivot.matrix.clone(),shape:[0,3,1,0,2,1,2,3][t.tx]})
+        near.push({d:t.d,x:t.x,y:t.y,h:t.h,e:t.e,loaded:t.tx===4||t.tx===6,matrix:pivot.matrix.clone(),shape:habit[t.tx]})
       }
       this.sections.push({g,d,near,extra,trees})
     }
@@ -317,36 +529,101 @@ export class Forest{
     this.grow=new T.Matrix4()
     this.scale=vec()
   }
+  setDecorDetail(level){
+    this.wind.needleDetail.value=level===2?.9:level===1?.65:0
+    if(level&&!this.layered&&this.boughMaterial.map){
+      this.well=wellArt()
+      this.stem.geometry.setAttribute('treeLeader',new T.InstancedBufferAttribute(
+        new Float32Array(this.stem.instanceMatrix.count).fill(1),1).setUsage(T.DynamicDrawUsage))
+      this.groveMaterial=sway(this.cardMaterial.clone(),this.wind,false,'grove',false,this.silver)
+      this.groveMaterial.map=cardArt();soften(this.groveMaterial)
+      this.layeredMaterial=sway(this.boughMaterial.clone(),this.wind,true,'crown')
+      this.layeredMaterial.map=boughArt();this.layeredMaterial.alphaTest=.32
+      soften(this.layeredMaterial)
+      this.stem.material=this.stemDetail=sway(this.barkMaterial.clone(),this.wind,true,'trunk')
+      soften(this.stemDetail)
+      const depth={depthPacking:T.RGBADepthPacking}
+      // The default shadow materials cast straight, undressed boughs
+      // through the visibly swaying crowns. Mirror the foliage vertex path,
+      // atlas/load selection and alpha cutout in the existing shadow pass.
+      this.stem.customDepthMaterial=this.stemDepth=sway(new T.MeshDepthMaterial(depth),this.wind,true,'trunk',true)
+      this.cardDepth=sway(new T.MeshDepthMaterial({...depth,map:this.groveMaterial.map,alphaTest:this.cardMaterial.alphaTest}),this.wind,false,'grove',true)
+      this.crownDepth=sway(new T.MeshDepthMaterial({...depth,map:this.layeredMaterial.map,alphaTest:this.layeredMaterial.alphaTest}),this.wind,true,'crown',true)
+      this.layered=this.boughs.map((o,i)=>{
+        const g=crownForm(i),limit=o.instanceMatrix.count
+        for(const [name,size] of [['open',1],['needleForm',4]]){
+          g.setAttribute(name,new T.InstancedBufferAttribute(new Float32Array(limit*size),size).setUsage(T.DynamicDrawUsage))
+        }
+        o.geometry=g
+        o.material=this.layeredMaterial
+        o.customDepthMaterial=this.crownDepth
+        return g
+      })
+      for(const card of this.cards){
+        const flags=card.userData.crowned,data=new Float32Array(flags.length*8)
+        for(let k=0;k<flags.length;k++)if(flags[k])data.fill(1,k*8,k*8+8)
+        card.geometry.setAttribute('crowned',new T.BufferAttribute(data,1))
+        card.material=this.groveMaterial;card.customDepthMaterial=this.cardDepth}
+      this.lastD=-Infinity
+    }else if(!level&&this.layered){
+      bindForestWell(this.scene,null)
+      this.well?.texture.dispose();this.well=null
+      this.stem.geometry.deleteAttribute('treeLeader')
+      this.boughs.forEach((o,i)=>{o.geometry=this.crowns[i];o.material=this.boughMaterial;o.customDepthMaterial=undefined})
+      this.stem.material=this.barkMaterial;this.stem.customDepthMaterial=undefined
+      for(const card of this.cards){card.geometry.deleteAttribute('crowned');card.material=this.cardMaterial;card.customDepthMaterial=undefined}
+      for(const m of [this.stemDetail,this.stemDepth,this.crownDepth,this.cardDepth])m.dispose()
+      this.stemDetail=this.stemDepth=this.crownDepth=this.cardDepth=null
+      for(const g of this.layered)g.dispose()
+      this.layeredMaterial.dispose();this.groveMaterial.dispose()
+      this.layered=null;this.layeredMaterial=null;this.groveMaterial=null
+      this.lastD=-Infinity
+    }
+  }
+  sectionVisible(sec,d,quality){
+    const offset=sec.d-d
+    return offset<(quality==='eco'?167:quality==='ultra'?400:330)&&offset>-112
+  }
   update(t,d,quality){
     this.wind.windTime.value=t
+    if(this.layered){
+      this.wind.foliageRider.value=d
+      placeWells(this.well,this,this.course,d)
+    }
     if(abs(d-this.lastD)<1&&quality===this.quality)return
     this.quality=quality;this.lastD=d
     const ultra=quality==='ultra',eco=quality==='eco'
-    const detail=eco?0:ultra?82:46
+    const detail=eco?0:ultra?this.layered?50:82:46,behind=this.layered?-17:-9
+    this.wind.foliageReach.value=detail
     this.stem.count=0
     for(const o of this.boughs)o.count=0
     for(const sec of this.sections){
-      const offset=sec.d-d
-      sec.g.visible=offset<(eco?167:ultra?290:241)&&offset>-112
+      sec.g.visible=this.sectionVisible(sec,d,quality)
       sec.extra.visible=ultra
       if(!sec.g.visible||eco)continue
       for(const tree of sec.near){
-        if(tree.d-d>detail||tree.d-d< -9)continue
+        if(tree.d-d>detail||tree.d-d<behind)continue
         const o=this.boughs[tree.shape]
         if(o.count>=o.instanceMatrix.count||this.stem.count>=this.stem.instanceMatrix.count)continue
         // Full branches grow out of the flat tree over the last few metres
         // of approach, so a crown never appears from one frame to the next.
-        const k=smooth(detail,detail-11,tree.d-d)
+        const k=this.layered?1:smooth(detail,detail-11,tree.d-d)
         const matrix=k<1?this.grow.copy(tree.matrix).scale(this.scale.set(k,.82+.18*k,k)):tree.matrix
         o.geometry.attributes.open.setX(o.count,tree.e)
+        if(this.layered)o.geometry.attributes.needleForm.setXYZW(o.count,...(tree.form??=dressCrown(tree)))
         o.setMatrixAt(o.count++,matrix)
         this.stem.geometry.attributes.open.setX(this.stem.count,tree.e)
+        if(this.layered)this.stem.geometry.attributes.treeLeader.setX(this.stem.count,leaderHeight[tree.shape])
         this.stem.setMatrixAt(this.stem.count++,matrix)
       }
     }
     for(const o of [this.stem,...this.boughs]){
       o.visible=o.count>0
-      if(o.visible)o.instanceMatrix.needsUpdate=o.geometry.attributes.open.needsUpdate=true
+      if(o.visible){
+        o.instanceMatrix.needsUpdate=o.geometry.attributes.open.needsUpdate=true
+        if(o.geometry.attributes.needleForm)o.geometry.attributes.needleForm.needsUpdate=true
+        if(o.geometry.attributes.treeLeader)o.geometry.attributes.treeLeader.needsUpdate=true
+      }
     }
   }
   // Loaded branches unload in gusts. Checked a few times a second against
@@ -366,5 +643,5 @@ export class Forest{
       }
     }
   }
-  dispose(){disposeTree(this.root)}
+  dispose(){this.setDecorDetail(0);disposeTree(this.root)}
 }

@@ -142,8 +142,8 @@ export function feet(k,f={base:[foot(),foot()],board:foot()}){
     // A plough rides the inside edges. A stop sets the uphill edges; a
     // skid in a turn only flattens them.
     const amount=-(.55*edge*deep+.082*lean-s*wedge*.22+skew*(.45*brake-.34*(1-brake))*(1-fallen))*(1-air)
-    // Stance opens with speed and in a wedge, closes in a tuck.
-    const spread=.186+.022*speed+.135*max(brake,plough)-.035*tuck+.043*air+.021*mass+.05*wobble
+    // Stance opens with speed and in a wedge, closes in a tuck. The tips of a plough stay a hand apart.
+    const spread=.186+.022*speed+.135*max(brake,plough)+.035*plough-.035*tuck+.043*air+.021*mass+.05*wobble
     // Each grab has its own shape: a safety tucks both skis up level,
     // a mute crosses the tips, a japan folds one knee in behind, and
     // a tail grab drops the tips so the tail comes up to the hand.
@@ -152,7 +152,7 @@ export function feet(k,f={base:[foot(),foot()],board:foot()}){
     const tips=grabKind===3?-.42*grab:0
     // Inside boot leads; poling slides the feet a little.
     p.rx=air*(s*.079+.073)+tips+.3*fold-.18*(k.railPress||0)
-    p.ry=s*wedge*.18-edge*.021+s*stroke*plant*.047+s*air*.084-s*cross+.5*fold
+    p.ry=s*wedge*.18-edge*.021+s*stroke*plant*.047+s*air*.015-s*cross+.5*fold
     p.rz=amount-.35*fold
     // On a rail the skis come together over it.
     p.x=s*(k.rail?.058:spread)-.1*fold
@@ -199,7 +199,7 @@ export function stance(r,opts={},out=null){
   out.skis.length=board?1:2
   if(!board)for(let i=0;i<2;i++)out.skis[i]??=entry(i?1:-1)
   const yaw=r?.yaw||0,pitch=r?.pitch||0,bank=r?.bank||0
-  const ox=r?.x||0,oy=(r?.y||0)+.012-.8*(r?.sink||0),od=r?.d||0
+  const ox=r?.x||0,oy=(r?.y||0)+.012-.15*(r?.sink||0),od=r?.d||0
   // A point in the frame of a base (or the board) to course metres.
   const place=(p,inBoard,o)=>{
     euler(v,p.rx,p.ry,p.rz);v[0]+=p.x;v[1]+=p.y;v[2]+=p.z

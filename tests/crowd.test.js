@@ -41,3 +41,24 @@ test('beginner drag lift stays off the piste and clear of resort extras',async()
     for(const s of [...spots,hut,bench])if(s.d>line.d0-3&&s.d<line.d1+3)assert.ok(Math.abs(s.x-line.at(s.d))>2.5,`${n} ${s.kind||'prop'} under the T-bar`)
   }
 })
+test('everyone within sight is in the crowd, though people far off are passed over early',async()=>{
+  const {Group}=await import('three'),{Crowd,folkPlan,place,knock,onHill,close}=await import('../src/folk.js')
+  for(const [m,r] of [[0,4],[3,2],[10,1]]){
+    // Two copies of the course: who gives way to the rider on which side is kept on it.
+    const [a,b]=[0,1].map(()=>Object.assign(makeCourse(m,r,{},'free'),{skier:{}})),crowd=new Crowd(new Group(),a),plan=folkPlan(b)
+    crowd.plan.shift=plan.shift=onHill
+    for(const level of [0,1,2]){
+      crowd.setDetail(level)
+      for(let i=0;i<120;i++){
+        const t=level*40+i/4,d=a.length*i/120
+        Object.assign(a.skier,{x:a.center(d),d});Object.assign(b.skier,a.skier)
+        if(i===30)for(const c of [a,b])for(let k=0;k<30;k++)knock(c,k,t+onHill,9,3,9)
+        crowd.update(t,d)
+        const want=plan.list.map(p=>({p,q:place(plan,p,t,b,{eye:d})}))
+          .filter(({p,q})=>q.show&&(q.d>=d?q.d-d:(d-q.d)*1.6)<=(p.tier>level?close/2:260))
+        const key=q=>q.x+' '+q.d+' '+q.yaw+' '+q.lie,got=new Set(crowd.near.map(key))
+        for(const {p,q} of want)assert.ok(got.has(key(q)),`${m}/${r} level ${level}: person ${p.i} missing at ${t} s`)
+      }
+    }
+  }
+})

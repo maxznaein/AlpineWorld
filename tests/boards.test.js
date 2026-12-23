@@ -61,7 +61,7 @@ test('the earlier line is shown, labelled, until the new line has a best of its 
 })
 
 test('the frozen 2.9 references are what goals.js gives on the 2.9 runs, so earned medals are kept',()=>{
-  assert.equal(Object.keys(par29).length,mountains.length)
+  assert.deepEqual(Object.keys(par29).sort(),mountains.slice(0,9).map(m=>m.id).sort())
   for(const [n,r,mode,b] of [[0,1,'race',false],[3,0,'slalom',true],[8,4,'glade',false],[5,2,'bumps',true]]){
     const c=makeCourse(n,r,{},mode)
     if(lineOf(c)>1)continue // already reshaped: nothing to compare with

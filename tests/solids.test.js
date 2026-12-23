@@ -6,10 +6,12 @@ import {modes} from '../src/config.js'
 import {spawn,step,still,tick} from '../src/physics.js'
 import {pilot,par,classic} from '../src/goals.js'
 import {colliders,contact,hitSolids,shape,hard,body,reach,kinds} from '../src/solids.js'
+import {band} from '../src/offpiste.js'
 import {propsOf,sceneryPlan,clearOf} from '../src/scenery.js'
 import {plantings} from '../src/forest.js'
 import {folkAt,folkPlan,place} from '../src/folk.js'
 import {solidsOf} from '../src/signage.js'
+import {finishArchitecture} from '../src/village.js'
 
 // Canvas textures are painted in a browser; here a do-nothing 2D context is enough.
 const ctx=new Proxy({},{get:(o,k)=>k.startsWith('create')?()=>({addColorStop(){}}):k==='measureText'?()=>({width:1}):()=>{},set:()=>true})
@@ -24,6 +26,7 @@ const strip=l=>l.map(({top,...o})=>o)
 test('the colliders are the props the scenery draws, from the same plan',async()=>{
   const {Scenery}=await import('../src/scenery.js')
   await withDocument(()=>{
+    let beyondFinishBand=0
     for(let m=0;m<mountains.length;m++)for(const [r,mode] of [[m%5,'race'],[(m+2)%5,'glade'],[4,'free']]){
       const c=makeCourse(m,r,{},mode),s=new Scenery(new T.Group(),c,assets()),at=`${m}/${r} ${mode}`
       // Built from scratch with no three.js: the very same list.
@@ -31,20 +34,69 @@ test('the colliders are the props the scenery draws, from the same plan',async()
       // Every rock and every tree collider is one the scenery drew.
       const rocks=new Set(s.rocks.map(k=>k.x+','+k.d)),trees=new Set(s.forest.sections.flatMap(q=>q.trees).map(t=>t.x+','+t.d))
       const plan=sceneryPlan(c),chalets=plan.sections.flatMap(q=>q.chalets)
-      for(const o of c.solids){
+      // A reach exception belongs only to the six registered houses in the
+      // gantry section. Match the actual baked village payload, not a flag
+      // that an unrelated tree, sign, or cabin could set.
+      const expected=plan.sections.find(q=>q.gantry).chalets.filter(h=>h.tag)
+      const drawn=s.sections.flatMap(q=>q.homes||[]).filter(h=>h.kind==='village')
+      const pose=h=>[h.tag,h.x,h.y,h.d,h.yaw,h.scale,h.hx,h.hz,h.h]
+      assert.equal(expected.length,6,at)
+      assert.deepEqual(drawn.map(pose),expected.map(pose),at+' drawn finish houses')
+      for(const q of s.sections)for(const h of q.homes||[])if(h.kind==='village'){
+        const pos=q.base.attributes.position,ca=Math.cos(h.yaw),sa=Math.sin(h.yaw)
+        assert.ok(h.count>0&&h.start+h.count<=pos.count,at+' baked vertex range')
+        for(let i=h.start;i<h.start+h.count;i++){
+          const dx=pos.getX(i)-h.x,dz=pos.getZ(i)+h.d
+          assert.ok(Math.abs(ca*dx-sa*dz)<=h.hx+.004&&Math.abs(sa*dx+ca*dz)<=h.hz+.004&&
+            pos.getY(i)<=h.y+h.h+.004,at+' drawn house extends outside the wall envelope')
+        }
+      }
+      assert.equal(c.solids.filter(o=>o.village).length,expected.length,at+' finish collider inventory')
+      const pending=new Map(expected.map(h=>[h.x+','+h.d,h]))
+      for(const [i,o] of c.solids.entries()){
         if(o.kind==='tree')assert.ok(trees.has(o.x+','+o.d),`${at} tree collider with no tree`)
         if(o.kind==='building'&&o.a===.29)assert.ok(chalets.some(h=>h.x===o.x&&h.d===o.d),`${at} chalet collider with no chalet`)
         if(o.kind==='rock'&&o.round)assert.ok(rocks.has(o.x+','+o.d),`${at} rock collider with no rock`)
         // Kept only if a rider can reach it.
-        assert.ok(Math.abs(o.x-c.center(o.d))-o.R<=c.half(o.d)+reach+body+.05)
+        // (Free ride by hand goes further out: offpiste.js.)
+        const x=o.x-c.center(o.d),room=band(c,o.d,Math.sign(x))
+        if(mode!=='free')assert.equal(room,reach)
+        const insideBand=Math.abs(x)-o.R<=c.half(o.d)+room+(room>reach?.25*o.R:0)+body+.05
+        if(!o.village)assert.ok(insideBand,at+' '+o.kind+' outside the rider band')
+        else{
+          const key=o.x+','+o.d,h=pending.get(key)
+          assert.ok(h&&o.village===h.tag&&['inn','home','barn'].includes(h.tag),at+' unregistered finish collider')
+          pending.delete(key)
+          assert.equal(h.form,finishArchitecture[c.m.id],at+' finish architecture')
+          assert.equal(o.kind,'building',at)
+          assert.deepEqual([o.a,o.ex,o.ez,o.rr,o.hx,o.hz],[h.yaw,h.hx,h.hz,0,h.hx,h.hz],at+' wall envelope')
+          assert.ok(Math.abs(o.top-(h.y+h.h))<1e-7,at+' roof height')
+          assert.ok(o.d-o.R>c.length,at+' village walls are past the finish')
+          assert.ok(c.solids.view.some(v=>v.x===o.x&&v.d===o.d&&v.r===o.R&&v.h===o.h),at+' chase camera blocker')
+          if(!insideBand){
+            beyondFinishBand++
+            // Start just within ski contact distance of a real wall. The
+            // course's own live collision list must resolve the touch.
+            const ca=Math.cos(o.a),sa=Math.sin(o.a),d=o.d+(o.ez+.21)*ca
+            const r={x:o.x-(o.ez+.21)*sa,d,y:c.heightAt(o.x,o.d)+.4,
+              speed:2,yaw:Math.atan2(sa,-ca),contact:true,wobble:0,collision:0,touch:-1,touchT:0}
+            assert.ok(contact(o,r.x,r.d),at+' wall setup')
+            const events=[]
+            hitSolids(r,c,step,e=>events.push(e),()=>assert.fail(at+' fall at walking speed'))
+            assert.equal(r.touch,i,at+' over-band house is a real collision')
+            assert.ok(events.includes('solid')&&!contact(o,r.x,r.d,body-.01),at+' wall blocks the rider')
+          }
+        }
         assert.ok(kinds.includes(o.kind))
       }
+      assert.equal(pending.size,0,at+' no missing finish colliders')
       // Glade trunks keep their own check.
       assert.ok(!c.solids.some(o=>c.trees.some(t=>t.x===o.x&&t.d===o.d)))
       // The camera keeps out of the rigid props and the glade trunks.
       assert.equal(c.solids.view.length,c.solids.filter(o=>hard(o.kind)).length+c.trees.length)
       s.dispose()
     }
+    assert.ok(beyondFinishBand>0,'exercise a real finish village wall beyond the ordinary band')
   })
 })
 test('every reachable prop of every run, and no chalet on the piste or tree in a prop',()=>{

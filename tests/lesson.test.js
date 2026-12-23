@@ -2,6 +2,9 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import * as T from 'three'
 import {workView} from '../src/work.js'
+import {body} from '../src/crowd-body.js'
+import {at as bone,skinned,WIDTH,SIZES,FOOT,HEAD,PELVIS} from '../src/crowd-pose.js'
+import {Children} from '../src/lesson-view.js'
 import {drills,layout,Drill,LessonRun,startLesson,tries,liftResult,movedOn,moveOn,liftDone} from '../src/lesson.js'
 import {script,people,sagaKey,createSaga,stageAt,firstLesson,firstLessonPassed} from '../src/saga.js'
 import {judge} from '../src/career.js'
@@ -228,7 +231,7 @@ test('the first lesson opens free ski, and a lesson that will not go can be move
   assert.equal(new LessonRun(c,it,{board:true}).line('open'),it.board.open)
   assert.equal(new LessonRun(c,it,{board:true}).line('over'),it.say.over[0],'the board falls back on the ski line')
 })
-test('what a lesson sets out is two meshes, stands the coach at the try being ridden, and leaves nothing behind',()=>{
+test('what a lesson sets out is a few meshes, stands the coach at the try being ridden, and leaves nothing behind',()=>{
   for(const id of ['box','cones','corridor','roller','trap']){
     const it=item(id),c=makeCourse(it.n,it.r,{},it.mode,parseDay(it.day)),r=spawn(c,false)
     r.tech=stageAt(script.indexOf(it))
@@ -236,7 +239,8 @@ test('what a lesson sets out is two meshes, stands the coach at the try being ri
     assert.equal(scene.children.length,1,id)
     const meshes=[],made=new Set(),gone=new Set()
     view.root.traverse(o=>{if(o.isMesh){meshes.push(o);made.add(o.geometry);made.add(o.material)}})
-    assert.equal(meshes.length,2,id+': the markers and the coach')
+    view.frame({},1/60,r)
+    assert.ok(meshes.filter(m=>m.count!==0).length<=3,id+': the markers, the coach and the club')
     const tris=meshes[0].geometry.index.count/3
     assert.ok(tris>20&&tris<30000,id+': '+tris+' triangles')
     for(const o of made)o.addEventListener('dispose',()=>gone.add(o))
@@ -252,4 +256,51 @@ test('what a lesson sets out is two meshes, stands the coach at the try being ri
     assert.equal(scene.children.length,0)
     assert.equal(gone.size,made.size,id+': everything disposed')
   }
+})
+
+test('children stand with Lena and with nobody else: about 1.2 m, big heads, their own clothes, in a snowplough, looking at her',()=>{
+  const kids=[]
+  for(const it of drilled){
+    const c=makeCourse(it.n,it.r,{},it.mode,parseDay(it.day)),r=spawn(c,false),run=startLesson(it,c,r,false),view=workView(new T.Scene(),c,run)
+    const m=run.drill.stations[0].marks.find(m=>m.type==='coach')
+    r.d=m.d-20;r.x=c.center(r.d);r.y=c.heightAt(r.x,r.d)
+    view.frame({},1/60,r)
+    assert.equal(view.folk.count,1)
+    assert.equal(!!view.club,it.coach==='lena',it.id)
+    if(view.club&&!kids.length){
+      const {mesh}=view.club,row=mesh.userData.crowd.bones.image.data,g=body(0,1),z=new T.Matrix4(),p=new T.Vector3(),n=new T.Vector3(),jackets=new Set()
+      assert.equal(mesh.count,3)
+      for(let i=0;i<3;i++){
+        const o=4*WIDTH*i;mesh.getMatrixAt(i,z)
+        let top=0,low=9
+        const a=g.attributes,at=new T.Vector3().setFromMatrixPosition(z)
+        for(let k=0;k<a.position.count;k++){
+          const zone=a.joint.getX(k);if(zone>5||zone===3)continue
+          skinned(row,o,zone,a.skin.getX(k),a.skin.getY(k),a.skin.getZ(k),p.fromBufferAttribute(a.position,k),n.set(0,1,0));p.applyMatrix4(z)
+          if(zone===2)top=Math.max(top,p.y-at.y)
+        }
+        assert.ok(top>1.05&&top<1.32,'height '+top)
+        assert.ok(row[o+SIZES+3]>1.2,'a child’s head')
+        jackets.add(row.slice(o+SIZES+16,o+SIZES+19).join())
+        // Tips together: the feet turn toward each other.
+        const foot=s=>new T.Vector3(0,0,1).applyQuaternion(new T.Quaternion().fromArray(row,o+8*bone(FOOT,s)))
+        assert.ok(foot(1).x<-.1&&foot(-1).x>.1,'snowplough')
+        const eyes=new T.Vector3(0,0,1).applyQuaternion(new T.Quaternion().fromArray(row,o+8*HEAD)).transformDirection(z),want=view.coach.position.clone().add(new T.Vector3(0,1.55,0)).sub(at.add(new T.Vector3(0,1.1,0))).normalize()
+        assert.ok(eyes.angleTo(want)<.25,'looks at the teacher: '+eyes.angleTo(want))
+        kids.push(i)
+      }
+      assert.equal(jackets.size,3,'three jackets')
+    }
+    view.dispose()
+  }
+  assert.equal(kids.length,3)
+})
+
+test('a class on the move stays on its feet: the hips are as high at riding speed as at a crawl, give or take a knee bend',()=>{
+  const scene=new T.Scene(),view=new Children(scene),hips=speed=>{
+    view.begin();view.add(0,0,0,0,Math.PI,.15,0,1.5,20,1,speed);view.end()
+    return view.mesh.userData.crowd.bones.image.data[8*bone(PELVIS)+5]
+  }
+  assert.ok(hips(1)-hips(12)<.12,'at 12 m/s '+hips(12))
+  view.mesh.dispose()
 })

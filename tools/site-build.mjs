@@ -16,7 +16,7 @@ const pack=async(name,type)=>{
 }
 const index=await pack('index.html','text/html; charset=utf-8'),assets={}
 // The PNG is the home-screen icon index.html links for iOS.
-const types={webp:'image/webp',woff2:'font/woff2',png:'image/png'}
+const types={webp:'image/webp',woff2:'font/woff2',png:'image/png',bin:'application/octet-stream'}
 for(const folder of ['assets','fonts']){
   for(const name of (await readdir('public/'+folder)).sort()){
     const type=types[name.split('.').pop()]

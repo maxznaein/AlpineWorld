@@ -39,8 +39,37 @@ const summit={x:-69,d:87,ex:120,ed:-94,gap:2.76}
 const plans=new WeakMap()
 const hash=(a,b)=>{const v=sin(a*12.9898+b*78.233)*43758.5453;return v-floor(v)}
 
+// A line whose towers somebody else has placed ({from, to, towers}: [d, x] of the bottom and the top wheel and where
+// between them a tower may stand): only the heights are worked out. The rope runs level over the loading line and
+// comes down to the snow at the top, over a low frame `apron` metres out from either wheel (`stub`); between those the
+// chairs clear the snow `H(x, d)`.
+export const apron=7.5,loading=2.67,unloading=2.45
+export function laidLine({from:[d1,x1],to:[d0,x0],towers},H){
+  const nodes=[[d0,unloading],[d0+apron,unloading+.3],...towers.map((d,i)=>[d,i&&i<towers.length-1?8:5.5]),[d1-apron,loading],[d1,loading]].map(([d,h],i,all)=>{
+    const x=x0+(x1-x0)*(d-d0)/(d1-d0),end=i<2||i>all.length-3
+    return {x,d,y:H(x,i<2?d0:end?d1:d)+h,stub:i===1||i===all.length-2,end,low:i===2||i===all.length-3}
+  })
+  for(let pass=0;pass<90;pass++){
+    let low=0
+    for(let i=2;i<nodes.length-1;i++){
+      const a=nodes[i-1],b=nodes[i],hang=sag.loaded*((b.d-a.d)/spanLength)**2
+      let lack=0,at=.5
+      for(let t=.04;t<1;t+=.04)for(const e of [-radius,radius]){
+        const d=a.d+(b.d-a.d)*t,room=min(clearance,unloading+.13*max(0,min(d-d0,d1-d)-apron)),v=H(a.x+(b.x-a.x)*t+e,d)+room+hang*t*(1-t)-a.y-(b.y-a.y)*t
+        if(v>lack){lack=v;at=t}
+      }
+      low=max(low,lack)
+      // The towers beside a station stay low if the next one can do it: the rope climbs out to them.
+      for(const [p,w] of [[a,1-at],[b,at]])if(!p.end)p.y+=lack*max(w,.25)*(p.low&&!a.end&&!b.end?.15:1.1)
+    }
+    if(low<.02)break
+  }
+  return {side:-1,laid:true,from:d0,to:d1,nodes}
+}
+
 // The plan for a course, cached on it.
 export function liftPlan(c){
+  if(c.chair)return c.chair
   let p=plans.get(c)
   if(!p){p=plan(c,1)||plan(c,eased)||plan(c,0);plans.set(c,p)}
   return p

@@ -82,7 +82,7 @@ test('the weather is the mountain’s own unless the rider set a snow report',()
   const set=roam.begin({n:3,sky:3})
   assert.deepEqual([set.own,set.sky,set.day,set.weather],[false,3,'0-3','Spring thaw'])
   for(const junk of [9,-1,1.5,'2',NaN])assert.equal(roam.begin({n:0,sky:junk}).own,true)
-  for(const junk of [9,-1,1.5,'2',undefined])assert.equal(roam.begin({n:junk}).n,0)
+  for(const junk of [mountains.length,-1,1.5,'2',undefined])assert.equal(roam.begin({n:junk}).n,0)
 })
 
 test('a roam can wander to another mountain and the clock keeps running',()=>{
@@ -119,7 +119,10 @@ test('every base offers its own lift first, then the chair and the gondola',()=>
     assert.ok(list.includes('chair')&&list.includes('gondola'))
     assert.ok(list.every(k=>liftNames[k]))
     // A drag lift is only offered where its line is built.
-    assert.equal(list.some(k=>k==='button'||k==='tbar'),r===0||r===4)
+    const expectedTow=n<12?r===0||r===4:true
+    assert.equal(list.some(k=>k==='button'||k==='tbar'),expectedTow)
+    assert.equal(!!c.tow,expectedTow)
+    if(n>=12)assert.equal(c.length-c.tow.d1,28)
   }
 })
 

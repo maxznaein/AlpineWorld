@@ -118,8 +118,8 @@ test('free roam panels keep the mountain in view and the way on first',()=>{
   assert.match(base,/data-do="roam-lift:chair" class="primary start"/)
   const board=roamBoard(v,mountains[0].all.map((_,r)=>makeCourse(0,r,{},'free')))
   assert.match(board,/class="shade light"/)
-  // All seven runs on the trail board, the two solo runs too.
-  for(const a of ['roam-peak:-1','roam-peak:1','roam-run:0','roam-run:4','roam-run:5','roam-run:6','roam-end'])assert.ok(has(board,a),a)
+  // All twelve runs on the trail board, the solo runs too.
+  for(const a of ['roam-peak:-1','roam-peak:1','roam-run:0','roam-run:4','roam-run:5','roam-run:11','roam-end'])assert.ok(has(board,a),a)
   const day=roamDay({full:false,runs:2,peaks:[0],from:'9:00',until:'11:00',lifts:{chair:2},vertical:800,top:20,falls:0,totals:{days:1,runs:2,vertical:800,saved:true}})
   assert.match(day,/data-do="roam-again" class="primary start"/)
   for(const html of [base,board,day])labelled(html)
@@ -128,9 +128,9 @@ test('free roam panels keep the mountain in view and the way on first',()=>{
 test('the piste map and the gear screen name their groups',()=>{
   const relief={n:0,courses:mountains[0].all.map((_,r)=>makeCourse(0,r))}
   const html=maps(relief,1,'race',()=>null)
-  // Seven pistes listed; the two solo runs say so.
-  assert.equal((html.match(/class="course"/g)||[]).length,7)
-  assert.equal((html.match(/Solo run/g)||[]).length,2)
+  // Twelve pistes listed; the seven solo runs say so.
+  assert.equal((html.match(/class="course"/g)||[]).length,12)
+  assert.equal((html.match(/Solo run/g)||[]).length,7)
   for(const l of ['Pistes on '+mountains[0].name,'Discipline','Mountains'])assert.ok(html.includes(`role="group" aria-label="${l}"`),l)
   for(const a of ['back','reset-map','choose','mountain:1','pick:8','route:4','mode:park'])assert.ok(has(html,a),a)
   const gear=editor(false,{jacket:0,pants:0,helmet:0,goggles:0,deck:0,pack:0})

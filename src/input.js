@@ -1,6 +1,8 @@
 import {clamp,smooth} from './trails.js'
 import {still} from './physics.js'
+import {rideKeys,padDeadzone,fullTilt,touchTurn} from './control-profile.js'
 import {checkTilt} from './ios.js'
+import {cleanCarve} from './audio-mix.js'
 // A dead zone at the centre, fine control near it and the full turn at the edge.
 export function curve(x,zone=.09,power=1.55){
   const a=Math.abs(x)
@@ -66,10 +68,14 @@ export function hit(x,y,spots,held=null){
 // A worn stick sits a little off its middle, and one that has never been seen
 // at rest (stick false) is some other kind of axis: neither steers.
 export const loose=.22
-export function readPad(g,stick=true){
+// The phone (phone.js) has the buttons the ride leaves free: View opens it, the bumpers walk it and Y presses.
+const phoneKeys=['PadPhone','PadPrev','PadNext','PadOk']
+export const phonePad=g=>[8,4,5,3].reduce((m,b,i)=>m|(g.buttons?.[b]?.pressed?1<<i:0),0)
+export function readPad(g,stick=true,prefs){
   const b=i=>{const k=g.buttons?.[i];return !!k&&(k.pressed||k.value>.35)}
-  const steer=clamp((stick?curve(clamp(g.axes?.[0]||0,-1,1),loose,1.3):0)+Number(b(15))-Number(b(14)),-1,1)
-  const s={steer,jump:b(0),brake:b(1)||b(6)||b(13),tuck:b(2)||b(7)||b(12),start:b(9)}
+  const steer=clamp((stick?curve(clamp(g.axes?.[0]||0,-1,1),padDeadzone(prefs),1.3):0)+Number(b(15))-Number(b(14)),-1,1)
+  const swap=prefs?.padLayout==='swap'
+  const s={steer,jump:b(swap?1:0),brake:b(swap?0:1)||b(6)||b(13),tuck:b(2)||b(7)||b(12),start:b(9)}
   s.any=!!steer||s.jump||s.brake||s.tuck||s.start
   return s
 }
@@ -83,21 +89,42 @@ export function tiltLean(beta,gamma,turn=0){
 }
 // zero is the lean that counts as level: nobody holds a tablet dead flat.
 export const tiltSteer=(beta,gamma,turn=0,full=24,zero=0)=>curve(clamp((tiltLean(beta,gamma,turn)-zero)/full,-1,1),.14,1.2)
+// Progressive enhancement: unsupported or inaccessible actuators are a
+// no-op. An edge gets one short pulse, never a continuous vibration.
+export function carvePulse(r,pad,prefs,state,t){
+  const force=prefs.rumble!==false&&!prefs.calm?cleanCarve(r):0
+  const edge=force?Math.sign(r.edge):0
+  if(!edge){state.edge=0;return false}
+  if(edge===state.edge||t<(state.after??0))return false
+  const motor=pad?.vibrationActuator
+  if(typeof motor?.playEffect!=='function')return false
+  state.edge=edge;state.after=t+230
+  try{
+    motor.playEffect('dual-rumble',{duration:38,startDelay:0,weakMagnitude:.09+.19*force,strongMagnitude:0})?.catch?.(()=>{})
+    return true
+  }catch{return false}
+}
 export function controls(surface,active,tap,signal,prefs={},env={}){
   const pointers=new Map(),keys=new Set(),u=still()
+  let steerPad=null
+  const carveState={edge:0,after:0}
   const now=env.now||(()=>performance.now()),nav=env.nav||globalThis.navigator||{},page=window,doc=env.doc||globalThis.document
   const pad=surface.querySelector('.steer-pad')
   const press=[...surface.querySelectorAll('[data-hold]')],cols=[...surface.querySelectorAll('.ski-col')]
   const knobs=new Map(cols.map(c=>[c,c.querySelector?.('b')]))
   const none={steer:0,jump:false,brake:false,tuck:false,start:false,any:false}
   const ink=new Map(),rects=new Map(),rested=new Set()
-  let taps=[],game=none,seen=false,probe=0,lean={v:0,at:-1e9,zero:0,sum:0,n:0,t0:0},tilting=false,asked=false,fingers=false
+  let taps=[],game=none,seen=false,probe=0,lean={v:0,at:-1e9,zero:0,sum:0,n:0,t0:0},tilting=false,asked=false,fingers=false,padWas=0
   // What steers by touch: the one thumb on the stick, or the thumb on each ski ball.
+  let bindings=rideKeys(prefs)
+  const downKey=role=>{for(const code of keys)if(bindings[code]===role)return true;return false}
+  const resetLean=()=>{lean.n=lean.sum=lean.v=lean.zero=0;lean.at=-Infinity}
+  const recenterTilt=()=>{if(prefs.tilt){resetLean();lean.manual=true}}
   let stick=null,balls={l:null,r:null},ski=idle,twin=false,tip=0,tipAt=0
   const lift=()=>{pointers.clear();taps=[];stick=null;balls={l:null,r:null}}
   function clear(){
-    lift();keys.clear()
-    lean.n=lean.sum=0
+    lift();keys.clear();steerPad=null;carveState.edge=0
+    resetLean()
     Object.assign(u,still())
     refresh()
   }
@@ -111,15 +138,13 @@ export function controls(surface,active,tap,signal,prefs={},env={}){
   // The turn asked for at this instant. A press on the pad builds and a tap
   // fades with time, so the physics reads it afresh on every tick.
   function turn(t){
-    let angle=Number(keys.has('KeyD')||keys.has('ArrowRight'))-Number(keys.has('KeyA')||keys.has('ArrowLeft'))+game.steer
+    let angle=Number(downKey('right'))-Number(downKey('left'))+game.steer
     for(const p of taps)if(t<p.until)angle+=thumb(p,t)
     // One touch steers at a time. A finger on the snow counts only while the
     // stick and the balls are free, and only the first: a second finger or
     // the heel of a hand resting on the glass must not add a turn of its own.
     const snow=lead(),touch=!!stick||!!balls.l||!!balls.r||!!snow
-    if(stick)angle+=thumb(stick,t)
-    else if(balls.l||balls.r)angle+=ski.steer
-    else if(snow)angle+=curve(snow.amount,.1,1.15)
+    if(touch)angle+=touchTurn(stick?thumb(stick,t):balls.l||balls.r?ski.steer:curve(snow.amount,.1,1.15),prefs)
     if(prefs.tilt&&!touch&&t-lean.at<600)angle+=lean.v
     return clamp(angle,-1,1)
   }
@@ -127,9 +152,9 @@ export function controls(surface,active,tap,signal,prefs={},env={}){
   function refresh(t=now()){
     const was=ski
     ski=balls.l||balls.r?skis(ball(balls.l),ball(balls.r),ski):idle
-    u.brake=keys.has('ArrowDown')||keys.has('KeyS')||game.brake
-    u.tuck=keys.has('ArrowUp')||keys.has('KeyW')||game.tuck
-    let jump=keys.has('Space')||game.jump
+    u.brake=downKey('brake')||game.brake
+    u.tuck=downKey('tuck')||game.tuck
+    let jump=downKey('jump')||game.jump
     if(taps.length)taps=taps.filter(p=>t<p.until)
     for(const p of pointers.values()){
       if(p.control==='brake')u.brake=true
@@ -255,13 +280,13 @@ export function controls(surface,active,tap,signal,prefs={},env={}){
   for(const type of ['pointerup','pointercancel','lostpointercapture','pointerleave'])surface.addEventListener(type,up)
   // No long-press menu on the play surface.
   surface.addEventListener('contextmenu',e=>e.preventDefault())
-  const keysInGame=['ArrowLeft','ArrowRight','ArrowDown','ArrowUp','KeyA','KeyD','KeyW','KeyS','Space']
   window.addEventListener('keydown',e=>{
     if(e.metaKey||e.ctrlKey||e.altKey||/^(INPUT|SELECT|TEXTAREA)$/.test(e.target.tagName)||e.target.isContentEditable)return
-    if(active()&&keysInGame.includes(e.code)){
+    const role=bindings[e.code]
+    if(active()&&Object.hasOwn(bindings,e.code)){
       e.preventDefault()
       if(e.repeat)return
-      if(e.code==='Space')u.jump=true
+      if(role==='jump'&&!downKey('jump'))u.jump=true
       keys.add(e.code)
       refresh()
     }else if(!e.repeat&&tap(e.code,e.target))e.preventDefault()
@@ -272,21 +297,24 @@ export function controls(surface,active,tap,signal,prefs={},env={}){
   window.addEventListener('pagehide',clear,{signal})
   doc?.addEventListener?.('visibilitychange',()=>{if(doc.hidden)clear()},{signal})
   window.addEventListener('resize',rebase,{signal})
-  window.addEventListener('orientationchange',rebase,{signal})
+  window.addEventListener('orientationchange',()=>{resetLean();rebase()},{signal})
+  window.addEventListener('alpineworld:recenter-tilt',recenterTilt,{signal})
   window.addEventListener('gamepadconnected',()=>{seen=true},{signal})
   window.addEventListener('gamepaddisconnected',e=>{rested.delete(e?.gamepad?.index);if(game!==none){game=none;refresh()}},{signal})
   const onTilt=e=>{
-    if(!Number.isFinite(e.beta)||!Number.isFinite(e.gamma))return
+    if(!prefs.tilt||!Number.isFinite(e.beta)||!Number.isFinite(e.gamma))return
     const t=now(),deg=tiltLean(e.beta,e.gamma,globalThis.screen?.orientation?.angle??globalThis.orientation??0)
     // Level is however the device is held for the first half second of play, within reason:
     // nothing is learned while paused, so a lean held as the pause opens is not taken as level.
-    if(!active()){lean.n=lean.sum=0;return}
+    if(!active()){resetLean();return}
     if(!lean.n)lean.t0=t
-    if(t-lean.t0<=500){lean.sum+=deg;lean.n++;lean.zero=clamp(lean.sum/lean.n,-15,15)}
-    lean.v=curve(clamp((deg-lean.zero)/24,-1,1),.14,1.2);lean.at=t
+    if(t-lean.t0<=500){lean.sum+=deg;lean.n++;const range=lean.manual?40:15;lean.zero=clamp(lean.sum/lean.n,-range,range)}
+    lean.v=curve(clamp((deg-lean.zero)/fullTilt(prefs),-1,1),.14,1.2);lean.at=t
   }
   // Called many times a second: the controller, the tap and hold timing and the layout preferences.
   function poll(t=now()){
+    const selected=rideKeys(prefs)
+    if(selected!==bindings){bindings=selected;keys.clear();refresh(t)}
     mark(surface,'lefty',!!prefs.lefty)
     // The second layout: a column and a ball for each ski. Thumbs down on the old one are let go.
     const want=!!prefs.skis&&cols.length>1
@@ -306,6 +334,7 @@ export function controls(surface,active,tap,signal,prefs={},env={}){
         try{store?.setItem('aw2.skitip','1')}catch{}
       }
     }
+    if(!prefs.tilt&&tilting){page.removeEventListener?.('deviceorientation',onTilt);tilting=asked=false;lean.manual=false;resetLean()}
     if(prefs.tilt&&!tilting){tilting=true;page.addEventListener('deviceorientation',onTilt,{signal})}
     // Where tilt needs asking for (iOS), a finished tap asks (ios.js); elsewhere, check readings come at all.
     if(prefs.tilt&&!asked)asked=checkTilt()
@@ -317,16 +346,18 @@ export function controls(surface,active,tap,signal,prefs={},env={}){
       try{pads=nav.getGamepads?.()}catch{game=none}
     }
     if(pads){
-      game=none
-      let i=0
+      game=none;steerPad=null
+      let i=0,extra=0
       for(const g of pads){
         const n=g?.index??i
         if(prefs.localSeat&&n!==prefs.localSeat-1){i++;continue}
         i++
         if(!g||g.connected===false){rested.delete(n);continue}
         seen=true
-        if(Math.abs(g.axes?.[0]||0)<loose)rested.add(n)
-        const s=readPad(g,rested.has(n))
+        extra|=phonePad(g)
+        if(Math.abs(g.axes?.[0]||0)<padDeadzone(prefs))rested.add(n)
+        const s=readPad(g,rested.has(n),prefs)
+        if(Math.abs(s.steer)>.08&&(!steerPad||Math.abs(s.steer)>Math.abs(game.steer)))steerPad=g
         if(!s.any)continue
         game=game===none?s:{steer:clamp(game.steer+s.steer,-1,1),jump:game.jump||s.jump,brake:game.brake||s.brake,tuck:game.tuck||s.tuck,start:game.start||s.start,any:true}
       }
@@ -336,6 +367,8 @@ export function controls(surface,active,tap,signal,prefs={},env={}){
         if(game.jump&&!was.jump&&active())u.jump=true
         if(game.start&&!was.start)tap('GamepadStart',surface)
       }
+      phoneKeys.forEach((code,k)=>{if(extra>>k&1&&!(padWas>>k&1))tap(code,surface)})
+      padWas=extra
     }
     let held=taps.length>0||game!==was||(prefs.tilt&&t-lean.at<700)||!!stick?.w
     if(stick&&!stick.w&&settle(stick,t))held=true
@@ -349,7 +382,7 @@ export function controls(surface,active,tap,signal,prefs={},env={}){
   }
   poll()
   refresh()
-  return {input:u,clear,poll,buzz}
+  return {input:u,clear,poll,buzz,recenterTilt,carveFeedback:r=>carvePulse(r,steerPad,prefs,carveState,now())}
 }
 export function draggable(target,apply){
   let p=null

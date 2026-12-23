@@ -1,4 +1,6 @@
-import {gearFor,encodeState,decodeState,ranking,protocol,roomCode,pulseMs,validCode} from './race-protocol.js'
+import {gearFor,encodeState,decodeState,ranking,protocol,samplePose,roomCode,pulseMs,validCode} from './race-protocol.js'
+import {friendMountain,courseMountain} from './friend-mountains.js'
+import {nextCourseButton,roundLabel} from './friend-round-ui.js'
 import {modal,button} from './ui.js'
 import {modes} from './config.js'
 import {mountains,soloRun} from './trails.js'
@@ -40,7 +42,7 @@ export function roomForm(c,code=''){
     <div class="postcard online-photo"><img alt="" data-photo="${c.m.id}.webp">
       <div><small>${c.m.name} · ${c.tuning.powder} cm fresh</small><h3>${c.name}</h3></div>
     </div>
-    ${soloRun(c.route)?`<p class="s-note solo-note" role="note"><b>Solo run.</b> ${c.name} is ridden alone. Rooms and the co-op resort use the first five pistes of each mountain: pick one of those in Free ski to host. You can still join a friend’s room.</p>`:`${button('host-resort','peak','Create co-op resort','primary')}
+    ${soloRun(c.route,c.mountain)?`<p class="s-note solo-note" role="note"><b>Solo run.</b> ${c.name} is ridden alone. Rooms and the co-op resort use the first five pistes of ${soloRun(0,c.mountain)?'the original nine mountains':'each mountain'}: pick one of those in Free ski to host. You can still join a friend’s room.</p>`:`${button('host-resort','peak','Create co-op resort','primary')}
     <small>Choose jobs, open pistes and improve a shared resort. Keep your code to return for the next shift.</small>
     ${button('host','flag','Create race room','glass')}
     <small>${modes[c.mode]} · Race together on the selected piste.</small>`}
@@ -57,9 +59,31 @@ export function onward(pose,floor,key){
   return floor
 }
 
+// Poses are stamped in the other skier's simulation clock. A background tab,
+// a paused run and a fast computer all advance that clock at different rates.
+// Buffer on *receipt* time and map back into the recorded pose interval.
+// In a gap hold the last real point, never coast forward then snap back.
+export function peerPose(samples,course,now=Date.now()){
+  if(!samples?.length)return null
+  const due=now-pulseMs
+  let i=samples.length-1
+  while(i>0&&samples[i].arrival>due)i--
+  const a=samples[i],b=samples[i+1]
+  let t=a.time
+  if(b){
+    // Don't invent a long slow glide through a disconnection.
+    const start=Math.max(a.arrival,b.arrival-2*pulseMs)
+    const k=Math.max(0,Math.min(1,(due-start)/Math.max(1,b.arrival-start)))
+    t+=k*(b.time-t)
+  }
+  return samplePose(samples,t,course)
+}
+
 export class Session{
-  constructor(hooks){
+  constructor(hooks,transport=null){
     this.hooks=hooks
+    this.transport=transport
+    this.post=transport?transport.post.bind(transport):post
     this.samples=new Map()
     this.pending=Promise.resolve()
     this.clock=0
@@ -68,9 +92,11 @@ export class Session{
     this.path=cooperative?'resort':'room'
     if(code!==null&&!validCode(roomCode(code)))throw Object.assign(new Error('Enter a valid six-character code.'),{tag:'invalid'})
     // The service knows routes 0-4 only. A host must pick one; a guest rides the host's piste.
-    if(code===null&&soloRun(c.route))throw Object.assign(new Error(c.name+' is a solo run. Pick one of the first five pistes to host.'),{tag:'solo'})
+    if(code===null&&!this.transport&&soloRun(c.route,c.mountain))throw Object.assign(new Error(c.name+' is a solo run. Pick one of the first five pistes to host.'),{tag:'solo'})
+    const map=c.open&&courseMountain(c)
+    if(code===null&&c.open&&(!map||!this.transport))throw Object.assign(new Error('Choose a supported open mountain in Ski with a friend.'),{tag:'invalid'})
     await this.send(code===null?'create':'join',{code:roomCode(code),alias,gear:gearFor(player),
-      course:{n:c.mountain,r:soloRun(c.route)?0:c.route,mode:c.mode,tuning:c.tuning}})
+      course:this.transport?{...(map?{open:map.id}:{}),n:c.open?0:c.mountain,r:c.open?0:c.route,mode:c.mode,tuning:c.tuning,day:c.dayKey||''}:{n:soloRun(0,c.mountain)?0:c.mountain,r:soloRun(c.route,c.mountain)?0:c.route,mode:c.mode,tuning:c.tuning}})
   }
   send(op,extra={}){
     const request=this.pending.then(async()=>{
@@ -78,10 +104,10 @@ export class Session{
       const old=this.room
       const data={op,protocol,code:old?.code,round:old?.round,ticket:old?.ticket,seq:(old?.seq||0)+1,...extra}
       const sent=Date.now()
-      const room=await post(this.path,data)
+      const room=await this.post(this.path,data)
       if(room.resort)this.path='resort'
       if(this.closed){
-        if(!old&&room.ticket)post(this.path,{op:'leave',protocol,code:room.code,ticket:room.ticket}).catch(()=>{})
+        if(!old&&room.ticket)this.post(this.path,{op:'leave',protocol,code:room.code,ticket:room.ticket}).catch(()=>{})
         return
       }
       const delay=Date.now()-sent
@@ -98,12 +124,15 @@ export class Session{
         if(!room.players.some(p=>p.slot===slot&&p.active))this.samples.delete(slot)
       }
       for(const p of room.players){
-        if(!p.pose||p.slot===room.self)continue
+        if(!p.active||!p.pose||p.slot===room.self)continue
         let samples=this.samples.get(p.slot)||[]
         // A second job on the fast quad starts its clock again at the top.
         if(samples.lap!==(p.lap||0))samples=Object.assign([],{lap:p.lap||0})
         const next=decodeState(p.pose)
+        // Catch-up and shared poles are relocations, not a glide through the forest.
+        if(room.course?.open&&samples.length&&Math.hypot(next.x-samples.at(-1).x,next.d-samples.at(-1).d)>Math.max(20,48*(next.time-samples.at(-1).time)+5))samples=Object.assign([],{lap:p.lap||0})
         if(!samples.length||next.time>samples.at(-1).time){
+          next.arrival=this.received
           samples.push(next)
           samples.received=this.received
         }
@@ -112,6 +141,7 @@ export class Session{
       }
       await this.hooks.receive(this,room,old)
       if(!old)this.schedule()
+      return room
     })
     this.pending=request.catch(()=>{})
     return request
@@ -120,7 +150,7 @@ export class Session{
     const after=room.resort.eventId,entries=[]
     while(entries.length<after){
       if(this.closed)throw Error('Left the resort.')
-      const page=await post('resort',{op:'history',protocol,code:room.code,ticket:room.ticket,after:entries.length})
+      const page=await this.post('resort',{op:'history',protocol,code:room.code,ticket:room.ticket,after:entries.length})
       const next=page.events.filter(e=>e.id<=after)
       if(!next.length||next[0].id!==entries.length+1)throw Error('History unavailable.')
       entries.push(...next)
@@ -140,7 +170,7 @@ export class Session{
           const finish=r.ended&&(!this.room.resort||r.d>=this.room.course.length)?{top:r.top,air:r.maxAir}:null
           if(finish&&!this.room.resort)pose[0]=Math.max(pose[0],-this.remaining())
           const work=this.room.resort?this.finalWork||this.hooks.work(r):undefined
-          await this.send('move',{pose,finish,work})
+          await this.send('move',{pose,finish,work,song:this.hooks.song?.()??null})
         }else await this.send('pulse')
         this.offline=false
       }catch(e){
@@ -157,27 +187,30 @@ export class Session{
     this.closed=true
     clearTimeout(this.timer)
     const r=this.room
-    if(r)post(this.path,{op:'leave',protocol,code:r.code,ticket:r.ticket}).catch(()=>{})
+    if(r)this.post(this.path,{op:'leave',protocol,code:r.code,ticket:r.ticket}).catch(()=>{})
   }
 }
 
-export function lobby(room){
+export function lobby(room,friendShare=null,gameCard=""){
   const {n,r,mode}=room.course,m=mountains[n]
   const me=room.players.find(p=>p.slot===room.self)
   const ready=room.players.filter(p=>p.active)
   const done=ready.every(p=>p.result)
-  return modal(room.starts?'Standings':'Room '+room.code,`<div class="scroll atlas">
-    <p>${m.name} · ${m.runs[r][0]} · ${modes[mode]} · Round ${room.round}</p>
-    ${!room.starts?`<div class="room-share">
+  return modal(room.starts?'Standings':friendShare!==null?'Friend room':'Room '+room.code,`<div class="scroll atlas">
+    <p>${room.course.open?friendMountain(room.course.open).name+' · Open mountain':m.name+' · '+(friendShare!==null?m.all:m.runs)[r][0]} · ${modes[mode]}${friendShare!==null?roundLabel(room):''} · Round ${room.round}</p>
+    ${!room.starts?(friendShare??`<div class="room-share">
       ${button('invite','link','Copy invite link','glass')}
       ${button('copy-code','copy','Copy code','glass')}</div>
       <input id="share-room" hidden readonly aria-label="Room invitation">
-      <div class="race-snow">${ready.length} / 6 riders · ${room.course.tuning.powder} cm fresh · ${room.course.tuning.pitch}% pitch</div>`:''}
-    <div id="racers" aria-live="polite"></div>
+      <div class="race-snow">${ready.length} / 6 riders · ${room.course.tuning.powder} cm fresh · ${room.course.tuning.pitch}% pitch</div>`):''}
+    ${gameCard}<div id="racers" aria-live="polite"></div>
+    ${friendShare!==null&&room.starts&&room.host?button('friend-manual-host','','Invite by text','glass'):''}
+    ${room.starts&&me.result?button('room-lift','jump','Ride the lift back up','glass'):''}
     ${!room.starts?button('ready','check',me.ready?'Ready ✓ · Undo':'Ready','glass'):''}
-    ${room.host?button(room.starts?'rematch':'launch','play',room.starts?'Rematch':'Start together','primary',
+    ${friendShare!==null?nextCourseButton(room):''}
+    ${room.host?button(room.starts?'rematch':'launch','play',room.starts?(friendShare!==null?'Ski this piste again':'Rematch'):'Start together','primary',
       (room.starts?done:ready.length>=2&&ready.every(p=>p.ready))?'':'disabled'):''}
-    <p class="sub">${room.starts?(done?'Round complete':'Waiting for finishes…'):'Share the code with another workspace member.'}</p>
+    <p class="sub">${room.starts?(done?'Round complete':'Waiting for finishes…'):friendShare!==null?'Ready up when everyone is here.':'Share the code with another workspace member.'}</p>
     ${button('quit','home','Leave room','text-btn')}</div>`,'','quit')
 }
 export function standings(root,room){

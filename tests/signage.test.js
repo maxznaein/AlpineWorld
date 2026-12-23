@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import * as T from 'three'
-import {makeCourse,mountains} from '../src/trails.js'
+import {makeCourse,mountains,isNewMountain} from '../src/trails.js'
 import {levelOf} from '../src/identity.js'
 import {Signage,arch,plates,solidsOf,paint,poleColor,poleTop,runCard,announce,cardText} from '../src/signage.js'
 import {mapLine,laneOf,fan} from '../src/relief.js'
@@ -61,7 +61,7 @@ test('arch posts stand outside the reach of a rider, or are listed as solids, an
 test('a numbered plate on the right-hand edge pole about every 100 m, with the distance left',()=>{
   every((m,r)=>{
     const c=makeCourse(m,r),list=plates(c)
-    assert.ok(list.length>=Math.floor(c.length/100)-1&&list.length<=30,`${c.name}: ${list.length} plates`)
+    assert.ok(list.length>=Math.floor(c.length/100)-1&&list.length<=(isNewMountain(m)&&c.length>3100?45:30),`${c.name}: ${list.length} plates`)
     list.forEach((p,i)=>{
       // On a pole: scenery.js plants one every 18 m from d=-24, just inside the right edge.
       assert.ok(Math.abs((p.d+24)/18-Math.round((p.d+24)/18))<1e-9)
@@ -129,11 +129,11 @@ test('the piste map draws each run from its real shape, and the lines keep apart
       let ab=0,aa=0,bb=0
       for(let i=0;i<a.length;i++){ab+=(a[i]-ma)*(b[i]-mb);aa+=(a[i]-ma)**2;bb+=(b[i]-mb)**2}
       assert.ok(ab/Math.sqrt(aa*bb)>.999,`${c.name}: the map line is its real shape`)
-      // and the shape is big enough to see: half a unit of swing or so on a map ten units long.
-      assert.ok(Math.max(...a)-Math.min(...a)>.5,`${c.name}: bends too small to see`)
+      // and the shape is big enough to see, in lanes narrower than when there were seven.
+      assert.ok(Math.max(...a)-Math.min(...a)>.28,`${c.name}: bends too small to see`)
     })
-    // Seven lanes since the two solo runs (relief.js laneOf), gentlest on the left.
-    const order=[4,0,5,1,6,2,3]
+    // Twelve lanes (relief.js laneOf), gentlest on the left.
+    const order=[4,7,0,8,5,9,1,6,10,2,11,3]
     let gap=Infinity
     for(let j=0;j+1<order.length;j++)for(const p of lines[order[j]].slice(10))for(const q of lines[order[j+1]].slice(10))gap=Math.min(gap,Math.hypot(p.x-q.x,p.z-q.z))
     assert.ok(gap>.25,`${mountains[m].name}: two runs come within ${gap.toFixed(2)} on the map`)

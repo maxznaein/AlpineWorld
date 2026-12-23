@@ -243,7 +243,7 @@ test('park medals: the plain pilot reaches gold on no park at any Studio tuning'
   const tunings=[{pitch:80},{pitch:85},{pitch:90},{jumps:150},{jumps:120},{pitch:85,jumps:150},{bends:50},{bends:150}]
   const jobs=[]
   for(let n=0;n<mountains.length;n++)for(let i=0;i<mountains[n].all.length;i++)for(const t of tunings)for(const b of [false,true])jobs.push([n,i,t,b])
-  assert.equal(jobs.length,1008)
+  assert.equal(jobs.length,3072)
   const K=Math.max(2,Math.min(8,availableParallelism()))
   const rides=(await Promise.all(Array.from({length:K},(_,k)=>new Promise((ok,no)=>{
     const w=new Worker(new URL('./park-plain-worker.mjs',import.meta.url),{workerData:{jobs:jobs.filter((_,j)=>j%K===k),line:2}})
@@ -257,3 +257,32 @@ test('park medals: the plain pilot reaches gold on no park at any Studio tuning'
   assert.ok(tussock.length===6&&tussock.every(([,,,,v,T])=>v<T[0]&&v>=T[1]),JSON.stringify(tussock))
 })
 
+
+test('nobody is thrown out of the half-pipe who skis into it from its deck',()=>{
+  for(const [n,i] of [[0,0],[3,0],[6,6]]){
+    const c=makeCourse(n,i,{},'park'),p=c.layout.pipe,r=spawn(c,false),u=still(),y=()=>c.heightAt(r.x,r.d)
+    r.d=p.p0+30;r.x=c.center(r.d)+p.edge+3;r.y=y();r.speed=10;r.yaw=c.direction(r.d)-.7;r.contact=true
+    let top=0
+    for(let k=0;k<600&&!r.ended;k++){tick(r,c,u,step,false);top=max(top,r.y-p.base(r.d))}
+    assert.ok(r.pipe||r.pipeAir||top>0,`${c.name}: never reached the pipe`)
+    assert.ok(top<9,`${c.name}: ${top.toFixed(0)} m over the deck`)
+  }
+})
+
+test('nobody is thrown over the half-pipe where it begins or ends',()=>{
+  // Skied straight on beside the middle, The Southerly threw a rider 221 m up and Pillow Step 121 m.
+  for(const [n,i] of [[6,6],[11,6]]){
+    const c=makeCourse(n,i,{},'park')
+    for(const board of [false,true])for(const off of [-.65,-.35,0,.35,.65]){
+      const r=spawn(c,board),u=still();let top=0
+      for(let k=0;k<60000&&!r.ended;k++){
+        const d=r.d+13
+        u.steer=r.crash?1:Math.max(-1,Math.min(1,Math.atan2(c.center(d)+off*c.half(d)-r.x,13)*2.4-r.yaw*1.5));u.tuck=!r.crash&&r.speed<2.5
+        tick(r,c,u,step,false)
+        if(!r.contact)top=max(top,r.y-c.heightAt(r.x,r.d))
+      }
+      assert.ok(r.ended,`${c.name}: not down`)
+      assert.ok(top<16,`${c.name}: ${top.toFixed(0)} m up`)
+    }
+  }
+})
