@@ -123,6 +123,7 @@ export function createPhone({host,sound,store,game,env=globalThis}){
     const speed=v=>Math.round(nonneg(v)*(imperial?2.236936:3.6))+(imperial?' mph':' km/h')
     return [speed(r.speed),speed(r.top),distanceText(nonneg(r.length),imperial),clock(nonneg(r.time)),String(nonneg(r.falls))]
   }
+  const length=m=>heightText(m,imperial),runLabel=r=>(r.board?'Snowboard':'Skis')+' · '+(r.ended?'Finished run':'Current run')
   const measure=(mode,title)=>btn('units:'+mode,'',title,((mode==='imperial')===imperial?'on':''),title).replace('<button','<button aria-pressed="'+((mode==='imperial')===imperial)+'"')
   const mapPoint=f=>{
     const a=mapLine,x=f*(a.length-1),i=Math.floor(x)
@@ -180,7 +181,7 @@ export function createPhone({host,sound,store,game,env=globalThis}){
       </div>
       <div class="ph-list"><label class="ph-own">Add your own songs<input id="ph-own" type="file" accept="audio/*" multiple></label>${music.list.map((t,i)=>`<button type="button" data-do="phone:track:${i}" class="${i===music.track?'on':''}"><b>${esc(t.name)}</b><small>${t.mood}${seconds(t)?' · '+clock(seconds(t)):''}</small></button>`).join('')}</div>`,
     map(){
-      const live=game.rideMap?.()
+      const live=game.rideMap?.(undefined,length)
       if(live)return live
       const v=runInfo(game.course(),game.rider())
       if(!v)return '<p class="ph-empty">No run yet.</p>'
@@ -204,7 +205,7 @@ export function createPhone({host,sound,store,game,env=globalThis}){
       const r=game.rider(),c=game.course()
       if(!r||!c)return '<p class="ph-empty">Start a run to see your stats.</p>'
       const labels=['Speed','Peak speed','Travelled','Run time','Falls'],values=statValues(r)
-      return `<div class="ph-song"><small>${r.board?'Snowboard':'Skis'} · ${r.ended?'Finished run':'Current run'}</small><b>${esc(c.name)}</b></div>
+      return `<div class="ph-song"><small id="ph-run">${runLabel(r)}</small><b>${esc(c.name)}</b></div>
         <dl class="ph-readings">${labels.map((label,i)=>'<div><dt>'+label+'</dt><dd id="ph-stat-'+i+'">'+values[i]+'</dd></div>').join('')}</dl>`
     },
     settings(){
@@ -262,7 +263,7 @@ export function createPhone({host,sound,store,game,env=globalThis}){
       if(fill)fill.style.width=(p/(seconds(music.song)||1)*100).toFixed(1)+'%'
     }
     if(s.app==='map'){
-      if($('[data-ride-nav]')){game.rideMap?.(root);return}
+      if($('[data-ride-nav]')){game.rideMap?.(root,length);return}
       const c=game.course(),r=game.rider(),p=c&&r?clamp(r.d/c.length):0,dot=$('#ph-dot'),pct=$('#ph-pct')
       if(dot&&mapLine){const [x,y]=mapPoint(p);dot.setAttribute('cx',x);dot.setAttribute('cy',y)}
       const hint=$('#ph-nextmark')
@@ -270,7 +271,8 @@ export function createPhone({host,sound,store,game,env=globalThis}){
       if(pct)pct.textContent=Math.round(p*100)+'%'
     }
     if(s.app==='stats'){
-      const r=game.rider()
+      const r=game.rider(),run=$('#ph-run')
+      if(run&&r&&run.textContent!==runLabel(r))run.textContent=runLabel(r)
       if(r)statValues(r).forEach((v,i)=>{const e=$('#ph-stat-'+i);if(e&&e.textContent!==v)e.textContent=v})
     }
     if(s.app==='call'&&s.call?.stage==='talking'){const e=$('#ph-secs');if(e)e.textContent=clock((Date.now()-s.call.since)/1000)}

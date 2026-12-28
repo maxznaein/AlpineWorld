@@ -70,3 +70,10 @@ for(const map of openMountains)test('on the open mountain the map shows its own 
   assert.doesNotMatch(html,/NaN|undefined/)
   assert.match(html,/viewBox="0 0 1000 950"/)
 })
+test('Every distance on the live map is written in the units it is given',()=>{
+  const feet=m=>Math.round(m*3.28084)+' ft',cam={position:{x:19,z:-96},quaternion:id}
+  const open=createRideMap(()=>({c:{m:{name:'Fork',openMountain:split}},r:p(0,30),world:{camera:cam},courses:()=>[]}))(undefined,feet)
+  assert.match(open,/66 ft → Crags/);assert.doesNotMatch(open,/\d m\b/)
+  const c=makeCourse(0,0,{},'free'),piste=createRideMap(()=>({c,r:{x:c.center(100)+4,d:100},world:{camera:cam},courses:()=>[c]}))(undefined,feet)
+  assert.match(piste,/328 ft down · 13 ft right/);assert.doesNotMatch(piste,/\d m (down|left|right|uphill|downhill)/)
+})

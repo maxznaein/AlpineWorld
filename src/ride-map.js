@@ -62,7 +62,8 @@ const openNetwork=({map,lines})=>nets.get(map)||nets.set(map,{
   lifts:map.lifts.map(({name,board,to})=>({name,base:{x:board[1],d:board[0]},top:{x:to[1],d:to[0]}}))
 }).get(map)
 const shares=(j,p)=>j.pistes?.includes(p.id)||p.junctions?.includes(j.id)
-export function networkFix(net,pos,look,active){
+const metres=m=>Math.round(m)+' m'
+export function networkFix(net,pos,look,active,length=metres){
   let here=null
   for(const p of net.pistes){const q=projectTo(p.points,pos);if(q&&(!here||q.away<here.away-1||(Math.abs(q.away-here.away)<=1&&p.id===active)))here={...q,p}}
   const along=here.dir.x*look.x+here.dir.d*look.d,forward=along>=0?1:-1
@@ -74,7 +75,7 @@ export function networkFix(net,pos,look,active){
   const options=next?net.pistes.filter(p=>p!==here.p&&shares(next.j,p)&&
     // A branch that ends here has no downhill continuation; reverse when looking uphill.
     dist(p.points[forward>0?p.points.length-1:0],next.j)>1).map(p=>p.name||String(p.id)):[]
-  return {piste:here.p.name||String(here.p.id),ahead:next?(next.j.name||'Junction')+' · '+Math.round(next.metres)+' m'+(options.length?' → '+options.join(' / '):''):here.p.name+' · '+(forward>0?'to the base':'to the top'),
+  return {piste:here.p.name||String(here.p.id),ahead:next?(next.j.name||'Junction')+' · '+length(next.metres)+(options.length?' → '+options.join(' / '):''):here.p.name+' · '+(forward>0?'to the base':'to the top'),
     lift:nearest(net.lifts,pos),map:net.project(pos),arrow:net.turn(look)}
 }
 function onPaper(ctx,c,p){
@@ -142,14 +143,14 @@ export function trialGuide(trials,r,clarity=mapSymbolsEnabled(),course={map:tarn
     const m=trials.marks[s.id]?.medal||'none';return '<li><span class="trial-ordinal">'+(i+1)+'</span><div><strong>'+esc(s.name)+'</strong><small>'+esc(s.piste)+' · '+(m==='none'?'No medal yet':m+' medal')+'</small></div><i class="trial-medal '+esc(m)+'" aria-hidden="true"></i></li>'
   }).join('')+'</ol></div>'
 }
-function info(ctx,state){
+function info(ctx,state,length){
   const {c,world,r,onLift}=state,eye=world.camera,cp=eye.position
   // Lifts use a passenger-eye camera (the ski simulation is parked). Drag
   // rides retain a visible skier, unlike the chair and cabin.
   const lifted=(onLift&&world.liftRide==='drag'&&!world.boarding)?world.rider?.root?.position:cp
   const pos=onLift?{x:lifted.x,d:-lifted.z}:r
   if(!valid(pos))return null
-  const view=viewBearing(eye.quaternion,r?.yaw),f=ctx.net?networkFix(ctx.net,pos,view,c.pisteId??c.route):ordinaryFix(ctx,c,pos,view)
+  const view=viewBearing(eye.quaternion,r?.yaw),f=ctx.net?networkFix(ctx.net,pos,view,c.pisteId??c.route,length):ordinaryFix(ctx,c,pos,view)
   if(!ctx.net&&state.summit)f.ahead='Summit trail board · '+ctx.pan.routes.map(route=>route.name).join(' / ')
   const side=Math.abs(view.x)>.71,dir=side?(view.x>0?'across to skier’s right':'across to skier’s left'):(view.d>=0?'toward the valley':'toward the summit')
   const cross=ctx.net?0:Math.round(pos.x-c.center(clamp(pos.d,0,c.length)))
@@ -157,22 +158,22 @@ function info(ctx,state){
   const toward=base&&norm(base.x-pos.x,base.d-pos.d)
   const sideOf=toward?(Math.abs(toward.x)>.71?(toward.x>0?'right':'left'):(toward.d>0?'downhill':'uphill')):'here'
   const liftPoint=!base?null:ctx.net?ctx.net.project(base):onPaper(ctx,c,base)
-  return {...f,view:'Looking '+dir,position:onLift?'On the lift':ctx.net?'On the mountain':Math.round(Math.max(0,pos.d))+' m down · '+(cross?Math.abs(cross)+' m '+(cross>0?'right':'left'):'centre line'),
-    station:f.lift?(f.lift.name||'Lift')+' · '+Math.round(f.lift.metres)+' m '+sideOf:'None mapped',liftPoint}
+  return {...f,view:'Looking '+dir,position:onLift?'On the lift':ctx.net?'On the mountain':length(Math.max(0,pos.d))+' down · '+(cross?length(Math.abs(cross))+' '+(cross>0?'right':'left'):'centre line'),
+    station:f.lift?(f.lift.name||'Lift')+' · '+length(f.lift.metres)+' '+sideOf:'None mapped',liftPoint}
 }
 const row=(key,label)=>'<p><small>'+label+'</small><b data-nav="'+key+'"></b></p>'
 // No animation loop, websocket change or renderer objects. The phone asks for
 // markup on opening and moves only its marker/labels on its existing open tick.
 export function createRideMap(state,readClarity=mapSymbolsEnabled){
   let ctx
-  function panel(root){
+  function panel(root,length=metres){
     const s=state();if(!s||!s.c||!s.world?.camera)return null
     const c=s.c,data=c.open?openNetwork(c):c.openMountain||c.m.openMountain||(c.m.pistes&&c.m)
     if(!ctx||ctx.c!==c||ctx.data!==data){
       const net=readNetwork(data)
       ctx={c,data,net,pan:net?null:makePanorama(s.courses()),lifts:net?null:courseLifts(c,s.world.lift?.chairs?.track?.plan)}
     }
-    const f=info(ctx,s);if(!f)return null
+    const f=info(ctx,s,length);if(!f)return null
     const xy='translate('+f.map.x.toFixed(2)+' '+f.map.y.toFixed(2)+')',ang='rotate('+f.arrow.toFixed(1)+')'
     const friends=friendDots(ctx,s),dots=missionMarks(ctx.net,s.missions)+friends
     const stationXY=f.liftPoint?'translate('+f.liftPoint.x.toFixed(2)+' '+f.liftPoint.y.toFixed(2)+')':null

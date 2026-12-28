@@ -34,8 +34,9 @@ function rig({saved={},enabled=true,story=null}={}){
   const {sound,ctx,made}=fakeSound(enabled),env=fakeEnv(),kept={...saved},photos=[],added=[]
   const course=makeCourse(0,1,{},'free'),rider={d:course.length/4}
   const store={read:(k,backup)=>kept[k]??backup,write:(k,v)=>{kept[k]=JSON.parse(JSON.stringify(v));return true}}
-  const phone=createPhone({host:{append:e=>added.push(e)},sound,store,env,game:{course:()=>course,rider:()=>rider,story:()=>story,photo:()=>photos.push(1)}})
-  return {phone,sound,ctx,made,env,kept,photos,added,course,rider,store}
+  const game={course:()=>course,rider:()=>rider,story:()=>story,photo:()=>photos.push(1)}
+  const phone=createPhone({host:{append:e=>added.push(e)},sound,store,env,game})
+  return {phone,game,sound,ctx,made,env,kept,photos,added,course,rider,store}
 }
 
 test('Every track is a few minutes of sane notes and runs on into its own start',()=>{
@@ -510,4 +511,18 @@ test('The player can add song files: they play through the game sound, pause, an
   const g=rig();g.phone.music.add([{name:'a.mp3',type:'audio/mpeg'}]);g.phone.music.track=tracks.length
   g.phone.music.playing=true;g.phone.music.speaker=true
   assert.equal(g.phone.shared(),null)
+})
+
+test('Ski stats left open follow a finished run into the next one',()=>{
+  const {phone,rider,added,env}=rig()
+  rider.ended=true;phone.act('app','stats');assert.match(added[0].innerHTML,/Finished run/)
+  const run={textContent:'Skis · Finished run'};added[0].querySelector=q=>q==='#ph-run'?run:null
+  rider.ended=false;[...env.timers.values()][0]()
+  assert.equal(run.textContent,'Skis · Current run')
+})
+test('The live trail map is given the units chosen in Handset settings',()=>{
+  const said=[],{phone,game}=rig()
+  game.rideMap=(root,length)=>{said.push(length(100));return '<div data-ride-nav></div>'}
+  phone.act('app','map');phone.act('units','imperial');phone.act('app','map')
+  assert.deepEqual([said[0],said.at(-1)],['100 m','328 ft'])
 })
