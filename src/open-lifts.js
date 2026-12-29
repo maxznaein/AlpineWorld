@@ -115,7 +115,14 @@ export class OpenLifts{
         return {...inward.at(k),yaw:turnTo(turnTo(start.yaw,way(inward,k),smooth(0,.35,u)),-PI+.35,smooth(.72,1,u)),speed:start.speed*(1-u)+inward.length/seconds*k*(1-k)*4*.5}
       },
       rideAt:()=>{if(!this.ridden){this.ridden=l;l.stage=this.staged(l)};return false},
-      startExit:()=>{this.ridden=null;l.stage=null;state.phase='exit';began=null},
+      startExit:()=>{
+        this.ridden=null;l.stage=null;state.phase='exit';began=null
+        // Skipped to the top: the lift is moved on to where a chair has just let the rider go, or one could be passing through them.
+        if(track&&!this.world.liftDone){
+          const gap=track.total/l.view.count,s=off.s+speed*step.time-speed*(this.world.time+l.ahead)
+          l.ahead+=(s%gap+gap)%gap/speed
+        }
+      },
       upperAt(t){
         began??=t
         const u=clamp((t-began)/leaving),s=(t-began)*(v0+(v1-v0)*u/2),k=clamp(s/out.length)
