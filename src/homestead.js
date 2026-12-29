@@ -6,6 +6,7 @@ import {contact} from './solids.js'
 import {snowRow,seams,chunkRows,chunkSeams} from './alpine.js'
 import {groomerForm,cannonForm} from './parked-machines.js'
 import {quilting} from './quilting.js'
+import {GROOMER} from './groomer-mesh.js'
 import {sleeveShader,sleeveCase} from './lift-pad-finish.js'
 // Huts as they look from a few metres off, on High and Ultra only and only
 // near the skier (scenery.js showFractures). Each stands exactly where and as
@@ -1007,15 +1008,21 @@ function lived(b,{hx,hz,wallH},tag,seed){
   }
   for(const s of [-1,1])icicles(b,s*(hx+.44),wallH+.05,-hz*.95,hz*.95,rng,.42)
 }
+function plainGroomer(){
+  const read=(k,Kind)=>new Kind(Uint8Array.from(atob(GROOMER[k]),q=>q.charCodeAt(0)).buffer),g=new T.BufferGeometry()
+  const shade=read('shade',Uint8Array),tone=read('tone',Uint8Array),n=read('normal',Int8Array),normal=new Float32Array(3*shade.length),color=normal.slice()
+  const paint=GROOMER.paint.map(c=>new T.Color(c)),c=new T.Color()
+  shade.forEach((v,i)=>{
+    const t=floor(i/3);normal.set([n[3*t]/127,n[3*t+1]/127,n[3*t+2]/127],3*i)
+    c.copy(paint[tone[t]]).multiplyScalar(.4+.6*v/255).toArray(color,3*i)
+  })
+  for(const [k,v] of [['position',Float32Array.from(read('position',Int16Array),v=>v*GROOMER.step)],['normal',normal],['color',color]])g.setAttribute(k,new T.BufferAttribute(v,3))
+  return g.setIndex([...shade.keys()])
+}
 function villageGeometry(h,detail){
   const b=new Crafted(),seed=round(h.x*7+h.d*3)
   if(h.tag==='groomer'){
-    if(detail)return {g:groomerForm(seed)}
-    for(const s of [-1,1])b.as(RUBBER,'#30343a',s*1.36,.56,0,.88,1.03,4.46,.22).as(COAT,'#b74633',s*1.39,1.10,0,.93,.31,4.26)
-    b.as(COAT,'#b44230',0,1.51,-.58,2.18,1.22,3.33).as(CAB,'#608080',0,2.45,.69,1.98,.85,1.92,.16)
-    b.as(COAT,'#a74337',0,2.94,.69,2.17,.17,2.14).as(METAL,'#727e85',0,.58,3.26,6.4,1.1,.33)
-    b.as(COAT,'#d3543e',0,.35,-3.37,4.6,.58,.65)
-    return {g:b.geo()}
+    return {g:detail?groomerForm(seed):plainGroomer()}
   }
   if(h.tag==='lamp'){
     b.as(METAL,villageInk,0,1.53,0,.10,3.06,.10).as(STONE,'#81858c',0,.16,0,.42,.31,.39)
