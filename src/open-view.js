@@ -68,12 +68,12 @@ function* groundTile(c,x0,d0,size){
 }
 // The lines between the plates of lake ice: 1 on a crack, and fading where they would be finer than a pixel.
 const lakeCracks=`vec2 lakeHash(vec2 p){return fract(sin(vec2(dot(p,vec2(127.1,311.7)),dot(p,vec2(269.5,183.3))))*43758.5);}
-float lakeCrack(vec2 at,float s,float wide){
+float lakeCrack(vec2 at,vec2 fw,float s,float wide){
   vec2 p=at*s+s*97.;
-  vec2 cell=floor(p),f=p-cell,near=vec2(0.);float best=9.,line=9.;
-  for(int j=-1;j<=1;j++)for(int i=-1;i<=1;i++){vec2 g=vec2(i,j),r=g+lakeHash(cell+g)-f;float l=dot(r,r);if(l<best){best=l;near=r;}}
-  for(int j=-1;j<=1;j++)for(int i=-1;i<=1;i++){vec2 g=vec2(i,j),r=g+lakeHash(cell+g)-f;if(dot(r-near,r-near)>.0001)line=min(line,dot(.5*(near+r),normalize(r-near)));}
-  float w=max(length(fwidth(p)),.0001);return (1.-smoothstep(.3*wide*s,wide*s+w,line))*clamp(.035/w,0.,1.);
+  vec2 cell=floor(p),f=p-cell;float best=9.,next=9.;
+  for(int j=-1;j<=1;j++)for(int i=-1;i<=1;i++){vec2 g=vec2(i,j),r=g+lakeHash(cell+g)-f;float l=dot(r,r);if(l<best){next=best;best=l;}else next=min(next,l);}
+  float line=.5*(sqrt(next)-sqrt(best));
+  float w=max(length(fw)*s,.0001);return (1.-smoothstep(.3*wide*s,wide*s+w,line))*clamp(.035/w,0.,1.);
 }
 `
 export class OpenGround extends SnowField{
@@ -106,10 +106,13 @@ export class OpenGround extends SnowField{
       if(vCanopy.x<-.02){
         vec3 wide=texture2D(snowNoise,at*vec2(.013,.0075)+.27).rgb,mid=texture2D(snowNoise,at*.047+.63).rgb;
         float bare=smoothstep(.3,.62,-vCanopy.x+.5*(mid.r-.5))*smoothstep(.40,.56,wide.r+.5*(wide.g-.5)+.35*(mid.g-.5)+.06);
-        vec2 crackAt=at+1.6*sin(at.yx*.12+vec2(0.,2.))+.3*sin(at.yx*.61)+.06*sin(at.yx*2.7);
-        float lines=max(lakeCrack(crackAt,.055,.07),max(.8*lakeCrack(crackAt,.021,.16),.45*lakeCrack(crackAt,.19,.03)));
-        vec3 deep=mix(vec3(.055,.15,.20),vec3(.20,.37,.44),clamp(.5+1.7*(mid.b-.5)+1.2*(wide.b-.5),0.,1.));
-        diffuseColor.rgb=mix(diffuseColor.rgb,mix(deep,vec3(.74,.85,.90),lines),bare*.93);
+        vec2 crackAt=at+1.6*sin(at.yx*.12+vec2(0.,2.))+.3*sin(at.yx*.61)+.06*sin(at.yx*2.7),fine=fwidth(crackAt);
+        if(bare>.02){
+          float lines=max(lakeCrack(crackAt,fine,.055,.07),.8*lakeCrack(crackAt,fine,.021,.16));
+          if(length(vViewPosition)<45.)lines=max(lines,.45*lakeCrack(crackAt,fine,.19,.03));
+          vec3 deep=mix(vec3(.055,.15,.20),vec3(.20,.37,.44),clamp(.5+1.7*(mid.b-.5)+1.2*(wide.b-.5),0.,1.));
+          diffuseColor.rgb=mix(diffuseColor.rgb,mix(deep,vec3(.74,.85,.90),lines),bare*.93);
+        }
       }
       if(afar>0.){
         vec2 face=vec2(vCoord.x-vCoord.z,1.7*vCoord.y);
