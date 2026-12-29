@@ -1,4 +1,4 @@
-// What a good skier or rider does between the turns and through them, laid
+// What a good snowboarder does between the turns and through them, laid
 // over the pose that rider.js makes from the state: up and long as one turn
 // is let go, down and further in as the next one is held, the shoulders
 // quiet over busy legs, the hands always a little behind the body. Looks
@@ -12,9 +12,8 @@ import {clamp,mix,smooth} from './trails.js'
 import {vec} from './mesh.js'
 const {abs,atan2,max,sqrt,tanh}=Math
 
-const taps=['m.left','m.right']
-const limb=()=>({across:0,ahead:0,up:0,tap:0,knee:0})
-const rest=()=>({x:0,y:0,z:0,hips:0,roll:0,chest:0,pitch:0,look:0,level:0,boot:0,trail:0,splay:0,limbs:[limb(),limb()]})
+const limb=()=>({across:0,ahead:0,up:0,knee:0})
+const rest=()=>({x:0,y:0,z:0,hips:0,roll:0,chest:0,pitch:0,look:0,level:0,limbs:[limb(),limb()]})
 export const still=rest()
 
 // |v| without its corner at nothing.
@@ -24,7 +23,7 @@ const size=(v,round)=>sqrt(v*v+round*round)-round
 // pose inputs from stance.js read(): the ones that turn with the body are
 // eased here, after the feet were placed from the state's own.
 export function liven(o,r,k){
-  const dt=o.dt,m=o.moves??=Object.assign(rest(),{k:{},edge:0,side:0,since:9,gap:9,snow:0,fall:0,ground:0,at:null})
+  const dt=o.dt,m=o.moves??=Object.assign(rest(),{k:{},edge:0,snow:0,fall:0,ground:0,at:null})
   // A paused game is drawn again and again at the same moment: hold it.
   if(dt||m.at!==r.time)move(o,r,k,m,dt)
   m.at=r.time
@@ -48,40 +47,8 @@ function move(o,r,k,m,dt){
   if(m.ground>2)o.springs['m.soak'].v-=clamp(fall-m.fall,-1.5,1.5)
   m.snow=r.y;m.fall=fall
   const left=o.springs['m.soak'].x,soak=(left<0?.17*tanh(left/.17):.07*tanh(left/.07))*on*(1-air)
-  // Turns that follow each other within a second or so start off the pole.
-  m.since+=dt
-  const side=want>.28?1:want<-.28?-1:0
-  if(side&&side!==m.side){m.gap=m.since;m.since=0;m.side=side}
-  else if(abs(late)<.1&&!side)m.side=0
   const able=clamp(((r.tech??4)-.5)/2),free=on*(1-air)*(1-.85*k.tuck)*(1-k.brake)*(1-.7*k.plough)
-  ;(o.board?ride:ski)(o,r,k,m,{lead,sway,arms,late,swap,held,able,free,soak,on,air})
-}
-function ski(o,r,k,m,{lead,sway,arms,late,swap,held,able,free,soak,on,air}){
-  const forward=1-(o.springs.switch?.x||0)
-  // Down the hill from where the skis point. A ghost's trace has no gaze: its turns stand in for it.
-  const down=(r.gaze===undefined?.4*late:-r.gaze)*forward
-  m.x=free*(.045*late-.02*sway)
-  m.y=soak+free*(.1*able*swap-.075*held)
-  m.z=free*(.03*held-.035*swap)
-  // The skis turn under a chest that stays with the fall line.
-  m.hips=free*(.3*down-.13*sway)
-  m.chest=free*(.58*down-.2*sway)
-  m.roll=free*(.04*sway+.07*late)
-  m.pitch=free*(.07*held-.09*swap)
-  m.look=-m.chest-.2*free*lead
-  m.level=.8*on*(1-air)
-  m.boot=.85*on*(1-air)
-  m.trail=.05*free
-  m.splay=-.1*free
-  const reach=smooth(0,.1,m.since)*(1-smooth(.17,.46,m.since))*free*able,tap=reach*(1-.45*smooth(1.1,2,m.gap))
-  const behind=.055*(arms-sway),float=.5*(o.follow('m.float',m.y,7)-m.y)
-  for(let i=0;i<2;i++){
-    const s=i?1:-1,l=m.limbs[i],own=s===m.side?1:0
-    l.tap=o.follow(taps[i],tap*own,28)
-    l.across=free*(behind+.045*s)
-    l.ahead=free*(.02-.05*s*sway)+.13*l.tap
-    l.up=free*(.13+s*(.074*sway+.04*lead)+float)+.08*l.tap
-  }
+  ride(o,r,k,m,{lead,sway,arms,late,swap,held,able,free,soak,on,air})
 }
 function ride(o,r,k,m,{lead,sway,arms,late,swap,held,able,free,soak,on,air}){
   const heel=.5-.5*clamp(late*2,-1,1)
@@ -108,21 +75,6 @@ function ride(o,r,k,m,{lead,sway,arms,late,swap,held,able,free,soak,on,air}){
   }
 }
 
-// A ski boot lets the shin lean forward and hardly at all sideways. Turn
-// the knee about the line from ankle to hip until the shin stands in its
-// boot: that is how the knees go into a turn before the hips do.
-const line=vec(),across=vec(),front=vec()
-export function inBoot(bend,ankle,hip,right,amount){
-  const d=line.copy(hip).sub(ankle).length()
-  line.multiplyScalar(1/d)
-  const along=clamp((.428*.428-.444*.444+d*d)/(2*d),0,d),out=sqrt(max(.000005,.428*.428-along*along))
-  const tilt=line.dot(right),room=sqrt(1-tilt*tilt)
-  const u=clamp(-along*tilt/(out*room),-.92,.92)
-  across.copy(right).addScaledVector(line,-tilt).multiplyScalar(1/room)
-  front.crossVectors(line,across)
-  if(front.dot(bend)<0)front.negate()
-  return bend.lerp(across.multiplyScalar(u).addScaledVector(front,sqrt(1-u*u)).multiplyScalar(bend.length()),amount)
-}
 // Eyes stay with the horizon: roll the head about where it looks until it is that much nearer level.
 const seen=new Quaternion(),sideways=vec(),upright=vec()
 export function level(head,parents,amount){

@@ -30,7 +30,7 @@ test('switch, continuous spin, inverted axis and grab remain distinct; no unwind
 })
 test('downhill falls, recovery phase and released skis are copied by value',()=>{
   const t=replayTape(),r=r0();r.time=1;r.speed=26;tumble(r,1,()=>{},{kind:'land',speed:26});assert.ok(r.crash)
-  r.crash.gear=[{side:1,x:1,d:12,y:22,yaw:.2,pitch:0,bank:0,on:false}]
+  r.crash.phase='slide';r.crash.gear=[{side:1,x:1,d:12,y:22,yaw:.2,pitch:0,bank:0,on:false}]
   r.crash.t=.1;t.sample(r,true);r.time=1.1;r.crash.t=.2;t.sample(r,true)
   r.crash.gear[0].x=999;r.time=1.2;r.crash=null;t.seal(r)
   const p=t.pose(1.05)

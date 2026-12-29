@@ -16,7 +16,7 @@ function tape(board,plan,seconds){
 }
 const play=(a,states,every=2)=>states.filter((_,i)=>i%every===0).map(r=>{
   a.pose(r.time,r,'ride')
-  return {t:r.time,edge:r.edge,hips:a.hips.clone(),knees:a.parts.map(p=>p.knee.clone()),hands:a.parts.map(p=>p.glove.position.clone()),side:a.moves?.k.edge,tap:a.moves?.limbs.map(l=>l.tap)}
+  return {t:r.time,edge:r.edge,hips:a.hips.clone(),knees:a.parts.map(p=>p.knee.clone()),hands:a.parts.map(p=>p.glove.position.clone()),side:a.moves?.k.edge}
 })
 const turns=t=>t<.8?0:Math.floor(t/.9)%2?1:-1
 
@@ -38,7 +38,8 @@ for(const board of [false,true]){
     }
     a.dispose();plain.dispose()
   })
-  test(name+' · up between the turns, down and inside through them',()=>{
+  // (A skier's rise, sink and pole plants are in the pose itself: tests/ski-pose.test.js.)
+  if(board)test(name+' · up between the turns, down and inside through them',()=>{
     const a=athlete(board),f=play(a,ridden).filter(q=>q.t>2),held=f.filter(q=>Math.abs(q.side)>.75),swap=f.filter(q=>Math.abs(q.side)<.3)
     const mean=(l,k)=>l.reduce((s,q)=>s+k(q),0)/l.length
     assert.ok(held.length>20&&swap.length>5)
@@ -60,14 +61,3 @@ for(const board of [false,true]){
     for(const x of [a,slow,fast])x.dispose()
   })
 }
-test('a skier touches the pole on the inside as short turns start, a rider in a long turn holds it still',()=>{
-  const a=athlete(false),short=play(a,tape(false,turns,6)).filter(q=>q.t>2)
-  for(const [side,edge] of [[0,-1],[1,1]]){
-    const touch=short.filter(q=>q.tap[side]>.3)
-    assert.ok(touch.length>4,'a touch on this side')
-    assert.ok(touch.filter(q=>q.edge*edge>-.4).length>touch.length*.7,'into the turn it starts')
-  }
-  const b=athlete(false),long=play(b,tape(false,t=>t<1?0:1,6)).filter(q=>q.t>4)
-  assert.ok(long.every(q=>Math.max(...q.tap)<.05))
-  a.dispose();b.dispose()
-})

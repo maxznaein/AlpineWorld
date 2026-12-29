@@ -8,8 +8,8 @@ const poseFields='time x d y ground yaw pitch bank speed edge turn lean tuck bra
 const tags='board contact switch ended axis flipDir grabKind downSide'.split(' ')
 const width=poseFields.length+tags.length
 const mix=(a,b,t)=>a+(b-a)*t,cut=(v,a,b)=>Math.max(a,Math.min(b,v))
-const copyCrash=c=>c&&({kind:c.kind,phase:c.phase,side:c.side,roll:c.roll,rest:c.rest,stride:c.stride,t:c.t,target:c.target,
-  gear:c.gear.map(({side,x,d,y,yaw,pitch,bank,on})=>({side,x,d,y,yaw,pitch,bank,on}))})
+// All of it: what the figure's pose reads of a fall (crash.js pose) is most of what there is.
+const copyCrash=c=>c&&structuredClone(c)
 export function replayTape(limit=8192){
   const block=128
   let chunks=[],extras=[],count=0,interval=.05,next=0,last=-1,sealed=false
@@ -42,7 +42,7 @@ export function replayTape(limit=8192){
     o.crash=e?.crash||null;o.grind=e?.grind||null
     if(e?.crash&&e.crash.kind===f?.crash?.kind&&e.crash.phase===f.crash.phase){
       const c=Object.assign(o._crash??={},e.crash)
-      for(const key of ['t','stride','roll'])c[key]=mix(e.crash[key]||0,f.crash[key]||0,u)
+      for(const key of ['t','age','stride','roll','round','sway'])c[key]=mix(e.crash[key]||0,f.crash[key]||0,u)
       o.crash=c
     }
     o.replayPhase=e?.phase;o.replayWait=e?.wait
