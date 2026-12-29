@@ -675,6 +675,7 @@ body[data-screen="lift"] .lift-skip{pointer-events:auto}
 .records .rec-row strong{font-family:Stats;font-size:1.05em}
 .records .rec-row em{display:flex;min-width:1.1em}
 .records .rec-line{display:flex;align-items:center;gap:.6em;margin:.2em 0 .5em;color:#fff}
+.records .rec-line b{overflow-wrap:normal}
 .records .rec-line .icon{color:var(--accent);flex:none}
 .records .rec-line span{color:var(--pale);margin-left:auto;text-align:right}
 .records .metric b{font-size:1.45em}
@@ -1089,7 +1090,7 @@ kbd{white-space:nowrap}
 .bd-earlier+.bd-note+.bd-list .bd-rank{background:transparent;box-shadow:inset 0 0 0 1.5px var(--hair);color:var(--pale)}
 .bd-foot{display:flex;align-items:center;justify-content:space-between;gap:10px;padding-top:.6em;border-top:1px solid var(--hair)}
 .bd-foot p{display:flex;align-items:center;gap:.5em;min-width:0}
-.bd-foot p span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.bd-foot p span{min-width:0;overflow-wrap:anywhere}
 .bd-foot p .icon{color:var(--accent);flex:none}
 .bd-foot .text-btn{padding:0 .8em;border-radius:12px;background:var(--soft)}
 .bd-foot.editing{display:grid;justify-content:stretch}
