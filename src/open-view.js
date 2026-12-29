@@ -8,7 +8,8 @@ import {clamp,smooth} from './trails.js'
 import {SnowField,rocks} from './alpine.js'
 import {treeCards} from './tree-cards.js'
 import {Forest,species,bare,dressCrown,placeWells} from './forest.js'
-import {Scenery,bake,bench,boulder,chalet,fencing,huts,netVeil} from './scenery.js'
+import {Scenery,bake,bench,chalet,fencing,huts,netVeil} from './scenery.js'
+import {boulder} from './open-rocks.js'
 import {netForm,netMaterial} from './piste-furniture.js'
 import {habit,leaderHeight} from './tree-forms.js'
 import {evening,villageEvening} from './evening.js'
@@ -289,7 +290,7 @@ export class OpenScenery{
       const poles=of('pole').map(p=>({...p,on:on[p.level]??=Object.create(c,{level:{value:p.level}})}))
       q.plan={poles,lamps:[],net:q.net??null,bends:[]}
       fencing(b,net,c,q.plan)
-      for(const k of of('rock')){boulder(b,k.x,ground(k.x,-k.d)-.39-.12*k.r,-k.d,k.r,k,beds,c.wind);yield}
+      for(const k of of('rock')){boulder(b,k.x,ground(k.x,-k.d)-.39-.12*k.r,-k.d,k.r,k,beds,ground);yield}
       for(const h of of('hut')){
         h.tag?drawVillageHome(b,h):chalet(b,h.x,h.y,-h.d,ground,h.scale,h.paint||huts[c.m.id])
         if(c.map.id==='firnhallow'&&h.d>=4200&&!h.tag){const home=b.parts.at(-1).userData.home;home.closeVillage=true;home.geometry=()=>firnHome(home,ground)}
