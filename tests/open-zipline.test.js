@@ -48,6 +48,7 @@ test('steering swings the seat, and never throws anybody out',()=>{
   assert.ok(far>.2&&far<1.4,String(far))
 })
 test('nothing happens beside the arch, when something else is going on, or on another mountain',()=>{
+  for(const s of [-1,1])assert.ok(go({},{off:s*(zip.half-.2)}).rode>0,'just inside a post')
   assert.equal(go({},{off:zip.half+2}).rode,0);assert.equal(go({},{free:false}).rode,0)
   assert.equal(go({},{here:openMountains[0]}).rode,0);assert.deepEqual(createZipline(memory(),openMountains[0]).marks(),[])
 })

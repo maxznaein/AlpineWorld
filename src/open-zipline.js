@@ -6,7 +6,7 @@ const {abs,hypot,max,min,sin,cos,sqrt,atan2}=Math
 
 // `from`, `to`: [d, x] of the arch and of the end; `half` is how far to the side the arch still catches. The cable runs
 // `hang` metres above the feet, and hangs through by `sag` of its length.
-export const zip={map:'merrowfell',name:'Headwall Zipline',from:[384,-240],to:[1110,-138],half:4,hang:2.7,sag:.012,lift:.35}
+export const zip={map:'merrowfell',name:'Headwall Zipline',from:[384,-240],to:[1110,-138],half:4.4,hang:2.7,sag:.012,lift:.35}
 const [d0,x0]=zip.from,[d1,x1]=zip.to
 export const long=hypot(d1-d0,x1-x0),heading=atan2(x1-x0,d1-d0)
 const key='alpineworld.zipline.v1',ux=sin(heading),ud=cos(heading)
@@ -37,7 +37,7 @@ export function createZipline(storage,map){
         else if(far<120&&s<-8&&!told){told=true;say('Zipline · Ski under the yellow arch','',4)}
         if(before==null||before>=0||s<0||s-before>3||side>zip.half||r.y-r.ground>1.5)return false
         Object.assign(z,{on:true,s,speed:clamp(r.speed,4,18),time:0,sway:0,swing:0,dx:r.x-x0-ux*s,dd:r.d-d0-ud*s})
-        say('Hold on! Tuck to go faster','good',3)
+        say('Tuck to speed up · Brake to slow · Steer to swing','good',4)
       }
       u.jump=false;z.time+=dt
       along(c,z.s,p)

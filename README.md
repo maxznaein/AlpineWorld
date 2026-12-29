@@ -11,6 +11,7 @@ A downhill skiing and snowboarding game for modern browsers. Everything is in on
 - **Open world**, its own page in the menu: three big mountains (Tarnholt, Firnhallow and Merrowfell) with gondolas, chairlifts, field challenges and 30 side missions. Stop beside somebody at an orange flag to help them.
 - **An avalanche to outrun**: on the Back Side of Firnhallow, ski between the two red flags and race it down the gully. The best time is kept.
 - **A zipline**: on Merrowfell, go straight on at the first bend of Landfall and ski under the yellow arch. Tuck to go faster, steer to swing.
+- **A paraglider**: on Tarnholt, ski under the blue arch near the top. Steer to turn, tuck to dive, and brake just over the snow for a soft landing on the rings.
 - 16 more mountains with 192 pistes, each piste with its own light, stone and trees.
 - New people, faces, clothes, trees, rock, weather, villages and wildlife, and recorded voices in the story.
 - In first person the view goes right over with you in a flip. **Reduce camera motion** in Settings keeps it level.
