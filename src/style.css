@@ -512,6 +512,7 @@ kbd{font:700 .81em Manrope,sans-serif;padding:.4em .65em;border:1px solid var(--
 .say b{font-weight:800;font-size:.92em}
 .say small{font-size:.76em;margin-top:-1px}
 .say span{margin-top:2px}
+.say.aloud .face{outline:3px solid #c6f135;outline-offset:2px}
 .face{width:34px;height:34px;border-radius:50%;display:grid;place-items:center;font:800 1.02em/1 Condensed,system-ui;font-style:normal;color:#071522;background:#c6d5e4}
 .f-margit{background:#f2b36b}.f-ilaria{background:#8fe4cd}.f-davide{background:#ff9d8a}.f-hannes{background:#b9c4d0}.f-lena{background:#b7a6ff}
 .f-dana{background:#ffd76b}.f-morag{background:#9fd0ff}.f-kenji{background:#f6a6c8}.f-corinne{background:#e8edf2}
@@ -915,6 +916,8 @@ p.say.sms{max-width:330px;border:2px solid #2c3b49;border-radius:18px 18px 18px 
 .score{display:grid;gap:.45em;padding:.9em 1.15em 1em;border-radius:var(--radius);background:rgba(255,255,255,.05);border:1px solid var(--hair)}
 .score .total{gap:.3em 1em}
 .results .score h1{font-size:clamp(50px,5.4vw,84px)}
+.results .score,.results .score .total,.results .score h1{min-width:0}
+.results .score h1.words{font-size:clamp(30px,4vw,46px);white-space:normal;line-height:1.05}
 .score .total small{color:var(--pale);font-size:.95em}
 .score .medal-line{margin:0;display:flex;align-items:center;flex-wrap:wrap;color:#e6eef6;opacity:1}
 .score .penalty,.r-main>.penalty{margin:0;color:var(--pale)}

@@ -3,6 +3,7 @@ import {spruceProfileGLSL,spruceJointGLSL} from './spruce-growth.js'
 import * as T from 'three'
 import {vec,group,put,disposeTree,TAU} from './mesh.js'
 import {random,clamp,mix,smooth} from './trails.js'
+import {FOOT} from './tree-foot-mesh.js'
 import {lightSets,sunGLSL,sunShade,sunVector,resortCharacter,bindForestWell} from './alpine.js'
 import {windGLSL,shelter} from './wind.js'
 import {cable,dragLine} from './chairlift.js'
@@ -104,7 +105,9 @@ function sway(material,uniforms,instanced,canopy='',shadow=false,silver=false){
         vec3 rib=mix(vec3(.052,.035,.023),vec3(.143,.103,.065),.29+.71*body);
         diffuseColor.rgb=rib*(.78+.40*grainEdge-.59*fissure);
         float frost=smoothstep(.85,1.28,vBark.w+.37*(flake-.28)+.43*(body-.41));
-        diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.49,.52,.55),frost*.46);
+        diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.49,.52,.55),frost*.46)*clamp(vColor.g/.065,.35,1.);
+        // The snow packed round the foot is in the same mesh, and far lighter than any bark.
+        diffuseColor.rgb=mix(diffuseColor.rgb,vColor.rgb*mix(vec3(.80,.93,1.12),vec3(1.),vSun),smoothstep(.17,.26,vColor.g));
       }`:''}
       diffuseColor.rgb*=mix(1.,smoothstep(.0,.3,dot(diffuseColor.rgb,vec3(.34))),deepen*(1.-vSun))*mix(treeShade,treeSun,vSun);
       diffuseColor.rgb*=vCloud*mix(vec3(1.),mix(vec3(.70,.79,.93),vec3(1.12,1.05,.94),vSun),liveRange.x);`)
@@ -311,14 +314,25 @@ export function dressCrown(t){
     .78*(cluster-.5)+1.12*(hash(t.x-5,t.d+1)-.5)-.51*t.e,
     .83*cluster+.17*vary]
 }
+// The trunk, and at its foot the roots and packed snow of art/tree-foot.py: one mesh, so that they cost no draw of their own.
 function stem(){
-  const g=new T.CylinderGeometry(.0021,.0124,.99,8,7,false).translate(0,.49,0)
+  const pole=new T.CylinderGeometry(.0021,.0124,.99,8,7,false).translate(0,.49,0).toNonIndexed(),g=new T.BufferGeometry()
+  const read=(k,Kind)=>new Kind(Uint8Array.from(atob(FOOT[k]),q=>q.charCodeAt(0)).buffer),shade=read('shade',Uint8Array)
+  // Trees stand .044 of their height deep (scatter below).
+  const foot={position:Float32Array.from(read('position',Int16Array),(v,i)=>v*FOOT.step+(i%3===1?.044:0)),normal:Float32Array.from(read('normal',Int8Array),v=>v/127)}
+  for(const k in foot){
+    const a=pole.attributes[k].array,all=new Float32Array(a.length+foot[k].length);all.set(a);all.set(foot[k],a.length)
+    g.setAttribute(k,new T.BufferAttribute(all,3))
+  }
+  const own=pole.attributes.position.count,snowFrom=own+FOOT.parts[1][0]
   const attr=g.attributes.position
   const color=[]
   for(let i=0;i<attr.count;i++){
     const a=Math.atan2(attr.getZ(i),attr.getX(i))
     const band=1+.28*sin(a*2.79+attr.getY(i)*6.78)+.15*cos(i*1.271)
-    color.push(.103*band,.073*band,.059*band)
+    const dim=i<own?1:.35+.65*shade[i-own]/255
+    if(i<snowFrom)color.push(.103*band*dim,.073*band*dim,.059*band*dim)
+    else color.push(.86*dim,.9*dim,.97*dim)
   }
   g.setAttribute('color',new T.Float32BufferAttribute(color,3))
   return g

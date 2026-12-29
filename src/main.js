@@ -143,7 +143,25 @@ function office(ask=false,again=false){
   if(dialogs.at(-1)==='career')dialogs.pop()
   overlay('career')
   if(ask)pop.innerHTML=ui.career(career.view(),true)
-  else if(!session)film.offer(career.view(),filming(again))
+  else if(!session&&!film.offer(career.view(),filming(again)))void readAloud(career.view())
+}
+// Where no film is shown, the people on the page say their lines one after the other, once, for as long as the page is open.
+const readOut=new Set()
+async function readAloud(v){
+  const key=[v.book,v.step,v.stage,v.tier].join(),page=pop.firstElementChild,words=[...pop.querySelectorAll('.scene .say')]
+  if(!v.lines||readOut.has(key)||firstLessonStart())return
+  readOut.add(key)
+  for(const [i,[who,text]] of v.lines.entries()){
+    if(who==='note'||who==='text')continue
+    await sound.say(who,text)
+    const line=sound.speech
+    if(!line?.length)continue
+    words[i]?.classList.add('aloud')
+    while(sound.speech===line&&!line.over&&page.isConnected)await new Promise(r=>setTimeout(r,120))
+    words[i]?.classList.remove('aloud')
+    if(sound.speech!==line)return
+    if(!page.isConnected){sound.say();return}
+  }
 }
 function leaveCareer(){
   working=false;night=false;trailLesson=false
@@ -1184,7 +1202,7 @@ function event(name,value){
   if(name==='field')message(value+' / '+course.moguls.bands.length+' mogul fields','good')
   if(name==='bank')message('Deep snow','',.72)
   if(name==='jib')message('Clipped the '+value.name.toLowerCase(),'',.9)
-  if(name==='work')message(value.text,value.level,value.seconds)
+  if(name==='work'){message(value.text,value.level,value.seconds);if(value.voice)sound.say(...value.voice)}
   if(name==='reposition')message((course.open&&!course.piste?'':'Back on the piste · ')+'Clear of obstacles','',2)
   if(name==='tree')message('Tree!','bad',1.1)
   if(name==='trap')message('Speed trap   '+Math.round(value*3.6)+' km/h','good',1.6)

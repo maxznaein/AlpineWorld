@@ -13,7 +13,7 @@ A downhill skiing and snowboarding game for modern browsers. Everything is in on
 - **A zipline**: on Merrowfell, go straight on at the first bend of Landfall and ski under the yellow arch. Tuck to go faster, steer to swing.
 - **A paraglider**: on Tarnholt, ski under the blue arch near the top. Steer to turn, tuck to dive, and brake just over the snow for a soft landing on the rings.
 - 16 more mountains with 192 pistes, each piste with its own light, stone and trees.
-- New people, faces, clothes, trees, rock, weather, villages and wildlife, and recorded voices in the story.
+- New people, faces, clothes, trees, rock, weather, villages and wildlife, and a recorded voice for every line of the story, the phone calls, the lessons and the mountain missions (`art/voices.py`, made with Kokoro).
 - In first person the view goes right over with you in a flip. **Reduce camera motion** in Settings keeps it level.
 - People on the piste notice you: they step back, clap a big jump and call out when you stay down.
 - Play with a friend by code, on two computers.

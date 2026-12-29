@@ -17,7 +17,7 @@ import {tracks,seconds,Music} from './phone-music.js'
 // {track,at,volume} (track id, seconds in, 0..1) on speaker. A room sends only
 // the song's number with the rider's position; friend-music.js plays it there.
 //
-// Calls are a list and a screen, no voices: `phone.ring(id)` makes the phone
+// Calls are spoken, with the words on the screen: `phone.ring(id)` makes the phone
 // ring from a contact, so a story can call the rider.
 export const contacts=[
   {id:'mum',name:'Mum',role:'Home'},
@@ -28,34 +28,34 @@ export const contacts=[
 ]
 // Short check-ins, not story events. The only speaker is the contact.
 // All variation stays on this handset in memory; don't consume the game's RNG.
-function checkIn(id,turn,course,screen){
-  const place=course?.m?.name||'the mountain',run=course?.name||'your run'
+// Every line has a recording (art/voices.py), so none can hold the name of a run.
+export function checkIn(id,turn,course,screen){
   const air=course?.day?.air??course?.m?.temp
   const snow=course?.day?.snowing??(course?.m?.type==='snow')
   const bank={
     mum:[
-      [`Oh, hello love! How does ${place} look from up there?`, 'I put your blue mug out this morning out of habit. I’ll leave it there for you.'],
-      [screen==='lift'?'On the lift, love? I’ll keep you company for a minute.':`Is that ${place} behind you? I’ve got the little map out on the table.`, 'I found your old lift pass in the coat cupboard. Such a serious face in that photo!'],
+      ['Oh, hello love! How does it all look from up there?', 'I put your blue mug out this morning out of habit. I’ll leave it there for you.'],
+      [screen==='lift'?'On the lift, love? I’ll keep you company for a minute.':'Is that the wind behind you? I’ve got the little map out on the table.', 'I found your old lift pass in the coat cupboard. Such a serious face in that photo!'],
       [Number.isFinite(air)&&air<0?'Cold up there today, love? Tuck your fingers into your sleeves for a minute.':'I had a spare minute and there you are. Lovely timing, love.', 'The kettle’s just clicked off. I’ll have a second cup for you.']
     ],
     dad:[
-      [`You’re up at ${place}? I’m tracing the runs on the back of an envelope.`, 'My drawing looks more like a plate of spaghetti. You can put me right when you’re home.'],
-      [snow?'Snow falling there? I bet the tracks fill in as fast as you make them.':`How’s ${run} looking today?`, 'I miss that little hiss when the edges bite. Have a turn for me.'],
+      ['You’re up there now? I’m tracing the runs on the back of an envelope.', 'My drawing looks more like a plate of spaghetti. You can put me right when you’re home.'],
+      [snow?'Snow falling there? I bet the tracks fill in as fast as you make them.':'How’s the snow looking today?', 'I miss that little hiss when the edges bite. Have a turn for me.'],
       [screen==='finish'?'At the bottom already? Nice to catch you between runs.':'Hello there. I’ve put the spanner down. You’ve got my undivided attention.', 'I found my old woolly hat under the bench. You’d laugh at the colour.']
     ],
     school:[
-      [`Ski school here! Is that ${place} today?`, 'We’ve just finished drawing turn shapes in the snow. One of them turned into a very fine snail.'],
-      [`Hello from the meeting point. How did you get on with ${run}?`, 'The beginners have given our practice cones names. Apparently the wobbly one is mine.'],
+      ['Ski school here! How is it up there today?', 'We’ve just finished drawing turn shapes in the snow. One of them turned into a very fine snail.'],
+      ['Hello from the meeting point. How did you get on with that last run?', 'The beginners have given our practice cones names. Apparently the wobbly one is mine.'],
       [snow?'Quite the snow globe out there today, isn’t it?':'Good to hear from you! It’s our tea break down here.', 'I’ll keep this short. Enjoy the rest of your time out there.']
     ],
     patrol:[
-      [`Patrol desk. Just checking in from ${place}? Good to hear from you.`, 'We’re between rounds. The spare mittens are finally dry.'],
-      [snow?'Snow coming down where you are too? It makes everything so quiet.':`Calling from ${run}? That name looks good on the trail map.`, 'We’ve got hot soup in a flask today. Much better than yesterday’s cold sandwiches.'],
+      ['Patrol desk. Just checking in? Good to hear from you.', 'We’re between rounds. The spare mittens are finally dry.'],
+      [snow?'Snow coming down where you are too? It makes everything so quiet.':'Calling from the piste? You’re coming through nice and clear.', 'We’ve got hot soup in a flask today. Much better than yesterday’s cold sandwiches.'],
       [screen==='lift'?'Got a moment on the lift? We’re taking a breather here too.':'Hello from the patrol hut. The radio’s quiet for a moment.', 'Thanks for ringing. It’s nice to get a hello with no paperwork attached.']
     ],
     lena:[
-      [`There you are. Pick out one turn on ${run} that felt good.`, 'Keep that one in your pocket. You don’t need to fix everything on the next run.'],
-      [screen==='finish'?'Finished your run? Take a breath before you pick the next one.':`I’ve been thinking about the lines on ${place}.`, 'Sometimes the wider line gives you time to notice the view. That counts too.'],
+      ['There you are. Pick out one turn from that run that felt good.', 'Keep that one in your pocket. You don’t need to fix everything on the next run.'],
+      [screen==='finish'?'Finished your run? Take a breath before you pick the next one.':'I’ve been thinking about your lines on this mountain.', 'Sometimes the wider line gives you time to notice the view. That counts too.'],
       [snow?'Fresh snow can make the same turn feel completely different.':'Good timing. I’ve got a moment before my next lesson.', 'Let your shoulders drop for a second. There, that was the whole coaching session.']
     ]
   }
@@ -250,7 +250,7 @@ export function createPhone({host,sound,store,game,env=globalThis}){
     if(!root)return
     const c=game.course(),title=s.app==='home'?'':s.app==='call'?'Calls':apps.find(a=>a[0]===s.app)?.[2]||''
     root.innerHTML=`<div class="ph-loop" aria-hidden="true"></div><div class="ph-body">
-      <div class="ph-bar"><b>${c?.day?.clock||new Date().toLocaleTimeString('en-GB',{hour:'2-digit',minute:'2-digit'})}</b><span>${title||esc(c?.m?.name||'')}</span><span class="ph-signal" aria-label="In-game signal">▂▄▆</span><i aria-label="In-game battery"></i></div>
+      <div class="ph-bar"><b>${storyClock()||c?.day?.clock||new Date().toLocaleTimeString('en-GB',{hour:'2-digit',minute:'2-digit'})}</b><span>${title||esc(c?.m?.name||'')}</span><span class="ph-signal" aria-label="In-game signal">▂▄▆</span><i aria-label="In-game battery"></i></div>
       <div class="ph-screen ph-at-${s.app}">${screens[s.app]()}</div>
       <div class="ph-nav">${btn('home','home','Phone home screen')}${btn('close','down',screenName==='finish'?'Put the phone away':'Put the phone away (T)')}</div></div>`
     s.cursor=-1
@@ -275,8 +275,11 @@ export function createPhone({host,sound,store,game,env=globalThis}){
       if(run&&r&&run.textContent!==runLabel(r))run.textContent=runLabel(r)
       if(r)statValues(r).forEach((v,i)=>{const e=$('#ph-stat-'+i);if(e&&e.textContent!==v)e.textContent=v})
     }
+    if(s.call?.stage==='talking'&&s.call.next&&s.call.speech?.over){act('nextLine');return}
     if(s.app==='call'&&s.call?.stage==='talking'){const e=$('#ph-secs');if(e)e.textContent=clock((Date.now()-s.call.since)/1000)}
   }
+  // In a story job it is the time the story says it is.
+  const storyClock=()=>/\b\d\d:\d\d\b/.exec(game.story?.()?.view()?.item?.when)?.[0]
   function sync(){
     const want=s.open&&(s.app==='map'||s.app==='stats'||(s.app==='music'&&music.playing)||s.call?.stage==='talking')
     if(want&&!timer)timer=env.setInterval(tick,500)
@@ -333,8 +336,10 @@ export function createPhone({host,sound,store,game,env=globalThis}){
   function endCall(status='Missed'){
     stopRinging()
     if(s.call?.stage==='ringing')remember(s.call,status)
-    if(s.call){s.call=null;music.duck(1,0)}
+    if(s.call){if(s.call.speech&&s.call.speech===sound.speech)sound.say();s.call=null;music.duck(1,0)}
   }
+  // Whoever is on the line says what stands on the screen.
+  function talk(call){sound.say?.(call.id,call.text,'phone');call.speech=sound.speech}
   function startCall(id,stage,script=null){
     const c=contacts.find(c=>c.id===id)
     if(!c)return false
@@ -349,15 +354,15 @@ export function createPhone({host,sound,store,game,env=globalThis}){
       if(casual)dials.set(id,count+1)
       if(stage==='ringing'){remember(call,'Missed');call.note='Missed call'}
       else if(script){
-        call.stage='talking';call.since=Date.now();remember(call,'Returned');refresh();return
+        call.stage='talking';call.since=Date.now();remember(call,'Returned');talk(call);refresh();return
       }else if(answers){
         const [first,second]=checkIn(id,count%4,game.course(),screenName)
-        call.stage='talking';call.since=Date.now();call.text=first;call.next=second;refresh();return
+        call.stage='talking';call.since=Date.now();call.text=first;call.next=second;talk(call);refresh();return
       }else call.note='No answer'
       call.stage='ended';music.duck(1,0);refresh()
     },stage==='calling'&&(script||answers)?1600:8000)
     // Schedule cues, not future audio nodes: answering, declining or
-    // disconnecting cancels the rest of the ring. Calls are subtitles only.
+    // disconnecting cancels the rest of the ring.
     const cue=(f,d,v,delay)=>{
       if(!delay){sound.tone?.(f,d,v);return}
       const timer=env.setTimeout(()=>{
@@ -395,10 +400,10 @@ export function createPhone({host,sound,store,game,env=globalThis}){
       case 'out':music.setSpeaker(b==='1');keep();break
       case 'photo':close();game.photo?.();return
       case 'call':startCall(b,'calling',history.findLast(c=>c.id===b&&c.status==='Missed'));return
-      case 'nextLine':if(s.call?.stage==='talking'&&s.call.next){s.call.text=s.call.next;s.call.next=null}break
+      case 'nextLine':if(s.call?.stage==='talking'&&s.call.next){s.call.text=s.call.next;s.call.next=null;talk(s.call)}break
       case 'answer':if(s.call?.stage==='ringing'){
         stopRinging()
-        s.call.stage='talking';s.call.since=Date.now();remember(s.call,'Answered')
+        s.call.stage='talking';s.call.since=Date.now();remember(s.call,'Answered');if(s.call.text)talk(s.call)
       }break
       case 'hangup':endCall('Declined');s.app='calls';break
       default:return

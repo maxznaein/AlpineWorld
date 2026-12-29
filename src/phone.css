@@ -116,7 +116,11 @@ body[data-screen=finish] #phone.open{z-index:7}
 .ph-threads em{font-style:normal;font-size:10px}.ph-thread-head{display:flex;align-items:center;gap:6px}.ph-thread-head button{width:40px;height:40px}
 .ph-texts p{margin:0;background:#274b41;border:1px solid #52776a;border-radius:13px 13px 13px 3px;overflow-wrap:anywhere}
 .ph-call{width:100%;padding:4px;box-sizing:border-box}.ph-call>i{padding:0;width:46px;height:46px;font-size:19px}.ph-call>small{color:#bed5c6}
-.ph-call .ph-subtitle{background:#254b40;border-left:2px solid #cbdc9e}.ph-nav{background:#0c1d1b}
+.ph-call .ph-subtitle{background:#254b40;border-left:2px solid #cbdc9e}
+/* However long the words are, the call can be ended without scrolling. */
+.ph-call .ph-keys{position:sticky;bottom:0;margin-top:6px}
+@media (max-height:430px){.ph-call{gap:3px}.ph-call.talking>i{display:none}.ph-call.talking .ph-subtitle{margin:2px 0;font-size:12px}}
+.ph-nav{background:#0c1d1b}
 @media (prefers-reduced-motion:no-preference){.ph-at-home .ph-cover,.ph-thread-head,.ph-threads,.ph-call{animation:ph-lift-in .16s ease-out}@keyframes ph-lift-in{from{transform:translateY(4px);opacity:.55}}}
 
 .ph-cover{min-height:clamp(58px,12vh,104px);flex:none;justify-content:start}.ph-grid{align-content:start}

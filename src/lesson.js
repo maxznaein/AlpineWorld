@@ -300,6 +300,9 @@ export class Drill{
   }
 }
 
+const words=(item,key,board)=>(board?item.board?.[key]:null)??item.say?.[key]??plain[key]??''
+// All a coach can say in a lesson, on skis and on a board.
+export const coachLines=item=>[...new Set([false,true].flatMap(board=>[...new Set([...Object.keys(plain),...Object.keys(item.say||{}),...Object.keys(item.board||{})])].flatMap(key=>words(item,key,board))))].filter(Boolean)
 // A lesson as a run: it steps the rider with the ordinary physics, feeds
 // the drill and hands the coach's lines to the HUD. Same shape as the work
 // runs in work.js. `item` is the story's lesson; its `say` holds the lines
@@ -324,14 +327,14 @@ export class LessonRun{
   }
   // The words for a key: the story's own for this sport, or the plain ones.
   line(key,n=0){
-    const own=(this.board?this.item.board?.[key]:null)??this.item.say?.[key]??plain[key]??''
+    const own=words(this.item,key,this.board)
     return Array.isArray(own)?own[n%own.length]:own
   }
   speak(key,level,emit,n=0){
     const text=this.line(key,n)
     if(!text)return
     this.last=text
-    emit('work',{text:(this.who?this.who+': ':'')+text,level,seconds:clamp(1.6+text.length*.055,2.4,5.2)})
+    emit('work',{text:(this.who?this.who+': ':'')+text,voice:this.item.coach&&[this.item.coach,text],level,seconds:clamp(1.6+text.length*.055,2.4,5.2)})
   }
   get passed(){return this.drill.state==='pass'}
   // `misses` is the tries it took: a lesson is done properly on any of the three.
@@ -362,7 +365,7 @@ export class LessonRun{
   debrief(panel){
     const title=panel.querySelector('h2'),total=panel.querySelector('.total h1')
     if(title)title.textContent=this.passed?'Lesson passed':'Not yet'
-    if(total)total.textContent=this.name
+    if(total){total.textContent=this.name;total.className='words'}
     panel.querySelector('.medal-line')?.remove()
     const line=panel.ownerDocument.createElement('p')
     line.className='penalty'

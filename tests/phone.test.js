@@ -211,7 +211,7 @@ test('Calls: a contact picks up, a story can ring in, and the camera hands over'
   assert.ok(g.sound.tones.length>0,'it rings')
   ;[...g.env.waits.values()][0]()
   assert.equal(g.phone.call.stage,'talking')
-  assert.match(g.phone.call.text,/Vento/)
+  assert.match(g.phone.call.text,/look from up there/)
   g.phone.act('hangup')
   assert.deepEqual([g.phone.app,g.phone.call],['calls',null])
   g.phone.act('close')
@@ -297,7 +297,7 @@ test('a story call rings after the job only and can be answered on the finish UI
   assert.equal(g.env.waits.size,0)
   assert.equal(g.kept.phoneStoryCalls[0].status,'Answered')
 })
-test('missed calls persist, leave a message and can be returned without voice',async()=>{
+test('missed calls persist, leave a message and can be returned',async()=>{
   const g=rig({story:finishedStory()})
   g.phone.screen('finish')
   await Promise.resolve()
@@ -489,7 +489,7 @@ test('cancelling while dialling has no late answer or side effects',()=>{
   assert.equal(g.phone.call,null);assert.equal(g.phone.open,false)
   assert.equal(g.env.waits.size,0);assert.deepEqual(g.kept,{})
   g.phone.act('call','mum');[...g.env.waits.values()][0]()
-  assert.match(g.phone.call.text,/Vento/)
+  assert.match(g.phone.call.text,/look from up there/)
 })
 test('The player can add song files: they play through the game sound, pause, and are never sent to a room',()=>{
   const {sound,ctx}=fakeSound(),env=fakeEnv(),tape={heard:{},currentTime:0,duration:180,plays:0,addEventListener(k,f){tape.heard[k]=f},play(){tape.plays++;return Promise.resolve()},pause(){tape.paused=true}}
@@ -525,4 +525,23 @@ test('The live trail map is given the units chosen in Handset settings',()=>{
   game.rideMap=(root,length)=>{said.push(length(100));return '<div data-ride-nav></div>'}
   phone.act('app','map');phone.act('units','imperial');phone.act('app','map')
   assert.deepEqual([said[0],said.at(-1)],['100 m','328 ft'])
+})
+
+test('whoever is on the line speaks: one line after the other, and hanging up stops them',()=>{
+  const g=rig(),said=[]
+  g.sound.say=(who,text)=>{said.push(who&&[who,text]);g.sound.speech=who?{}:null}
+  g.phone.act('call','mum');assert.deepEqual(said,[],'not while it rings')
+  ;[...g.env.waits.values()][0]()
+  const [first,next]=[g.phone.call.text,g.phone.call.next]
+  assert.deepEqual(said,[['mum',first]])
+  g.sound.speech.over=true;for(const tick of g.env.timers.values())tick()
+  assert.deepEqual(said.at(-1),['mum',next]);assert.equal(g.phone.call.text,next)
+  g.phone.act('hangup');assert.equal(said.at(-1),undefined);assert.equal(g.sound.speech,null)
+  g.sound.say('lena','In a film');g.phone.act('call','dad');g.phone.act('hangup');assert.ok(g.sound.speech,'a call nobody answered cuts nobody off')
+})
+
+test('in a story job the phone shows the time of the story, and on any other day the time of day',()=>{
+  const clock=g=>/ph-bar"><b>([^<]*)/.exec(g.added[0].innerHTML)[1],at=when=>{const g=rig({story:{view:()=>({item:{when}})}});g.phone.act('open');return clock(g)}
+  assert.equal(at('27 December · 11:30'),'11:30')
+  const g=rig();g.phone.act('open');assert.equal(at('28 November · Kestrel, Canada'),clock(g))
 })

@@ -85,6 +85,10 @@ export const missions={
       thanks:'She saw it. The mail boat is turning for home, and everybody on the quay is shouting your name',after:'Nel: Una has put your picture up in the post office'}
   ]
 }
+// What is called out by somebody who wants you to stop.
+export const hails=['Hello! Over here!','Excuse me! Can you help me?','Hey! Have you got a minute?']
+// A line that begins with a name is said by that person, without the name.
+export const spoken=(who,text)=>{const m=/^([^:]{2,30}): /.exec(text);return m?[m[1].split(',')[0],text.slice(m[0].length),/radio/.test(m[1])]:[who,text]}
 const near={give:8,find:9,slow:2.8,call:220,greet:60}
 
 // At the edge of a piste, on the side with room, where nothing solid stands.
@@ -114,7 +118,7 @@ export function createMissions(storage,map){
   let spots=[],active=null,rider=null,falls=0,called=null,c=null,news=null,greeted=new Set()
   const jobs=list.filter(m=>!m.last),last=list.find(m=>m.last)
   const stop=()=>{active=null}
-  const over=(emit,text,good,seconds=4.5)=>{stop();emit('work',{text,level:good?'good':'',seconds:good?seconds:3.5})}
+  const over=(emit,text,good,seconds=4.5,voice)=>{stop();emit('work',{text,voice,level:good?'good':'',seconds:good?seconds:3.5})}
   const api={
     list,done,
     // The last one is there only once everybody else has been helped.
@@ -139,11 +143,11 @@ export function createMissions(storage,map){
         if(m.gentle&&r.speed*3.6>m.gentle+1)return over(emit,m.name+' · Too fast. Go back to '+m.who+' to try again')
         if(m.limit&&active.time>m.limit)return over(emit,m.name+' · Too late. Go back to '+m.who+' to try again')
         const told=m.along?.[active.told]
-        if(told&&r.d>from.d+(to.d-from.d)*told[0]){active.told++;emit('work',{text:told[1],level:'',seconds:4.5})}
+        if(told&&r.d>from.d+(to.d-from.d)*told[0]){active.told++;emit('work',{text:told[1],voice:spoken(m.who,told[1]),level:'',seconds:4.5})}
         if(gap<(m.clue?near.find:near.give)&&r.speed<near.slow&&r.contact){
           const first=!done[m.id],open=last&&api.waits(last);done[m.id]=(done[m.id]||0)+1
           try{storage.setItem(key,JSON.stringify(done))}catch{}
-          over(emit,m.thanks+(first&&!m.last?' · '+api.count+' of '+jobs.length:''),true,m.last?9:4.5)
+          over(emit,m.thanks+(first&&!m.last?' · '+api.count+' of '+jobs.length:''),true,m.last?9:4.5,m.clue?undefined:['the one who waits for '+m.name,m.thanks])
           if(last&&!open&&api.waits(last))news={wait:5,text:'That is everybody. Now '+last.who+', is asking for you'}
         }
         return
@@ -152,11 +156,11 @@ export function createMissions(storage,map){
       for(const s of spots){if(!api.waits(s.m))continue;const v=hypot(r.x-s.from.x,r.d-s.from.d);if(v<gap){best=s;gap=v}}
       if(best&&gap<near.give&&r.speed<near.slow&&r.contact){
         active={...best,time:0,top:0,told:0};called=news=null
-        emit('work',{text:best.m.ask,level:'good',seconds:6})
+        emit('work',{text:best.m.ask,voice:[best.m.who,best.m.ask],level:'good',seconds:6})
       }else if(best&&best!==called&&best.from.d>r.d&&!done[best.m.id]){
-        called=best;emit('work',{text:best.m.who+' is waving. Stop beside them',level:'',seconds:3})
+        called=best;emit('work',{text:best.m.who+' is waving. Stop beside them',voice:[best.m.who,hails[list.indexOf(best.m)%3]],level:'',seconds:3})
       }else if(best&&gap<near.greet&&done[best.m.id]&&!greeted.has(best.m.id)){
-        greeted.add(best.m.id);emit('work',{text:best.m.after,level:'',seconds:4})
+        greeted.add(best.m.id);emit('work',{text:best.m.after,voice:[best.m.who,spoken('',best.m.after)[1]],level:'',seconds:4})
       }
     },
     // For the line under the name of the mountain.

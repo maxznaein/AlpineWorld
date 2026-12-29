@@ -754,11 +754,19 @@ export const script=Object.freeze([
 const clamp=(x,a=0,b=1)=>Math.min(b,Math.max(a,x))
 // Text-only calls after selected jobs. They make no changes to the
 // chapter, dialogue choices, rewards or story save.
-const phoneAfter=Object.freeze({
+export const phoneAfter=Object.freeze({
+  cones:['mum','Margit’s here for the cones. Your father’s gone out the back.'],
   road:['dad','Take the road easy on your way back. I’ll leave the shop door open.'],
+  befana:['dad','Take the mandarin out of the sock before you put it in your boot. I spent all last January getting the bits out.'],
+  corridor:['dad','Did Lena clap for you? She used to put me half a turn behind.'],
   juniors:['lena','Leave the time on the board for tonight. Meet me by the lift in the morning and we’ll look at one turn.'],
   sled:['patrol','The sled is back in the bay. Thank you for staying with it all the way down.'],
-  coppa:['lena','You finished the downhill. We can talk about the clock tomorrow.']
+  asahi:['dad','If Kenji’s there, ask him how you spell Asahi. I’ve got it two ways here.'],
+  inspect:['lena','Draw me the Verrou on the back of the hotel bill. Leave the total where I can read it.'],
+  sled2:['patrol','The girl from Falcon Ridge wants to know the score. I was making it up as we went.'],
+  coppa:['lena','You finished the downhill. We can talk about the clock tomorrow.'],
+  kestrel:['mum','Warm the tape before you peel it off. Your father came home from Canada with one eyebrow.'],
+  training:['lena','I said the training times meant nothing. Who’s got the sheet?']
 })
 export const book=Object.freeze({id:'saga',title:'Fall Line',key:sagaKey,script,start:Object.freeze({form:50,points:0}),
   range:{form:[0,100],points:[0,9999]},hold:{form:[0,100],points:[0,9999]},unlock:roamKey,
