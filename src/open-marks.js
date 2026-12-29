@@ -74,9 +74,16 @@ function church(b,{x,d,a},ground){
 function cross(b,{x,d,a,h},ground){
   const e=new Parts(),wood='#5b4a3d',y=ground(x,-d)
   e.block(wood,0,h/2-.3,0,.3,h+.6,.3).block(wood,0,h*.72,0,2.5,.28,.26)
-  e.block(snow,-.2,h/2+.3,0,.16,h*.8,.34,.06).block(snow,0,h*.72+.19,0,2.5,.12,.3,.05).block(snow,0,h+.06,0,.36,.14,.36,.05)
+  // Rime grows into the wind in feathers, longest up where most of it blows.
+  const feather=(x,y,z,l,u,v,w)=>e.bar(snow,.075,[x,y,z],[x-l*u,y+l*w,z-l*v],.012,5)
+  for(let k=0;k<90;k++){const t=k/89;feather(-.1,.55+(h-.6)*t,.26*(hash(k,5)-.5),(.12+.26*t)*(.5+hash(k,3)),1,.7*(hash(k,7)-.5),.45*(hash(k,9)-.35))}
+  for(let k=0;k<60;k++){const t=k/59*2-1;if(Math.abs(t)>.1)feather(1.2*t,h*.72+.24*(hash(k,15)-.5),-.08,.12+.22*hash(k,13),.35+.5*hash(k,17),1,.4*(hash(k,19)-.35))}
+  e.block(snow,0,h*.72+.19,0,2.5,.12,.3,.05).block(snow,0,h+.06,0,.36,.14,.36,.05)
   for(const [u,v] of [[2.6,1.6],[-2.6,1.6],[0,-2.9]])e.bar('#39424b',.012,[0,h*.8,0],[u,-.3,v],.012,4)
-  for(let k=0;k<9;k++){const t=k/9*2*PI;e.oval(k%2?'#6b655f':'#87807a',.75*cos(t),.12,.75*sin(t),.62,.5,.56,0,t,0,6)}
+  for(let k=0;k<16;k++){
+    const t=k*2.4,far=k<9?.78:.4,w=.24+.16*hash(k,21),u=far*cos(t),v=far*sin(t),up=(k<9?.08:.4)+.1*hash(k,23)
+    e.oval(['#6b655f','#87807a','#77726c'][k%3],u,up,v,w,w*.72,w*.86,hash(k,25),t,hash(k,27),0).oval(snow,u,up+w*.5,v,w*.8,w*.34,w*.7,0,t,0,6)
+  }
   b.add(e.geo(),null,x,y,-d,0,a)
 }
 // A hole worn through a fin of rock: a bent pillar with both feet in the slope, the one much stouter than the other, in the
