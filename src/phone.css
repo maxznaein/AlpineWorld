@@ -71,10 +71,12 @@ body[data-screen=lift] #phone{--ph-top:max(14px,env(safe-area-inset-top));--ph-b
   bottom:var(--ph-bottom);height:min(calc(100% - var(--ph-top) - var(--ph-bottom)),calc(var(--pw)*1.95))}
 /* The pass has been read by then: its notice would lie over the phone. */
 body:has(#phone.open) .gate{visibility:hidden}
-@media (min-aspect-ratio:89/100){body[data-screen=lift]:has(#phone.open) .board-say{translate:min(-64px,calc(50vw - 402px)) 0}}
+@media (min-aspect-ratio:89/100){body[data-screen=lift]:has(#phone.open) .board-say{translate:min(-94px,calc(50vw - 402px)) 0}}
 /* A phone held upright: the phone stands in the middle, above the pads. */
 @media (max-aspect-ratio:89/100){
   #phone{--pw:min(66vw,250px);left:50%;margin-left:calc(var(--pw)*-.5);bottom:calc(var(--bottom) + var(--pad-h,104px) + 96px);height:min(calc(100% - var(--bottom) - var(--pad-h,104px) - 190px),calc(var(--pw)*1.9))}
+  /* Held upright, the boarding strip and what it says are as wide as the phone. */
+  body[data-screen=lift] #phone{--ph-bottom:calc(max(18px,env(safe-area-inset-bottom)) + 255px)}
   /* A report has no driving pads. Give timed call controls the space they need. */
   body[data-screen=finish] #phone{--ph-top:max(18px,env(safe-area-inset-top));--ph-bottom:max(10px,env(safe-area-inset-bottom));
     bottom:var(--ph-bottom);height:min(calc(100% - var(--ph-top) - var(--ph-bottom)),calc(var(--pw)*1.9))}

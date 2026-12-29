@@ -47,7 +47,8 @@ export function way(map,r,to){
   const gap=hypot(to.x-r.x,to.d-r.d),dx=to.x-r.x
   if(to.d>r.d-15)return round(gap)+' m'+(abs(dx)>45&&abs(dx)>.35*(to.d-r.d)?dx<0?' · left':' · right':' · ahead')
   const lifts=map.lifts.filter(l=>l.kind!=='button').sort((a,b)=>b.leave[0]-a.leave[0])
-  const last=lifts.filter(l=>l.leave[0]<=to.d),up=last.find(l=>l.board[0]>=r.d-20)
+  // Of the lifts that reach high enough, the one whose gate comes first.
+  const last=lifts.filter(l=>l.leave[0]<=to.d),up=last.filter(l=>l.board[0]>=r.d-20).sort((a,b)=>a.board[0]-b.board[0])[0]
     ||lifts.find(l=>l.board[0]>=r.d-20&&last.some(k=>l.leave[0]<=k.board[0]))
   return (up?'take the '+up.name:'above you')
 }

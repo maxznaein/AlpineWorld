@@ -244,7 +244,7 @@ const mainOf=n=>document.querySelector('#slide-'+n+' [data-main]')||document.que
 export function homeKey(e,storage=store){
   if(!track())return false
   const tab=e.target?.getAttribute?.('role')==='tab'
-  const turn={ArrowLeft:'prev',ArrowRight:'next',Digit1:0,Digit2:1,Digit3:2,Home:tab?0:null,End:tab?2:null}[e.code]
+  const turn={ArrowLeft:'prev',ArrowRight:'next',Digit1:0,Digit2:1,Digit3:2,Digit4:3,Home:tab?0:null,End:tab?slideNames.length-1:null}[e.code]
   if(turn!=null){
     e.preventDefault()
     go(turn,tab?'tab':'main',storage)

@@ -57,3 +57,9 @@ test('a search says where to look and never how far',()=>{
   for(const m of Object.values(missions).flat())assert.ok(!m.clue||(m.name+m.clue).length<50,m.name+' is cut off in the corner')
   assert.equal(jobs.hud(r),s.m.name+' · '+s.m.clue);assert.deepEqual(jobs.marks(),[])
 })
+
+test('the way up names the lift whose gate is nearest: Ivo sends you to the Crest Chair, and so does the screen',()=>{
+  const map=openMountains[0],jobs=createMissions(memory(),map);jobs.begin(courses.get(map.id))
+  const {from,to}=jobs.spots.find(s=>s.m.id==='battery')
+  assert.equal(way(map,rider(from),to),'take the Crest Chair')
+})

@@ -1136,6 +1136,14 @@ html.plain .shade:has(.roam-base),html.plain .shade:has(.roam-board){background:
 .home{display:grid;grid-template:auto minmax(0,1fr)/minmax(0,1fr);align-items:stretch;padding:0}
 .home header{position:relative;inset:auto;margin:var(--top) var(--right) 0 var(--left)}
 .home .slides{position:relative;inset:auto;min-width:0;min-height:0}
+.maps .region{white-space:normal;flex-wrap:wrap;row-gap:0}
+/* No room for the name and the arrows beside the tabs; a row of its own before anything leaves the screen. */
+@media (max-width:1040px) and (min-aspect-ratio:89/100){
+ .home header{flex-wrap:wrap;row-gap:4px}
+ .home nav{margin-left:auto}
+ .home .brand>span,.home .tabs .step{display:none}
+ .home [role=tab]{padding-inline:.7em}
+}
 .home .slide{align-items:flex-start;padding-top:clamp(8px,1.6vh,20px)}
 .home .s-col{min-width:0;border-radius:var(--radius);padding:clamp(12px,1.8vmin,22px);background:#081d30e8}
 .home .slide .lead{display:block;overflow:visible}
