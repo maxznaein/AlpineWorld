@@ -47,7 +47,7 @@ function* groundTile(c,x0,d0,size){
     pos[3*k]=x;pos[3*k+1]=y[h];pos[3*k+2]=-d
     const wall=max(0,abs(x)-c.map.wide+40,-d-40,d-c.length-260)
     uv[2*k]=(half?max(0,min(24,edge)+half):24)+wall;uv[2*k+1]=half
-    canopy[2*k]=c.canopy(x,d);canopy[2*k+1]=yard?1:1-smooth(.5,7,next)
+    canopy[2*k]=c.canopy(x,d)||-(c.lake?.(x,d)||0);canopy[2*k+1]=yard?1:1-smooth(.5,7,next)
     c.surface(x,d,s,near)
     cond[4*k]=s.ice;cond[4*k+1]=s.soft;cond[4*k+2]=s.crust;cond[4*k+3]=s.wet||0
   }
@@ -66,6 +66,16 @@ function* groundTile(c,x0,d0,size){
   for(const [name,a,z] of [['position',pos,3],['normal',normal,3],['uv',uv,2],['cond',cond,4],['canopy',canopy,2]])g.setAttribute(name,new T.BufferAttribute(a,z))
   return g
 }
+// The lines between the plates of lake ice: 1 on a crack, and fading where they would be finer than a pixel.
+const lakeCracks=`vec2 lakeHash(vec2 p){return fract(sin(vec2(dot(p,vec2(127.1,311.7)),dot(p,vec2(269.5,183.3))))*43758.5);}
+float lakeCrack(vec2 at,float s,float wide){
+  vec2 p=at*s+s*97.;
+  vec2 cell=floor(p),f=p-cell,near=vec2(0.);float best=9.,line=9.;
+  for(int j=-1;j<=1;j++)for(int i=-1;i<=1;i++){vec2 g=vec2(i,j),r=g+lakeHash(cell+g)-f;float l=dot(r,r);if(l<best){best=l;near=r;}}
+  for(int j=-1;j<=1;j++)for(int i=-1;i<=1;i++){vec2 g=vec2(i,j),r=g+lakeHash(cell+g)-f;if(dot(r-near,r-near)>.0001)line=min(line,dot(.5*(near+r),normalize(r-near)));}
+  float w=max(length(fwidth(p)),.0001);return (1.-smoothstep(.3*wide*s,wide*s+w,line))*clamp(.035/w,0.,1.);
+}
+`
 export class OpenGround extends SnowField{
   constructor(scene,course,assets,defer=false){
     super(scene,course,assets)
@@ -77,7 +87,7 @@ export class OpenGround extends SnowField{
       snow(s)
       s.vertexShader='attribute vec2 canopy; varying vec2 vCanopy;\n'+s.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\nvCanopy=canopy;')
       // The rock of the narrow pistes is drawn for a bank 40 m off. A whole valley side takes its beds, stains and snow from hundreds of metres.
-      s.fragmentShader='varying vec2 vCanopy;\n'+s.fragmentShader.replace('float border=abs(vTrail.x)-vTrail.y;',`float border=abs(vTrail.x)-vTrail.y;
+      s.fragmentShader='varying vec2 vCanopy;\n'+lakeCracks+s.fragmentShader.replace('float border=abs(vTrail.x)-vTrail.y;',`float border=abs(vTrail.x)-vTrail.y;
         float afar=smoothstep(50.,190.,length(vViewPosition))*smoothstep(9.,24.,border);`)
       .replace('wrinkle+=crags*.42*(surface.rg-.5);','wrinkle+=crags*.42*(surface.rg-.5)*(1.-afar);')
       .replace('float fresnel=1.-clamp(dot(normalize(vViewPosition),normalize(vNormal)),0.,1.);',`float fresnel=1.-clamp(dot(normalize(vViewPosition),normalize(vNormal)),0.,1.);
@@ -91,6 +101,15 @@ export class OpenGround extends SnowField{
         rock=mix(vec3(dot(rock,vec3(.3,.59,.11))),rock,.4)*vec3(.84,.9,1.)*(1.-.5*smoothstep(.54,.66,crack.g))*(.62+.76*grit.r)*(1.-.45*smoothstep(.55,.67,grit.g));
         rockMask*=smoothstep(.42,.58,hold.r+.55*(crack.b-.5)+.35*(grit.b-.5)+.36*(rockMask-.5));
         diffuseColor.rgb=mix(snow,rock,rockMask);
+      }
+      // A frozen lake (canopy below nought): dark clear ice with old cracks through it, and what snow the wind has left lying.
+      if(vCanopy.x<-.02){
+        vec3 wide=texture2D(snowNoise,at*vec2(.013,.0075)+.27).rgb,mid=texture2D(snowNoise,at*.047+.63).rgb;
+        float bare=smoothstep(.3,.62,-vCanopy.x+.5*(mid.r-.5))*smoothstep(.40,.56,wide.r+.5*(wide.g-.5)+.35*(mid.g-.5)+.06);
+        vec2 crackAt=at+1.6*sin(at.yx*.12+vec2(0.,2.))+.3*sin(at.yx*.61)+.06*sin(at.yx*2.7);
+        float lines=max(lakeCrack(crackAt,.055,.07),max(.8*lakeCrack(crackAt,.021,.16),.45*lakeCrack(crackAt,.19,.03)));
+        vec3 deep=mix(vec3(.055,.15,.20),vec3(.20,.37,.44),clamp(.5+1.7*(mid.b-.5)+1.2*(wide.b-.5),0.,1.));
+        diffuseColor.rgb=mix(diffuseColor.rgb,mix(deep,vec3(.74,.85,.90),lines),bare*.93);
       }
       if(afar>0.){
         vec2 face=vec2(vCoord.x-vCoord.z,1.7*vCoord.y);
@@ -124,7 +143,7 @@ export class OpenGround extends SnowField{
         wrinkle-=normalize(to*sign(ex.x*ey.y-ex.y*ey.x)+vec2(1e-9))*windrow*.32*clamp(4.*(border+.55),-1.,1.);
       }`)
       // Snow square on to the sun was more light than a screen can show, and lay there as a blank white sheet: ease off below white.
-      .replace('#include <opaque_fragment>','outgoingLight*=mix(vec3(1.),vec3(.34,.42,.52),vCanopy.x*smoothstep(30.,230.,length(vViewPosition)));\nfloat glare=max(outgoingLight.r,max(outgoingLight.g,outgoingLight.b));if(glare>.8)outgoingLight*=(1.-.2*exp((.8-glare)/.2))/glare;\n#include <opaque_fragment>')
+      .replace('#include <opaque_fragment>','outgoingLight*=mix(vec3(1.),vec3(.34,.42,.52),max(0.,vCanopy.x)*smoothstep(30.,230.,length(vViewPosition)));\nfloat glare=max(outgoingLight.r,max(outgoingLight.g,outgoingLight.b));if(glare>.8)outgoingLight*=(1.-.2*exp((.8-glare)/.2))/glare;\n#include <opaque_fragment>')
     }
     this.tiles=new Map()
     const columns=ceil((2*course.map.wide+1344)/base),rowsDown=ceil((course.length+2300)/base)
