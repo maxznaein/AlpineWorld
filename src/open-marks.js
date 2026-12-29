@@ -135,11 +135,18 @@ function lighthouse(b,{x,d,a},ground){
   b.add(e.geo(),null,x,ground(x,-d),-d,0,a)
 }
 // Timber on piles, out into deep water, with a crane, crates and bollards.
-function jetty(b,{x,d,a,hz},_,sea){
+function jetty(b,{x,d,a,hz},ground,sea){
   const e=new Parts(),wood='#6d5a49',grey='#7d7266',tar='#2a2724'
   for(let k=0;k<hz*2/.5;k++)e.block(k%3?wood:grey,0,0,-hz+.25+.5*k,4.6,.12,.44)
   for(let z=-hz+1;z<=hz;z+=4)for(const s of [-1,1])e.bar(tar,.17,[2.1*s,-6,z],[2.1*s,.75,z],.15,7).oval(snow,2.1*s,.76,z,.36,.14,.36,0,0,0,6)
   for(const s of [-1,1])e.block(tar,2.1*s,-.22,0,.24,.3,hz*2).block(snow,1.9*s,.09,0,.7,.1,hz*2-.6,.04)
+  // The way ashore: the same deck, down over the ice until it lies on the beach. No rider gets that far, so it stops nobody.
+  const land=19.5,end=ground(x,hz+land-d)-sea-1.35+.12,down=v=>end*v/land
+  for(let k=0;k<land*2;k++)e.block(k%3?wood:grey,0,down(.5*k+.25),hz+.25+.5*k,4.6,.12,.44)
+  for(const s of [-1,1]){
+    e.bar(tar,.14,[2.1*s,-.22,hz],[2.1*s,end-.22,hz+land],.14,4).bar(snow,.11,[2*s,.07,hz],[2*s,end+.07,hz+land],.11,5)
+    for(let v=3;v<land;v+=4)e.bar(tar,.17,[2.1*s,-4,hz+v],[2.1*s,down(v)+.75,hz+v],.15,7).oval(snow,2.1*s,down(v)+.76,hz+v,.36,.14,.36,0,0,0,6)
+  }
   e.bar('#b8862c',.12,[-1.4,0,-hz+3],[-1.4,3.6,-hz+3],.1).bar('#b8862c',.09,[-1.4,3.5,-hz+3],[-4.4,4.5,-hz+3],.07).bar(tar,.015,[-4.3,4.4,-hz+3],[-4.3,1.4,-hz+3],.015,4)
   for(const [u,z,c] of [[1.3,hz-6,'#8a6a42'],[1.2,hz-7.3,'#4a6478'],[1.4,-hz+6,'#8a6a42'],[-1.4,2,'#a5462f']])e.block(c,u,.42,z,1,.75,1.1).block(snow,u,.84,z,1,.12,1.1,.05)
   b.add(e.geo(),null,x,sea+1.35,-d,0,a)
