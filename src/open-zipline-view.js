@@ -42,7 +42,7 @@ export class ZiplineView{
     // What is behind the rider, and what the arch holds it by, would hang right in front of the camera.
     this.cable.geometry.setDrawRange(line.on?30*Math.floor(pieces*line.s/long):0,Infinity)
     this.hanger.visible=!line.on
-    if(!(seat.visible=line.on))return
+    if(!(seat.visible=line.on&&this.world.cameraMode!=='eyes'))return
     seat.position.set(r.x,r.y,-r.d);seat.rotation.set(0,-r.yaw,r.bank,'YXZ')
   }
   dispose(){this.print.dispose();disposeTree(this.root)}
