@@ -13,7 +13,7 @@ export class MissionView{
     this.root=group(world.scene);this.root.name='side missions';this.o=new T.Object3D()
     this.mat=new T.MeshLambertMaterial({vertexColors:true})
     this.flags=missions.spots.map(({from})=>this.flag(from,'#f26a1b',1.75));this.goal=null
-    this.folk=batch(this.root,most,true,1,palette)
+    this.folk=batch(this.root,2,true,most,palette)
   }
   // Bamboo and a pennant, as the resort marks things.
   flag(p,color,tall){
