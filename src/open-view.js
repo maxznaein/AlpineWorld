@@ -99,8 +99,9 @@ export class OpenGround extends SnowField{
         float beds=.5+.5*sin(bedding)*exp(-fwidth(bedding));
         float shows=smoothstep(.15,.36,1.-inverseTransformDirection(normalize(vNormal),viewMatrix).y+.42*(mid.b-.5)+.34*(broad.g-.5)-.10*beds);
         vec3 cliff=mix(bedDark,bedLight,clamp(.12+.45*beds+1.3*(mid.r-.5)+.7*(broad.b-.5),0.,1.))*(.62+.62*flat3.g);
-        // Gullies hold snow, and a dusting greys what is left of the stone.
-        cliff=mix(cliff,vec3(.80,.86,.94),.24+.2*smoothstep(.5,.62,flat3.r));
+        // Gullies hold snow, and a dusting greys what is left of the stone: it lies along the beds, thin on the faces between them.
+        float ledge=.5+.5*sin(bedding*2.3+7.*mid.b)*exp(-fwidth(bedding*2.3));
+        cliff=mix(cliff*mix(.86,1.,ledge),vec3(.80,.86,.94),.16+.3*ledge*smoothstep(.36,.74,flat3.r));
         diffuseColor.rgb=mix(diffuseColor.rgb,mix(mix(vec3(.90,.93,.97),snow,.35),cliff,shows*.93),afar);
       }`)
       // How steep the ground is on the whole, not each flat triangle of it: at the brink of a cliff those showed as white squares.
@@ -122,7 +123,8 @@ export class OpenGround extends SnowField{
         to=vec2(ey.y*to.x-ex.y*to.y,ex.x*to.y-ey.x*to.x);
         wrinkle-=normalize(to*sign(ex.x*ey.y-ex.y*ey.x)+vec2(1e-9))*windrow*.32*clamp(4.*(border+.55),-1.,1.);
       }`)
-      .replace('#include <opaque_fragment>','outgoingLight*=mix(vec3(1.),vec3(.34,.42,.52),vCanopy.x*smoothstep(30.,230.,length(vViewPosition)));\n#include <opaque_fragment>')
+      // Snow square on to the sun was more light than a screen can show, and lay there as a blank white sheet: ease off below white.
+      .replace('#include <opaque_fragment>','outgoingLight*=mix(vec3(1.),vec3(.34,.42,.52),vCanopy.x*smoothstep(30.,230.,length(vViewPosition)));\nfloat glare=max(outgoingLight.r,max(outgoingLight.g,outgoingLight.b));if(glare>.8)outgoingLight*=(1.-.2*exp((.8-glare)/.2))/glare;\n#include <opaque_fragment>')
     }
     this.tiles=new Map()
     const columns=ceil((2*course.map.wide+1344)/base),rowsDown=ceil((course.length+2300)/base)
