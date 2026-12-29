@@ -545,3 +545,15 @@ test('in a story job the phone shows the time of the story, and on any other day
   assert.equal(at('27 December · 11:30'),'11:30')
   const g=rig();g.phone.act('open');assert.equal(at('28 November · Kestrel, Canada'),clock(g))
 })
+
+test('someone of the lift company rings, and is in the list only until a missed call is returned',async()=>{
+  const call={key:'vento:poles',id:'margit',text:'Bring the poles back.'},g=rig({story:{view:()=>({phoneCall:call})}})
+  assert.equal(g.phone.act('call','margit'),undefined);assert.equal(g.phone.call,null,'nobody to ring without a missed call')
+  g.phone.screen('finish');await Promise.resolve()
+  assert.equal(g.phone.call.name,'Margit Kofler')
+  ;[...g.env.waits.values()][0]()
+  g.phone.act('app','calls');assert.match(g.added[0].innerHTML,/phone:call:margit/);assert.doesNotMatch(g.added[0].innerHTML,/phone:call:ilaria/)
+  g.phone.act('call','margit');[...g.env.waits.values()][0]()
+  assert.equal(g.phone.call.stage,'talking');assert.match(g.added[0].innerHTML,/Bring the poles back/)
+  g.phone.act('hangup');assert.doesNotMatch(g.added[0].innerHTML,/phone:call:margit/)
+})

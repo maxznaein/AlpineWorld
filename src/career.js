@@ -228,6 +228,23 @@ export const script=Object.freeze([
     [['ilaria','That’s the season. I’m reading these numbers out at four, exactly as they are.']]),
   {type:'vote',id:'vote',title:'The assembly',when:'30 March · Village hall'}
 ])
+// Who rings after a job, and what they say. Nothing in the story hangs on having answered.
+export const phoneAfter=Object.freeze({
+  first:['ilaria','The webcam’s had eleven visitors today. Nine of them were me. Wave next time anyway.'],
+  poles:['margit','Bring the poles back when they’ve finished. There were thirty. I counted them before I gave them to you.'],
+  sweep:['davide','Everybody’s down. I counted them in the bar. It’s the only place they stand still.'],
+  exchange:['ilaria','Is it true they drive four hours for bumps? I’ve got people here who won’t walk from the car park.'],
+  forerun:['davide','I watched from the patrol hut. My coffee went cold. Don’t let that go to your head.'],
+  snake:['margit','One of the children asked if you live on the mountain. I said more or less.'],
+  wind:['davide','The wind’s had the sign off the patrol hut. If it lands in Scotland, bring it home.'],
+  zonale:['lena','I saw your race from the car park. I wasn’t watching. I just happened to have a stopwatch.'],
+  park:['margit','Hannes would like to know if his jumps are all right. He won’t ask. So I’m asking.'],
+  trees:['ilaria','Don’t tell me what the tea cost. Put the receipt in the box with the others.'],
+  offer:['davide','I saw you go past with her. I haven’t told a soul. Four people have told me, though.'],
+  cross:['margit','I was in the office all morning, pretending not to watch. You ran it well. I didn’t see a thing.'],
+  closing:['margit','They’re down, then. I’ve been at this window since three. Go home. Get warm.'],
+  coppa:['ilaria','I’ve kept you a chair at the front. Don’t sit by Davide. He’ll tell you about his wrist.']
+})
 export const roles=['Piste hand','Patroller','Race office','Acting operations manager']
 // What a run has to show for each tier. Limits are "no more than" except
 // landings, points and the speed trap, which are "at least".
@@ -294,6 +311,8 @@ export const vento=Object.freeze({id:'vento',title:'One winter at Vento',key:'al
   },
   close(s){s.cash+=month(s.guests).net},
   view(out,s,item){
+    const call=s.stage==='debrief'&&phoneAfter[item.id]
+    if(call)out.phoneCall={key:'vento:'+item.id,id:call[0],text:call[1]}
     if(item.type==='close')out.statement=month(s.guests)
     if(item.type==='vote'){out.result=tally(s);out.lines=finale(out.result,s.cash)}
   }})

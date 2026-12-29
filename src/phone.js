@@ -2,6 +2,7 @@ import {takeFrame,photoAlbum,photoLimit} from './selfie.js'
 import {icon} from './icons.js'
 import {levelOn,sectionAt} from './identity.js'
 import {tracks,seconds,Music} from './phone-music.js'
+import {cast} from './career.js'
 // The rider's phone: a panel of our own design that slides up over the game
 // from the HUD button, the T key or a controller's View button, and goes the
 // same way. It sits outside the play surface, so the thumbs keep steering
@@ -26,6 +27,8 @@ export const contacts=[
   {id:'patrol',name:'Piste patrol',role:'On the mountain'},
   {id:'lena',name:'Lena Brandt',role:'Coach'}
 ]
+// The people of the lift company only ring after their jobs. They are in the list while a call of theirs is waiting to be returned.
+const callers=[...contacts,...Object.entries(cast).filter(([id])=>!contacts.some(c=>c.id===id)).map(([id,[name,role]])=>({id,name,role}))]
 // Short check-ins, not story events. The only speaker is the contact.
 // All variation stays on this handset in memory; don't consume the game's RNG.
 // Every line has a recording (art/voices.py), so none can hold the name of a run.
@@ -102,7 +105,7 @@ export function createPhone({host,sound,store,game,env=globalThis}){
   let root=null,timer=null,ringing=null,pendingStory=null,screenName='menu'
   const kept=store.read('phone',{})||{}
   const savedCalls=store.read('phoneStoryCalls',[])
-  const history=Array.isArray(savedCalls)?savedCalls.filter(c=>c&&typeof c.key==='string'&&contacts.some(p=>p.id===c.id)&&typeof c.text==='string').slice(-32):[]
+  const history=Array.isArray(savedCalls)?savedCalls.filter(c=>c&&typeof c.key==='string'&&callers.some(p=>p.id===c.id)&&typeof c.text==='string').slice(-32):[]
   const dials=new Map() // completed ordinary dials per contact; never persisted
   function remember(c,status){
     if(!c?.key)return
@@ -236,7 +239,7 @@ export function createPhone({host,sound,store,game,env=globalThis}){
       if(active)return `<div class="ph-thread-head">${btn('inbox','left','All conversations')}<b>${esc(active[0])}</b></div><div class="ph-texts">${active[1].map(text=>`<p>${esc(text)}</p>`).join('')}</div>`
       return list.length?`<h3 class="ph-heading">Conversations</h3><div class="ph-list ph-threads">${list.map(([name,entries],i)=>`<button type="button" data-do="phone:thread:${i}"><i>${initials(name)}</i><span><b>${esc(name)}</b><small>${esc(entries.at(-1))}</small></span><em>${entries.length}</em></button>`).join('')}</div>`:'<p class="ph-empty">No messages.</p>'
     },
-    calls:()=>`${history.length?`<section class="ph-history"><b>Recent calls</b>${history.slice().reverse().map(h=>`<div>${esc(h.name)} <small>${esc(h.status)}</small></div>`).join('')}</section>`:''}<div class="ph-list ph-people">${contacts.map(c=>`<button type="button" data-do="phone:call:${c.id}" aria-label="Call ${esc(c.name)}">${icon('user',18)}<span><b>${esc(c.name)}</b><small>${esc(c.role)}</small></span>${icon('call',18)}</button>`).join('')}</div>`,
+    calls:()=>`${history.length?`<section class="ph-history"><b>Recent calls</b>${history.slice().reverse().map(h=>`<div>${esc(h.name)} <small>${esc(h.status)}</small></div>`).join('')}</section>`:''}<div class="ph-list ph-people">${callers.filter(c=>contacts.includes(c)||missed(c.id)).map(c=>`<button type="button" data-do="phone:call:${c.id}" aria-label="Call ${esc(c.name)}">${icon('user',18)}<span><b>${esc(c.name)}</b><small>${esc(c.role)}</small></span>${icon('call',18)}</button>`).join('')}</div>`,
     call(){
       const c=s.call
       if(!c)return screens.calls()
@@ -327,6 +330,7 @@ export function createPhone({host,sound,store,game,env=globalThis}){
   }
   const refresh=()=>{if(s.open)draw();sync();chip()}
   music.changed=note=>{if(note)s.note=note;refresh()}
+  const missed=id=>history.findLast(c=>c.id===id&&c.status==='Missed')
   const ringTones=new Set()
   function stopRinging(){
     env.clearTimeout(ringing);ringing=null
@@ -341,8 +345,8 @@ export function createPhone({host,sound,store,game,env=globalThis}){
   // Whoever is on the line says what stands on the screen.
   function talk(call){sound.say?.(call.id,call.text,'phone');call.speech=sound.speech}
   function startCall(id,stage,script=null){
-    const c=contacts.find(c=>c.id===id)
-    if(!c)return false
+    const c=callers.find(c=>c.id===id)
+    if(!c||!script&&!contacts.includes(c))return false
     endCall()
     const call=s.call={id:c.id,name:c.name,stage,key:script?.key,text:script?.text}
     const casual=stage==='calling'&&!script
@@ -399,7 +403,7 @@ export function createPhone({host,sound,store,game,env=globalThis}){
       case 'units':if(b==='metric'||b==='imperial'){imperial=b==='imperial';keep()}break
       case 'out':music.setSpeaker(b==='1');keep();break
       case 'photo':close();game.photo?.();return
-      case 'call':startCall(b,'calling',history.findLast(c=>c.id===b&&c.status==='Missed'));return
+      case 'call':startCall(b,'calling',missed(b));return
       case 'nextLine':if(s.call?.stage==='talking'&&s.call.next){s.call.text=s.call.next;s.call.next=null;talk(s.call)}break
       case 'answer':if(s.call?.stage==='ringing'){
         stopRinging()

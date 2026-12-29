@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import {script,cast,judge,hint,createCareer,tally,month,finale,members,majority,roles,vento} from '../src/career.js'
+import {script,cast,judge,hint,createCareer,tally,month,finale,members,majority,roles,vento,phoneAfter} from '../src/career.js'
 import {makeCourse,mountains} from '../src/trails.js'
 import {parseDay} from '../src/day.js'
 import {modes,validCourse} from '../src/config.js'
@@ -226,4 +226,12 @@ test('the winter runs on the shared engine as its own book, with the lines the p
   assert.equal(judge({need:{cover:70}},{...good,cover:60}),'fail')
   assert.equal(judge({need:{jolts:2}},{...good,jolts:3}),'fail')
   assert.equal(judge({need:{gold:true}},{...good,medal:1}),'fail')
+})
+
+test('somebody of the lift company rings after every job, passed at any tier, and never after a failed one',()=>{
+  assert.deepEqual(Object.keys(phoneAfter).sort(),jobs.map(j=>j.id).sort())
+  for(const [who,text] of Object.values(phoneAfter))assert.ok(cast[who]&&text.length<140&&!/[\d'—]/.test(text),text)
+  for(const [stage,rings] of [['debrief',true],['fail',false],['brief',false]]){
+    const out={};vento.view(out,{stage,guests:0},jobs[0]);assert.equal(!!out.phoneCall,rings,stage)
+  }
 })
