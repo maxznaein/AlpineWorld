@@ -93,7 +93,9 @@ export class OpenGround extends SnowField{
       .replace('float fresnel=1.-clamp(dot(normalize(vViewPosition),normalize(vNormal)),0.,1.);',`float fresnel=1.-clamp(dot(normalize(vViewPosition),normalize(vNormal)),0.,1.);
       // Steep ground close by: beds and cracks across the face, colder than the bare stone, and snow that holds in patches between.
       if(rockMask>.001){
-        vec2 wall=vec2(vCoord.x-vCoord.z,1.7*vCoord.y);
+        // Which way the face runs: measured along x-z alone, stone on faces that run the other way was drawn out into streaks.
+        vec3 faces=inverseTransformDirection(normalize(vNormal),viewMatrix);
+        vec2 wall=vec2(faces.x*faces.z+.12*(texture2D(snowNoise,at*.09+.43).r-.5)>=0.?vCoord.x-vCoord.z:vCoord.x+vCoord.z+61.,1.7*vCoord.y);
         vec3 slab=texture2D(snowNoise,wall*.021).rgb,crack=texture2D(snowNoise,wall*vec2(.05,.16)+.37).rgb,hold=texture2D(snowNoise,at*.037+.19).rgb,grit=texture2D(snowNoise,wall*.43+.71).rgb;
         float layer=(vCoord.y+.2*vCoord.x+7.*(slab.r-.5))*2.1;
         float tone=clamp(.5+.22*sin(layer)*exp(-fwidth(layer))+1.5*(slab.g-.5)+1.3*(crack.r-.5),0.,1.);
