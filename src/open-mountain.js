@@ -31,7 +31,7 @@ const {abs,sin,hypot}=Math
 
 export const length=3800,wide=480
 export const tarnholt={
-  length,wide,id:'tarnholt',name:'Tarnholt',area:'Vessen Range',country:'Open mountain',summit:2460,range:'tasman',
+  length,wide,id:'tarnholt',name:'Tarnholt',area:'Vessen Range',country:'Open mountain',summit:2460,range:'tasman',skyline:'tarnholt-range',
   temp:-6,sky:'Sunny',type:'sun',snow:21,weather:0,forest:1,open:.3,pitch:.25,seed:4207,wind:[3.4,3.6,1.7],
   pistes:[
     {n:1,name:'Wanderer',level:'blue',half:14,lift:'gondola',line:[[0,0],[65,5],[300,298],[577,-50],[855,298],[1132,-50],[1340,205],[1480,70],[1840,85],[1920,90],[2120,330],[2360,45],[2600,330],[2800,110],[3000,300],[3300,190],[3600,150],[3800,85]]},

@@ -9,7 +9,7 @@ const {abs,max,min,sin,cos,hypot,floor}=Math
 
 const length=5000,wide=720
 export const firnhallow={
-  length,wide,id:'firnhallow',name:'Firnhallow',area:'Ebberin Range',country:'Open mountain',summit:3240,range:'arolla',
+  length,wide,id:'firnhallow',name:'Firnhallow',area:'Ebberin Range',country:'Open mountain',summit:3240,range:'arolla',skyline:'firnhallow-range',
   temp:-11,sky:'Sunny',type:'sun',snow:28,weather:0,forest:1,open:.3,pitch:.25,seed:6151,wind:[5.2,4.4,1.3],
   pistes:[
     {n:1,name:'Homelight',level:'blue',half:14,lift:'gondola',line:[[0,0],[65,5],[235,-215],[275,-215],[440,50],[660,30],[900,100],[1150,60],[1300,-90],[1440,30],[1560,45],[1700,30],[1838,-120],[1858,-120],[2045,140],[2065,140],[2235,-100],[2255,-100],[2425,140],[2445,140],[2625,-112],[2645,-112],[2840,135],[2865,132],[2975,60],[3080,120],[3290,90],[3450,20],[3650,-90],[3850,20],[4050,-60],[4250,-85],[4440,95],[4640,130],[4820,75],[4985,76]]},
