@@ -143,7 +143,7 @@ function office(ask=false,again=false){
   if(dialogs.at(-1)==='career')dialogs.pop()
   overlay('career')
   if(ask)pop.innerHTML=ui.career(career.view(),true)
-  else if(!session&&!film.offer(career.view(),filming(again)))void readAloud(career.view())
+  else if(!career.view().stood&&!session&&!film.offer(career.view(),filming(again)))void readAloud(career.view())
 }
 // Where no film is shown, the people on the page say their lines one after the other, once, for as long as the page is open.
 const readOut=new Set()
@@ -1139,7 +1139,7 @@ function overlay(key,push=true){
     dialogs.push(key)
   }
   freeze=true
-  phone.close()
+  phone.close();phone.hold()
   runControls?.clear()
   sound.update(null,false)
   view.inert=true
@@ -1187,7 +1187,7 @@ function close(){
     return
   }
   if(dialogs.length){overlay(dialogs.at(-1),false);if(['access','vr-comfort'].includes(previous))pop.querySelector('[data-do="'+previous+'"]')?.focus();return}
-  closeAll()
+  closeAll();phone.unhold()
   if(focusBefore?.isConnected)focusBefore.focus({preventScroll:true})
 }
 function message(text,level='',seconds=1.3){
@@ -1309,6 +1309,8 @@ function liftRide(backToRoom=false){
 }
 function start(inStory=false,ghost=null){
   if(!course||busy)return
+  // A new run ends a call; stepping off the lift does not.
+  if(screen!=='lift'||dialogs.length)phone.hangup()
   stopRun()
   activeGhost=ghost
   const rideBoard=ghost?.spec.board??player.board

@@ -557,3 +557,18 @@ test('someone of the lift company rings, and is in the list only until a missed 
   assert.equal(g.phone.call.stage,'talking');assert.match(g.added[0].innerHTML,/Bring the poles back/)
   g.phone.act('hangup');assert.doesNotMatch(g.added[0].innerHTML,/phone:call:margit/)
 })
+test('a window over the ride holds a call, a finish or the menu ends it, and another voice takes its place',()=>{
+  const g=rig(),said=[]
+  g.sound.say=(who,text)=>{said.push(who&&[who,text]);g.sound.speech=who?{}:null}
+  const ring=()=>{g.phone.screen('ride');g.phone.act('call','mum');[...g.env.waits.values()].at(-1)()}
+  ring();const text=g.phone.call.text
+  g.phone.close();g.phone.hold();g.phone.hold()
+  assert.equal(g.sound.speech,null,'quiet while paused');assert.ok(g.phone.call)
+  g.phone.unhold();assert.deepEqual(said.at(-1),['mum',text],'the line is said again');const n=said.length
+  g.phone.unhold();assert.equal(said.length,n,'and only once')
+  g.phone.hangup();assert.equal(g.phone.call,null);assert.equal(g.sound.speech,null)
+  ring();g.sound.say('lena','Turn.');g.phone.act('toggle')
+  assert.equal(g.phone.call,null,'cut off by a coach');assert.ok(g.sound.speech,'who is still speaking')
+  ring();g.phone.screen('finish');g.phone.hold();assert.equal(g.phone.call,null)
+  ring();g.phone.screen('menu');assert.equal(g.phone.call,null);assert.equal(g.env.timers.size,0)
+})

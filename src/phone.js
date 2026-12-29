@@ -260,6 +260,7 @@ export function createPhone({host,sound,store,game,env=globalThis}){
   }
   // Only what moves is touched while the phone is up: a time, a bar, a dot.
   function tick(){
+    if(s.call){dropCut();if(!s.call){refresh();return}}
     if(s.app==='music'&&music.playing){
       const p=music.position(),time=$('#ph-time'),fill=$('#ph-fill')
       if(time)time.textContent=clock(p)
@@ -344,6 +345,27 @@ export function createPhone({host,sound,store,game,env=globalThis}){
   }
   // Whoever is on the line says what stands on the screen.
   function talk(call){sound.say?.(call.id,call.text,'phone');call.speech=sound.speech}
+  // A dialogue window over the ride stops the voice in mid-line; back on the snow that line is said again. On the finish screen it ends the call.
+  function hold(){
+    const c=s.call
+    if(c?.stage!=='talking')return
+    if(screenName==='finish'){endCall();return}
+    if(c.speech&&c.speech===sound.speech)sound.say()
+    c.speech=null;c.held=true
+  }
+  function unhold(){
+    const c=s.call
+    if(!c?.held)return
+    c.held=false
+    if(c.text)talk(c)
+  }
+  // Somebody else has started to speak: whoever was on the phone has gone.
+  function dropCut(){
+    const c=s.call
+    if(c?.stage!=='talking'||!c.speech||c.speech===sound.speech)return
+    s.call=null;music.duck(1,0)
+    if(s.app==='call')s.app='calls'
+  }
   function startCall(id,stage,script=null){
     const c=callers.find(c=>c.id===id)
     if(!c||!script&&!contacts.includes(c))return false
@@ -384,6 +406,7 @@ export function createPhone({host,sound,store,game,env=globalThis}){
   }
   function act(a,b){
     s.note=''
+    dropCut()
     switch(a){
       case undefined:case '':case 'toggle':s.open?close():show(s.call?.stage==='talking'?'call':'home');return
       case 'open':show(b||'home');return
@@ -433,7 +456,7 @@ export function createPhone({host,sound,store,game,env=globalThis}){
     return false
   }
   return {
-    act,key,close,refresh,chip,contacts,music,
+    act,key,close,refresh,chip,contacts,music,hold,unhold,hangup:()=>endCall(),
     get open(){return s.open},get app(){return s.app},get call(){return s.call},get busy(){return !!timer||music.playing},
     // The phone belongs to the mountain: it goes away on any other screen, and the music stops at the menu, where nothing could stop it.
     screen(name){
@@ -441,6 +464,7 @@ export function createPhone({host,sound,store,game,env=globalThis}){
       screenName=name
       if(name!=='finish')pendingStory=null
       if(name!=='ride'&&name!=='lift')close()
+      if(name!=='ride'&&name!=='lift'&&name!=='finish')endCall()
       if(name!=='ride'&&name!=='lift'&&name!=='finish'&&music.playing){music.pause();chip()}
       // The game reaches Finish after the story has recorded the job result.
       // Never ring mid-run or for ordinary free skiing.

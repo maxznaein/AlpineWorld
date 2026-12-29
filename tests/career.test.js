@@ -170,10 +170,12 @@ test('only the story’s own run moves it on, a retry never loses a result, and 
   assert.equal(career.finish(go(),{...good,misses:1}).tier,'ok')
   assert.equal(career.finish(go(),{...good,misses:5}).status,'retry')
   assert.equal(career.view().tier,'ok','the earlier result stands')
+  assert.equal(career.view().stood,'No more than 2 missed gates','and the page says that this run did not pass')
   const again=createCareer(store).view()
   assert.equal(again.step,1)
   assert.equal(again.tier,'ok')
   assert.equal(career.finish(go(),good).tier,'good')
+  assert.equal(career.view().stood,undefined)
   const cash=career.view().cash
   career.advance()
   assert.equal(career.view().cash,cash+4200)

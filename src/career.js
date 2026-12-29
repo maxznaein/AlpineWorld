@@ -42,7 +42,7 @@ export const script=Object.freeze([
      ['margit','There is a course. It’s that bundle of poles on the sledge.'],
      ['margit','Set it down Falcon Ridge, then ski it yourself. If you can’t get through it, neither will a fourteen-year-old who had three hot chocolates for breakfast.'],
      ['lena','Two gates out is my limit. After that I reset it myself, and I charge for my time.']],
-    {fail:[['lena','That’s three. I’m not sending children down something the person who set it can’t ski.'],
+    {fail:[['lena','That’s more than two. I’m not sending children down something the person who set it can’t ski.'],
       ['margit','Move eleven and twelve half a metre and go again.']],
      ok:[['lena','It runs. Gate eleven is tight for the little ones, but they need to learn that life has a gate eleven.'],
       ['ilaria','She paid for the week. In advance. I’ve framed the transfer.']],
@@ -321,7 +321,7 @@ const last=item=>item.type==='vote'||item.type==='end'
 export function createCareer(storage,key=vento.key,book=vento){
   const {script,range}=book,names=Object.keys(book.start)
   const fresh=()=>({step:0,stage:'brief',tier:'',pick:-1,...book.start,picks:{},tiers:{}})
-  let s=fresh(),saved=true,active=null
+  let s=fresh(),saved=true,active=null,stood=false
   try{
     const raw=storage.getItem(key)
     if(raw!=null){
@@ -369,6 +369,8 @@ export function createCareer(storage,key=vento.key,book=vento){
     for(const k of names)out[k]=s[k]
     if(item.type==='job'){
       if(s.stage==='debrief')out.gain=item.gain[s.tier]||null
+      // The last try failed, and the result from before it still counts: what a run needs.
+      if(stood&&s.stage==='debrief')out.stood=hint(item)||'Finish the run'
       out.lines=said(s.stage==='debrief'?item.after[s.tier]:s.stage==='fail'&&item.after.fail?item.after.fail:item.brief)
     }else if(item.type==='choice'){
       const o=item.options[s.pick]
@@ -384,7 +386,7 @@ export function createCareer(storage,key=vento.key,book=vento){
   // Call only from the story's own start action and keep the handle with
   // that run, so an ordinary ride can never move the story on.
   function begin({n,r,mode}){
-    active=null
+    active=null;stood=false
     const item=script[s.step]
     if(item.type!=='job'||item.n!==n||item.r!==r||item.mode!==mode)return null
     return active=Object.freeze({id:item.id})
@@ -395,7 +397,8 @@ export function createCareer(storage,key=vento.key,book=vento){
     const item=script[s.step],tier=judge(item,result)
     if(tier==='fail'){
       // A worse second attempt never takes away a result already earned.
-      if(s.stage!=='debrief'){s.stage='fail';save()}
+      if(s.stage==='debrief')stood=true
+      else{s.stage='fail';save()}
       return {status:'retry',tier}
     }
     if(s.stage!=='debrief'||tier==='good'){s.stage='debrief';s.tier=tier;save()}
@@ -414,6 +417,7 @@ export function createCareer(storage,key=vento.key,book=vento){
   function advance(){
     const item=script[s.step]
     if(last(item))return false
+    stood=false
     if(item.type==='job'){
       if(s.stage!=='debrief')return false
       s.tiers[item.id]=s.tier
@@ -430,7 +434,7 @@ export function createCareer(storage,key=vento.key,book=vento){
   }
   function reset(){
     s=fresh()
-    active=null
+    active=null;stood=false
     save()
   }
   // How much of their strength the rider has on a job: 1, unless the book keeps a form.

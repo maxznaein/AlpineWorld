@@ -54,7 +54,8 @@ export const drills=Object.freeze({
 const plain={open:'',pass:'That is it.',again:'Again.',fall:'Up you get. Again.',over:'Past the box. Stop inside it.',short:'Not yet. The box is further down.',
   wide:'Too far out.',fast:'Too fast. Slow it down.',slow:'Faster than that.',early:'Too early.',inside:'Wrong side of the cone.',hit:'That was the cone.',
   stop:'Keep moving between turns.',stood:'You stood up.',straight:'Turn.',shallow:'Come further round.',brake:'No braking.',skid:'That one skidded.',late:'Quicker.',rush:'Finish each turn.',
-  out:'Stay inside the poles.',uneven:'One side is not like the other.',few:'Not enough turns.',ground:'You did not leave the ground.',hard:'That landed hard.',float:'Too much air.',end:'That is the lesson area done.'}
+  out:'Stay inside the poles.',uneven:'One side is not like the other.',few:'Not enough turns.',ground:'You did not leave the ground.',hard:'That landed hard.',float:'Too much air.',end:'That is the lesson area done.',
+  deep:'That is the deep snow. Push off, and steer back onto the piste.'}
 
 // Where the three tries stand on this piste, with what is set out at each.
 // `marks` is for the picture: cones, poles, flags, lines and the coach.
@@ -141,10 +142,14 @@ export class Drill{
     if(this.state==='run'){
       this.clock+=dt
       // A try starts a little above its markers; what happens between tries is not judged.
+      // Stood still beside the piste: how to get out, and the try waits until then.
+      const deep=r.contact&&r.speed<.55&&!(r.down>0)&&abs(r.x-this.c.center(r.d))>this.c.half(r.d)
+      if(deep)this.warn('deep')
+      else if(r.speed>2)this.told.deep=0
       if(r.d>=s.d0-6){
         this.falls??=r.falls
         if(r.falls>this.falls)this.miss('fall')
-        else this[this.def.kind](r,u,dt,s)
+        else if(!deep||this.def.kind==='turns')this[this.def.kind](r,u,dt,s)
       }
       this.pd=r.d;this.px=r.x
     }

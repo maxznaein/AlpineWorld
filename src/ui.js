@@ -56,7 +56,7 @@ function storySlide(v){
     <p class="kicker">Story</p><small class="edition">Claude edition · 18 Dec 2026</small>
     <h1>Fall Line</h1>
     <p class="lead">${fresh?'Grow up on skis in Vento, from a first run behind Dad to the start gate at the Games. You learn to ski on the way.':won?'Told to the end. Free roam is open on every mountain.':s.role}</p>
-    ${won?'':`<div class="s-next"><small>${fresh?'First lesson':it.type==='job'?'Next run':'Next'}</small><b>${it.title}</b>
+    ${won?'':`<div class="s-next"><small>${fresh?'First lesson':it.type!=='job'?'Next':s.stage==='debrief'?'Finished · see how it went':'Next run'}</small><b>${it.title}</b>
       <div class="s-bar" role="progressbar" aria-label="${s.done} of ${s.jobs} runs done" aria-valuemin="0" aria-valuemax="${s.jobs}" aria-valuenow="${s.done}"><i style="width:${Math.round(s.done/s.jobs*100)}%"></i></div></div>`}
     ${button(v.book==='saga'?'career':'book:saga','play',won?'Open the story':fresh?'Start the story':'Continue','primary start','data-main')}`,
     tile('book:vento','jobs','One winter at Vento',older))
@@ -466,7 +466,7 @@ function stretch(best,need={}){
   if(!best)return ''
   const parts=[]
   if(best.misses===0)parts.push('miss no gates')
-  else if(best.misses<need.misses)parts.push('miss no more than '+best.misses)
+  else if(best.misses<(need.misses??Infinity))parts.push('miss no more than '+best.misses+(best.misses===1?' gate':' gates'))
   if(best.hits!==undefined)parts.push(best.hits?'touch no more than '+best.hits:'touch nothing')
   if(best.top)parts.push('stay under '+best.top+' km/h')
   if(best.trap)parts.push(best.trap+' km/h through the speed trap')
@@ -490,7 +490,7 @@ export function career(v,ask=false){
   let body=''
   if(it.type==='job'){
     const goal=`<p class="goal">${it.goal}${v.stage==='debrief'?'':stretch(it.best,it.need)}</p>`
-    if(v.stage==='debrief')body=`${talk(v.lines)}${jobReported&&v.gain?'<small>Added to the ledger when you carry on:</small>':''}${deltas(v.gain)}
+    if(v.stage==='debrief')body=`${v.stood?`<p class="penalty">That last run did not pass. It needs: ${v.stood[0].toLowerCase()+v.stood.slice(1)}. Your earlier result still counts.</p>`:talk(v.lines)}${jobReported&&v.gain?'<small>Added to the ledger when you carry on:</small>':''}${deltas(v.gain)}
       ${carry}
       ${v.tier==='ok'&&it.best?`<p class="goal">${it.goal}${stretch(it.best,it.need)}</p>${button('job','restart','Run it again','glass')}`:''}`
     // After the opening film, put the first playable action before the transcript.

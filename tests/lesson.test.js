@@ -131,6 +131,14 @@ test('the drills measure what they say: the box, the cones, the corridor, the rh
   short.judge({side:-1,t:.3,peak:.4,slip:.1,v:3,bad:'',braked:false,out:false})
   assert.equal(short.say.key,'rush')
 })
+test('stood in the deep snow beside the piste, the coach says how to get out and the try waits',()=>{
+  const it=item('box'),c=makeCourse(it.n,it.r,{},it.mode,parseDay(it.day)),r=spawn(c,true),run=startLesson(it,c,r,true),d=run.drill,said=[]
+  r.d=d.station.d0+4;r.x=c.center(r.d)-c.half(r.d)-2;r.speed=0;r.contact=true
+  for(let i=0;i<120*12;i++){const {say}=d.feed(r,{},step);if(say)said.push(say.key)}
+  assert.deepEqual([said,d.fails],[['deep'],0])
+  assert.match(run.line('deep'),/deep snow/)
+  assert.notEqual(run.line('over',0),run.line('over',2),'the last box does not promise another')
+})
 test('the counter beside the clock follows the drill',()=>{
   const it=item('snake'),c=makeCourse(it.n,it.r,{},it.mode,parseDay(it.day)),r=spawn(c,false)
   r.tech=stageAt(script.indexOf(it));r.form=.6
