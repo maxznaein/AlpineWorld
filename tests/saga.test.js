@@ -53,7 +53,7 @@ function play(result,picks,store=memory(),each=()=>{}){
 const every=fn=>{for(let a=0;a<2;a++)for(let b=0;b<2;b++)for(let c=0;c<3;c++)for(let d=0;d<2;d++)fn([a,b,c,d])}
 
 test('every call after a job belongs to a real job, comes from a contact and can be read out',()=>{
-  assert.equal(Object.keys(phoneAfter).length,12)
+  assert.equal(Object.keys(phoneAfter).length,33)
   for(const [id,[who,text]] of Object.entries(phoneAfter)){
     assert.equal(script.find(i=>i.id===id)?.type,'job',id)
     assert.ok(contacts.some(c=>c.id===who),id);assert.ok(text.length<140&&!/\d/.test(text),id)
