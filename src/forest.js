@@ -117,11 +117,14 @@ function sway(material,uniforms,instanced,canopy='',shadow=false,silver=false){
       #ifdef USE_MAP
         vec4 sampledDiffuseColor=vTreeSurface>.5?vec4(.91,.96,1.,1.):texture2D(map,vMapUv);
         ${shadow?'':`if(vTreeSurface>.5){
-          // The snow on a bough is a ragged heap: its rim crumbles between the needles and it wears through in patches.
-          float lump=capGrain(vCap*8.),crumb=capGrain(vCap*31.);
+          // The snow on a bough lies in clumps along its twigs: the rim crumbles, and needles stick out between them.
+          vec4 spray=texture2D(map,vMapUv);
+          float heap=capGrain(vCap*2.6),lump=capGrain(vCap*8.),crumb=capGrain(vCap*31.);
           float across=abs(2.*clamp((fract(vMapUv.x*4.)-.076)/.848,0.,1.)-1.),tip=sin(3.141593*clamp((vMapUv.y-.038)/.42,0.,1.));
-          sampledDiffuseColor.a=smoothstep(.4,.6,min(across*1.25,tip)+.95*(lump-.5)+.7*(crumb-.5));
-          sampledDiffuseColor.rgb*=.74+.3*lump+.16*crumb;
+          float rim=smoothstep(.4,.6,min(across*1.25,tip)+.95*(lump-.5)+.7*(crumb-.5));
+          float lies=smoothstep(.5,.62,.5*heap+.36*lump+.22*crumb+.3*(spray.a-.6)-.05);
+          vec3 heaped=sampledDiffuseColor.rgb*(.38+.3*heap+.36*lump+.22*crumb);
+          sampledDiffuseColor=vec4(mix(spray.rgb,heaped,lies),rim*max(lies,spray.a));
         }`}
         diffuseColor*=sampledDiffuseColor;
       #endif
