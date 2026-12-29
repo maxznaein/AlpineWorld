@@ -5,7 +5,7 @@ import {createPhone,contacts,texts,runInfo,weather,apps} from '../src/phone.js'
 import {controls} from '../src/input.js'
 import {snapshot} from '../src/backup.js'
 import {makeCourse} from '../src/trails.js'
-import {createSaga,sagaKey,script} from '../src/saga.js'
+import {createSaga,sagaKey,script,news,newsFrom} from '../src/saga.js'
 
 // A stand-in for the game's sound: a context that counts what is made on it.
 function fakeSound(enabled=true){
@@ -480,6 +480,20 @@ test('casual check-ins vary locally for every contact with no save or story writ
       assert.equal(g.env.timers.size,0)
     }
   }
+  assert.deepEqual(g.kept,{})
+})
+test('the first call in each part of the story knows where it stands, then the small talk goes on',()=>{
+  const g=rig();let step=script.findIndex(i=>i.part===5)
+  g.game.news=id=>newsFrom(id,{item:script[step]})
+  const ring=id=>{g.phone.act('call',id);[...g.env.waits.values()][0]();const c=g.phone.call,said=[c.stage,c.text,c.next];g.phone.act('hangup');return said}
+  assert.deepEqual(ring('dad'),['talking',...news[5].dad])
+  for(let n=0;n<3;n++)assert.ok(!news[5].dad.includes(ring('dad')[1]))
+  assert.equal(ring('dad')[0],'ended','nobody answers every time')
+  step=script.length-1
+  assert.deepEqual(ring('dad'),['talking',...news[8].dad],'after the end')
+  assert.match(ring('patrol')[1],/Patrol desk/,'those outside the story keep to small talk')
+  assert.equal(newsFrom('dad',{item:script[0]}),null,'he is standing next to you')
+  for(const item of script)for(const id of ['mum','dad','lena'])if(item.part>1)assert.equal(newsFrom(id,{item}).lines.length,2)
   assert.deepEqual(g.kept,{})
 })
 test('cancelling while dialling has no late answer or side effects',()=>{

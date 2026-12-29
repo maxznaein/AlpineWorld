@@ -789,6 +789,35 @@ export const phoneAfter=Object.freeze({
   trap:['dad','I’ve taken the flags in off the schuss. There’s one missing. Don’t look in my coat.'],
   training:['lena','I said the training times meant nothing. Who’s got the sheet?']
 })
+// Rung from the mountain, the family and Lena know how far the story is: two lines each for the first call
+// of every part from the second on, and for after the end. True wherever in the part the call comes.
+export const news=Object.freeze({
+  2:{mum:['Your race dates are on the fridge. Your father’s drawn a little pole beside each one. He thinks I haven’t seen.','Eat something hot before you go back up. A biscuit isn’t something hot.'],
+    dad:['What did she have you doing on Tuesday? No, tell me the drill. I’ll do it in my head.','That’s a good drill. Don’t tell her I said so. We don’t speak about drills, her and me.'],
+    lena:['It isn’t Tuesday. Why are you ringing me when it isn’t Tuesday?','Go and ski something badly. You’re allowed, when I’m not there. Then do it again properly.']},
+  3:{mum:['You’re on the federation’s page. A proper list, with the flag. I printed it at work and I’m not sorry.','Your father says printing’s a waste of paper. It’s on the shop wall, behind the till.'],
+    dad:['I look at the start lists. You’re always at the back, where the ruts are.','That’s all right. Anybody can ski a clean one. I learned more in the ruts than I ever did out of them.'],
+    lena:['If this is about the van, I know about the van.','You’re skiing for fun? Good. Keep some of that. They don’t hand it out on the tour.']},
+  4:{mum:['He’s cleaned the van. He only cleans the van when he’s worried, so that’s two of us.','Ring me when you’re down. Not Lena. You. I’ll know from the first word.'],
+    dad:['It’s only a hill. I say that every year about this time.','It hasn’t helped yet.'],
+    lena:['Whatever anybody tells you about that hill, they’re telling you about themselves.','That goes for me too. Go and make some turns that don’t count.']},
+  5:{mum:['How’s the knee? No. How’s the knee really? I look at knees for a living.','Sore I can live with. Hot and sore, you ring me. Day or night.'],
+    dad:['You’re on the snow. I can hear it.','Slow’s allowed. I went back too quick, and then I didn’t go back. There’s a road in between those. Stay on the road.'],
+    lena:['I’m not going to ask about the knee. Everybody asks about the knee. What’s the snow like?','See? You looked. You’re still a skier. The rest is exercises.']},
+  6:{mum:['I’ve stopped looking at the times. I look at how you walk across to the fence afterwards.','You walk very nicely. I said so in the canteen. They’ve stopped asking.'],
+    dad:['I’ve put the old computer on the shop counter. It shows your races if you hit it on the left.','A man wanted boots in the middle of one. He waited.'],
+    lena:['I’ve a page with all your points on it. It’s the only tidy thing I own.','Don’t ask me what it says. Ask me when there’s nothing left to race.']},
+  7:{mum:['People keep coming into the shop to buy laces. Nobody needs that many laces. They want to look at your father.','Sleep. That’s all I’ve got. Twenty-two years your mother, and it comes down to sleep.'],
+    dad:['I’ve sharpened everything in the shop. I’ve started on the kitchen.','Hands in front. You know that. I just like saying it.'],
+    lena:['No. I’m not telling you anything new. You’d only take it to the start with you.','You rang to hear somebody sound calm. This is me being calm. It’s costing me.']},
+  8:{mum:['I still put the radio on for the results. Then I remember, and I turn it off, and I sit there a minute.','Come for your dinner on Sunday. You’re not famous here. You’re washing up.'],
+    dad:['Shop’s quiet till four. Come by, if you’re near.','I’ve put your boots in the window. The first ones. Somebody asked the price. I said they were being repaired.'],
+    lena:['I’ve nineteen new thirteens on Tuesday. One of them skis like somebody taught them on a road.','I haven’t said anything. I’ve only told them to look further ahead.']}
+})
+export function newsFrom(id,{item}){
+  const part=item.type==='end'?parts.length+1:item.part,lines=news[part]?.[id]
+  return lines?{key:id+part,lines}:null
+}
 export const book=Object.freeze({id:'saga',title:'Fall Line',key:sagaKey,script,start:Object.freeze({form:50,points:0}),
   range:{form:[0,100],points:[0,9999]},hold:{form:[0,100],points:[0,9999]},unlock:roamKey,
   role:step=>'Age '+script[step].age+' · Part '+script[step].part+' of '+parts.length+', '+parts[script[step].part-1],

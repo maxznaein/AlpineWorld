@@ -98,7 +98,7 @@ export function weather(c){
 }
 const btn=(act,ic,label,cls='',text='')=>`<button type="button" data-do="phone${act?':'+act:''}" class="${cls}" aria-label="${label}" title="${label}">${ic?icon(ic,20):''}${text}</button>`
 // `game` is how the phone sees the game: course(), rider(), story() (the
-// story being played, or null) and photo(). `store` is save.js's read and write.
+// story being played, or null), news(id) (what a contact says first in this part of it) and photo(). `store` is save.js's read and write.
 export function createPhone({host,sound,store,game,env=globalThis}){
   const music=new Music(sound,env),doc=env.document
   const s={open:false,app:'home',call:null,note:'',cursor:-1,thread:null}
@@ -107,6 +107,7 @@ export function createPhone({host,sound,store,game,env=globalThis}){
   const savedCalls=store.read('phoneStoryCalls',[])
   const history=Array.isArray(savedCalls)?savedCalls.filter(c=>c&&typeof c.key==='string'&&callers.some(p=>p.id===c.id)&&typeof c.text==='string').slice(-32):[]
   const dials=new Map() // completed ordinary dials per contact; never persisted
+  const heard=new Set() // what the story had them say on a first call in each part; the same
   function remember(c,status){
     if(!c?.key)return
     const i=history.findIndex(h=>h.key===c.key)
@@ -372,17 +373,19 @@ export function createPhone({host,sound,store,game,env=globalThis}){
     endCall()
     const call=s.call={id:c.id,name:c.name,stage,key:script?.key,text:script?.text}
     const casual=stage==='calling'&&!script
-    const count=dials.get(id)||0,answers=casual&&count%4!==3
+    const fresh=casual?game.news?.(id):null,news=fresh&&!heard.has(fresh.key)?fresh:null
+    const count=dials.get(id)||0,answers=casual&&(news||count%4!==3)
     music.duck(.15,600)
     ringing=env.setTimeout(()=>{
       if(s.call!==call)return
       stopRinging()
-      if(casual)dials.set(id,count+1)
+      if(news)heard.add(news.key)
+      else if(casual)dials.set(id,count+1)
       if(stage==='ringing'){remember(call,'Missed');call.note='Missed call'}
       else if(script){
         call.stage='talking';call.since=Date.now();remember(call,'Returned');talk(call);refresh();return
       }else if(answers){
-        const [first,second]=checkIn(id,count%4,game.course(),screenName)
+        const [first,second]=news?.lines||checkIn(id,count%4,game.course(),screenName)
         call.stage='talking';call.since=Date.now();call.text=first;call.next=second;talk(call);refresh();return
       }else call.note='No answer'
       call.stage='ended';music.duck(1,0);refresh()

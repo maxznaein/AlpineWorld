@@ -22,7 +22,7 @@ import {downloadTeamLog} from './resort-log.js'
 import {shiftScene,crewAction,onWake,shareInvite} from './resort-ui.js'
 import {createTour} from './tour.js'
 import {createCareer,hint} from './career.js'
-import {createSaga,cut} from './saga.js'
+import {createSaga,cut,newsFrom} from './saga.js'
 import {Film} from './cutscene.js'
 import {World} from './world.js'
 import {createVR,immersiveSupported} from './vr.js'
@@ -112,7 +112,7 @@ const rideMap=createRideMap(()=>(!session||session.transport)&&(screen==='ride'|
   summit:screen==='ride'&&roamSummit&&!roamTrip&&roamStations&&rider&&summitNear(rider,roamStations.upper),
   courses:()=>course.m.all.flatMap((_,r)=>session&&!friendPiste(course.mountain,r,true)?[]:r===course.route?course:makeCourse(course.mountain,r,project.get(course.mountain,r),'free',course.day?.day))
 }:null)
-const phone=createPhone({host:view.parentNode,sound,store:{read,write},game:{rideMap,course:()=>course,rider:()=>rider,story:()=>working?career:null,photoWorld:()=>world,photo:()=>{if(screen==='ride')pause();takePhoto()}}})
+const phone=createPhone({host:view.parentNode,sound,store:{read,write},game:{rideMap,course:()=>course,rider:()=>rider,story:()=>working?career:null,news:id=>newsFrom(id,books.saga.view()),photoWorld:()=>world,photo:()=>{if(screen==='ride')pause();takePhoto()}}})
 // A friend's speaker, heard nearby in a room (friend-music.js).
 const friends=new FriendMusic(sound)
 const meter=document.createElement('output')
