@@ -37,7 +37,7 @@ export function createZipline(storage,map){
         else if(far<120&&s<-8&&!told){told=true;say('Zipline · Ski under the yellow arch','',4)}
         if(before==null||before>=0||s<0||s-before>3||side>zip.half||r.y-r.ground>1.5)return false
         Object.assign(z,{on:true,s,speed:clamp(r.speed,4,18),time:0,sway:0,swing:0,dx:r.x-x0-ux*s,dd:r.d-d0-ud*s})
-        say('Tuck to speed up · Brake to slow · Steer to swing','good',4)
+        say('Tuck: faster · Brake: slower · Steer: swing','good',4)
       }
       u.jump=false;z.time+=dt
       along(c,z.s,p)

@@ -303,7 +303,7 @@ export class OpenScenery{
     }
     this.rocks=plan.rocks
     this.villageHomes=this.sections.flatMap(q=>q.homes.filter(h=>h.kind==='village'))
-    if(plan.paths.length)this.villagePaths=put(this.root,villagePathGeometry(c,plan.paths),this.batchMaterial)
+    if(plan.paths.length)this.villagePaths=put(this.root,villagePathGeometry(c,plan.paths),new T.MeshLambertMaterial({vertexColors:true,transparent:true,depthWrite:false,polygonOffset:true,polygonOffsetFactor:-2,polygonOffsetUnits:-2}))
     if(this.villagePaths)this.villagePaths.castShadow=false
     this.netMesh=netVeil(this.root,net);this.net=this.netMesh.geometry;this.netPlain=this.netMesh.material
     this.signs=new OpenSigns(this.root,c)

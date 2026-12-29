@@ -32,7 +32,7 @@ export function createWing(storage,map){
         else if(far<100&&s<-8&&!told){told=true;say('Summit Wing · Ski under the blue arch to fly','',4)}
         if(before==null||before>=0||s<0||s-before>3||side>wing.half||r.y-r.ground>1.5)return false
         Object.assign(w,{on:true,up:false,time:0,air:0,speed:clamp(r.speed,4,16),heading:clamp(r.yaw,-.6,.6),bank:0,high:0,pull:0})
-        say('Steer to turn · Tuck dives · Brake floats','good',5)
+        say('Tuck dives · Brake floats · Steer','good',5)
       }
       u.jump=false;w.time+=dt
       const old=w.speed,steer=clamp(u.steer||0,-1,1)

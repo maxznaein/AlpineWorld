@@ -105,6 +105,7 @@ function freeSlide(v,c,b,best,medal){
     ${v.online?'':tile('studio','adjust','Studio','Tune this piste')}`)
 }
 // Open world: the big mountains with nothing between the summit and the village but the way the rider picks.
+const thrills={tarnholt:'Paraglider',firnhallow:'Avalanche',merrowfell:'Zipline'}
 function worldSlide(v){
   if(!v.open)return slide(3,'s-world s-locked',`
     <p class="kicker">${padlock}Open world</p>
@@ -117,7 +118,7 @@ function worldSlide(v){
     <p class="kicker">Open world</p>
     <h1>Go anywhere</h1>
     <p class="lead">Ride up on gondolas and chairlifts and ski down any way you like. Look for the orange flags: somebody there needs a hand.</p>
-    ${openMountains.map((m,i)=>`<button class="pick" data-do="open:${m.id}"${i?'':' data-main'}><span><strong>${m.name}</strong><small>${m.pistes.length} pistes · ${m.lifts.length} lifts</small><small>${[v.missions?.[m.id],v.finds&&v.finds[m.id].replace('found','places found')].filter(Boolean).join(' · ')}</small></span><em>Go${icon('right',15)}</em></button>`).join('\n    ')}`,
+    ${openMountains.map((m,i)=>`<button class="pick" data-do="open:${m.id}"${i?'':' data-main'}><span><strong>${m.name}</strong><small>${m.pistes.length} pistes · ${m.lifts.length} lifts · ${thrills[m.id]}</small><small>${[v.missions?.[m.id],v.finds&&v.finds[m.id].replace('found','places found')].filter(Boolean).join(' · ')}</small></span><em>Go${icon('right',15)}</em></button>`).join('\n    ')}`,
     calendarTile())
 }
 // The home screen: four slides side by side, swiped or stepped between

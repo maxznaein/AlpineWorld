@@ -770,33 +770,45 @@ const mesh=(pos,idx)=>{
 }
 function roofSurface(b,hx,hz,y,delta,type,seed,detail){
   const M=detail?9:4,N=detail?14:6
-  const skin=(snowed)=>{
+  const thick=.17
+  const skin=(snowed,under)=>{
     const pos=[],idx=[]
     for(let j=0;j<=M;j++)for(let i=0;i<=N;i++){
       const u=i/N*2-1,v=j/M*2-1,k=min(1-abs(u),1-abs(v)),p=y+delta*roofCurve(type,u,v)
-      const flow=snowed?(.10+.095*smoothVillage(0,.3,k))*(1+.20*sin(v*13+seed)*sin(u*12+v*5)):0
-      pos.push(u*hx,p+flow,v*hz)
+      const flow=snowed?(.2+.12*smoothVillage(0,.3,k))*(1+.20*sin(v*13+seed)*sin(u*12+v*5)):0
+      pos.push(u*hx,p+flow-(under?thick:0),v*hz)
     }
     const l=N+1
     for(let j=0;j<M;j++)for(let i=0;i<N;i++){
-      const a=j*l+i;idx.push(a,a+l,a+1,a+1,a+l,a+l+1)
+      const a=j*l+i;idx.push(...(under?[a,a+1,a+l,a+1,a+l+1,a+l]:[a,a+l,a+1,a+1,a+l,a+l+1]))
+    }
+    // The edge all round: of the snow down to the boards, and of the boards themselves.
+    if(snowed||under)for(const [n,at,out] of [[N,i=>i,1],[N,i=>M*l+i,-1],[M,j=>j*l,-1],[M,j=>j*l+N,1]])for(let i=0;i<n;i++){
+      const k=pos.length/3
+      for(const v of [at(i),at(i+1)]){
+        const u=v%l/N*2-1,w=(v/l|0)/M*2-1
+        pos.push(pos[3*v],pos[3*v+1],pos[3*v+2],u*hx,y+delta*roofCurve(type,u,w)-.02,w*hz)
+        if(under)pos.splice(-6,6,pos.at(-3),pos.at(-2)+.02,pos.at(-1),pos.at(-6),pos.at(-5),pos.at(-4))
+      }
+      idx.push(...(out>0?[k,k+2,k+1,k+1,k+2,k+3]:[k,k+1,k+2,k+1,k+3,k+2]))
     }
     return mesh(pos,idx)
   }
   let g=skin(false);b.made=WOOD;b.add(g,type==='parapet'||type==='steps'?'#704c3d':'#414d56');b.made=0
+  b.made=WOOD;b.add(skin(false,true),'#5b4636')
   g=skin(true);b.made=SNOW;b.add(g,villageSnow);b.made=0
 }
 function smoothVillage(lo,hi,x){const t=clamp((x-lo)/(hi-lo));return t*t*(3-2*t)}
-function fillGable(b,wx,z,y,delta,type,wall,v){
+function fillGable(b,wx,z,y,delta,type,wall,v,made){
   const cuts=16,pos=[],idx=[]
   for(let i=0;i<=cuts;i++){
     const u=i/cuts*2-1,p=roofCurve(type,u,v)
     pos.push(wx*u,y-.05,z,wx*u,y+delta*p,z)
     if(i){const a=2*i-2;idx.push(...(v>0?[a,a+2,a+1,a+1,a+2,a+3]:[a,a+1,a+2,a+1,a+3,a+2]))}
   }
-  b.add(mesh(pos,idx),wall)
+  b.made=made;b.add(mesh(pos,idx),wall);b.made=0
 }
-function fillSides(b,hx,hz,y,delta,type,wall){
+function fillSides(b,hx,hz,y,delta,type,wall,made){
   for(const side of [-1,1]){
     const pos=[],idx=[],cuts=10
     for(let i=0;i<=cuts;i++){
@@ -804,7 +816,7 @@ function fillSides(b,hx,hz,y,delta,type,wall){
       pos.push(side*hx,y-.05,hz*v,side*hx,y+delta*p,hz*v)
       if(i){const a=2*i-2;idx.push(...(side>0?[a,a+1,a+2,a+1,a+3,a+2]:[a,a+2,a+1,a+1,a+2,a+3]))}
     }
-    b.add(mesh(pos,idx),wall)
+    b.made=made;b.add(mesh(pos,idx),wall);b.made=0
   }
 }
 // Opaque, recessed, layered glazing. Curtains, shelves and mullions sit in
@@ -837,8 +849,8 @@ export function villageWalls(b,p,tag,seed,detail){
   const {roof,wall,trim,stone,top,hx:x,hz:z,wallH:y,lift}=p,wallMat=p.style==='stone'?STONE:p.style==='stucco'?CONCRETE:WOOD
   b.as(wallMat,wall,0,y/2,0,2*x,y,2*z)
   b.as(STONE,stone,0,.36,0,2*x+.12,.74,2*z+.12)
-  fillGable(b,x,z,y,lift,roof,wall,1);fillGable(b,x,-z,y,lift,roof,wall,-1)
-  fillSides(b,x,z,y,lift,roof,wall)
+  fillGable(b,x,z,y,lift,roof,wall,1,wallMat);fillGable(b,x,-z,y,lift,roof,wall,-1,wallMat)
+  fillSides(b,x,z,y,lift,roof,wall,wallMat)
   // Siding and stone courses are selective, and vary by region. Medium/eco
   // keeps the coarse ledges; the close batch gains local texture, not a draw.
   if(p.style==='boards'||p.style==='timber'){
@@ -854,7 +866,7 @@ export function villageWalls(b,p,tag,seed,detail){
     b.as(p.style==='timber'?WOOD:STONE,trim,u*x,y*.53,v*z,.19,.94*y,.18)
     if(detail&&p.style!=='boards')for(let j=1;j<4;j++)b.as(STONE,plankTint(stone,1+j*.03),u*(x-.17),j*.23,v*z,.43,.19,.15)
   }
-  const fx=x+.39,fz=z+.39
+  const fx=x+.6,fz=z+.6
   roofSurface(b,fx,fz,y+.07,lift,roof,seed,detail)
   for(const s of [-1,1]){
     b.as(METAL,top,s*(edgeVillage(x)),y+.075+lift*roofCurve(roof,s,0),0,.10,.105,2*z+.64)
@@ -1008,21 +1020,23 @@ export function drawVillageHome(batch,h){
   batch.add(g.scale(s,s,s),null,h.x,h.y,-h.d,0,h.yaw)
   batch.parts.at(-1).userData.home={...h,kind:'village',flue,window,geometry:()=>villageGeometry(h,true).g}
 }
-// Cleared paths sit on the drawn snow. Clipped taper strips and a frosty
-// shoulder leave the original snowfield and pistes unchanged under them.
+// Roads of packed snow on the drawn snow: worn grey where wheels and boots go, and gone without an edge on either side.
+// The colour's fourth number is how much of it there is.
 export function villagePathGeometry(c,paths){
-  const pos=[],idx=[],colors=[]
-  const cl=(rgb,f)=>new T.Color(rgb).multiplyScalar(f)
+  const pos=[],idx=[],colors=[],across=[[-.66,0,1.5],[-.5,.45,1.35],[-.3,.85,.9],[-.1,.7,1.12],[.1,.7,1.12],[.3,.85,.9],[.5,.45,1.35],[.66,0,1.5]],n=across.length
   for(const {a,b,w,role} of paths){
-    const dx=b.x-a.x,dd=b.d-a.d,l=hypot(dx,dd),ux=dd/l,ud=-dx/l,off=[-.62,-.48,-.33,.32,.47,.62]
-    const k=pos.length/3,seed=sin((a.x+a.d)*.077),colors0=role==='street'?['#c8cbcd','#bab9ae','#a7a69a']:role==='square'?['#c4c9cc','#b09f8c','#998e7f']:['#d7dce1','#cdd1d2','#bfc3bf']
-    for(const e of [a,b])for(let j=0;j<off.length;j++){
-      const x=e.x+off[j]*w*ux,d=e.d+off[j]*w*ud,y=c.heightAt(x,d)+[.041,.089,.137,.137,.089,.041][j]
-      pos.push(x,y,-d)
-      cl(colors0[min(j,off.length-1-j,2)],.97+.051*seed).toArray(colors,colors.length)
+    const dx=b.x-a.x,dd=b.d-a.d,l=hypot(dx,dd),ux=dd/l,ud=-dx/l,over=.45*w,steps=max(2,round((l+2*over)/2.5))
+    const tint=new T.Color(role==='street'?'#a9a9a4':role==='square'?'#aea397':'#bcc0c2'),cl=new T.Color(),first=pos.length/3
+    for(let i=0;i<=steps;i++){
+      const s=-over+(l+2*over)*i/steps,x0=a.x+dx*s/l,d0=a.d+dd*s/l,end=smoothVillage(-over,.35*w,s)*smoothVillage(-over,.35*w,l-s)
+      for(const [j,[o,much,pale]] of across.entries()){
+        const wave=1+.13*sin(x0*.7+d0*.5+(o<0?0:2.1))+.07*sin(d0*1.9-x0*1.3),x=x0+o*w*wave*ux,d=d0+o*w*wave*ud
+        pos.push(x,c.heightAt(x,d)+.07,-d)
+        cl.copy(tint).multiplyScalar(pale*(1+.07*sin(x*1.7+j)*sin(d*1.3)));colors.push(min(1,cl.r),min(1,cl.g),min(1,cl.b),much*end)
+        if(i&&j){const q=first+i*n+j;idx.push(q-n-1,q-n,q-1,q-n,q,q-1)}
+      }
     }
-    for(let j=0;j<off.length-1;j++){const i=k+j,m=i+off.length;idx.push(i,i+1,m,i+1,m+1,m)}
   }
-  const g=mesh(pos,idx);g.setAttribute('color',new T.Float32BufferAttribute(colors,3))
+  const g=mesh(pos,idx);g.setAttribute('color',new T.Float32BufferAttribute(colors,4))
   return g
 }

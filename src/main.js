@@ -1167,8 +1167,13 @@ function close(){
 }
 function message(text,level='',seconds=1.3){
   if(!runUI)return
-  runUI.notify.textContent=text
-  runUI.notify.className='live '+level
+  const {notify}=runUI
+  notify.textContent=text
+  notify.className='live '+level
+  // Where it would lie over the corner box (large text, a narrow screen), it goes under it.
+  notify.style.top=''
+  const at=notify.getBoundingClientRect(),box=$('.timing')?.getBoundingClientRect()
+  if(box&&at.left<box.right+6&&at.right>box.left&&at.top<box.bottom&&at.bottom>box.top)notify.style.top=box.bottom+8+'px'
   alertUntil=rider.time+seconds
 }
 function event(name,value){

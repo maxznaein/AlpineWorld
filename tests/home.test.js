@@ -195,3 +195,8 @@ test('4 opens the open world, and Home and End go to the first and the last tab'
     assert.ok(press('End','tab'));assert.equal(savedSlide(s),3)
   }finally{globalThis.document=had}
 })
+
+test('each open mountain says which big thrill it has',()=>{
+  const page=home(makeCourse(0,4),true,prefs,'',-1,views(memory({[lessonKey]:'1'}),{slide:3}))
+  for(const [name,thrill] of [['Tarnholt','Paraglider'],['Firnhallow','Avalanche'],['Merrowfell','Zipline']])assert.match(page,new RegExp('<strong>'+name+'</strong><small>[^<]* · '+thrill+'</small>'))
+})
