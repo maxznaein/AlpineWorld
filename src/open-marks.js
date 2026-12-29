@@ -211,8 +211,24 @@ function iceMaterial(){
   }
   return m
 }
+// Paint and timber that have stood in the weather: blotched, streaked down the walls, dirty by the ground. Snow stays clean.
+function weathered(){
+  const m=new T.MeshLambertMaterial({vertexColors:true})
+  m.onBeforeCompile=s=>{
+    s.vertexShader='varying vec3 vAt,vUp;\n'+s.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\nvAt=position;vUp=normal;')
+    s.fragmentShader='varying vec3 vAt,vUp;\n'+noise+s.fragmentShader.replace('#include <color_fragment>',`#include <color_fragment>
+      {
+        float clean=smoothstep(.84,.9,min(diffuseColor.r,diffuseColor.g)),wall=1.-smoothstep(.3,.7,abs(normalize(vUp).y));
+        float near=1.-smoothstep(25.,90.,length(vViewPosition)),blotch=iceNoise(vAt*vec3(.9,.7,.9)),run=iceNoise(vec3(vAt.x*3.7,vAt.y*.28,vAt.z*3.7)),grit=iceNoise(vAt*11.);
+        vec3 worn=diffuseColor.rgb*(.8+.3*blotch)*(1.-.34*wall*smoothstep(.52,.82,run))*(1.-near*.2*(grit-.5));
+        worn=mix(worn,vec3(.30,.29,.27),wall*near*.4*smoothstep(.68,.8,.6*blotch+.4*grit));
+        diffuseColor.rgb=mix(worn,diffuseColor.rgb,clean);
+      }`)
+  }
+  return m
+}
 export function marks(parent,blocks,ground,sea,course){
-  const root=group(parent),forms={church,cross,lighthouse,jetty,boat},heaps=new Map(),mat=iceMaterial(),plain=new T.MeshLambertMaterial({vertexColors:true})
+  const root=group(parent),forms={church,cross,lighthouse,jetty,boat},heaps=new Map(),mat=iceMaterial(),plain=weathered()
   const show=m=>{m.castShadow=m.receiveShadow=true;m.geometry.computeBoundingSphere();root.add(m)}
   for(const q of blocks)if(forms[q.form]){const b=new Parts();forms[q.form](b,q,ground,sea?.level);const m=b.mesh(root,plain);if(q.form==='church')m.userData.church=q;show(m)}
     else if(q.form==='arch'){
