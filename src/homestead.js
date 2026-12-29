@@ -1,6 +1,6 @@
 import * as T from 'three'
 import {Parts,PI} from './mesh.js'
-import {random,clamp} from './trails.js'
+import {random,clamp,smooth} from './trails.js'
 import {mergeVertices} from 'three/addons/utils/BufferGeometryUtils.js'
 import {contact} from './solids.js'
 import {snowRow,seams,chunkRows,chunkSeams} from './alpine.js'
@@ -256,6 +256,23 @@ export function drift(b,at,ground,u0,v0,u1,v1,nu,nv,rng,high=.6,wide=1.1){
       const k=j/M,[x,z]=at(u0+(u1-u0)*t+nu*w*k,v0+(v1-v0)*t+nv*w*k)
       pos.push(x,ground(x,z)+h*(1-k)**1.7-(k===1?.05:-.015),z);run.push(t*hypot(u1-u0,v1-v0)+p,max(k,abs(t*2-1)**3),0)
       if(i<N&&j<M){const a=i*(M+1)+j;idx.push(a,a+1,a+M+1,a+1,a+M+2,a+M+1)}
+    }
+  }
+  sheet(b,pos,idx,DRIFT,white).setAttribute('craftAt',new T.Float32BufferAttribute(run,3))
+}
+// Round a village house it is one bank that turns the corners, trodden down at the door; round a street lamp, a heap.
+function banked(b,h,ground){
+  const seed=h.x*1.3+h.d*.7,k=h.scale,co=cos(h.yaw),si=sin(h.yaw),lamp=h.tag==='lamp',N=lamp?14:56,M=5,pos=[],idx=[],run=[]
+  const [x,z]=lamp?[.05,.05]:h.form?[h.form.hx,h.form.hz]:[3.4,3.3],door=h.tag==='farm'?1.4:1
+  for(let i=0;i<=N;i++){
+    // Evenly round the walls by bearing, so that every corner gets its share.
+    const a=(i%N)/N*2*PI,c=cos(a),s=sin(a),r=1/max(abs(c)/x,abs(s)/z),u=r*c,v=r*s
+    const wave=.5+.27*sin(2*a+seed)+.23*sin(5*a+seed*1.7),open=!lamp&&v>z-.01?clamp((abs(u)-door)/.7):1
+    const high=lamp?.62+.12*wave:(.2+.42*wave)*open,wide=lamp?.6+.15*wave:.7+1.1*wave
+    for(let j=0;j<=M;j++){
+      const f=j/M,U=u+c*wide*f,V=v+s*wide*f,X=h.x+k*(U*co+V*si),Z=-h.d+k*(V*co-U*si)
+      pos.push(X,ground(X,Z)+high*(1-f)**1.7-.14*smooth(.62,1,f)-.2*(1-open),Z);run.push(a*(x+z),f,0)
+      if(i<N&&j<M){const q=i*(M+1)+j;idx.push(q,q+M+1,q+1,q+1,q+M+1,q+M+2)}
     }
   }
   sheet(b,pos,idx,DRIFT,white).setAttribute('craftAt',new T.Float32BufferAttribute(run,3))
@@ -691,6 +708,7 @@ export function* homesteads(homes,c){
     if(h.kind==='village'||h.closeVillage){
       const k=h.scale
       out.add(h.geometry().scale(k,k,k),null,h.x,h.y,-h.d,0,h.yaw)
+      if(h.tag!=='groomer')banked(out,h,ground)
       yield;continue
     }
     if(h.kind==='groomer'||h.kind==='cannon'){
