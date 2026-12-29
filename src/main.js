@@ -834,6 +834,7 @@ const resetClock=()=>{last=performance.now();accumulator=0}
 function toast(text,ms=2200){
   clearTimeout(noticeTime)
   notice.textContent=text;notice.classList.add('visible')
+  delete notice.dataset.greeting
   noticeTime=setTimeout(()=>notice.classList.remove('visible'),ms)
 }
 function fail(message,error){
@@ -1130,6 +1131,8 @@ function gear(fresh=true){
   redraw()
 }
 function overlay(key,push=true){
+  // A greeting on the front page is not worth a covered heading.
+  if('greeting' in notice.dataset)notice.classList.remove('visible')
   if(push){
     if(!dialogs.length)focusBefore=document.activeElement
     dialogs.push(key)
@@ -1995,7 +1998,7 @@ async function boot(){
       }})
       seat.ready()
     }
-    if(!seat&&prefs.told)toast('Steering is manual now. Turn on Steering assist in Settings if you want help.'+(bests().some(r=>r.assist)?' Your earlier bests, medals and ghosts are kept with it on.':''),7000)
+    if(!seat&&prefs.told){toast('Steering is manual now. Turn on Steering assist in Settings if you want help.'+(bests().some(r=>r.assist)?' Your earlier bests, medals and ghosts are kept with it on.':''),7000);notice.dataset.greeting=''}
     // An invite link opens the code box filled in. Joining is still a tap.
     if(window.ALPINE_WORKSPACE&&inviteCode()&&!busy)onlineForm(inviteCode())
     if(!seat)void createVR({world,look:()=>player.looks[0]??defaultSkier,
