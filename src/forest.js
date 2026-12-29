@@ -108,9 +108,21 @@ function sway(material,uniforms,instanced,canopy='',shadow=false,silver=false){
       }`:''}
       diffuseColor.rgb*=mix(1.,smoothstep(.0,.3,dot(diffuseColor.rgb,vec3(.34))),deepen*(1.-vSun))*mix(treeShade,treeSun,vSun);
       diffuseColor.rgb*=vCloud*mix(vec3(1.),mix(vec3(.70,.79,.93),vec3(1.12,1.05,.94),vSun),liveRange.x);`)
-    if(canopy==='crown')s.fragmentShader='varying float vTreeSurface;\n'+s.fragmentShader.replace('#include <map_fragment>',`
+    if(canopy==='crown')s.fragmentShader=`varying float vTreeSurface;${shadow?'':`varying vec3 vCap;
+      float capHash(vec3 p){return fract(sin(dot(p,vec3(127.1,311.7,74.7)))*43758.5453);}
+      float capGrain(vec3 p){vec3 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);vec2 e=vec2(0.,1.);
+        return mix(mix(mix(capHash(i),capHash(i+e.yxx),f.x),mix(capHash(i+e.xyx),capHash(i+e.yyx),f.x),f.y),
+          mix(mix(capHash(i+e.xxy),capHash(i+e.yxy),f.x),mix(capHash(i+e.xyy),capHash(i+1.),f.x),f.y),f.z);}`}
+      `+s.fragmentShader.replace('#include <map_fragment>',`
       #ifdef USE_MAP
         vec4 sampledDiffuseColor=vTreeSurface>.5?vec4(.91,.96,1.,1.):texture2D(map,vMapUv);
+        ${shadow?'':`if(vTreeSurface>.5){
+          // The snow on a bough is a ragged heap: its rim crumbles between the needles and it wears through in patches.
+          float lump=capGrain(vCap*8.),crumb=capGrain(vCap*31.);
+          float across=abs(2.*clamp((fract(vMapUv.x*4.)-.076)/.848,0.,1.)-1.),tip=sin(3.141593*clamp((vMapUv.y-.038)/.42,0.,1.));
+          sampledDiffuseColor.a=smoothstep(.4,.6,min(across*1.25,tip)+.95*(lump-.5)+.7*(crumb-.5));
+          sampledDiffuseColor.rgb*=.74+.3*lump+.16*crumb;
+        }`}
         diffuseColor*=sampledDiffuseColor;
       #endif
     `)
@@ -186,7 +198,7 @@ float litSide(vec3 v){return smoothstep(-.75,.8,dot(normalize(v.xz+.0001),sunSid
       mvPosition=modelViewMatrix*mvPosition;
       gl_Position=projectionMatrix*mvPosition;`)
     if(canopy==='crown'){
-      s.vertexShader=(shadow?'':richer)+'uniform vec4 forestCharacter; attribute vec4 needleForm; attribute float twig,treeSurface; varying float vTreeSurface;\n'+s.vertexShader
+      s.vertexShader=(shadow?'':richer)+'uniform vec4 forestCharacter; attribute vec4 needleForm; attribute float twig,treeSurface; varying float vTreeSurface;'+(shadow?'':'varying vec3 vCap;')+'\n'+s.vertexShader
         .replace('#include <uv_vertex>',`
           #include <uv_vertex>
           // Change dusting on individual whorls, without shifting the UV
@@ -198,7 +210,8 @@ float litSide(vec3 v){return smoothstep(-.75,.8,dot(normalize(v.xz+.0001),sunSid
           vMapUv.x+=.25*(snowTile-tile);
           vTreeSurface=treeSurface;
           ${shadow?'':'vGrove=needleForm.w;'}
-        `).replace('#include <begin_vertex>',`
+        `).replace('mvPosition=modelViewMatrix*mvPosition;',`${shadow?'':'vCap=mat3(instanceMatrix)*position;'}
+      mvPosition=modelViewMatrix*mvPosition;`).replace('#include <begin_vertex>',`
           #include <begin_vertex>
           float lowBranch=1.-smoothstep(.32,.92,position.y);
           ${spruceJointGLSL}

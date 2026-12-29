@@ -20,3 +20,10 @@ test('the rocks of the open mountains keep the place, size and marks of the plai
     assert.ok(top>side+.3,'snow '+top+' stone '+side)
   }
 })
+test('on a steep slope the foot of a rock goes down into the snow all round',()=>{
+  const b=new Parts(),ground=(x,z)=>6+.8*(z+90),r=3
+  boulder(b,40,6-.75,-90,r,{shape:.6,tone:.2,axis:.4},['#544c45','#a39582'],ground)
+  const p=b.parts[0].attributes.position,low=Array(8).fill(1e9)
+  for(let i=0;i<p.count;i++){const x=p.getX(i)-40,z=p.getZ(i)+90;if(Math.hypot(x,z)>.8){const k=Math.floor((Math.atan2(z,x)+Math.PI)/(2*Math.PI)*8)%8;low[k]=Math.min(low[k],p.getY(i)-ground(p.getX(i),p.getZ(i)))}}
+  assert.ok(low.every(v=>v<0),low.map(v=>v.toFixed(2)).join(' '))
+})

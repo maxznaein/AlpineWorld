@@ -81,6 +81,17 @@ export class OpenGround extends SnowField{
         float afar=smoothstep(50.,190.,length(vViewPosition))*smoothstep(9.,24.,border);`)
       .replace('wrinkle+=crags*.42*(surface.rg-.5);','wrinkle+=crags*.42*(surface.rg-.5)*(1.-afar);')
       .replace('float fresnel=1.-clamp(dot(normalize(vViewPosition),normalize(vNormal)),0.,1.);',`float fresnel=1.-clamp(dot(normalize(vViewPosition),normalize(vNormal)),0.,1.);
+      // Steep ground close by: beds and cracks across the face, colder than the bare stone, and snow that holds in patches between.
+      if(rockMask>.001){
+        vec2 wall=vec2(vCoord.x-vCoord.z,1.7*vCoord.y);
+        vec3 slab=texture2D(snowNoise,wall*.021).rgb,crack=texture2D(snowNoise,wall*vec2(.05,.16)+.37).rgb,hold=texture2D(snowNoise,at*.037+.19).rgb,grit=texture2D(snowNoise,wall*.43+.71).rgb;
+        float layer=(vCoord.y+.2*vCoord.x+7.*(slab.r-.5))*2.1;
+        float tone=clamp(.5+.22*sin(layer)*exp(-fwidth(layer))+1.5*(slab.g-.5)+1.3*(crack.r-.5),0.,1.);
+        rock=mix(rock,mix(bedDark*.62,bedLight*.82,tone),.75);
+        rock=mix(vec3(dot(rock,vec3(.3,.59,.11))),rock,.4)*vec3(.84,.9,1.)*(1.-.5*smoothstep(.54,.66,crack.g))*(.62+.76*grit.r)*(1.-.45*smoothstep(.55,.67,grit.g));
+        rockMask*=smoothstep(.42,.58,hold.r+.55*(crack.b-.5)+.35*(grit.b-.5)+.36*(rockMask-.5));
+        diffuseColor.rgb=mix(snow,rock,rockMask);
+      }
       if(afar>0.){
         vec2 face=vec2(vCoord.x-vCoord.z,1.7*vCoord.y);
         vec3 broad=texture2D(snowNoise,face*.0031).rgb,mid=texture2D(snowNoise,face*.0113+.37).rgb,flat3=texture2D(snowNoise,at*.0067+.61).rgb;
