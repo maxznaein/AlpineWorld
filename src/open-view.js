@@ -91,6 +91,8 @@ export class OpenGround extends SnowField{
         cliff=mix(cliff,vec3(.80,.86,.94),.24+.2*smoothstep(.5,.62,flat3.r));
         diffuseColor.rgb=mix(diffuseColor.rgb,mix(mix(vec3(.90,.93,.97),snow,.35),cliff,shows*.93),afar);
       }`)
+      // How steep the ground is on the whole, not each flat triangle of it: at the brink of a cliff those showed as white squares.
+      .replace('float slope=1.-abs(normalize(cross(dFdx(vCoord),dFdy(vCoord))).y);','float slope=1.-abs(inverseTransformDirection(normalize(vNormal),viewMatrix).y);')
       // Wind ribs lie in patches above the trees, stones and dry grass on steep ground, not all over a sheltered meadow.
       .replace('*bankPowderStyle.z;',`*bankPowderStyle.z*.7*smoothstep(.3,.95,breakInRibs)*(1.-smoothstep(${course.bare[0]-150}.,${course.bare[1]-170}.,at.y));`)
       .replace('steep+.55*scoured+.32*rockNearby','(steep+.32*rockNearby)*(.7+.6*scoured)')
