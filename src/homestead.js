@@ -987,6 +987,26 @@ function plaqueLetters(b,name,y,z){
   })))
   if(idx.length)b.add(mesh(p,idx),'#eee4d0')
 }
+// Somebody lives here: split logs along a wall, skis by the door, a lamp and icicles. All of it under the eaves, inside the solid box.
+function lived(b,{hx,hz,wallH},tag,seed){
+  const rng=random(seed^0x51f3),side=rng()<.5?1:-1,front=hz+.02,z0=-hz*.9,z1=min(-.85,z0+2.6)
+  if(tag!=='church'){
+    const rows=tag==='hotel'?0:7+floor(4*rng())
+    for(let row=0;row<rows;row++)for(let z=z0+(row%2)*.075;z<z1-.03*row;z+=.15){
+      const out=hx+.36+.09*rng(),y=.44+.115*row
+      b.bar(['#7c5b3c','#8a6847','#654b36'][floor(3*rng())],.058+.014*rng(),[side*(hx+.04),y,z],[side*out,y,z],.064,7)
+    }
+    if(rows){
+      b.as(WOOD,'#5a4637',side*(hx+.24),.34,(z0+z1)/2,.44,.08,z1-z0+.1)
+      for(const z of [z0-.03,z1])b.as(WOOD,'#5a4637',side*(hx+.24),.4+.06*rows,z,.4,.12*rows+.12,.05)
+      for(const z of [z0+.2,z1-.2])b.as(WOOD,'#5a4637',side*(hx+.24),.05,z,.3,.55,.08)
+      heap(b,side*(hx+.24),.43+.115*rows,(z0+z1)/2,.44,.13,z1-z0)
+    }
+    if(tag!=='farm')for(let i=0,n=1+floor(3*rng());i<n;i++)skis(b,-side*(.98+.24*i),.02,front+.3,cloth[floor(cloth.length*rng())],.13,0,1.5+.2*rng())
+    lantern(b,side*.86,2.12,front+.1)
+  }
+  for(const s of [-1,1])icicles(b,s*(hx+.44),wallH+.05,-hz*.95,hz*.95,rng,.42)
+}
 function villageGeometry(h,detail){
   const b=new Crafted(),seed=round(h.x*7+h.d*3)
   if(h.tag==='groomer'){
@@ -1006,6 +1026,7 @@ function villageGeometry(h,detail){
   const s=h.scale,p=h.form,{hx,hz,signature}=p
   b.as(STONE,p.stone,0,(h.base/s+.72)/2,0,2*hx+.15,.72-h.base/s,2*hz+.15)
   const accents=villageWalls(b,p,h.tag,seed,detail)
+  if(detail)lived(b,p,h.tag,seed)
   if(h.name){
     // Raised, original trade plaque without a font download or world-space
     // text draw. Hotel, bakery and shop have different enamel markings.
