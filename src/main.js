@@ -513,10 +513,13 @@ async function openRun(map,dailyTrialId=null){
 function openSlope(c){
   const find=finds[c.map.id].tick,jobs=missions[c.map.id],slope=slopes[c.map.id],zip=zips[c.map.id],fly=wings[c.map.id]
   slope.stop();zip.stop();fly.stop()
+  let quiet=0
   return roamRide(c,event,(r,course,u,dt,...rest)=>{
     const free=!session&&!trails?.site
     if(!zip.ride(r,course,u,dt,event,free)&&!fly.ride(r,course,u,dt,event,free))find(r,course,u,dt,...rest)
-    if(!zip.on&&!fly.on||jobs.active)jobs.step(r,dt,event);slope.step(r,dt,event,!session&&!jobs.active&&!trails?.site)})
+    // Nobody calls out over the result of a flight.
+    quiet=zip.on||fly.on?4:quiet-dt
+    if(quiet<=0||jobs.active)jobs.step(r,dt,event);slope.step(r,dt,event,!session&&!jobs.active&&!trails?.site)})
 }
 // The snow of the avalanche: seen, heard, and what it does to a rider it has caught.
 function runAvalanche(delta){
