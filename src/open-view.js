@@ -7,8 +7,8 @@ import {group,put,disposeTree,Parts} from './mesh.js'
 import {clamp,smooth} from './trails.js'
 import {SnowField,rocks} from './alpine.js'
 import {treeCards} from './tree-cards.js'
-import {Forest,species,bare,dressCrown,placeWells} from './forest.js'
-import {FallenTrunks} from './forest-floor.js'
+import {Forest,species,bare,SNAG,dressCrown,placeWells} from './forest.js'
+import {FallenTrunks,BareTrees} from './forest-floor.js'
 import {Scenery,bake,bench,chalet,fencing,huts,netVeil} from './scenery.js'
 import {boulder} from './open-rocks.js'
 import {netForm,netMaterial} from './piste-furniture.js'
@@ -237,6 +237,7 @@ class OpenForest extends Forest{
     this.camera=camera
     this.pivot=new T.Object3D()
     this.trunks=new FallenTrunks(this.root)
+    this.dry=new BareTrees(this.root,this.barkMaterial)
   }
   *plant(c){
     const hash=(a,b)=>{const v=sin(a*12.9898+b*78.233)*43758.5453;return v-floor(v)}
@@ -247,7 +248,7 @@ class OpenForest extends Forest{
         const {x,d,h,e}=t,r=n=>hash(x+n*7.3,d-n*3.1),tx=species(c,r(1),r(2),5,e)
         const width=(.9+r(3)*.38)*(tx===5?.95:1)*(1-.16*e)
         const tree={x,y:c.heightAt(x,d,null,t.terrainY)-max(h*.044,.17),d,h:h*(tx===3?1.08:1),width,rot:(r(4)-.5)*PI,sway:h*(r(5)-.5)*.047+c.wind.dx*h*.085*e,
-          lean:c.wind.dz*h*.085*e,facing:r(6)<.52?-1:1,near:h>2.6&&!bare(tx),tx,glow:(.68+r(7)*.55)*(tx===7?.86:1),e}
+          lean:c.wind.dz*h*.085*e,facing:r(6)<.52?-1:1,near:h>2.6&&!bare(tx),dry:h>2.6&&bare(tx),tx,glow:(.68+r(7)*.55)*(tx===7?.86:1),e}
         if(tree.near){tree.loaded=tx===4||tx===6;tree.shape=habit[tx]}
         trees.push(tree)
         if((trees.length&127)===0)yield
@@ -271,6 +272,7 @@ class OpenForest extends Forest{
     const eco=quality==='eco',ahead=eco?0:quality==='ultra'?50:46,behind=layered?-17:-9
     foliageReach.value=ahead
     this.stem.count=this.trunks.mesh.count=0
+    this.dry.clear()
     for(const o of this.boughs)o.count=0
     const sets=(o,name,...v)=>o.geometry.attributes[name].setXYZW?.(o.count,...v)
     for(const q of this.sections){
@@ -281,7 +283,9 @@ class OpenForest extends Forest{
       if(eco||far>ahead)continue
       for(const tree of q.trees){
         const u=tree.x-x,v=tree.d-d,gap=hypot(u,v)
-        if(!tree.near||gap>ahead||u*lx-v*lz<behind)continue
+        if(gap>ahead||u*lx-v*lz<behind)continue
+        if(layered&&tree.dry)this.dry.add(tree,tree.tx===SNAG)
+        if(!tree.near)continue
         q.near.push(tree)
         this.trunks.add(tree,this.course,gap,ahead)
         const o=this.boughs[tree.shape]
@@ -301,7 +305,7 @@ class OpenForest extends Forest{
         this.stem.setMatrixAt(this.stem.count++,matrix)
       }
     }
-    this.trunks.done()
+    this.trunks.done();this.dry.done()
     for(const o of [this.stem,...this.boughs]){
       o.visible=o.count>0
       if(!o.visible)continue
