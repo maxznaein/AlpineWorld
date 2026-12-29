@@ -96,6 +96,23 @@ function arch({x,d,a,span,tall},ground){
   const g=new T.BufferGeometry();for(const [name,v,z] of [['position',P,3],['color',C,3],['stoneAt',A,4],['stoneEdge',E,2]])g.setAttribute(name,new T.Float32BufferAttribute(v,z))
   g.setIndex(I);g.computeVertexNormals();return g
 }
+// Snow the wind has packed against both feet of the arch, along the line where the drawn rock leaves the snow.
+function footing(o,{x,d,a,span},rock,ground){
+  const n=26,p=rock.attributes.position,m=22,edge=[-1,1].map(s=>({X:x+s*span*cos(a),Z:-d-s*span*sin(a),r:Array(n).fill(0)}))
+  for(let i=0;i+m<p.count;i++){
+    const h=k=>p.getY(k)-ground(p.getX(k),p.getZ(k)),h0=h(i),h1=h(i+m);if((h0>.2)===(h1>.2))continue
+    const t=(.2-h0)/(h1-h0),X=p.getX(i)+t*(p.getX(i+m)-p.getX(i)),Z=p.getZ(i)+t*(p.getZ(i+m)-p.getZ(i))
+    for(const e of edge){const l=Math.hypot(X-e.X,Z-e.Z),k=round((Math.atan2(Z-e.Z,X-e.X)/(2*PI)+1)*n)%n;if(l<span)e.r[k]=max(e.r[k],l)}
+  }
+  for(const [q,{X,Z,r}] of edge.entries()){
+    const full=r.map((v,k)=>{for(let j=1;!v&&j<n;j++)v=r[(k+j)%n]||r[(k-j+n)%n];return v}),first=o.P.length/3,rows=[[-.9,1.5],[-.1,.95],[.4,.5],[1.1,.16],[2,-.2]]
+    for(const [out,up] of rows)for(let k=0;k<n;k++){
+      const t=k/n*2*PI,l=(full[(k+n-1)%n]+2*full[k]+full[(k+1)%n])/4+out*(1+.5*sin(3*t+q)),u=X+l*cos(t),v=Z+l*sin(t)
+      o.P.push(u,ground(u,v)+up*(up<0?1:.55+.4*sin(2*t+1+q)+.25*hash(k,q)),v);o.A.push(0,0)
+    }
+    for(let i=0;i+1<rows.length;i++)for(let k=0;k<n;k++){const A=first+i*n+k,B=first+i*n+(k+1)%n;o.I.push(A,B,A+n,B,B+n,A+n)}
+  }
+}
 // Banded red and white, with the keeper's store against it.
 function lighthouse(b,{x,d,a},ground){
   const e=new Parts(),white='#e9e7e1',red='#a3322a',stone='#6f716f',iron='#2c3238',up=(c,r0,r1,h,y,n=20)=>e.add(new T.CylinderGeometry(r1,r0,h,n),c,0,y+h/2,0)
@@ -178,10 +195,18 @@ function iceMaterial(){
         vec3 c=mix(vec3(.55,.69,.77),vec3(.10,.36,.54),deep);
         c=mix(c,vec3(.70,.79,.85),smoothstep(.5,.78,.55*band+.45*fine)*(1.-.6*deep));
         c=mix(c,vec3(.44,.49,.51),.42*smoothstep(.74,.86,band));
+        // Blown snow in the colour of the slope it lies on.
+        diffuseColor.rgb*=mix(vec3(.84,.96,1.13)*(.88+.17*iceNoise(vAt*vec3(1.3,2.,1.3))+.1*fine),vec3(1.),vIce.x);
         diffuseColor.rgb=mix(diffuseColor.rgb,c,vIce.x);
       }`)
       .replace('#include <normal_fragment_maps>',`#include <normal_fragment_maps>
-      normal=normalize(mix(normal,normalize(cross(dFdx(vViewPosition),dFdy(vViewPosition))),.72*vIce.x));`)
+      normal=normalize(mix(normal,normalize(cross(dFdx(vViewPosition),dFdy(vViewPosition))),.45*vIce.x));
+      // Close by the sun has dimpled it, in hollows a hand and an arm wide.
+      float close=vIce.x*(1.-smoothstep(18.,60.,length(vViewPosition)));
+      if(close>0.){
+        vec3 big=vec3(iceNoise(vAt*1.1),iceNoise(vAt*1.1+31.),iceNoise(vAt*1.1+67.))-.5,small=vec3(iceNoise(vAt*4.3+9.),iceNoise(vAt*4.3+43.),iceNoise(vAt*4.3+83.))-.5;
+        normal=normalize(normal+close*(viewMatrix*vec4(1.1*big+.6*small,0.)).xyz);
+      }`)
       .replace('#include <specularmap_fragment>','#include <specularmap_fragment>\nspecularStrength*=vIce.x;')
   }
   return m
@@ -190,7 +215,10 @@ export function marks(parent,blocks,ground,sea,course){
   const root=group(parent),forms={church,cross,lighthouse,jetty,boat},heaps=new Map(),mat=iceMaterial(),plain=new T.MeshLambertMaterial({vertexColors:true})
   const show=m=>{m.castShadow=m.receiveShadow=true;m.geometry.computeBoundingSphere();root.add(m)}
   for(const q of blocks)if(forms[q.form]){const b=new Parts();forms[q.form](b,q,ground,sea?.level);const m=b.mesh(root,plain);if(q.form==='church')m.userData.church=q;show(m)}
-    else if(q.form==='arch')show(new T.Mesh(arch(q,ground),rockMaterial(course,snow)))
+    else if(q.form==='arch'){
+      const rock=arch(q,ground),drift={P:[],A:[],I:[]};show(new T.Mesh(rock,rockMaterial(course,snow)))
+      footing(drift,q,rock,ground);heaps.set('arch'+q.d,drift)
+    }
     else if(q.form){
       // By neighbourhoods, so only those in view are drawn.
       const k=q.form+round(q.d/90)+(q.x>0);if(!heaps.has(k))heaps.set(k,{P:[],A:[],I:[]});(q.form==='pipes'?pipes:serac)(heaps.get(k),q,ground)
