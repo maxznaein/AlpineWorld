@@ -70,7 +70,8 @@ const front=profile(steps([[-900,.05,1],[60,.34,30],[440,.2,80],[640,.11,60],[11
 const back=profile(steps([[-900,.05,1],[125,.4,40],[900,.2,120],[1450,.31,100],[2900,.16,100],[3250,.105,60],[4850,.05,60],[5000,.015,30]]),length)
 const level=front(3400)-back(3400)
 // The middle of the ridge, of the gully behind it and of the valley floor.
-const ridge=d=>345+34*sin(d/420+.5)+15*sin(d/170),gully=d=>560+34*sin(d/300+2)-190*smooth(2500,3150,d),floorAt=d=>25+75*sin(d/235-.4)*smooth(3050,3500,d)*(1-smooth(4500,4850,d))
+export const gully=d=>560+34*sin(d/300+2)-190*smooth(2500,3150,d)
+const ridge=d=>345+34*sin(d/420+.5)+15*sin(d/170),floorAt=d=>25+75*sin(d/235-.4)*smooth(3050,3500,d)*(1-smooth(4500,4850,d))
 const pipes={kind:'rock',form:'pipes',x:630,d:1890,hx:32,hz:.8,a:1.9,h:4,seed:77}
 // A terrain mesh asks for many heights on exactly the same d. Reuse just
 // the current row's exact factors, not interpolated heights or a growing cache.

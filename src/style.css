@@ -616,6 +616,7 @@ body[data-screen="lift"] .lift-skip{pointer-events:auto}
 .career .ledger.two{grid-template-columns:1fr 1fr}
 .f-dad{background:#ffcf8a}.f-mum{background:#a8dcc0}.f-gamper{background:#ffb0a0}.f-gerard{background:#c9d6ff}.f-marta{background:#f3c1dd}.f-pip{background:#d7e89a}
 #view.blackout::after{content:'';position:absolute;inset:0;background:#03070d;pointer-events:none;animation:blackout 1.9s ease-in forwards}
+#view.whiteout::after{content:'';position:absolute;inset:0;background:#eef4fa;pointer-events:none;animation:blackout .4s ease-out forwards}
 @keyframes blackout{from{opacity:0}to{opacity:1}}
 
 /* Home: four slides side by side, Story, Co-op, Free ski and Open world (ui.home, src/home.js). One row that scrolls sideways and snaps, so a finger swipes it natively and a slide still scrolls up and down. One tone per slide; the live mountain stays behind. */

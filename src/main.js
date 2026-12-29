@@ -54,6 +54,8 @@ import {createSideJobs,sideCard} from './side-jobs.js'
 import {SideView} from './side-jobs-view.js'
 import {createMissions} from './open-missions.js'
 import {MissionView} from './open-missions-view.js'
+import {createAvalanche} from './open-avalanche.js'
+import {AvalancheView} from './open-avalanche-view.js'
 import {RescueRun} from './rescue.js'
 import {createRoamGondola,roamGates,gondolaApproach,summitNear} from './roam-gondola.js'
 import {defaultBoard,defaultSkier} from './rider.js'
@@ -102,7 +104,7 @@ Object.assign(prefs,ui.voiceChoices(read('settings',{})))
 prefs.friendMusic=read('settings',{})?.friendMusic!==false
 // The rider's phone (phone.js): music, map, weather, camera, messages and calls over the ride.
 const rideMap=createRideMap(()=>(!session||session.transport)&&(screen==='ride'||screen==='lift')?{
-  c:course,r:rider,world,trials:trails,missions:course.open&&missions[course.map.id],onLift:screen==='lift',friends:sharedLift.aboard?session.room.players.filter(p=>p.active&&p.slot!==session.room.self&&p.pose).map(p=>session.room.friendLift?.seats.includes(p.slot)?{name:p.alias,x:world.camera.position.x,d:-world.camera.position.z}:{name:p.alias,x:p.pose[1],d:p.pose[2]}):onFriendMap(session),
+  c:course,r:rider,world,trials:trails,missions:course.open&&{marks:()=>[...missions[course.map.id].marks(),...slopes[course.map.id].marks()]},onLift:screen==='lift',friends:sharedLift.aboard?session.room.players.filter(p=>p.active&&p.slot!==session.room.self&&p.pose).map(p=>session.room.friendLift?.seats.includes(p.slot)?{name:p.alias,x:world.camera.position.x,d:-world.camera.position.z}:{name:p.alias,x:p.pose[1],d:p.pose[2]}):onFriendMap(session),
   summit:screen==='ride'&&roamSummit&&!roamTrip&&roamStations&&rider&&summitNear(rider,roamStations.upper),
   courses:()=>course.m.all.flatMap((_,r)=>session&&!friendPiste(course.mountain,r,true)?[]:r===course.route?course:makeCourse(course.mountain,r,project.get(course.mountain,r),'free',course.day?.day))
 }:null)
@@ -141,7 +143,7 @@ function office(ask=false,again=false){
 }
 function leaveCareer(){
   working=false;night=false;trailLesson=false
-  view.classList.remove('blackout')
+  view.classList.remove('blackout','whiteout')
   if(away){[player.n,player.r,player.mode,player.day]=away;away=null}
 }
 async function jobRun(){
@@ -411,7 +413,8 @@ let roamPeak=0,roamSlope=null,roamStations=null,roamTrip=null,roamSummit=false,r
 const sideJobs=createSideJobs({getItem:key=>localStorage.getItem(key),setItem:(key,value)=>localStorage.setItem(key,value)},c=>new RescueRun(c))
 const finds=Object.fromEntries(openMountains.map(map=>[map.id,createFinds({getItem:key=>localStorage.getItem(key),setItem:(key,value)=>localStorage.setItem(key,value)},map)]))
 const missions=Object.fromEntries(openMountains.map(map=>[map.id,createMissions({getItem:key=>localStorage.getItem(key),setItem:(key,value)=>localStorage.setItem(key,value)},map)]))
-let missionView=null
+const slopes=Object.fromEntries(openMountains.map(map=>[map.id,createAvalanche({getItem:key=>localStorage.getItem(key),setItem:(key,value)=>localStorage.setItem(key,value)},map)]))
+let missionView=null,slopeView=null,roarAt=0
 function sideAnswer(yes){
   if(!ready()||!sideJobs.answer(yes))return
   world.setWork(null)
@@ -431,7 +434,7 @@ function updateSide(){
     if(offer)sound.tone(880)
   }
   if(j?.stamped&&rider.time>alertUntil){message(j.stamped,'good',3);j.stamped=''}
-  const text=j?.hud(rider)||course.open&&(finds[course.map.id].hud(rider)||missions[course.map.id].hud(rider))||'Brake to stop · Tuck to push off'
+  const text=j?.hud(rider)||course.open&&(finds[course.map.id].hud(rider)||slopes[course.map.id].hud()||missions[course.map.id].hud(rider))||'Brake to stop · Tuck to push off'
   if(status&&status.textContent!==text)status.textContent=text
 }
 function roamLeave(){roam.stop();leaveCareer()}
@@ -482,13 +485,30 @@ async function openRun(map,dailyTrialId=null){
   }
 }
 // Recreate only local rider state, never copy peer velocity, altitude or scores.
+// The ride of an open mountain, with everything there is to find and do on it.
+function openSlope(c){
+  const find=finds[c.map.id].tick,jobs=missions[c.map.id],slope=slopes[c.map.id]
+  slope.stop()
+  return roamRide(c,event,(r,course,u,dt,...rest)=>{find(r,course,u,dt,...rest);jobs.step(r,dt,event);slope.step(r,dt,event,!session&&!jobs.active&&!trails?.site)})
+}
+// The snow of the avalanche: seen, heard, and what it does to a rider it has caught.
+function runAvalanche(delta){
+  const slope=slopes[course.map.id],now=performance.now()
+  slopeView.update(rider,delta)
+  if(slope.phase&&now-roarAt>210&&sound.enabled&&sound.master){
+    roarAt=now;sound.burst('lowpass',170,.6,.5*slope.roar,.75);sound.thump(58,34,.32*slope.roar,.4)
+    if(slope.gap<30)runControls?.buzz(18)
+  }
+  view.classList.toggle('whiteout',slope.phase==='buried')
+  if(slope.due){slopeView.clear();relocateOpen(slope.again.x,slope.again.d);view.classList.remove('whiteout')}
+}
 function relocateOpen(x,d){
   const c=course,point=openLanding(c,x,d),time=rider.time
   if(!point){c.follow(rider);toast('There is no clear snow here. Try again when your friend moves.');return false}
   ;({x,d}=point);const y=point.y
   trails?.leave()
   rider=Object.assign(spawn(c,player.board),{x,d,y,ground:y,time,tech:full,speed:0});c.follow(rider)
-  accumulator=0;world.fx?.tracks?.lift();world.anim=0;roamSlope=roamRide(c,event);closeAll();replay.start(world,c,rider,work);return true
+  accumulator=0;world.fx?.tracks?.lift();world.anim=0;roamSlope=openSlope(c);closeAll();replay.start(world,c,rider,work);return true
 }
 function meetAtPole(site,p,now){
   const i=p.joined.indexOf(session.room.self),offset=(i%2?-1:1)*(.8+.8*Math.floor(i/2))
@@ -854,7 +874,7 @@ function stopRun(){
   activeGhost=ghostRules=captureSpec=null
   calendarRun=calendarAttempt=null
   trialSigns?.dispose();trialSigns=trialRefresh=trails=null
-  missionView?.dispose();missionView=null
+  missionView?.dispose();slopeView?.dispose();missionView=slopeView=null
   if(previousLine){previousLine=null;world.setGhost(null,player.board,look())}
   tour.cancel();chapter=null
   career.cancel();job=null
@@ -898,7 +918,7 @@ function medalsIn(){
 }
 // What the three home slides show (ui.home) and the Records panel behind the top bar (home.js).
 let localFree=false
-const homeInfo=()=>({slide:slideAt(),open:localFree||freeSkiOpen(),online:!!window.ALPINE_WORKSPACE,room:read('room','')||read('resort',''),book:career.book.id,saga:books.saga.view(),vento:books.vento.view(),tour:tour.view(),pass:pass.view(),finds:Object.fromEntries(openMountains.map(({id})=>[id,finds[id].text().split(':')[0]])),missions:Object.fromEntries(openMountains.map(({id})=>[id,missions[id].text()]))})
+const homeInfo=()=>({slide:slideAt(),open:localFree||freeSkiOpen(),online:!!window.ALPINE_WORKSPACE,room:read('room','')||read('resort',''),book:career.book.id,saga:books.saga.view(),vento:books.vento.view(),tour:tour.view(),pass:pass.view(),finds:Object.fromEntries(openMountains.map(({id})=>[id,finds[id].text().split(':')[0]])),missions:Object.fromEntries(openMountains.map(({id})=>[id,[missions[id].text(),slopes[id].text()].filter(Boolean).join(' · ')]))})
 function records(){
   const rows=bests()
   overlay(ui.modal('Records',recordsBody(rows,{...homeInfo(),skis:technique.view(false),snowboard:technique.view(true),roam:roam.totals()}),'settings'))
@@ -1274,8 +1294,9 @@ function start(inStory=false,ghost=null){
     roamSlope=roamRide(course,event,sideJobs.tick);roamStations=roamGates(course)
   }
   if(course.open){
-    course.follow(rider);const jobs=missions[course.map.id],find=finds[course.map.id].tick;jobs.begin(course)
-    roamSlope=roamRide(course,event,(r,c,u,dt,...rest)=>{find(r,c,u,dt,...rest);jobs.step(r,dt,event)});missionView?.dispose();missionView=new MissionView(world,course,jobs);roamStations=world.lift.gates
+    course.follow(rider);const jobs=missions[course.map.id];jobs.begin(course)
+    roamSlope=openSlope(course);missionView?.dispose();missionView=new MissionView(world,course,jobs)
+    slopeView?.dispose();slopeView=course.map.id==='firnhallow'?new AvalancheView(world,course,slopes.firnhallow):null;roamStations=world.lift.gates
     const field=fields.get(course.map)
     if(field){
       trails=createTrials({...field,store:boardStore,onStart:()=>{calendarAttempt=!session&&!seat?calendar.begin(fieldAreas.get(course.map.id)):null},onFinish:stampTrial})
@@ -1306,7 +1327,7 @@ function start(inStory=false,ghost=null){
   // Where a job stops short of the finish, the bar and the counters measure to there.
   ends=brief?.until?{d:course.length*brief.until,gates:course.gates.filter(g=>g.d<course.length*brief.until).length}:null
   world.riderScale=brief?.small||1
-  view.classList.remove('blackout')
+  view.classList.remove('blackout','whiteout')
   work=startLesson(brief,course,rider,rideBoard)||startWork(resort?workFor(session.me().role):brief?.work||duty,course,rider,resort?.seed)
   world.setWork(work)
   if(!ghost&&!course.open&&!session&&!seat&&!working&&!pasted&&!chapter&&!job&&!work&&!duty){
@@ -1840,6 +1861,7 @@ function frame(t){
     updateRoamGates()
     if(trails){trialRefresh(rider);trialSigns.update(rider)}
     missionView?.update(rider,delta)
+    if(slopeView)runAvalanche(delta)
     if(roamSlope)updateSide()
     sound.wind=world.fx?.air;sound.temp=course.m.temp
     sound.update(world.localAmbience&&sound.enabled&&sound.volume!==0?offpisteSound(course,rider):rider,true)
@@ -1858,6 +1880,10 @@ function frame(t){
   if(roamTrip?.drawWalk&&!roamTrip.aboard){
     const draw=world.present
     world.present=roamTrip.drawWalk
+    try{world.frame(freeze?0:delta,rider,freeze)}finally{world.present=draw}
+  }else if(slopeView&&screen==='ride'&&!world.calm&&!vr?.engaged&&slopes[course.map.id].wakes){
+    const draw=world.present
+    world.present=slopeView.lookBack(draw.bind(world),rider)
     try{world.frame(freeze?0:delta,rider,freeze)}finally{world.present=draw}
   }else world.frame(freeze?0:delta,rider,freeze)
   if(arrived)roamExitCabin()

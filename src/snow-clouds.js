@@ -189,7 +189,7 @@ function points(root,uniforms){
   root.add(mesh)
   return {mesh,buffer,material}
 }
-function upload(batch,count){
+export function upload(batch,count){
   batch.mesh.visible=count>0
   if(batch.mesh.isPoints)batch.mesh.geometry.setDrawRange(0,count)
   else batch.mesh.geometry.instanceCount=count
