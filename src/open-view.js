@@ -118,15 +118,22 @@ export class OpenGround extends SnowField{
         }
       }
       if(afar>0.){
-        vec2 face=vec2(vCoord.x-vCoord.z,1.7*vCoord.y);
+        vec3 toward=inverseTransformDirection(normalize(vNormal),viewMatrix);
+        vec2 face=vec2(toward.x*toward.z+.12*(texture2D(snowNoise,at*.011+.43).r-.5)>=0.?vCoord.x-vCoord.z:vCoord.x+vCoord.z+61.,1.7*vCoord.y);
         vec3 broad=texture2D(snowNoise,face*.0031).rgb,mid=texture2D(snowNoise,face*.0113+.37).rgb,flat3=texture2D(snowNoise,at*.0067+.61).rgb;
-        float bedding=(vCoord.y+.12*vCoord.x+46.*(broad.r-.5)+9.*(mid.g-.5))*.31;
-        float beds=.5+.5*sin(bedding)*exp(-fwidth(bedding));
-        float shows=smoothstep(.15,.36,1.-inverseTransformDirection(normalize(vNormal),viewMatrix).y+.42*(mid.b-.5)+.34*(broad.g-.5)-.10*beds);
-        vec3 cliff=mix(bedDark,bedLight,clamp(.12+.45*beds+1.3*(mid.r-.5)+.7*(broad.b-.5),0.,1.))*(.62+.62*flat3.g);
+        // Clefts and gullies run down the face, and the beds do not meet across them.
+        vec2 lean=vec2(face.x+.22*face.y+34.*(broad.b-.5)+9.*(mid.r-.5),face.y);
+        vec3 cleft=mix(texture2D(snowNoise,lean*vec2(.0047,.0011)+.15).rgb,texture2D(snowNoise,lean*vec2(.0131,.0034)+.55).rgb,.42),chip=texture2D(snowNoise,face*vec2(.034,.021)+.81).rgb;
+        float bedding=(vCoord.y+.12*vCoord.x+46.*(broad.r-.5)+9.*(mid.g-.5)+34.*(cleft.b-.5))*.31;
+        float whole=smoothstep(.34,.62,chip.b+.5*(mid.r-.5));
+        float beds=.5+.5*sin(bedding)*exp(-fwidth(bedding))*whole;
+        float gully=smoothstep(.50,.66,cleft.g+.16*(chip.r-.5)+.30*(broad.r-.5));
+        float shows=smoothstep(.15,.36,1.-toward.y+.42*(mid.b-.5)+.34*(broad.g-.5)-.10*beds)*(1.-.75*gully);
+        vec3 cliff=mix(bedDark,bedLight,clamp(.12+.38*beds+1.2*(mid.r-.5)+.7*(broad.b-.5)+.8*(chip.g-.5),0.,1.))*(.62+.62*flat3.g);
+        cliff*=1.-.45*smoothstep(.50,.66,cleft.r+.2*(chip.r-.5));
         // Gullies hold snow, and a dusting greys what is left of the stone: it lies along the beds, thin on the faces between them.
-        float ledge=.5+.5*sin(bedding*2.3+7.*mid.b)*exp(-fwidth(bedding*2.3));
-        cliff=mix(cliff*mix(.86,1.,ledge),vec3(.80,.86,.94),.16+.3*ledge*smoothstep(.36,.74,flat3.r));
+        float ledge=.5+.5*sin(bedding*2.3+7.*mid.b)*exp(-fwidth(bedding*2.3))*whole;
+        cliff=mix(cliff*mix(.86,1.,ledge),vec3(.80,.86,.94),.10+.36*ledge*smoothstep(.36,.74,flat3.r+.4*(chip.b-.5)));
         diffuseColor.rgb=mix(diffuseColor.rgb,mix(mix(vec3(.90,.93,.97),snow,.35),cliff,shows*.93),afar);
       }`)
       // How steep the ground is on the whole, not each flat triangle of it: at the brink of a cliff those showed as white squares.
