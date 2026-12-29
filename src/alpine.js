@@ -726,6 +726,13 @@ vec3 legacyValley(vec4 hills,float lum,vec2 uv,vec3 direction,float az,float alt
     vec3 warm=vec3(1.16,1.038,.92),cool=vec3(.72,.80,.91);
     hills.rgb*=mix(vec3(1.),mix(cool,warm,clamp(lit*(1.-liveRange.y)+rim*liveRange.y,0.,1.)),liveRange.x);
   }
+  #ifdef OPEN_LAND
+    // The open mountains stand in front of the land in the picture: its stone is as cold as theirs, and miles of air soften it.
+    float farDay=smoothstep(.08,.5,dot(horizon,vec3(.3,.56,.14)));
+    float farGrey=dot(hills.rgb,vec3(.3,.56,.14));
+    hills.rgb=mix(hills.rgb,mix(vec3(.17,.20,.25),vec3(.80,.86,.94),smoothstep(.04,.86,farGrey))*farDay,.85*farDay);
+    hills.rgb=mix(hills.rgb,horizon,.16+.22*(1.-smoothstep(-.05,.16,alt)));
+  #endif
   float visible=hills.a*(1.-smoothstep(.394,.50,abs(az)/3.769911))*(1.-smoothstep(.93,.996,uv.y));
   #ifdef DISTANCE_FOG
     if(visible>.001)hills.rgb=stormPanorama(hills.rgb,direction,sky,true);
@@ -1677,6 +1684,13 @@ void main(){
     // onto the same approximate range plane rather than shadowing the sky.
     hills.rgb*=mix(1.,cloudTransmission(cameraPosition.xz+d.xz*1860.),.49);
   #endif
+  #ifdef OPEN_LAND
+    // The open mountains stand in front of the land in the picture: its stone is as cold as theirs, and miles of air soften it.
+    float farDay=smoothstep(.08,.5,dot(horizon,vec3(.3,.56,.14)));
+    float farGrey=dot(hills.rgb,vec3(.3,.56,.14));
+    hills.rgb=mix(hills.rgb,mix(vec3(.17,.20,.25),vec3(.80,.86,.94),smoothstep(.04,.86,farGrey))*farDay,.85*farDay);
+    hills.rgb=mix(hills.rgb,horizon,.16+.22*(1.-smoothstep(-.05,.16,alt)));
+  #endif
   float visible=hills.a*(1.-smoothstep(.394,.50,abs(az)/3.769911))*(1.-smoothstep(.93,.996,uv.y));
   #if defined(FULL_AIR) && !defined(DISTANCE_FOG)
     float pool=rockFootFog*fadingRockFoot(alt,az);
@@ -1863,6 +1877,10 @@ void main(){
   #endif
   #if defined(FULL_AIR) && (defined(DISTANCE_FOG) || ALPINE_PRESET == 1)
     color=saturatedValleyAir(color,d);
+  #endif
+  #if defined(OPEN_LAND) && defined(DISTANCE_FOG)
+    // Miles of falling snow hide the far land, and the sky by it, in the same white as the near slopes fade to.
+    color=mix(color,stormFog,1.-smoothstep(.10,.62,d.y));
   #endif
   #ifdef CAIRN_UPHILL_AIR
     // When looking back into Cairn's cloud, the dome and fully veiled
@@ -3054,7 +3072,7 @@ export class Atmosphere{
     const wetArt=this.wetArt=wetBackdropFrame(course,storm,scene.fog)
     this.material=new T.ShaderMaterial({
       vertexShader:skyVS, fragmentShader:skyFS,
-      defines:{...(storm?{DISTANCE_FOG:1}:{}),...(storm&&m.id==='cairn'?{CAIRN_UPHILL_AIR:1}:{}),...forecast.defines},
+      defines:{...(storm?{DISTANCE_FOG:1}:{}),...(course.open?{OPEN_LAND:1}:{}),...(storm&&m.id==='cairn'?{CAIRN_UPHILL_AIR:1}:{}),...forecast.defines},
       depthWrite:false,depthTest:true,side:T.BackSide,
       uniforms:{...storm,...forecast.uniforms,...farAir,...nightArt,...wetArt,...shade.uniforms,farCrests:{value:null},rangeMap:{value:assets.range},phoneWinterMap:{value:null},
         phoneSnowTint:{value:vec(w===5?.33:.947,w===5?.465:.973,w===5?.635:1.00)},
