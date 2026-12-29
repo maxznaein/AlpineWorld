@@ -9,7 +9,8 @@ const {abs,max,min}=Math
 export const slide={map:'firnhallow',name:'Back Side avalanche',gate:340,end:1480,half:34,flags:5}
 export const middle=gully
 // How far the snow at the sides runs ahead of the middle, `u` from -1 to 1 across it: the rider sees the walls come down first.
-export const reach=u=>95*min(1.3,abs(u))**3
+// They need the first seconds to get there, so a rider who turns off at once is out of it in time.
+export const reach=(u,time=99)=>95*min(1.3,abs(u))**3*smooth(3,11,time)
 const key='alpineworld.avalanche.v1',lead=55,hold=2,buried=1.5
 // Metres a second: quick on the steep half, slower where the gully flattens and the rider has to thread the alley.
 const flat=d=>smooth(850,1050,d),pace=d=>mix(11.2,6.8,flat(d))
@@ -38,12 +39,13 @@ export function createAvalanche(storage,map){
           const spare=r.d-a.front-leash(a.front),want=spare>0?max(pace(a.front),min(24,r.speed+spare*.12)):pace(a.front)
           a.speed=min(want,a.speed+5*dt);a.front+=a.speed*dt
         }
-        a.gap=r.d-a.front-reach((r.x-middle(r.d))/slide.half)
-        if(off>slide.half*1.5){a.stop();return say('You got out of its way · Outrun it for a time','',3.5)}
+        a.gap=r.d-a.front-reach((r.x-middle(r.d))/slide.half,a.time)
+        if(off>slide.half*1.15){a.stop();return say('You got out of its way · Outrun it for a time','',3.5)}
         if(r.d>=slide.end){
-          const time=a.time,old=best;a.stop()
-          if(!(old&&old<=time)){best=time;try{storage.setItem(key,time.toFixed(2))}catch{}}
-          return say('You outran it! '+time.toFixed(1)+' s'+(best===time?' · New best':' · Best '+old.toFixed(1)+' s'),'good',5)
+          const time=+a.time.toFixed(2),old=best;a.stop()
+          const better=!(old&&old<=time)
+          if(better){best=time;try{storage.setItem(key,String(time))}catch{}}
+          return say('You outran it! '+time.toFixed(1)+' s'+(better?' · New best':' · Best '+old.toFixed(1)+' s'),'good',5)
         }
         if(a.gap<=0){a.phase='buried';a.clock=0;say('Buried! Back to the red flags','bad',3)}
         return
@@ -54,7 +56,7 @@ export function createAvalanche(storage,map){
       else if(gate<90&&!told){told=true;say('Avalanche slope · Ski between the red flags to set it off','',4)}
       if(from!=null&&from<slide.gate&&r.d>=slide.gate&&r.d-from<5&&off<slide.flags){
         Object.assign(a,{phase:'run',front:slide.gate-lead,speed:0,time:0,clock:0,gap:lead})
-        say('The slope has broken loose. Go!','bad',3)
+        say('The slope has broken loose. Stay in the gully and outrun it!','bad',4)
       }
     },
     hud:()=>a.phase==='run'?slide.name+' · '+max(0,Math.round(a.gap))+' m behind you':'',

@@ -27,7 +27,7 @@ export class AvalancheView{
     return this.clouds??=new SnowClouds(this.root,{noise:fx.made.noise,...(fx.lit&&{lit:fx.lit.clone(),dim:fx.dim.clone()})})
   }
   spot(u,back=0){
-    const d=this.slope.front+reach(u)-back,x=middle(d)+u*slide.half*1.12
+    const d=this.slope.front+reach(u,this.slope.time)-back,x=middle(d)+u*slide.half*1.12
     return {x,d,y:this.c.heightAt(x,d)}
   }
   puff(){

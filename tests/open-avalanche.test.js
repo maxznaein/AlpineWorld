@@ -20,6 +20,7 @@ test('skiing between the flags sets it off; a quick rider outruns it and the bes
   const kept=Object.values(store.data);assert.equal(kept.length,1);assert.ok(+kept[0]>30&&+kept[0]<200)
   assert.match(createAvalanche(store,map).text(),/avalanche outrun/)
   assert.match(run(12.5,{store}).said.at(-1),/Best /)
+  assert.match(run(15,{store}).said.at(-1),/Best /,'the same time again is not a new best')
 })
 test('however fast the start, the snow is soon close behind again',()=>{
   const a=createAvalanche(memory(),map),r={d:slide.gate-10,x:0,speed:17,time:0,contact:true}

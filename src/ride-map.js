@@ -108,7 +108,7 @@ function friendDots(ctx,s){
 }
 // Who waits for help on an open mountain, or where the thing in hand goes (open-missions.js).
 const missionMarks=(net,jobs)=>!net||!jobs?'':jobs.marks().map(k=>{
-  const p=net.project(k),ink=k.danger?'#d6202a':k.to?'#2f6fd0':k.done?'#9fb0a8':'#f26a1b'
+  const p=net.project(k),ink=k.ink||(k.danger?'#d6202a':k.to?'#2f6fd0':k.done?'#9fb0a8':'#f26a1b')
   return '<g data-mission transform="translate('+p.x.toFixed(1)+' '+p.y.toFixed(1)+') scale(2)"><title>'+esc(k.name)+'</title><path d="M0 0v-34" stroke="#223d3c" stroke-width="5"/><path d="M0-36l28 10-28 10z" fill="'+ink+'" stroke="#fff" stroke-width="3"/></g>'
 }).join('')
 function networkSvg(n,clarity){

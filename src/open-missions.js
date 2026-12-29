@@ -22,15 +22,15 @@ export const missions={
     {id:'lens',name:'The good lens',who:'Rasmus',from:[12,4760],to:[3,340],careful:true,ask:'I left my best lens down here and I am filming up on Sundial. Please do not fall',thanks:'Perfect. The light is just right now'},
     {id:'cake',name:'Three tiers',who:'Lotte’s brother',from:[3,620],to:[8,2280],gentle:45,ask:'A wedding cake for the woods. Keep it under 45 km/h',thanks:'Three tiers, and all of them standing'},
     {id:'rope',name:'A dry rope',who:'Guide Sunniva',from:[13,3520],to:[4,720],ask:'My group is waiting above the icefall on Blackthaw and our rope is wet. Take them this one',thanks:'Just in time. We can go on'},
-    {id:'ski',name:'Gone in the woods',who:'Emil',from:[8,1960],to:{at:[2276,602]},clue:'By the old trapper’s hut',ask:'My ski ran away into the trees, near the old trapper’s hut',thanks:'There it is! Emil owes you a cocoa'},
-    {id:'keys',name:'Church keys',who:'Old Henrik',from:[10,1720],to:[13,4480],limit:330,ask:'I still have the church keys and the choir is standing outside in the cold',thanks:'The door is open. Listen to them sing'},
+    {id:'ski',name:'Gone in the woods',who:'Emil',from:[8,1960],to:{at:[2276,602]},clue:'Trapper’s hut, on the Back Side',ask:'My ski ran away into the trees, near the old trapper’s hut',thanks:'There it is! Emil owes you a cocoa'},
+    {id:'keys',name:'Church keys',who:'Old Henrik',from:[10,1720],to:[13,4480],limit:360,ask:'I still have the church keys and the choir is standing outside in the cold',thanks:'The door is open. Listen to them sing'},
     {id:'reel',name:'Reel two',who:'Karl',from:[9,1600],to:[12,4830],limit:400,ask:'The film has started down in the village, and I still have reel two',thanks:'Just in time for the chase. They kept you a seat'},
     {id:'bees',name:'Sleeping bees',who:'Alma, beekeeper',from:[1,700],to:[13,4000],gentle:40,ask:'My bees are asleep in this box. Over 40 km/h they will not be',thanks:'Not one buzz. There is honey for you in the spring'},
     {id:'cuckoo',name:'The cuckoo clock',who:'Vidar',from:[12,3900],to:[6,900],careful:true,ask:'A clock for my aunt up on Halfmoon. If you fall, it will cuckoo all night',thanks:'Cuckoo! Right on the hour'},
     {id:'gust',name:'One big gust',who:'Tove',from:[2,1300],to:{at:[136,262]},clue:'By the Wind Cross, near the summit',ask:'The wind took my ski at the summit. I think it stopped by the cross',thanks:'You found it! Tove is tying it on this time'}
   ],
   merrowfell:[
-    {id:'post',name:'The mail boat',who:'Una, postmistress',from:[1,270],to:[8,2720],limit:320,ask:'This bag has to catch the mail boat. Hand it over by the Fell Chair',thanks:'It made the boat. Well skied'},
+    {id:'post',name:'The mail boat',who:'Una, postmistress',from:[1,270],to:[8,2720],limit:350,ask:'This bag has to catch the mail boat. Hand it over by the Fell Chair',thanks:'It made the boat. Well skied'},
     {id:'glass',name:'Lamp glass',who:'The lampkeeper',from:[12,4040],to:[2,300],careful:true,ask:'New glass for the summit lamp. One fall and I start again',thanks:'The lamp is lit. You can see it from the harbour'},
     {id:'tea',name:'Tea for two',who:'Fenna',from:[4,800],to:[6,1470],gentle:40,ask:'A full pot for my mother. Under 40 km/h, or it spills',thanks:'Not a drop spilled'},
     {id:'flare',name:'Two flares',who:'Coastguard Jonna',from:[13,3180],to:[3,520],ask:'The lookout above Undertow is out of flares. Go up with the lifts',thanks:'Now the boats can find their way home'},
