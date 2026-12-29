@@ -156,7 +156,7 @@ async function readAloud(v){
     await sound.say(who,text)
     const line=sound.speech
     if(!line?.length)continue
-    words[i]?.classList.add('aloud')
+    words[i]?.classList.add('aloud');words[i]?.scrollIntoView({block:'nearest'})
     while(sound.speech===line&&!line.over&&page.isConnected)await new Promise(r=>setTimeout(r,120))
     words[i]?.classList.remove('aloud')
     if(sound.speech!==line)return
