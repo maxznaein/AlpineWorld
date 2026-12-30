@@ -30,7 +30,9 @@ export const rearTerrainSections=scene=>fieldsByScene.get(scene)?.rearSections
   C.fog_pars_fragment=C.fog_pars_fragment.replace('varying float vFogDepth;','varying float vFogDepth;\n\tvarying vec3 vFogView;')
   C.fog_fragment=C.fog_fragment.replace('float fogFactor = 1.0 - exp( - fogDensity * fogDensity * vFogDepth * vFogDepth );',
     // The view-space offset turned back to world axes: its y is the point's height over the eye.
-    `float fogThin = clamp( exp( - ( vec4( vFogView, 0.0 ) * viewMatrix ).y * ${fall} ), .55, 1.45 );\n\t\tfloat fogFactor = 1.0 - exp( - fogDensity * fogDensity * fogThin * vFogDepth * vFogDepth );`)
+    `float fogThin = clamp( exp( - ( vec4( vFogView, 0.0 ) * viewMatrix ).y * ${fall} ), .55, 1.45 );\n\t\tfloat fogFactor = 1.0 - exp( - fogDensity * fogDensity * fogThin * vFogDepth * vFogDepth );
+		// On a clear day a far hillside keeps some of its own light and shade: flat blue, it stood paler than the ranges behind it.
+		fogFactor *= 1.0 - .34 * fogFactor * fogFactor * ( 1.0 - smoothstep( .0055, .0095, fogDensity ) );`)
 }
 // The light tables live with the day model, which blends them by the hour.
 export const lightSets=lights
