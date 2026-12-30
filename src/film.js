@@ -54,7 +54,7 @@ export class Film{
           vec2 way=((was.xy/was.w)*.5+.5-v)*open;
           float z=1./w(d),far=length(way*vec2(pixel.y/pixel.x,1.));
           // A camera that goes with the skier keeps the snow ahead crisp: the streaks belong to the sides.
-          way*=.22+.40*smoothstep(.20,.50,abs(v.x-.5));
+          way*=.08+.54*smoothstep(.16,.50,abs(v.x-.5));
           way*=min(1.,.03/max(far,1e-5))*smoothstep(reach,reach*1.5,length(vec3((v-still.xy)*vec2(pixel.y/pixel.x,1.)*z*still.w,z-still.z)));
           if(far>pixel.y){
             float sum=1.;

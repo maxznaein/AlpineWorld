@@ -2753,6 +2753,11 @@ function snowMaterial(assets,c,plume){
           reflectedLight.directDiffuse=skyFill+max(reflectedLight.directDiffuse-skyFill,0.)*moon*sunGain*sunny*mix(vec3(1.),vec3(1.6,1.72,1.48),sunEdge.w);
         #endif
       #endif
+      #if NUM_DIR_LIGHTS > 1
+        // In the shade the sky is still brighter toward the sun: that is what shows ribs, crumbs and tracks there.
+        float lean=clamp(1.+1.6*dot(normal-nonPerturbedNormal,directionalLights[0].direction)*(1.-sunny),.76,1.24);
+        reflectedLight.directDiffuse*=lean;reflectedLight.indirectDiffuse*=lean;
+      #endif
       // An eye that has settled on sunlit snow sees less of the skylight in it.
       reflectedLight.indirectDiffuse*=1.-.45*sunEdge.w*sunny;
     `).replace('#include <opaque_fragment>',`
