@@ -48,8 +48,13 @@ with tempfile.TemporaryDirectory() as d:
 dz, dx = np.gradient(h, cell); lean = np.hypot(dx, dz); up = 1 / np.sqrt(1 + lean ** 2)
 rough = .45 * noise(9, 1) + .2 * noise(4, 2) + .35 * noise(23, 3)
 # Snow slides off ribs and fills gullies, small ones and great ones, and runs on down them: what lies above and below counts too.
-gz, gx = np.gradient(blur(h, 6), cell); even = np.hypot(gx, gz)
-hollow = np.clip(blur(h, 40) - h, -16, 16) + 1.8 * np.clip(blur(h, 8) - h, -5, 5)
+gz, gx = np.gradient(blur(h, 30), cell); even = np.hypot(gx, gz)
+# How deep a gully is from side to side, across the way down: measured any other way every bed of lava cuts its snow into beads.
+def across(far):
+    j, i = np.mgrid[:nz, :nx]; e = far / np.maximum(even, .05); g = blur(h, 2)
+    side = lambda s: g[np.clip(np.round(j + s * gx * e).astype(int), 0, nz - 1), np.clip(np.round(i - s * gz * e).astype(int), 0, nx - 1)]
+    return (side(1) + side(-1)) / 2 - g
+hollow = 7 * sum(np.clip(across(far) / far, -.9, .9) for far in (4, 9, 20))
 lies = -.75 * even + .040 * hollow + .5 * (noise(23, 3) - .5)
 def slid(a, far):
     x, z = np.meshgrid(np.arange(nx, dtype=float), np.arange(nz, dtype=float)); total = a.copy(); ends = [(x, z, 1), (x, z, -1)]
@@ -58,7 +63,7 @@ def slid(a, far):
             j, i = np.clip(np.round(z).astype(int), 0, nz - 1), np.clip(np.round(x).astype(int), 0, nx - 1); g = np.maximum(even[j, i], .05)
             ends[k] = x - way * gx[j, i] / g, z - way * gz[j, i] / g, way; total += a[j, i]
     return total / (2 * far + 1)
-lies = .8 * slid(lies, 22) + .2 * slid(lies, 4) - .16 * (lean - even) + .30 * (slid(noise(4, 2), 5) - .5) + .16 * (rough - .5) + .00012 * h
+lies = .8 * slid(lies, 22) + .2 * slid(lies, 4) - 0.05 * np.clip(lean - even, -.8, .8) + 0.45 * (slid(noise(3, 2), 9) - .5) + .22 * (rough - .5) + .00012 * h
 bare = np.quantile(lies[h > 60], .42)
 snow = step(-.17, .17, lies - bare)          # a wide edge: the game frays it with the grain of the rock
 beds = h / 13 + .9 * noise(60, 4) * 3
