@@ -3410,6 +3410,8 @@ function snowMaterial(assets,c,plume){
         vec3 bumps=vec3(.5);
       #endif
       float slope=1.-abs(normalize(cross(dFdx(vCoord),dFdy(vCoord))).y);
+      // Far off, where facets are finer than a pixel, their leans only make dots: take the smooth ground's.
+      slope=mix(slope,1.-abs((vec4(normalize(vNormal),0.)*viewMatrix).y),smoothstep(.10,.38,max(length(dFdx(vCoord)),length(dFdy(vCoord)))));
       float border=abs(vTrail.x)-vTrail.y;
       ${style?`// The sheltered rib above the real Suncrest gondola approach.
       vec2 cirquePoint=vec2(vCoord.x+98.,at.y-550.);
