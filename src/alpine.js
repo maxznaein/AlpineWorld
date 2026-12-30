@@ -28,6 +28,21 @@ const clearAir=f=>`${f}*=1.-.34*${f}*${f}*step(0.,fogDensity)*(1.-smoothstep(.00
 // reads at a glance. Only the exponential fog the mountains use; free.
 {
   const C=T.ShaderChunk,fall=.006
+  // The phone's shadow filter: three.js's 17 whole steps showed as stripes near the eye. A window that slides
+  // with the point, 16 reads, has soft edges at the same reach.
+  const own=C.shadowmap_pars_fragment,from=own.indexOf('#if defined( SHADOWMAP_TYPE_PCF )'),to=own.indexOf('#elif defined( SHADOWMAP_TYPE_PCF_SOFT )',from)
+  if(from<0||to<0)throw new Error('The shadow filter of three.js has moved')
+  C.shadowmap_pars_fragment=own.slice(0,from)+`#if defined( SHADOWMAP_TYPE_PCF )
+      vec2 dot_=shadowCoord.xy*shadowMapSize-.5,part=fract(dot_),base=(floor(dot_)+.5)/shadowMapSize,unit=1./shadowMapSize;
+      vec4 across=vec4(1.-part.x,1.,1.,part.x),down=vec4(1.-part.y,1.,1.,part.y);
+      shadow=0.;
+      for(int j=0;j<4;j++){
+        float y=base.y+float(j-1)*unit.y;
+        shadow+=down[j]*dot(across,vec4(texture2DCompare(shadowMap,vec2(base.x-unit.x,y),shadowCoord.z),texture2DCompare(shadowMap,vec2(base.x,y),shadowCoord.z),
+          texture2DCompare(shadowMap,vec2(base.x+unit.x,y),shadowCoord.z),texture2DCompare(shadowMap,vec2(base.x+2.*unit.x,y),shadowCoord.z)));
+      }
+      shadow/=9.;
+    `+own.slice(to)
   C.fog_pars_vertex=C.fog_pars_vertex.replace('varying float vFogDepth;','varying float vFogDepth;\n\tvarying vec3 vFogView;')
   C.fog_vertex=C.fog_vertex.replace('vFogDepth = - mvPosition.z;','vFogDepth = - mvPosition.z;\n\tvFogView = mvPosition.xyz;')
   C.fog_pars_fragment=C.fog_pars_fragment.replace('varying float vFogDepth;','varying float vFogDepth;\n\tvarying vec3 vFogView;')
