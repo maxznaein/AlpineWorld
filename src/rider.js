@@ -1580,7 +1580,7 @@ export class Rider {
       // would be carried: a little wider as the edge comes on.
       const armWidth=board?
          .321+.114*mass+.122*air+.061*brake-.062*tuck+.058*leading*edge:
-         .1+.05*mass+.24*air+.05*brake+.06*hockey+.005*quiet-.04*swung-.3*swung*(1-swung)
+         .1+.07*moving*free*straight*(1-tuck)*(1-swung)+.05*mass+.24*air+.05*brake+.06*hockey+.005*quiet-.04*swung-.3*swung*(1-swung)
       const forward=board?
          .096-.08*leading+.104*edge+.09*airborneTurn*s+.084*tuck:
          .33-.1*swung-.036*brake+s*.03*edge-.29*stroke*plant
@@ -1651,7 +1651,7 @@ export class Rider {
       // Short of full reach unless the hand is on a grab or on the snow, so the elbow always shows.
       palm.copy(shoulder).add(delta.setLength(clamp(delta.length(),this.shape.near,mix(this.shape.reach,this.shape.grab,max(held,fallen)))))
       // Elbows bend out and down; in a tuck they come in ahead of the knees.
-      const elbowPole=t4.copy(torsoRight).multiplyScalar(s*(.40-.22*tuck)).addScaledVector(torsoFront,-1+.6*tuck)
+      const elbowPole=t4.copy(torsoRight).multiplyScalar(s*(mix(.12,.40,board||fall?1:air)-(board||fall?.22:0)*tuck)).addScaledVector(torsoFront,-1+.6*tuck)
       // Lying down the elbows point up off the snow; on foot they hang (fall.elbow).
       elbowPole.y-=.51+.6*tuck-1.6*down*(fall?.elbow??1)
       const elbow=solveJoint(palm,shoulder,elbowPole,this.shape.fore,this.shape.upper,part.elbow)
