@@ -30,7 +30,8 @@ test('load pacer can stop inside the first piste section; the finished mesh is i
   for(const d of load)slices++
   assert.ok(slices>field.sections.length*5)
   assert.equal(field.sections.length,15)
-  assert.equal(digest(field.sections.map(s=>s.g.children[0]),['position','normal','uv','cond']),'45d7fc0341e6819d3c45d797b6c351b1257fe85f7d1ee0721b8556cc8ce2a277')
+  // Moved on purpose on 30 December 2026: level snow under the lift stations, beside the piste only.
+  assert.equal(digest(field.sections.map(s=>s.g.children[0]),['position','normal','uv','cond']),'6d58ea01109c03bb921d94035c0bccbd5d297f83db0a0942eb0f9ff92d5ede99')
   // CPU topology can be shared; disposing one GPU attribute must not dispose a neighbor's.
   const indices=field.sections.map(s=>s.g.children[0].geometry.index)
   assert.equal(new Set(indices).size,indices.length)

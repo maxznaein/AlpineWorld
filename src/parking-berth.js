@@ -1,6 +1,6 @@
 // A parked track bridges little ripples, rather than copying a single lump under the cab.
 import {seams,chunkSeams,chunkRows,snowRow} from './alpine.js'
-const {cos,sin,floor,min,fround}=Math
+const {cos,sin,floor,min,max,abs,fround}=Math
 export function berthGround(c){
   const all=seams(c),rows=chunkRows(c),dz=90/rows,cache=new Map()
   return (x,d)=>{
@@ -17,8 +17,10 @@ export function berthGround(c){
 }
 export function shoePlane(sample,x,d,yaw){
   const C=cos(yaw),S=sin(yaw),w=[-1.76,-1.2,1.2,1.76],l=[-1.2,0,1.2]
-  let y=0,u=0,v=0,uu=0,vv=0
-  for(const a of w)for(const b of l){const h=sample(x+a*C+b*S,d+a*S-b*C);y+=h;u+=a*h;v+=b*h;uu+=a*a;vv+=b*b}
-  u/=uu;v/=vv
-  return {y:y/(w.length*l.length)-.025,lean:[u*C+v*S,v*C-u*S]}
+  let y=0,u=0,v=0,uu=0,vv=0,gap=0
+  const at=[]
+  for(const a of w)for(const b of l){const h=sample(x+a*C+b*S,d+a*S-b*C);at.push([a,b,h]);y+=h;u+=a*h;v+=b*h;uu+=a*a;vv+=b*b}
+  u/=uu;v/=vv;y/=at.length
+  for(const [a,b,h] of at)gap=max(gap,abs(y+u*a+v*b-h)) // the most that the snow is off the plane
+  return {gap,y:y-.025,lean:[u*C+v*S,v*C-u*S]}
 }

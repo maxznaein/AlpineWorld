@@ -320,7 +320,7 @@ const outfits=[['#d8322a','#1f5fbf','#f2f2f2','#f0b323','#2d2d2d'],['#2a7d6f','#
   ['#1b3b6f','#c8a165','#8c1c13','#e9e4d8','#4f6d7a'],['#ff7a00','#00a19a','#e8e8e8','#b51f5a','#3155c4']]
 const pants=['#1c2230','#2f3a2c','#3b3f46','#121212','#4b3a2a'],helmets=['#f4f4f4','#1d1d1d','#c0c6cc','#2c4f7c']
 // Where the groomer is parked: on snow that rises no more than 1.3 m under its whole length, blade to tiller, beside the
-// loading terminal (d0) or as near to it as there is any; failing that, on the flattest there is. Off the nets and out of a
+// loading terminal (d0) or as near to it as there is any, and so even that both its tracks bear on it; failing that, on the flattest there is. Off the nets and out of a
 // rider's reach: along the piste, or square to it with its blade to the snow.
 const parked=new WeakMap()
 function parking(c,d0,liftX,spots){
@@ -341,7 +341,7 @@ function parking(c,d0,liftX,spots){
     const x=c.center(d)+s*(c.half(d)+out)
     for(const ry of out>8?[s*PI/2+.35,.1]:[.1]){
       const steep=least>1.3?rise(x,d,ry):Infinity
-      if(steep===Infinity||underLift(c,x,d,4.5)||gondolaClear(c,x,d,3.2,4.5)||spots.some(p=>p.d&&Math.hypot(p.x-x,p.d-d)<6))continue
+      if(steep===Infinity||underLift(c,x,d,4.5)||gondolaClear(c,x,d,3.2,4.5)||spots.some(p=>p.d&&Math.hypot(p.x-x,p.d-d)<6)||(steep<=1.3&&shoePlane(G,x,d,ry).gap>.3))continue
       best={x,d,ry};least=steep
     }
   }
