@@ -1,3 +1,4 @@
+import {berthGround,skiLift} from './parking-berth.js'
 import {stormFrame} from './storm-front.js'
 import {airSnowFrame} from './snow-air-detail.js'
 import {clearLiving,updateLiving} from './living-mountain.js'
@@ -346,7 +347,8 @@ export class World {
         cam.rotation.set(0,0,0)
       }
     }else if(!this.vrView){
-      hero.root.position.set(r.x,r.y+.012-.15*(r.sink||0),-r.d)
+      if(this.drawnFor!==c){this.drawnFor=c;this.drawn=c.open?null:berthGround(c)}
+      hero.root.position.set(r.x,r.y+.012-.15*(r.sink||0)+(this.drawn?skiLift(this.drawn,r):0),-r.d)
       hero.root.rotation.set(r.pitch,-r.yaw,r.bank,'YXZ')
       hero.pose(time,r,'ride')
       const motion=freeze?0:dt
