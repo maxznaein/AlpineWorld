@@ -52,6 +52,8 @@ export function getTexture(name,sRGB=true,repeat=false){
 // A photographed cliff (Poly Haven marble_cliff_03, CC0; art/rock-scan.py). r: its light and dark,
 // .5 leaves a colour as it is; g and b: the lean of its surface. Laid over the rock from High up.
 export const rockScan={value:null}
+// Snow square on to the sun was more light than a screen can show, and lay there as a blank white sheet: ease off below white.
+export const easeGlare='float glare=max(outgoingLight.r,max(outgoingLight.g,outgoingLight.b));if(glare>.8)outgoingLight*=(1.-.2*exp((.8-glare)/.2))/glare;\n'
 export const rockScanShader=`uniform sampler2D rockScan;
   // Seen from the side it faces, at two sizes, so no pattern repeats down a mountain.
   vec3 scanned(vec3 p,vec3 dx,vec3 dy,vec3 face,float size){
@@ -3800,6 +3802,8 @@ function snowMaterial(assets,c,plume){
       outgoingLight+=reflectedLight.indirectDiffuse*vec3(-.05,-.01,.06)*(smoothstep(.45,.15,hollows.b)+carveGroove)*day;
       outgoingLight+=(reflectedLight.indirectDiffuse*vec3(-.07,-.015,.09)*(1.+.3*sunEdge.w)+reflectedLight.directDiffuse*vec3(.025,.01,-.03))*day;
       outgoingLight+=vec3(.042,.053,.078)*pow(fresnel,2.)*(1.-crags);
+      // A low sun is a weaker one: at full strength the lit snow lost its tracks and rolls to a flat cream.
+      outgoingLight-=reflectedLight.directDiffuse*vec3(.31,.33,.29)*sunEdge.w;
       // Ice is the one snow surface that mirrors the sun and the sky.
       #if NUM_DIR_LIGHTS > 0
         float glaze=max(ice,wet*.3)*(1.-crags);
@@ -3822,7 +3826,7 @@ function snowMaterial(assets,c,plume){
         // Under the plume itself the snow is shaded from the whole sky.
         outgoingLight*=vec3(1.)-vec3(.4,.31,.16)*airborne.r;
       #endif
-      #include <opaque_fragment>
+      ${easeGlare}#include <opaque_fragment>
     `)
     if(mat.defines.NEAR_PEAKS){
       shader.fragmentShader=shader.fragmentShader.replace('#include <shadowmap_pars_fragment>',

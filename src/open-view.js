@@ -5,7 +5,7 @@
 import * as T from 'three'
 import {group,put,disposeTree,Parts} from './mesh.js'
 import {clamp,smooth} from './trails.js'
-import {SnowField,rocks,rockScan} from './alpine.js'
+import {SnowField,rocks,rockScan,easeGlare} from './alpine.js'
 import {cliffBreaks} from './fracture-outcrop.js'
 import {treeCards} from './tree-cards.js'
 import {Forest,species,bare,SNAG,dressCrown,placeWells} from './forest.js'
@@ -182,8 +182,7 @@ export class OpenGround extends SnowField{
         to=vec2(ey.y*to.x-ex.y*to.y,ex.x*to.y-ey.x*to.x);
         wrinkle-=normalize(to*sign(ex.x*ey.y-ex.y*ey.x)+vec2(1e-9))*windrow*.32*clamp(4.*(border+.55),-1.,1.);
       }`)
-      // Snow square on to the sun was more light than a screen can show, and lay there as a blank white sheet: ease off below white.
-      .replace('#include <opaque_fragment>','outgoingLight*=mix(vec3(1.),vec3(.34,.42,.52),max(0.,vCanopy.x)*smoothstep(30.,230.,length(vViewPosition)));\nfloat glare=max(outgoingLight.r,max(outgoingLight.g,outgoingLight.b));if(glare>.8)outgoingLight*=(1.-.2*exp((.8-glare)/.2))/glare;\n#include <opaque_fragment>')
+      .replace(easeGlare,'outgoingLight*=mix(vec3(1.),vec3(.34,.42,.52),max(0.,vCanopy.x)*smoothstep(30.,230.,length(vViewPosition)));\n'+easeGlare)
     }
     this.tiles=new Map()
     const columns=ceil((2*course.map.wide+1344)/base),rowsDown=ceil((course.length+2300)/base)
