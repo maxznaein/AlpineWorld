@@ -16,7 +16,6 @@ test('premium weather hands off to the unchanged course fog color on the backdro
         try{
           sky.setDecorDetail(0)
           assert.equal(sky.material.defines.FULL_AIR,undefined)
-          assert.equal(sky.ranges,undefined)
           const air=sky.wetArt.wetCourseAir,source=sky.material.fragmentShader
           assert.equal(sky.wetArt.wetBackdropStyle.value.x,kind)
           assert.deepEqual(air.value.toArray(),original.clone().convertLinearToSRGB().toArray())
@@ -26,15 +25,8 @@ test('premium weather hands off to the unchanged course fog color on the backdro
           for(const level of [1,2]){
             sky.setDecorDetail(level)
             assert.equal(sky.material.defines.FULL_AIR,1)
-            assert.ok(sky.ranges.visible)
-            assert.equal(sky.ranges.children.length,2)
-            for(const mesh of sky.ranges.children){
-              assert.equal(mesh.material.uniforms.wetCourseAir,air)
-              assert.match(mesh.material.fragmentShader,/color=saturatedValleyAir\(color,normalize\(ray\)\)/)
-            }
           }
           sky.setDecorDetail(0)
-          assert.equal(sky.ranges.visible,false)
           assert.equal(sky.material.defines.FULL_AIR,undefined)
           assert.equal(scene.fog,fog)
           assert.deepEqual(scene.fog.color.toArray(),original.toArray())

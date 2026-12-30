@@ -25,7 +25,6 @@ test('the Ember Bowl has a breached, excavated world-space rim, built on premium
     const mesh=a.caldera,geo=mesh.geometry
     assert.ok(mesh.visible&&mesh.isMesh&&!mesh.castShadow)
     assert.ok(geo.index.count/3<=13000)
-    assert.equal(a.ranges.children.length,2)
     const p=geo.attributes.position
     const centre=mesh.material.uniforms.calderaCentre.value
     assert.ok(centre.z < -c.length)

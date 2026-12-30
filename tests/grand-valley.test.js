@@ -25,13 +25,11 @@ test('every resort has bounded premium valley geometry behind the course, withou
       const types=new Set()
       for(let i=0;i<xyz.count;i++){assert.ok(-xyz.getZ(i)>=c.length+90);types.add(marks.getX(i))}
       assert.deepEqual([...types].sort(),[0,1,2,3,4])
-      assert.equal(a.ranges.children.length,2)
-      for(const ring of a.ranges.children)assert.equal(ring.geometry.index.count/3,5760)
       assert.equal(s.fog,fog)
       assert.equal(s.fog.density,density)
       assert.deepEqual(s.fog.color.toArray(),base)
       assert.deepEqual([0,100,c.length*.6,c.length].map(d=>c.heightAt(c.center(d),d)),p)
-      a.setDecorDetail(0);assert.ok(!v.visible&&!a.ranges.visible)
+      a.setDecorDetail(0);assert.ok(!v.visible)
       a.setDecorDetail(2);assert.equal(a.grandValley,v)
       let disposed=false
       v.geometry.addEventListener('dispose',()=>disposed=true)
@@ -51,7 +49,6 @@ test('existing alpine storm optics do not get a competing valley or cloud bank',
       a.setDecorDetail(2)
       assert.ok(!a.grandValley)
       assert.equal(a.grandCloud.summitCloud.value.z,0)
-      assert.equal(a.ranges.children.length,2)
     }finally{a.dispose()}
   }
 })

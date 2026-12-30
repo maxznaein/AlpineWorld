@@ -28,7 +28,7 @@ export function chooseTrailhead(host,markup,onChoice){
   const card=document.createElement('section')
   card.className='trailhead';card.setAttribute('aria-labelledby','trailhead-title');card.innerHTML=markup
   const ridge=card.querySelector('img')
-  ridge.src=globalThis.ALPINE_ASSETS?.['vento.webp']||'./assets/vento.webp'
+  ridge.src=globalThis.ALPINE_ASSETS?.['welcome.webp']||'./assets/welcome.webp'
   host.classList.add('choosing');host.append(card)
   card.querySelector('button').focus({preventScroll:true})
   return new Promise(resolve=>{

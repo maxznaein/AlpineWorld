@@ -85,7 +85,7 @@ ramp = ramp.outputs[0]
 if crater:
     own = node('Attribute', attribute_name='bowl').outputs['Fac']; lies = node('MapRange', interpolation_type='SMOOTHSTEP'); lies.inputs[1].default_value = .44; lies.inputs[2].default_value = .56
     L(val('ADD', own, val('MULTIPLY', val('SUBTRACT', chip, .5), .7)), lies.inputs[0]); q = node('MixRGB'); L(val('GREATER_THAN', own, 0), q.inputs[0]); L(ramp, q.inputs[1]); L(lies.outputs[0], q.inputs[2]); ramp = q.outputs[0]
-rock = node('MixRGB'); rock.inputs[1].default_value, rock.inputs[2].default_value = ((.045, .036, .038, 1), (.20, .155, .14, 1)) if crater else ((.035, .04, .05, 1), (.16, .165, .18, 1)); L(val('MULTIPLY_ADD', bed, 1.8, -.4), rock.inputs[0])
+rock = node('MixRGB'); rock.inputs[1].default_value, rock.inputs[2].default_value = ((.045, .036, .038, 1), (.20, .155, .14, 1)) if crater else ((.15, .13, .115, 1), (.44, .37, .31, 1)) if 'vento' in out else ((.035, .04, .05, 1), (.16, .165, .18, 1)); L(val('MULTIPLY_ADD', bed, 1.8, -.4), rock.inputs[0])
 col = node('MixRGB'); col.inputs[2].default_value = (.86, .89, .93, 1); L(ramp, col.inputs[0]); L(rock.outputs[0], col.inputs[1])
 # Woods on the low ground, on the slopes more than on the flat meadows: bare snow down there reads as a lake of cloud.
 low_ = node('MapRange', interpolation_type='SMOOTHSTEP'); low_.inputs[1].default_value, low_.inputs[2].default_value = .6, .2; L(val('MULTIPLY_ADD', drift, .5, val('ADD', pos.outputs[2], -.25)), low_.inputs[0])

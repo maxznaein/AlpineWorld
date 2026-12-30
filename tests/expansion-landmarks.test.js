@@ -18,8 +18,8 @@ import {makeCourse,mountains} from '../src/trails.js'
 const shapes={
   vambril:{name:'Split Crown',rays:[[-7.2,5.2],[-3.8,3.7],[5.5,5.6]],
     fingerprint:'6c6667322dc9f4e8b68b6e01f318b48f08c080773f7ec3df54030f471ed4efb4'},
-  thimbrake:{name:'Crooked Needle',rays:[[-.4,3.45],[4.5,5.75],[7.1,4.25]],
-    fingerprint:'d59fd38a229e2b12920f94a4584af391c5452af3b93c8d5cf193f1461e8f1ae2'},
+  thimbrake:{name:'Needle',rays:[[-2,4.3],[.4,6.5],[4,4.2]],
+    fingerprint:'f0b8fd7a3b1371b5b3b1337633ee496d8949ca3a5414e13893ddbb48b2091200'},
   purliven:{name:'Apricot Table',rays:[[-8.5,6.4],[-2,6.4],[4,6.4]],
     fingerprint:'58f9400d5bddbf813cbaf660b7de9fbe0b89612d3050d6d0c741a6cc271f57bd'},
 }

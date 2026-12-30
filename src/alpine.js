@@ -4,7 +4,7 @@ import {craterRings,craterCorners,craterHeights} from './crater-mesh.js'
 import * as T from 'three'
 import {PI,vec,put,group,canvasTexture,Parts,disposeTree} from './mesh.js'
 import {clamp, mix, smooth, random, towSheave, isNewMountain} from './trails.js'
-import {releaseLine,faceWeather,faceAir,faceSnow} from './far-face-life.js'
+import {faceWeather,faceAir} from './far-face-life.js'
 import {lights,liveDayLight} from './day.js'
 import {daylightAtlas} from './cloud-art.js'
 import {cloudLightGLSL,livingRangeGLSL,cloudTransmissionAt} from './living-light.js'
@@ -80,10 +80,6 @@ export function clearOldRanges(m){
     delete textures[id]
   }
 }
-// Low-quality winter grading uses the same two reads as the original
-// sky: original alpha from rangeMap and winter colour instead of the old
-// limestone-grain read. It is a replacement, not a postprocess.
-const phoneTexWidth=256
 function phoneHash(x,y,seed){
   let h=Math.imul(x+997,374761393)^Math.imul(y+823,668265263)^seed
   h=Math.imul(h^(h>>>13),1274126177)
@@ -94,57 +90,6 @@ function phoneNoise(x,y,seed){
   const u=a*a*(3-2*a),v=b*b*(3-2*b)
   const p=phoneHash(k,j,seed),q=phoneHash(k,j+1,seed)
   return mix(p+(phoneHash(k+1,j,seed)-p)*u,q+(phoneHash(k+1,j+1,seed)-q)*u,v)
-}
-function paintPhonePanorama(w,h,c){
-  const m=c.m,winter=winterCap[m.id]??.70,open=m.open??.15
-  const forest=clamp((m.forest-.32)/.96)*clamp(1-open*.70)
-  const basin=distantBasin[m.id]??0,seed=Math.imul(97,m.seed??1)^4093
-  // Pack cover, cleft shade, in-scattered light, and conifers. Keep all
-  // original full-resolution colour and alpha in the range texture, so
-  // there is no expensive full-size image decode or Canvas readback here.
-  const bytes=new Uint8Array(w*h*4)
-  const cap=.40+.41*(winter-.52),snowDepth=.76+.55*(winter-.57)
-  const crowns=new Float32Array(w)
-  if(forest>.01)for(let x=0;x<w;x++)crowns[x]=phoneHash(x>>1,419,seed)
-  for(let y=0;y<h;y++){
-    const alt=((.5-(y+.5)/h)*1.413716-.043)/1.14
-    const hold=smooth(-.11,.066,alt)
-    const woods=smooth(-.162,-.095,alt)*(1-smooth(-.063,.047,alt))*forest
-    const floor=1-smooth(-.163,-.043,alt)
-    const haze=(1-smooth(-.20,.082,alt))*(.12+.36*floor+.23*basin)
-    const displaced=(h-1-y)*w
-    for(let x=0;x<w;x++){
-      const j=(displaced+x)*4
-      if(alt<-.207){
-        bytes[j+1]=125;bytes[j+2]=Math.round(haze*255);continue
-      }
-      const u=x/w
-      const mass=phoneNoise(u*28+alt*12+3,alt*11-u*10.2+19,seed)
-      const slab=phoneNoise(u*56+alt*19+2.4*mass+4,alt*30-u*27+40,seed^983)
-      const cut=phoneNoise(u*91-alt*27+4.1*slab+7,alt*39+u*22+41,seed^3943)
-      const chute=1-smooth(.041,.198,Math.abs(slab-.46+.29*(cut-.50)))
-      const crag=1-smooth(.027,.123,Math.abs(cut-.39+.22*(mass-.50)))
-      const bed=alt*48.+u*30.+1.91*mass+.73*slab
-      const lip=(1-smooth(.072,.21,Math.abs(bed-Math.floor(bed)-.54)))*smooth(.51,.84,slab)
-      const snow=hold*snowDepth*(1-smooth(cap-.173,cap+.246,.56*slab+.32*mass+.12*cut-.24*chute))
-      const mineral=clamp(.66+.43*slab-.37*crag*chute+.16*lip)
-      const crownTop=-.026+.037*(mass-.50)+.035*(crowns[x]-.50)
-      const canopy=woods*smooth(.29,.76,mass)*(1-smooth(crownTop-.019,crownTop+.009,alt))*(.57+.43*cut)
-      bytes[j]=Math.round(snow*255);bytes[j+1]=Math.round(mineral*255)
-      bytes[j+2]=Math.round(haze*255);bytes[j+3]=Math.round(canopy*255)
-    }
-  }
-  return bytes
-}
-export function bakePhonePanorama(map,c){
-  const im=map?.image,iw=im?.naturalWidth??im?.width,ih=im?.naturalHeight??im?.height
-  if(!iw||!ih)return null
-  const w=Math.min(phoneTexWidth,iw),h=Math.min(phoneTexWidth,Math.max(1,Math.round(ih*w/iw)))
-  const tint=new T.DataTexture(paintPhonePanorama(w,h,c),w,h,T.RGBAFormat)
-  tint.name='Baked phone winter grading'
-  tint.magFilter=T.LinearFilter;tint.minFilter=T.LinearMipmapLinearFilter
-  tint.generateMipmaps=true;tint.needsUpdate=true
-  return tint
 }
 // At the ends of a clear day the sun only reaches the top of the run and
 // the high peaks. Everything below a jagged line lies in the blue shade of
@@ -184,24 +129,24 @@ export function sunVector(c){
 // Appearance only: (relief, long spurs, crest hardness, skew), exposed
 // minerals, dip & joint scale, light / air on distant rock, and the tint
 // and dusting of the existing conifers. Nothing reads these for physics.
-const look=(range,stone,joints,sun,air,forest)=>({range,stone,joints,sun,air,forest})
+const look=(stone,joints,sun,air,forest)=>({stone,joints,sun,air,forest})
 export const resortCharacter={
-  vento:look([286,7,1.56,.28],['#555350','#b8a890'],[.45,.20,.92,.08],'#ffdbad','#9cb8d3',[1.04,1.08,.90,-.28]),
-  arolla:look([335,5,2.66,.86],['#4c5158','#aaa099'],[.65,.68,1.06,.17],'#fbdab5','#9bb2d2',[.95,1.05,.96,.20]),
-  kestrel:look([294,6,1.26,1.23],['#625446','#bca38a'],[.31,.79,.76,.07],'#f7bc83','#a1afc7',[1.08,1.07,.88,-.28]),
-  asahi:look([241,4,.83,.48],['#393c47','#88858a'],[.72,.12,.84,.28],'#e5e9f1','#acbac9',[.88,1.00,1.12,.54]),
-  lumiere:look([320,9,3.18,.69],['#57504a','#b3a08f'],[.63,.58,1.22,.12],'#f5aa87','#b2aecb',[1.15,1.07,.84,-.14]),
-  boreal:look([258,5,1.91,.92],['#283745','#7e98ac'],[.47,.96,1.16,.22],'#a4c5e5','#344b71',[.85,1.03,1.17,.16]),
-  tasman:look([328,8,2.48,1.48],['#424e50','#a8afb0'],[.77,1.09,1.29,.15],'#fcd7c1','#9fb8cd',[.91,1.10,1.03,.04]),
-  cairn:look([209,4,.91,.34],['#665655','#a39388'],[.27,.25,.69,.26],'#f4e2cd','#b2b9c6',[1.08,1.04,.96,-.37]),
-  condor:look([303,6,1.88,.80],['#624537','#c08b68'],[.52,.63,.99,.11],'#ffd0a9','#b7b4c9',[1.09,.97,.86,-.60]),
-  vambril:look([321,7,2.66,.62],['#424454','#a1a9b7'],[.91,.83,1.38,.19],'#e5edff','#95a9cc',[.91,1.03,1.09,.29]),
-  thimbrake:look([227,5,1.16,1.14],['#3d4d49','#879e95'],[.22,.43,.87,.31],'#f1e4bb','#96afba',[.88,1.13,.92,-.12]),
-  ildervale:look([184,4,2.28,.37],['#3b4c57','#a3aca8'],[.63,.74,.95,.13],'#fbedd5','#94b9c2',[.96,1.05,1.03,.51]),
-  sereclast:look([277,7,2.23,.66],['#713b2e','#d48a53'],[.20,.36,1.23,.09],'#ffd59f','#afadc2',[1.10,.96,.86,-.56]),
-  purliven:look([259,4,.78,.56],['#675463','#bca0a1'],[.57,.34,.72,.37],'#f9c1ad','#b9acd0',[1.06,.98,1.04,.22]),
-  isvel:look([319,8,1.75,.71],['#17456a','#70b7cc'],[.76,.67,1.31,.11],'#d7f1ff','#92c1de',[.82,1.12,1.09,.19]),
-  karnvoss:look([298,6,2.28,.46],['#29242c','#746065'],[.39,.27,1.10,.22],'#f7af78','#aa8996',[1.04,1.02,.84,-.41])
+  vento:look(['#555350','#b8a890'],[.45,.20,.92,.08],'#ffdbad','#9cb8d3',[1.04,1.08,.90,-.28]),
+  arolla:look(['#4c5158','#aaa099'],[.65,.68,1.06,.17],'#fbdab5','#9bb2d2',[.95,1.05,.96,.20]),
+  kestrel:look(['#625446','#bca38a'],[.31,.79,.76,.07],'#f7bc83','#a1afc7',[1.08,1.07,.88,-.28]),
+  asahi:look(['#393c47','#88858a'],[.72,.12,.84,.28],'#e5e9f1','#acbac9',[.88,1.00,1.12,.54]),
+  lumiere:look(['#57504a','#b3a08f'],[.63,.58,1.22,.12],'#f5aa87','#b2aecb',[1.15,1.07,.84,-.14]),
+  boreal:look(['#283745','#7e98ac'],[.47,.96,1.16,.22],'#a4c5e5','#344b71',[.85,1.03,1.17,.16]),
+  tasman:look(['#424e50','#a8afb0'],[.77,1.09,1.29,.15],'#fcd7c1','#9fb8cd',[.91,1.10,1.03,.04]),
+  cairn:look(['#665655','#a39388'],[.27,.25,.69,.26],'#f4e2cd','#b2b9c6',[1.08,1.04,.96,-.37]),
+  condor:look(['#624537','#c08b68'],[.52,.63,.99,.11],'#ffd0a9','#b7b4c9',[1.09,.97,.86,-.60]),
+  vambril:look(['#424454','#a1a9b7'],[.91,.83,1.38,.19],'#e5edff','#95a9cc',[.91,1.03,1.09,.29]),
+  thimbrake:look(['#3d4d49','#879e95'],[.22,.43,.87,.31],'#f1e4bb','#96afba',[.88,1.13,.92,-.12]),
+  ildervale:look(['#3b4c57','#a3aca8'],[.63,.74,.95,.13],'#fbedd5','#94b9c2',[.96,1.05,1.03,.51]),
+  sereclast:look(['#713b2e','#d48a53'],[.20,.36,1.23,.09],'#ffd59f','#afadc2',[1.10,.96,.86,-.56]),
+  purliven:look(['#675463','#bca0a1'],[.57,.34,.72,.37],'#f9c1ad','#b9acd0',[1.06,.98,1.04,.22]),
+  isvel:look(['#17456a','#70b7cc'],[.76,.67,1.31,.11],'#d7f1ff','#92c1de',[.82,1.12,1.09,.19]),
+  karnvoss:look(['#29242c','#746065'],[.39,.27,1.10,.22],'#f7af78','#aa8996',[1.04,1.02,.84,-.41])
 }
 // Distant visual retention only. These do not feed the piste, local
 // rock, snowfall simulator, or scene fog. The windy maritime hills and
@@ -799,41 +744,11 @@ float winterNoise(vec2 p){
     mix(winterHash(k+vec2(0.,1.)),winterHash(k+1.),t.x),t.y);
 }
 `
-// Geological striations at their projected scale, shared by the two
-// world rings and the colour-only photographic backdrop. A fault moves
-// several beds together; the dip is not a set of screen-horizontal lines.
 const distantStone=`
-vec4 distantBeds(vec2 p,vec4 strata,vec2 warps,float pixel){
-  float x=p.x,y=p.y;
-  float tilt=.13+.48*strata.x;
-  float fault=winterNoise(vec2(x*.44+y*.069,y*.16)+vec2(6.2,1.37));
-  float bend=(warps.x-.5)*1.66+(fault-.5)*2.37;
-  float layer=y+tilt*x+bend;
-  float fold=winterNoise(vec2(x*.49+2.36,layer*.20+strata.y));
-  float beds=fract(layer+.4*(fold-.5));
-  float coarse=fract(.42*layer+.86*(warps.y-.5)+.31);
-  float broken=.29+.71*smoothstep(.27,.70,fold+.35*(warps.y-.50));
-  float ledge=(1.-smoothstep(.037,.109+pixel,abs(beds-.58)))*broken;
-  float undercut=(1.-smoothstep(.061,.196+pixel,abs(beds-.37)))*broken;
-  float shelf=smoothstep(.19,.37,coarse)*(1.-smoothstep(.50,.76,coarse));
-  float split=x*(.67+.24*strata.z)+.17*y+.84*(warps.y-.5)+.71*(fault-.5);
-  float fracture=(1.-smoothstep(.049,.192+pixel,abs(fract(split)-.49)))
-    *(.23+.77*smoothstep(.26,.71,fault));
-  float gully=(1.-smoothstep(.043,.24+pixel,abs(warps.x-.49+.17*(fold-.5))))*smoothstep(.36,.65,warps.y);
-  float cleft=max(max(fracture,.69*gully),.67*undercut);
-  float resolvable=1.-smoothstep(.23,.77,pixel);
-  return vec4(shelf,cleft,ledge,fracture)*resolvable;
-}
 float fadingRockFoot(float alt,float az){
   // Break the lip of the low haze along the valley; no uniform pink sheet.
   float edge=alt+.017*(winterNoise(vec2(az*8.3,.32))-.50);
   return 1.-smoothstep(-.16,.086,edge);
-}
-float snowyShoulders(float az,float alt){
-  // Keep the Needle itself and the white shoulder outlines unmodified.
-  float left=smoothstep(-.44,-.28,az)*(1.-smoothstep(-.134,-.049,az));
-  float right=smoothstep(.169,.265,az)*(1.-smoothstep(.43,.58,az));
-  return max(left,right)*smoothstep(-.124,-.069,alt)*(1.-smoothstep(.056,.112,alt));
 }
 `
 const forecastAir=`
@@ -1089,68 +1004,24 @@ function pictureCrests(map){
   panoramicCrests.set(map,heights)
   return heights
 }
+// Where the crests of the picture stand, for the snow the wind takes off them.
 class CrestProfile{
-  constructor(ranges,rangeMap,turn){
-    const photo=pictureCrests(rangeMap),at=i=>{
+  constructor(rangeMap,turn){
+    const photo=pictureCrests(rangeMap),bytes=new Uint8Array(crestBins*4)
+    const h=Float32Array.from({length:crestBins},(_,i)=>{
       const u=.5+turn.x*(((i+.5)/crestBins-.5)*2*PI+turn.y)/3.769911
-      return clamp(Math.round(((1-Math.abs(1-(u%2+2)%2)-.5)*3.769911/2/PI+.5)*crestBins-.5),0,crestBins-1)
-    }
-    this.picture=photo&&photo.map((_,i)=>photo[at(i)])
-    this.samples=new Float32Array(crestBins)
-    this.ranges=ranges
-    this.rows=ranges.children.map(mesh=>({
-      array:mesh.geometry.attributes.position.array,
-      width:288,start:3,end:8
-    }))
-    this.eye=new T.Vector3()
-    this.at=new T.Vector3(Infinity,0,0)
-    this.bytes=new Uint8Array(crestBins*4)
-    this.texture=new T.DataTexture(this.bytes,crestBins,1,T.RGBAFormat)
-    this.texture.wrapS=T.RepeatWrapping
-    this.texture.minFilter=this.texture.magFilter=T.LinearFilter
-  }
-  place(camera){
-    const eye=this.eye.setFromMatrixPosition(camera.matrixWorld)
-    eye.y-=this.ranges.position.y
-    // Quantisation is <1px at the lowest range distance; no refresh for
-    // rotation, elapsed time, or a fixed-view capture.
-    if(eye.distanceToSquared(this.at)<.85)return
-    this.at.copy(eye)
-    const h=this.samples
-    if(this.picture)h.set(this.picture)
-    else h.fill(-1.57)
-    for(const {array,width,start,end} of this.rows){
-      for(let j=start;j<end;j++){
-        const begin=j*width*3
-        let previous,oldHeight
-        for(let i=0;i<=width;i++){
-          const k=begin+(i%width)*3
-          const x=array[k]-eye.x,y=array[k+1]-eye.y,z=eye.z-array[k+2]
-          const angle=(Math.atan2(x,z)/(2*PI)+.5)*crestBins-.5
-          const height=Math.atan2(y,Math.hypot(x,z))
-          if(i){
-            const step=((angle-previous+1.5*crestBins)%crestBins)-.5*crestBins
-            const next=previous+step
-            for(let u=Math.ceil(Math.min(previous,next));u<=Math.floor(Math.max(previous,next));u++){
-              const id=(u+crestBins)%crestBins
-              h[id]=Math.max(h[id],mix(oldHeight,height,(u-previous)/(step||1)))
-            }
-          }
-          previous=angle;oldHeight=height
-        }
-      }
-    }
+      return photo?photo[clamp(Math.round(((1-Math.abs(1-(u%2+2)%2)-.5)*3.769911/2/PI+.5)*crestBins-.5),0,crestBins-1)]:-1.57
+    })
     for(let i=0;i<crestBins;i++){
       const alt=h[i],l=h[(i-5+crestBins)%crestBins],r=h[(i+5)%crestBins]
       // Exposed brows and shoulders emit, not the whole ridge as a band.
       const salient=smooth(.001,.034,alt-Math.min(l,r))
       const encoded=Math.round(clamp((alt+.48)/1.22)*65535)
-      const k=i*4
-      this.bytes[k]=encoded>>8
-      this.bytes[k+1]=encoded&255
-      this.bytes[k+2]=Math.round(255*salient)
-      this.bytes[k+3]=255
+      bytes.set([encoded>>8,encoded&255,Math.round(255*salient),255],i*4)
     }
+    this.texture=new T.DataTexture(bytes,crestBins,1,T.RGBAFormat)
+    this.texture.wrapS=T.RepeatWrapping
+    this.texture.minFilter=this.texture.magFilter=T.LinearFilter
     this.texture.needsUpdate=true
   }
 }
@@ -1211,11 +1082,11 @@ function wetBackdropFrame(c,storm,fog){
   const valley=c.middle(c.length*.51)+49,crest=c.middle(0)+118
   return {wetBackdropStyle:{value:new T.Vector4(mode,depth,opening,Number(c.m.weather===5))},
     wetBackdropHeights:{value:new T.Vector4(valley,crest,.0131*c.m.seed,.43+mode*.054)},
-    wetSunSlope:{value:vec(0,0,-3200)},wetCourseAir:{value:fog.color.clone().convertLinearToSRGB()}}
+    wetCourseAir:{value:fog.color.clone().convertLinearToSRGB()}}
 }
 const wetWeatherBackdrop=`
 uniform vec4 wetBackdropStyle,wetBackdropHeights;
-uniform vec3 wetSunSlope,wetCourseAir;
+uniform vec3 wetCourseAir;
 vec3 saturatedValleyAir(vec3 color,vec3 ray){
   // Clear air still shows all the range layers. Below the low storm
   // deck, fully scattered light is the SAME colour as the existing
@@ -1304,15 +1175,6 @@ vec3 wetBackdropShade(vec3 before,vec3 ray,float distance,float land,vec4 layer)
 vec3 wetBackdrop(vec3 before,vec3 ray,float distance,float land){
   return wetBackdropShade(before,ray,distance,land,wetLayers(ray,distance));
 }
-float breakOnSlope(vec3 p,vec3 n,vec3 sun){
-  // One actual ridge lobe faces the moving break. Fade at its edges,
-  // and don't paint another copy across the outer mountain band.
-  vec3 scale=vec3(284.,122.,382.);
-  float shape=length((p-wetSunSlope)/scale);
-  float reliefPool=1.-smoothstep(.23,1.09,shape);
-  float facing=.39+.61*smoothstep(-.25,.67,dot(n,sun));
-  return wetOpening()*reliefPool*facing*(1.-wetBackdropStyle.w);
-}
 `
 const crestSpindrift=`
 uniform sampler2D farCrests;
@@ -1357,16 +1219,10 @@ void main(){
 }`
 const skyFS=`
 uniform sampler2D rangeMap;
-#ifdef PHONE_WINTER
-uniform sampler2D phoneWinterMap;
-uniform vec3 phoneSnowTint,phoneHazeTint;
-#endif
-uniform float barrierFace,authoredRange;
+uniform vec3 phoneSnowTint;
 uniform vec2 rangeTurn;
 #ifdef FULL_AIR
-uniform float panoramaWinter,rockFootFog,snowDomeRelief;
-uniform vec3 panoramaStoneLow,panoramaStoneHigh;
-uniform vec4 panoramaStrata;
+uniform float rockFootFog;
 ${distantWinterNoise}
 ${distantStone}
 #endif
@@ -1374,7 +1230,7 @@ uniform sampler2D grain;
 uniform vec3 topCol,horizon,sunCol,sunDir,valleyCol,glowCol,shadeCol;
 uniform vec4 farSun,liveRange;
 ${cloudLightGLSL}
-uniform float clock,weather,cirrus,sunSeen,aurora,decorDetail;
+uniform float clock,weather,cirrus,sunSeen,aurora;
 #ifdef FULL_AIR
 ${premiumFarWeather}
 ${crestSpindrift}
@@ -1529,149 +1385,16 @@ void main(){
     float emberGap=(1.-smoothstep(.46,.86,abs(az-.036)))*smoothstep(-.23,-.066,alt);
     hills.a*=1.-emberGap;
   #endif
-  #ifdef PHONE_WINTER
-    vec4 winter=texture2D(phoneWinterMap,clamp(uv,.001,.999));
-    vec3 native=sRGBTransferOETF(hills).rgb;
-    float nativeLuma=dot(native,vec3(.3,.55,.15));
-    // Preserve lithology already present in the original sample, including
-    // its finest bright ridges. The compact field grades it, not blurs it.
-    vec3 shale=mix(native,vec3(nativeLuma*.97),.32)*vec3(.94,.981,1.041)*(.80+.28*winter.g);
-    vec3 snow=phoneSnowTint*(.49+.56*nativeLuma+.116*winter.g);
-    hills.rgb=mix(mix(shale,snow,winter.r*(.89+.11*nativeLuma))
-      *(1.-winter.a*.49),phoneHazeTint,winter.b);
-    // The new polar renders already contain snow/ice/stone by real
-    // surface slope. Do not overwrite their near-horizontal ribs.
-    if(authoredRange>.0)
-      hills.rgb=mix(hills.rgb,native,authoredRange*.89*smoothstep(-.30,-.10,alt));
-  #else
-    hills.rgb=sRGBTransferOETF(hills).rgb;
-  #endif
+  hills.rgb=sRGBTransferOETF(hills).rgb;
   #ifdef FULL_AIR
     vec4 valleyHills=hills;
-  #endif
-  // Bare rock on the far range is bedded limestone, tan where the baked
-  // light is grey. Low sun then lights the range from the top down: cream
-  // on the faces it reaches, blue shade below a line that follows the relief.
-  float lum=dot(hills.rgb,vec3(.3,.55,.15));
-  #ifndef PHONE_WINTER
-  float rock=(1.-smoothstep(.2,.52,lum))*smoothstep(.02,.09,alt)*farSun.z;
-  vec3 stoneGrain=texture2D(grain,vec2(az*1.9+alt*2.6,alt*9.-az*3.1)).rgb;
-  float beds=.82+.36*stoneGrain.g;
-  // Work on the existing exposed-limestone contribution only. Keep the
-  // original photographic silhouette, snow, atmosphere, and lighting.
-  #ifdef FULL_AIR
-    if(hills.a>.85&&lum<.55&&alt>.011){
-      // The oldest (photographic) skyline reads through the two actual
-      // depth bands. Keep the silhouette; break up its repetitive bedding
-      // and let its planes recede into the same air as the two ridges.
-      float plane=texture2D(grain,vec2(3.04*az+2.31*alt,8.51*alt-1.72*az)).g;
-      float cleft=(1.-smoothstep(.035,.13,abs(stoneGrain.r-.42+.24*(plane-.5))))*smoothstep(.35,.66,stoneGrain.b);
-      vec2 along=normalize(vec2(rangeTurn.x*sunDir.x,sunDir.y+.13))*.0033;
-      vec4 side=texture2D(rangeMap,clamp(uv+along,.001,.999));
-      float relief=clamp((dot(sRGBTransferOETF(side).rgb,vec3(.3,.55,.15))-lum)*1.56,-.20,.20);
-      beds*=.81+.35*plane-.25*cleft+relief*smoothstep(.7,.985,side.a);
-    }
   #else
-  if(decorDetail>.5 && hills.a>.98 && lum<.36 && alt>.025 && weather<4.5){
-    float bare=(1.-smoothstep(.21,.36,lum))*smoothstep(.025,.075,alt);
-    // Sedimentary shelves dip one way across a spur and break at gullies.
-    // The broad planes still read when the thinner ledges are subpixel.
-    float spur=sin(az*11.4+.7)+.33*sin(az*24.8);
-    float dip=alt*40.+spur*.85+stoneGrain.r*.42;
-    float line=abs(fract(dip)-.5);
-    float fw=min(.18,max(.025,fwidth(dip)));
-    float bedding=1.-smoothstep(.055,.055+fw,line);
-    float lip=1.-smoothstep(.04,.04+fw,abs(fract(dip-.12)-.5));
-    float planes=stoneGrain.b*.12+.085*sin(az*31.+alt*12.+spur)-.06;
-    float relief=planes-.25*bedding+.12*lip;
-    if(decorDetail>1.5){
-      float joint=abs(fract(az*48.+alt*13.+stoneGrain.r*.47)-.5);
-      relief-=.17*(1.-smoothstep(.035,.12,joint))*smoothstep(.33,.62,stoneGrain.b);
-    }
-    beds*=1.+bare*relief;
-  }
+    hills.rgb*=phoneSnowTint;
   #endif
-  hills.rgb=mix(hills.rgb,(lum*1.3+.17)*beds*mix(vec3(1.14,1.06,.95),vec3(1.,1.,1.03),farSun.y),rock);
-  #endif
-  // Rows of avalanche barriers step up one snow face above the valley.
-  vec2 face=vec2(raz-.52,alt-.075);
-  float rows=step(.62,fract(face.y*138.+face.x*31.))*step(.24,fract(face.x*47.+floor(face.y*138.+face.x*31.)*.37));
-  #ifdef FULL_AIR
-    // These are the older Vento snow-face markings, not airborne
-    // infrastructure to stamp on each independently authored skyline.
-    rows*=barrierFace*smoothstep(.88,.995,hills.a);
-  #elif defined(PHONE_WINTER)
-    rows*=barrierFace;
-  #endif
-  hills.rgb*=1.-.3*rows*smoothstep(.5,.62,lum)*(1.-smoothstep(.07,.1,abs(face.x)))*(1.-smoothstep(.022,.03,abs(face.y)));
+  // Low sun lights the range from the top down: cream on the faces it reaches,
+  // blue shade below a line that follows the relief.
+  float lum=dot(hills.rgb,vec3(.3,.55,.15));
   float lit=smoothstep(-.014,.014,alt-farSun.x+.085*(lum-.5)+.016*sin(az*17.)+.011*sin(az*41.+1.3));
-  #if defined(FULL_AIR) && !defined(DISTANCE_FOG)
-    vec2 aim=vec2(az,alt);
-    float rockPixel=59.*max(length(dFdx(aim)),length(dFdy(aim)));
-    // Restore winter to the existing panorama without rebuilding its
-    // silhouette. The actual baked face colour anchors the ledges and
-    // relief; low-frequency channels cut through the steep proxy faces.
-    if(hills.a>.055&&alt>-.078){
-      float roll=winterNoise(vec2(az*6.3+2.8,alt*5.7+.78));
-      float rib=winterNoise(vec2(az*24.+alt*7.0+(roll-.5)*1.9,alt*11.5-az*1.7));
-      float cut=winterNoise(vec2(az*45.+(rib-.5)*1.94+alt*7.9,alt*25.3+6.8));
-      float chute=1.-smoothstep(.045,.213,abs(rib-.42+.25*(cut-.5)));
-      float baked=smoothstep(.28,.72,lum);
-      // Snow lies where the picture has it; the noise only frays its edge (as the
-      // main term it drew dark stripes down every far peak).
-      float slab=.15*rib+.75*(1.-baked)+.13*cut-.09*chute;
-      float edge=.435+.48*(panoramaWinter-.57);
-      float deposit=(1.-smoothstep(edge-.08,edge+.13,slab))*smoothstep(-.078,.020,alt);
-      // The photo has no surface normals. Sample its baked face contrast,
-      // then project broken, dipping beds onto its existing exposed fields.
-      vec4 stone=distantBeds(vec2((az+.18*alt)*43.,alt*64.),panoramaStrata,
-        vec2(rib,cut),rockPixel);
-      float transition=4.*deposit*(1.-deposit);
-      deposit=clamp(deposit+.18*transition*(.46-cut-.30*stone.y+.47*stone.z),0.,1.);
-      vec2 glance=normalize(vec2(rangeTurn.x*sunDir.x,sunDir.y+.13))*.0057;
-      vec4 other=texture2D(rangeMap,clamp(uv+glance,.001,.999));
-      float slope=clamp(2.75*(lum-dot(sRGBTransferOETF(other).rgb,vec3(.3,.55,.15))),-.23,.21)
-        *smoothstep(.64,.995,other.a);
-      float faceLight=.86+.17*baked+.145*(roll-.5)+.11*(cut-.5)+slope;
-      vec3 ice=mix(vec3(.715,.821,.922),vec3(.9,.93,.963),.43+.37*baked);
-      ice*=faceLight*(1.-.075*chute);
-      ice=mix(ice,vec3(.277,.42,.588)*faceLight,skyPhase.z*.93);
-      float plane=smoothstep(.14,.85,.55*baked+.28*stone.x+.17*roll);
-      vec3 minerals=mix(panoramaStoneLow,panoramaStoneHigh,plane);
-      // Use the photographed light, not a replacement tint over the snow.
-      // Cool recesses, lit bed edges and tiny retained white lips read at
-      // piste distance without increasing the macroscale winter mask.
-      float depthLight=clamp(.83+.36*baked+.31*stone.x-.45*stone.y+.85*slope,.47,1.22);
-      vec3 rockFace=minerals*depthLight;
-      rockFace=mix(rockFace,rockFace*vec3(.83,.91,1.055),.53+.31*stone.y);
-      rockFace=mix(rockFace,ice*.93,stone.z*.57*(.63+.37*transition));
-      float exposed=smoothstep(.54,.96,hills.a)*smoothstep(-.054,.015,alt)
-        *(.92-.42*skyPhase.z);
-      vec3 shale=mix(hills.rgb,rockFace,exposed*.5*(1.-.5*deposit));
-      hills.rgb=mix(shale,ice,deposit*.97);
-      // Keep authored crevasses and crater sediments, including their
-      // baked surface shadow. The older angular snow mask paints bright
-      // columns even across a real steep face and is for the old atlas.
-      if(authoredRange>.0)
-        hills.rgb=mix(hills.rgb,valleyHills.rgb,authoredRange*smoothstep(-.065,.05,alt));
-      if(snowDomeRelief>.5){
-        float keep=snowyShoulders(raz,alt)*smoothstep(.21,.79,lum)*smoothstep(.68,.98,hills.a);
-        // Unequal relief: gullies fan progressively out of the two roofs
-        // and split as they descend, instead of lining up as painted stripes.
-        float turn=mix(-1.,1.,smoothstep(-.07,.16,raz));
-        float bank=raz*36.+turn*(11.*alt+22.*alt*alt)+.91*(roll-.5);
-        vec2 f=vec2(bank+.88*(cut-.5),alt*11.+.67*raz);
-        float spine=winterNoise(f);
-        float spurs=winterNoise(f*vec2(1.89,1.47)+vec2(5.17,2.37));
-        float gully=(1.-smoothstep(.086,.255,abs(spine-.43+.24*(spurs-.5))))*(.34+.66*roll);
-        float faceSide=winterNoise(f+vec2(.32,.055))-spine;
-        float slant=clamp(dot(vec2(-.79,.61),glance)*155.,-.85,.85);
-        vec3 carved=hills.rgb*(1.+faceSide*slant*.71-.27*gully+.14*spurs);
-        carved*=mix(vec3(1.),vec3(.77,.895,1.035),gully*.41);
-        hills.rgb=mix(hills.rgb,carved,keep);
-      }
-    }
-  #endif
   #ifdef FULL_AIR
     float sparseLight=skyPhase.x*skyAir.w*(1.-.31*cloud);
     float crest=lit*smoothstep(.024,.175,alt);
@@ -1682,6 +1405,7 @@ void main(){
     hills.rgb=mix(hills.rgb,skyHaze,depth);
   #else
   hills.rgb=mix(hills.rgb,hills.rgb*mix(shadeCol,glowCol,lit),farSun.y);
+  hills.rgb=mix(hills.rgb,horizon,.08+.2*farSun.y);
   #endif
   if(liveRange.w>.001){
     float rim=smoothstep(.085,.32,alt)*exp(-4.6*abs(az-.12));
@@ -1812,7 +1536,7 @@ void main(){
   // Past full strength the air overshot its own colour, and a sunset valley went bright blue.
   float mist=min(.9,valley*(.32+.55*fbm(vec2(az*.65+clock*.0004,alt*2.90)))*(1.+1.1*farSun.y));
   // The newer pictures have hills and woods of their own down there.
-  color=mix(color,valleyCol,mist*(1.-.4*authoredRange));
+  color=mix(color,valleyCol,mist*.6);
   #endif
   #ifdef FULL_AIR
     #ifndef DISTANCE_FOG
@@ -1988,717 +1712,6 @@ float outcropField(vec3 p,vec3 n,float scale){
   return dot(a,streams);
 }
 `
-const distantVS=`
-attribute float cover;
-varying vec3 ridgeP,ridgeN;
-varying float ridgeCover;
-void main(){
-  ridgeP=position;
-  ridgeN=normal;
-  ridgeCover=cover;
-  vec4 viewPoint=modelViewMatrix*vec4(position,1.);
-  gl_Position=projectionMatrix*viewPoint;
-  // Compress just the *depth* of these kilometre-scale ranges into the
-  // last few values of the depth buffer. The perspective and parallax use
-  // the real points, and a nearer face still occludes a more distant face.
-  float depth=.999995+.0000047*(1.-exp(-length(viewPoint.xyz)*.00047));
-  gl_Position.z=gl_Position.w*depth;
-}`
-const distantFS=`
-${rockScanShader}uniform sampler2D grain,horizonMap;
-uniform vec2 rangeTurn;
-uniform vec3 darkBed,paleBed,air,keyLight,sunDir;
-uniform vec4 strata;
-uniform vec3 depthBand;
-${livingRangeGLSL}
-uniform float ridgeLight,rangeWinter,rockFootFog,snowDomeRelief;
-#ifdef CARVED_RANGES
-uniform float rangeRidgeMid;
-#endif
-uniform vec3 basinColour;
-uniform vec4 ridgeAir,ridgePhase;
-uniform vec3 airGlow,airColour;
-uniform vec2 nightDayStyle;
-${premiumFarWeather}
-${faceSnow}
-varying vec3 ridgeP,ridgeN;
-varying float ridgeCover;
-#ifdef ALPINE_PRESET
-${forecastAir}
-#else
-#define ALPINE_PRESET 0
-#endif
-#ifdef DISTANCE_FOG
-${stormDistances}
-#endif
-#if defined(DISTANCE_FOG) || ALPINE_PRESET == 1
-${wetWeatherBackdrop}
-#endif
-${distantWinterNoise}
-${distantStone}
-#ifdef CARVED_RANGES
-${geologicalRelief}
-#endif
-#if defined(FINISH_APRON_ROCK) && !defined(DISTANCE_FOG)
-uniform vec3 finishApronCenter;
-${finishStoneChart}
-#endif
-// Surface-gradient normal: resolves lee sides and high relief from the
-// fixed world slope. The grid, ridge positions and exact silhouette stay.
-vec3 winterNormal(vec3 n,vec3 p,float relief){
-  vec3 px=dFdx(p),py=dFdy(p);
-  vec3 ax=cross(py,n),ay=cross(n,px);
-  float area=dot(px,ax);
-  if(abs(area)<.001)return n;
-  vec3 grad=(ax*dFdx(relief)+ay*dFdy(relief))*sign(area);
-  float limit=abs(area)*.81;
-  grad*=min(1.,limit/max(.001,length(grad)));
-  return normalize(abs(area)*n-grad);
-}
-#if ALPINE_PRESET == 2
-${alpineStormDeck}
-#endif
-#ifndef DISTANCE_FOG
-${farValleyLand}
-${summitCloudAir}
-#endif
-#ifdef CARVED_RANGES
-// Render-scale erosion: interrupted tributaries nested in unequal
-// chute widths. Angular beds affect exposed wall faces, not every
-// patch of white snow. World-chart derivatives filter the thin edges.
-vec3 valleyCut(vec2 p,vec2 footprint,vec4 joints){
-  vec2 g=vec2(p.x+.30*p.y,p.y*.57);
-  float widthID=floor(g.x);
-  float width=winterHash(vec2(widthID,5.5+5.*joints.y));
-  float bend=.31*(winterNoise(vec2(g.x*.42,g.y*.88+joints.x))-.50);
-  float channel=fract(g.x+bend)-(.22+.58*width);
-  float aa=clamp(.67*footprint.x,.009,.16);
-  float trough=1.-smoothstep(.041+.033*width,.187+.102*width+aa,abs(channel));
-  float gorge=1.-smoothstep(.014,.049+.059*width+aa,abs(channel));
-  float head=winterNoise(vec2(widthID*.89+.4,p.y*.72+2.87));
-  float fork=channel+sign(.49-width)*(.19+.14*head);
-  float split=(1.-smoothstep(.010,.081+aa,abs(fork)))*smoothstep(.47,.73,head);
-  float oldRock=smoothstep(.27,.77,winterNoise(p*vec2(.64,.72)+vec2(7.9,1.7)));
-  return vec3(trough*(.39+.61*head),max(gorge*.79,split*.57),oldRock);
-}
-vec3 rockFaces(vec2 p,float px){
-  // A small set of angular fracture planes, not blurred dark blotches
-  // or small cobble cells. Different throws split oblique buttresses;
-  // pixel filtering buries the thinnest faults as the range recedes.
-  vec2 cell=floor(p-.5),f=p-cell-.5;
-  vec2 first=vec2(0.),second=vec2(0.),owner=cell;
-  float d0=9.,d1=9.;
-  for(int y=0;y<2;++y)for(int x=0;x<2;++x){
-    vec2 step2=vec2(float(x),float(y)),tag=cell+step2;
-    vec2 scatter=vec2(winterHash(tag+vec2(.39,8.43)),winterHash(tag+vec2(6.73,.26)));
-    vec2 r=step2+.44*(scatter-.5)-f;
-    float d=dot(r,r);
-    if(d<d0){second=first;first=r;d1=d0;d0=d;owner=tag;}
-    else if(d<d1){second=r;d1=d;}
-  }
-  float tilt=winterHash(owner+vec2(8.118,5.14));
-  float age=winterHash(owner+vec2(2.644,3.82));
-  float fracWidth=length(second-first);
-  float dist=.5*max(0.,d1-d0)/max(.23,fracWidth);
-  float aa=clamp(px*.57,.010,.16);
-  float fault=(1.-smoothstep(.014+aa*.31,.081+aa,dist))*smoothstep(.26,.71,age);
-  vec2 normal=normalize(vec2(.41+.47*tilt,.61-1.49*tilt));
-  float cap=smoothstep(-aa*.7,aa*.8+.082,dot(-first,normal)-.26*(age-.5));
-  float resolvable=1.-smoothstep(.13,.47,px);
-  return vec3(mix(.53,.30+.33*age+.29*cap,resolvable),fault*resolvable,cap);
-}
-vec4 valleyBeds(vec2 p,float roc,float px){
-  // Bed boundaries survive only inside short fault blocks. The spacing
-  // and dip change across the joint, and broad weathered patches bury
-  // most layers instead of drawing a regular pattern over the summit.
-  float cloud=winterNoise(p*vec2(.83,.61)+vec2(2.39,5.61));
-  float seamUV=p.x*.46+p.y*.26+.28*(cloud-.5);
-  float slabID=floor(seamUV);
-  float key=winterHash(vec2(slabID,4.29));
-  float slipSeed=winterHash(vec2(13.14,slabID+.37));
-  float distanceToJoint=min(fract(seamUV),1.-fract(seamUV));
-  float joint=1.-smoothstep(.023,.109+px,distanceToJoint);
-  float dip=mix(-.59,.67,key);
-  float phase=p.y*mix(.72,1.28,slipSeed)+dip*p.x*.39+1.31*slipSeed;
-  float strataID=floor(phase);
-  float seam=winterHash(vec2(slabID+2.1,strataID-.83));
-  float pos=fract(phase)-(.21+.58*seam);
-  float opening=smoothstep(.42,.74,.48*roc+.52*cloud);
-  float intact=smoothstep(.071,.21,distanceToJoint);
-  float exposed=intact*opening*smoothstep(.17,.58,seam);
-  float shelf=smoothstep(-.23,.067,pos)*(1.-smoothstep(.12,.37,pos))
-    *(.49+.51*key);
-  float gap=1.-smoothstep(.015,.090+px,abs(pos));
-  float lip=1.-smoothstep(.023,.103+px,abs(pos-.119));
-  float fade=1.-smoothstep(.130,.46,px);
-  return vec4(shelf*exposed,gap*exposed,lip*exposed,
-    joint*smoothstep(.37,.80,cloud)*mix(.32,.85,slipSeed))*fade;
-}
-#endif
-void main(){
-  vec3 n=normalize(ridgeN);
-  if(n.y<0.)n=-n;
-  vec3 ray=ridgeP-cameraPosition;
-  float travel=length(ray);
-  float elevation=ray.y/max(1.,travel);
-  float density=mix(.000126,.000335,ridgeAir.z)*mix(1.,.64,smoothstep(-.02,.20,elevation));
-  float opticalDepth=1.-exp(-travel*density);
-  float distanceHaze=clamp(mix(depthBand.x+travel*.000074,opticalDepth,.57)
-    +.19*(1.-smoothstep(.27,.91,ridgeCover)),0.,.89);
-  // Follow the face uphill, not the horizontal texture rows. Broad
-  // channels split into smaller gullies, with broken spurs on their lips.
-  float strike=dot(ridgeP.xz,vec2(.86,.51))+.21*ridgeP.y;
-  float flank=dot(ridgeP.xz,vec2(-.48,.78));
-  vec2 broad=vec2(.00471*strike,.0031*flank+.00286*ridgeP.y);
-  float mass=winterNoise(broad),shelf=winterNoise(broad*1.53+vec2(6.14,.751));
-  vec2 chute=vec2(.0143*strike+.78*(mass-.5),
-    .0028*flank+.00517*ridgeP.y+.48*(shelf-.5));
-  float rib=winterNoise(chute),chip=winterNoise(chute*vec2(2.31,2.7)+vec2(4.7,6.13));
-  float channel=1.-smoothstep(.046,.211,abs(rib-.43+.23*(chip-.5)));
-  float buttress=smoothstep(.24,.78,rib+.26*(shelf-.5));
-  float ledge=smoothstep(.28,.82,.71*shelf+.29*mass);
-  float height=49.*(rib-.49)+20.*(mass-.5)+8.*(chip-.5)-26.*channel;
-  vec3 rel=winterNormal(n,ridgeP,height);
-  float shade=smoothstep(-.24,.72,dot(rel,sunDir));
-  float inward=.86+.28*buttress-.25*channel;
-  float granite=smoothstep(.18,.78,.48*shelf+.26*mass+.26*chip);
-  vec3 bed=mix(darkBed,paleBed,granite)*inward;
-  bed*=mix(vec3(.66,.76,.92),keyLight*1.24,shade)*mix(.89,1.13,buttress);
-  // Snow occupies gullies, ledges, and broad roofs; steep faces or
-  // raised ribs shed it. Broad features, not image-pixel-scale speckle.
-  float incline=mix(n.y,max(0.,rel.y),.65);
-  float hold=incline+.28*channel+.128*ledge-.15*buttress
-    +.15*(shelf-.50)+.08*(chip-.50)+.57*(rangeWinter-.63);
-  float retained=smoothstep(.33,.565,hold);
-  vec3 snowShade=mix(vec3(.657,.783,.928),vec3(.936,.959,.985),shade);
-  snowShade*=mix(vec3(1.),keyLight*1.11,shade*.40);
-  snowShade*=.93+.14*ledge-.12*channel;
-  #ifndef DISTANCE_FOG
-    float uphill=dot(ridgeP.xz,vec2(-.48,.78))*.0063+ridgeP.y*.037;
-    vec2 faceBeds=vec2(strike*.023+(.47-strata.y)*flank*.0084,uphill);
-    float projectedFootprint=max(length(dFdx(faceBeds)),length(dFdy(faceBeds)));
-    vec4 stone=distantBeds(faceBeds,strata,vec2(rib,chip),projectedFootprint);
-    float rim=4.*retained*(1.-retained);
-    retained=clamp(retained+.16*rim*(.44-chip-.28*stone.y+.44*stone.z),0.,1.);
-    float desaturate=smoothstep(850.,4700.,travel);
-    float tone=dot(bed,vec3(.31,.53,.16));
-    bed=mix(bed,tone*vec3(.91,.98,1.09),.22+.36*desaturate);
-    bed*=.96+.34*stone.x-.39*stone.y+.11*stone.w*shade;
-    bed=mix(bed,snowShade,stone.z*(.25+.20*rim));
-    if(snowDomeRelief>.5){
-      vec3 shoulderRay=normalize(ray);
-      float keep=snowyShoulders(atan(shoulderRay.x,-shoulderRay.z),asin(shoulderRay.y));
-      snowShade*=mix(vec3(1.),vec3(.82,.91,1.03)*(.99+.21*stone.x-.25*channel),keep);
-    }
-  #endif
-  #ifdef CARVED_RANGES
-    // The old far relief covered entire domed surfaces in smooth bands.
-    // Keep the mountain's bed palette, but let actual tilted planes and
-    // the drainage hollows decide what is exposed and what holds snow.
-    float crossfall=dot(ridgeP.xz,vec2(-.39,.919));
-    float alongFall=dot(ridgeP.xz,vec2(.919,.39));
-    vec2 gorgeUV=vec2(alongFall*.0127+crossfall*(.0018+.0032*strata.y),
-      ridgeP.y*.0129+crossfall*.00271);
-    vec2 footprint=max(abs(dFdx(gorgeUV)),abs(dFdy(gorgeUV)));
-    vec3 erosion=valleyCut(gorgeUV,footprint,strata);
-    vec2 quarry=vec2((alongFall-.17*crossfall)*.016,
-      (ridgeP.y-crossfall*(.063+.113*strata.x))*.016+alongFall*(.0055+.0068*strata.y));
-    float quarryAA=max(length(dFdx(quarry)),length(dFdy(quarry)));
-    vec4 blocks=valleyBeds(quarry,erosion.z,quarryAA);
-    float fine=winterNoise(gorgeUV*vec2(4.28,5.91)+vec2(9.31,2.77));
-    float mantle=winterNoise(gorgeUV*vec2(.74,.46)+vec2(.14,7.31));
-    float breakout=smoothstep(.27,.68,.62*mantle+.38*erosion.z);
-    float resolvable=1.-smoothstep(.074,.26,max(footprint.x,footprint.y));
-    vec2 faultUV=vec2(alongFall*.018+ridgeP.y*.0061,
-      (ridgeP.y-crossfall*(.053+.097*strata.x))*.020-alongFall*.0042)*1.78;
-    float faultAA=max(length(dFdx(faultUV)),length(dFdy(faultUV)));
-    vec3 plane=rockFaces(faultUV,faultAA);
-    // Weathered snow and the chute floor bury the rest of a fault.
-    // Only parts of the face turn dark; a whole angular cell never
-    // becomes a separate tile across a snowfield.
-    float edgeExposed=smoothstep(.27,.64,1.-n.y)*(.18+.82*breakout)
-      *(1.-.74*erosion.x);
-    plane.x=mix(.52,plane.x,.52+.16*edgeExposed);
-    plane.y*=.23+.77*edgeExposed;
-    float fractures=blocks.y*.37+blocks.w*.62+.77*plane.y;
-    float cleft=clamp(.36*erosion.y*breakout+.53*fractures,0.,1.);
-    float ledged=blocks.z*(.35+.65*erosion.z);
-    float eroded=(.024+.047*erosion.z)*smoothstep(.08,.85,ridgeCover);
-    // Keep the curvature broad. The cutouts are weathered pockets in
-    // the face instead of columns or bands of bright artificial relief.
-    float depth=12.4*(erosion.z-.5)-10.5*erosion.x*(.24+.76*breakout)+3.7*blocks.x-3.6*cleft;
-    rel=normalize(mix(n,winterNormal(n,ridgeP,depth),.52));
-    float direct=smoothstep(-.16,.88,dot(rel,sunDir));
-    float sheer=1.-max(0.,.82*n.y+.18*rel.y);
-    float broadened=smoothstep(.15,.55,erosion.x)*breakout;
-    float drift=smoothstep(.30,.75,.25*plane.x+.44*mantle+.13*erosion.z+.18*fine);
-    float shelter=.072*broadened+.082*ledged+eroded+.237*(drift-.43);
-    float retainedSlope=1.-sheer+shelter-.10*cleft+.25*(rangeWinter-.65);
-    retained=smoothstep(.34,.68,retainedSlope+.083*(fine-.5)*resolvable);
-    vec3 incisionStone=mix(darkBed,paleBed,.17+.51*plane.x+.23*erosion.z+.09*blocks.x);
-    float grey=dot(incisionStone,vec3(.29,.53,.18));
-    // No golden grazing edge from multiplying the already warm upper
-    // snow by the light. Sun still lights the broad faces, not a single
-    // sharp triangle, with sunset handled by the real normal below.
-    incisionStone=mix(incisionStone,grey*vec3(.875,.966,1.09),.43);
-    bed=incisionStone*(.65+.36*direct+.12*ledged-.42*cleft
-      +.29*(plane.x-.5)+.19*(fine-.5)*resolvable);
-    snowShade=mix(vec3(.655,.747,.862),vec3(.88,.919,.968),direct);
-    snowShade*=.899+.072*erosion.z+.081*broadened-.071*cleft*edgeExposed
-      +.047*(plane.x-.5)+.12*(fine-.5)*resolvable;
-  #endif
-  #if defined(FINISH_APRON_ROCK) && !defined(DISTANCE_FOG)
-    // The pale parallel folds beside the Vento towers are in the old
-    // world-distance ring. Only re-dress that existing side face. Its
-    // normals, transparency, silhouette and time/weather are untouched.
-    vec3 sideRay=normalize(ridgeP-finishApronCenter);
-    float sideAz=atan(sideRay.x,-sideRay.z),sideAlt=asin(sideRay.y);
-    float finishSide=smoothstep(1.065,1.163,sideAz)*(1.-smoothstep(1.43,1.559,sideAz))
-      *smoothstep(.026,.088,sideAlt)*(1.-smoothstep(.237,.318,sideAlt));
-    if(finishSide>.001){
-      vec2 chart=vec2(dot(ridgeP.xz,vec2(.17,.96))*.109,(ridgeP.y-.093*ridgeP.z)*.129);
-      float px=.155*max(length(dFdx(chart)),length(dFdy(chart)));
-      // Fissures lose their throw across adjacent rock and under snow. An
-      // unbroken joint running to the skyline would read as another stripe.
-      vec2 fault=vec2(18.*(mass-.5)+6.*(chip-.5),12.*(shelf-.5)+8.*(channel-.5));
-      vec4 cliff=finishStone(chart+fault,px);
-      float breaks=smoothstep(.26,.72,winterNoise(chart*vec2(.184,.258)+vec2(5.91,1.24)));
-      float joint=cliff.y*(.29+.71*breaks);
-      float tone=clamp(cliff.x+.17*(chip-.5)+.16*(mass-.5)+.10*(breaks-.5),0.,1.);
-      vec3 mineral=mix(darkBed*.89,paleBed*.88,smoothstep(.23,.76,tone));
-      mineral*=.81+.27*tone+.23*cliff.z-.44*joint;
-      mineral=mix(mineral,vec3(.91,.96,1.02)*dot(mineral,vec3(.3,.56,.14)),.49);
-      float ledgeExposure=smoothstep(.31,.64,n.y)*(.59+.41*ledge);
-      float pockets=(.18+.33*ledgeExposure+.24*cliff.z+.23*channel)*(.89+.22*cliff.x);
-      float crust=(1.-smoothstep(.22,.62,joint))*smoothstep(.38,.76,chip+.17*channel);
-      float rest=clamp(pockets+.20*crust,.14,.81);
-      vec3 chalk=mix(vec3(.690,.765,.858),vec3(.904,.928,.959),.45+.40*shade);
-      chalk*=.92+.17*cliff.x+.09*cliff.z-.12*joint;
-      bed=mix(bed,mineral,finishSide);
-      snowShade=mix(snowShade,chalk,finishSide);
-      retained=mix(retained,rest,finishSide);
-    }
-  #endif
-  #ifdef CARVED_RANGES
-    // The same photographed cliff as beside the piste, at the size of a mountain face; snow keeps to its cracks.
-    vec3 peakDx=dFdx(ridgeP),peakDy=dFdy(ridgeP);
-    vec2 backwards=vec2(ridgeP.x,ridgeP.z+rangeRidgeMid);
-    float upperWall=smoothstep(.37,.79,backwards.y/max(1.,length(backwards)));
-    vec3 oldStone=bed;
-    float oldDrift=retained;
-    if(upperWall<.999){
-      float peakNear=scanned(ridgeP,peakDx,peakDy,n,.0061).r;
-      float peakWide=scanned(ridgeP+170.,peakDx,peakDy,n,.0017).r;
-      oldStone=bed*mix(1.,peakNear,.75)*mix(1.,peakWide,.6);
-      oldDrift=clamp(retained+1.5*retained*(1.-retained)*(.95-peakNear),0.,1.);
-    }
-    if(upperWall>.001){
-      float chip=outcropGrain(ridgeP,peakDx,peakDy,n,.0217);
-      float bulk=outcropField(ridgeP,n,.0057);
-      float joints=outcropField(ridgeP+vec3(173.,313.,91.),n,.0127);
-      float seam=(1.-smoothstep(.029,.118,abs(joints-.47+.39*(bulk-.49))))*smoothstep(.21,.63,bulk);
-      float resolved=1.-smoothstep(4.3,16.,max(length(peakDx),length(peakDy)));
-      float faceCut=smoothstep(.15,.77,.63*bulk+.37*chip);
-      vec3 friable=bed*(.86+.29*faceCut-.29*seam+.26*(chip-.5)*resolved);
-      float cleftSnow=smoothstep(.32,.70,.64*bulk+.36*joints)*(.33+.67*n.y);
-      float protectedSnow=clamp(retained+.33*retained*(1.-retained)*(cleftSnow-.48),0.,1.);
-      oldStone=mix(oldStone,friable,upperWall);
-      oldDrift=mix(oldDrift,protectedSnow,upperWall);
-    }
-    bed=oldStone;retained=oldDrift;
-  #endif
-  vec3 face=mix(bed,snowShade,retained);
-  face*=mix(vec3(1.),vec3(.53,.65,.84),crossingShade(ridgeP,sunDir));
-  face*=mix(.92,1.,smoothstep(.27,.64,ridgeCover))*ridgeLight;
-  face=mix(face,face*vec3(.81,.91,1.06),ridgePhase.z*.78);
-  #ifndef DISTANCE_FOG
-    if(nightDayStyle.x>.5){
-      float light=smoothstep(-.13,.67,dot(rel,sunDir));
-      float edge=smoothstep(.28,.87,ridgeCover);
-      vec3 shadow=face*vec3(.64,.78,.99);
-      vec3 silver=face*vec3(.91,1.09,1.33)+vec3(.014,.028,.049)*mix(.38,1.,retained);
-      face=mix(shadow,silver,light*(.59+.41*edge));
-    }else if(nightDayStyle.y>.001){
-      // Genuine world normals distinguish the sunset-facing wall from
-      // the blue lee slope, independent of where the rider is looking.
-      float faceHigh=smoothstep(.27,.78,ridgeCover);
-      vec3 cool=face*vec3(.63,.79,1.02);
-      #ifdef CARVED_RANGES
-        float litWest=smoothstep(-.098,.89,dot(normalize(mix(n,rel,.19)),sunDir));
-        vec3 warm=face*vec3(1.17,1.04,.87)+vec3(.058,.030,.012)*faceHigh;
-      #else
-        float litWest=smoothstep(-.081,.75,dot(rel,sunDir));
-        vec3 warm=face*vec3(1.27,1.035,.77)+vec3(.131,.051,.015)*faceHigh;
-      #endif
-      face=mix(face,mix(cool,warm,litWest),nightDayStyle.y*(.57+.43*faceHigh));
-    }
-  #endif
-  vec3 footFace=face;
-  float twilight=ridgePhase.x*ridgeAir.w;
-  float crease=smoothstep(.34,.63,shade)*smoothstep(.50,.90,ridgeCover);
-  #ifdef CARVED_RANGES
-    // A low sun spreads its warmth across a facing ridge. Sparse
-    // relief and thin roof triangles cannot form an isolated lamp rim.
-    crease=smoothstep(.15,.77,dot(n,sunDir))*smoothstep(.29,.73,ridgeCover);
-    face*=mix(vec3(1.),mix(vec3(.83,.91,1.05),vec3(1.105,1.047,.94),crease),twilight*.63);
-    face+=airGlow*crease*twilight*.035;
-  #else
-    face*=mix(vec3(1.),mix(vec3(.78,.88,1.06),vec3(1.22,1.06,.86),crease),twilight*.72);
-    face+=airGlow*crease*twilight*.14;
-  #endif
-  float shoulder=smoothstep(-.065,.12,elevation);
-  vec3 valleyAir=mix(airColour,airGlow,twilight*(1.-shoulder)*.17);
-  #ifndef DISTANCE_FOG
-    if(nightDayStyle.x>.5)
-      valleyAir=mix(valleyAir,vec3(.080,.147,.265),.33+.19*(1.-shoulder));
-    else if(nightDayStyle.y>.001)
-      valleyAir=mix(valleyAir,valleyAir*vec3(.63,.82,1.15),nightDayStyle.y*(1.-shoulder)*.57);
-  #endif
-  #ifdef CARVED_RANGES
-    vec2 compass=vec2(ridgeP.x,ridgeP.z+rangeRidgeMid);
-    float lee=smoothstep(.24,.89,compass.y/max(1.,length(compass)));
-    float crown=smoothstep(.24,.76,ridgeCover);
-    float middleBand=smoothstep(.78,.86,depthBand.y);
-    float gap=smoothstep(1220.,3650.,travel);
-    vec3 highAir=mix(valleyAir,airColour*vec3(.96,1.015,1.068),gap*.63);
-    valleyAir=mix(valleyAir,highAir,lee*crown);
-    distanceHaze=mix(distanceHaze,clamp(distanceHaze+mix(.062,-.114,middleBand)*crown,0.,.94),lee);
-  #endif
-  vec3 color=mix(face,valleyAir,distanceHaze);
-  // Distant wash is muted rather than glowing like a sheet of nearby snow.
-  float day=smoothstep(.39,.84,ridgeLight);
-  color*=mix(.89,(.75+.12*shoulder+.10*ridgeCover),day);
-  // Dissolve the base into the old valley instead of putting a painted
-  // rectangle across it. The steep upper ridges remain individually lit.
-  float veil=pow(smoothstep(.13,.91,ridgeCover),1.24)*smoothstep(-.16,.082,elevation)
-    *mix(.37,1.,shoulder);
-  float footVeil=veil;
-  // Where the old horizon has only sky, keep the foreground land mass
-  // optically continuous. Otherwise a strip of brightly lit sky can show
-  // *through* a foothill and make its crest appear to float.
-  float az=atan(ray.x,-ray.z),alt=asin(clamp(elevation,-1.,1.));
-  // The same part of the range the sky draws here.
-  vec2 classic=vec2(1.-abs(1.-mod(.5+rangeTurn.x*(az+rangeTurn.y)/3.769911,2.)),.5+(alt*1.14+.043)/1.413716);
-  float behind=texture2D(horizonMap,clamp(classic,.001,.999)).a*.44+
-    texture2D(horizonMap,clamp(classic+vec2(.0,.034),.001,.999)).a*.31+
-    texture2D(horizonMap,clamp(classic-vec2(.0,.034),.001,.999)).a*.25;
-  #ifdef CARVED_RANGES
-    // A rear-facing ray is outside the photograph. The left and right
-    // clamped atlas texels are unrelated; using them across atan's
-    // uphill wrap put a vertical glass-like step through the mountains.
-    behind*=1.-smoothstep(.394,.50,abs(az)/3.769911);
-  #endif
-  float clearGap=1.-smoothstep(.18,.91,behind);
-  float grounded=smoothstep(.14,.60,ridgeCover)*smoothstep(-.083,.051,elevation);
-  veil=max(veil,grounded*clearGap*(.69+.17*twilight));
-  // A shallow relief layer crossing an already solid postcard peak
-  // must not paint a detached blue rim across it. Feather the nearer
-  // profile at the overlap only; retain stand-alone silhouettes, the
-  // distinct far ring and the original underlying valley fade.
-  float panoOverlap=smoothstep(.34,.88,behind);
-  float nearBand=smoothstep(.78,.85,depthBand.y);
-  veil*=1.-panoOverlap*(.25+.68*nearBand)*smoothstep(-.075,-.022,alt);
-  if(alt<-.071){
-    float visual=smoothstep(-.121,-.071,alt);
-    float legacyHaze=clamp(depthBand.x+travel*.000074+.21*(1.-smoothstep(.27,.91,ridgeCover)),0.,.89);
-    vec3 original=mix(footFace,air,legacyHaze)*mix(.91,(.54+.19*shoulder+.12*ridgeCover),day);
-    color=mix(original,color,visual);veil=mix(footVeil,veil,visual);
-  }
-  #ifndef DISTANCE_FOG
-    // Paint the real lower faces with the air in front of them, rather
-    // than merely turning them transparent over a different old range.
-    // Keep the outer contour mask; decay gradually as it meets the basin.
-    float basin=1.-smoothstep(.17,.65,ridgeCover);
-    float valleyDepth=(1.-smoothstep(-.135,.045,elevation))*.27;
-    float settle=clamp(basin*.92+valleyDepth,0.,.97);
-    vec3 footAir=mix(basinColour,airColour,
-      mix(.23,.39,smoothstep(900.,3600.,travel)));
-    footAir=mix(footAir,air*vec3(.65,.76,1.0),ridgePhase.z*.71);
-    color=mix(color,footAir,settle);
-    float groundedFoot=smoothstep(.045,.29,ridgeCover)
-      *(1.-smoothstep(.54,.79,ridgeCover));
-    // Do not re-introduce an overlay where the old opaque panorama
-    // already provides a complete foot behind this layer.
-    veil=max(veil,groundedFoot*.65*(1.-.90*smoothstep(.38,.96,panoOverlap)));
-    // On the two exposed valley approaches match the same soft foot used
-    // by the pano, rather than leaving a separately coloured mesh sheet.
-    float valleyPool=rockFootFog*fadingRockFoot(alt,az);
-    color=mix(color,footAir,valleyPool*(.77-.39*smoothstep(.28,.88,ridgeCover)));
-    veil*=1.-valleyPool*(.83-.42*smoothstep(.28,.88,ridgeCover));
-  #endif
-  #ifdef CARVED_RANGES
-    // The back of the range is terrain too, not a translucent mountain
-    // cutout pasted on the sky. Keep the basin overlap, use optical
-    // rock color and depth for the upper, solid part of its faces.
-    vec2 radial=vec2(ridgeP.x,ridgeP.z+rangeRidgeMid);
-    float downBack=smoothstep(.43,.87,radial.y/max(1.,length(radial)));
-    float backRoof=smoothstep(.39,.81,ridgeCover)*smoothstep(-.106,.037,elevation);
-    veil=mix(veil,max(veil,.963*backRoof/depthBand.y),downBack);
-  #endif
-  if(veil<.009)discard;
-  #ifndef DISTANCE_FOG
-    // A material on the existing lower slopes. Anchor it in world space
-    // so wooded patches do not wander with the skier or the clouds.
-    float lowAngle=smoothstep(-.163,-.103,alt)*(1.-smoothstep(.022,.103,alt));
-    float under=1.-smoothstep(farValley.z-38.,farValley.z+59.,ridgeP.y);
-    float ledges=smoothstep(.063,.235,ridgeCover)*(1.-smoothstep(.43,.65,ridgeCover));
-    float rooted=lowAngle*under*ledges*(.36+.64*smoothstep(.22,.74,n.y));
-    #ifdef CARVED_RANGES
-      float treeHeight=farValley.z-18.+44.*winterNoise(ridgeP.xz*.0021);
-      float timberLine=(1.-smoothstep(treeHeight,treeHeight+44.,ridgeP.y))
-        *smoothstep(.072,.27,ridgeCover)*(1.-smoothstep(.45,.68,ridgeCover));
-      rooted=max(rooted,timberLine*(.51+.49*smoothstep(.23,.65,n.y))
-        *smoothstep(-.14,-.06,alt)*(1.-smoothstep(.060,.173,alt)));
-    #endif
-    float flats=lowAngle*under*(1.-smoothstep(.24,.51,ridgeCover));
-    vec2 map=vec2(dot(ridgeP.xz,vec2(.72,.42))*.0039+.00085*ridgeP.y,
-      dot(ridgeP.xz,vec2(-.43,.75))*.0037+.00151*ridgeP.y);
-    float through=(1.-.35*distanceHaze)*(1.-.24*ridgeAir.z);
-    vec2 stamps=vec2(dot(ridgeP.xz,vec2(.151,.025)),.151*ridgeP.y+.046*ridgeP.z);
-    color=valleyLand(color,map,stamps,rooted,flats,through,ridgePhase.z);
-  #endif
-  #if ALPINE_PRESET == 1
-    if(wetBackdropStyle.x<.5){
-    float under=1.-smoothstep(alpineInversion-24.,alpineInversion+66.,ridgeP.y);
-    float profile=inversionCoverage(alt,inversionEdge());
-    float farEnough=smoothstep(510.,1480.,travel);
-    float blanket=max(under*.61,profile)*farEnough*smoothstep(-.31,-.155,alt);
-    vec3 mist=mix(vec3(.735,.806,.873),vec3(.83,.86,.882),smoothstep(970.,3300.,travel));
-    mist=mix(mist,vec3(.291,.381,.52),alpinePolar*.86);
-    color=mix(color,mist,blanket*.90);
-    }
-  #elif ALPINE_PRESET == 3
-    float crest=smoothstep(.026,.221,elevation)*smoothstep(.32,.81,ridgeCover);
-    float facing=smoothstep(.10,.69,dot(n,sunDir));
-    float turn=1.-smoothstep(.31,1.36,length(normalize(ray)-sunDir));
-    float reach=crest*(.30+.70*facing)*(.48+.52*turn)*(1.-alpinePolar);
-    vec3 warmed=color*vec3(1.20,1.045,.72)+vec3(.16,.038,.004);
-    color=mix(color,warmed,reach*.94);
-  #endif
-  float valleyCloud=valleyRibbon(az,alt);
-  if(valleyCloud>.001)color=mix(color,mix(airColour,vec3(.88,.915,.94),.44),valleyCloud);
-  #if defined(DISTANCE_FOG) || ALPINE_PRESET == 1
-    if(wetBackdropStyle.x>.5){
-      float clearing=0.;
-      if(depthBand.y>.83)clearing=breakOnSlope(ridgeP,rel,sunDir);
-      vec3 pointed=mix(color,color*vec3(1.17,1.02,.79)+vec3(.213,.124,.040),clearing*.89);
-      vec3 aim=normalize(ray);
-      vec4 inCloud=wetLayers(aim,travel);
-      vec3 wetColor=wetBackdropShade(pointed,aim,travel,1.,inCloud);
-      #ifdef DISTANCE_FOG
-        // Keep the old obscured range foot under the soft cloud volume.
-        // This retains land mass without a boundary of dark photo/rings.
-        float slope=smoothstep(-.11,.25,elevation);
-        vec3 wash=mix(stormFog*vec3(.944,.955,.965),stormFog,
-          .24+.43*smoothstep(1050.,3350.,travel)+.23*slope);
-        wash=mix(wash,airColour,.07+.08*slope);
-        vec3 lower=mix(wash,color,stormTransmission(ray));
-        float blend=mix(.39,1.,smoothstep(-.155,.073,alt));
-        wetColor=mix(lower,wetColor,blend);
-      #endif
-      float leeward=(1.-.90*inCloud.x)*(1.-.94*inCloud.y);
-      color=wetColor+vec3(.139,.089,.035)*clearing*leeward;
-    }
-  #endif
-  color=livingRangeLight(color,ridgeP);
-  color=farFaceLife(color,ridgeP,ridgeCover,n,sunDir,cameraPosition);
-  #ifdef DISTANCE_FOG
-    if(wetBackdropStyle.x<.5){
-    // At true range distances storm air transmits very little surface
-    // detail. Keep layer separation in the scattered light, never by
-    // retaining the contrast of further-away rock through the mist.
-    float spread=smoothstep(1050.,3350.,travel);
-    float slope=smoothstep(-.11,.25,elevation);
-    vec3 lowAir=stormFog*vec3(.944,.955,.965);
-    vec3 wash=mix(lowAir,stormFog,.24+.43*spread+.23*slope);
-    wash=mix(wash,airColour,.07+.08*slope);
-    color=mix(wash,color,stormTransmission(ray));
-    }
-  #endif
-  #if ALPINE_PRESET == 2
-    if(wetBackdropStyle.x<.5)color=behindStormDeck(color,az,alt);
-  #endif
-  #if defined(DISTANCE_FOG) || ALPINE_PRESET == 1
-    color=saturatedValleyAir(color,normalize(ray));
-  #endif
-  #ifndef DISTANCE_FOG
-    #if ALPINE_PRESET != 1
-      float basinFoot=1.-smoothstep(.17,.69,ridgeCover);
-      color=mix(color,basinAir,basinSight(normalize(ray))*(.21+.51*basinFoot));
-    #endif
-    color=summitCloudWash(color,normalize(ray),travel);
-  #endif
-  gl_FragColor=vec4(color,veil*depthBand.y);
-}`
-function distantGeometry(c,layer,profile,landmark,carve){
-  const [relief,spurs,crest,tilt]=profile.range,n=288,rows=11
-  const p=[],cover=[],idx=[]
-  const floorY=c.middle(0),length=c.length
-  const seed=c.m.seed*37+(layer?730:252)
-  const turn=facing(c)
-  const wave=(u,steps,id)=>{
-    u=turn.x*(u+turn.y/2/PI)
-    const k=Math.floor(u*steps),v=u*steps-k
-    const hash=i=>hashR(seed+id+((i%steps+steps)%steps)*27)
-    return mix(hash(k),hash(k+1),v*v*(3-2*v))
-  }
-  // Each band is a real wide ring around the course, not something fixed
-  // to the camera. Spurs, saddles, exposed faces and the backslope carry
-  // distinct world-space positions. The second band sits well behind it.
-  const rx=(layer?2060:1070)+.075*length,rz=(layer?1710:890)+.56*length
-  for(let j=0;j<rows;j++)for(let i=0;i<n;i++){
-    const az0=i/n,row=j/(rows-1)
-    const sector=(az0-.5)/.213
-    // A monotone map with a matching slope at each shoulder edge.
-    // Nearly twice as many existing columns across the rear heads.
-    const a=carve&&Math.abs(sector)<1?az0-.094*sector*(1-sector*sector)**2:az0
-    const phase=a*PI*2
-    const focus=carve?smooth(.49,.99,-Math.cos(phase)):0
-    const t=row-.23*focus*(row-.50)*(1-4*(row-.50)**2)
-    const bulk=wave(a,spurs,12),crestAt=.44+.18*(wave(a,9,31)-.5)
-    const err=wave(a,29,96)-.5
-    const r=.883+t*.244+.08*(bulk-.5)+.03*err
-    const sideWarp=tilt*.102*(t-.39)*Math.sin(phase*3.0+1.74)
-    const rearward=carve?smooth(.50,.99,-Math.cos(phase)):0
-    const reach=1+(layer?.075:-.145)*rearward
-    const x=reach*rx*r*Math.sin(phase+sideWarp),d=length*.53+reach*rz*r*Math.cos(phase+sideWarp)
-    const localY=c.middle(clamp(d,0,length))
-    const y0=mix(localY,floorY,.47)-102-(layer?48:0)
-    const left=smooth(.0,crestAt,t),right=1-smooth(crestAt,1,t)
-    const face=t<crestAt?Math.pow(left,.60+.31*tilt):Math.pow(right,.70)
-    const peaks=Math.pow(.16+.84*wave(a+.014*(t-.5),spurs*2,22),crest)
-    const couloir=1-smooth(.036,.112,Math.abs(wave(a+.022*t,spurs*6,147)-.44))
-    const mass=.31+.22*bulk+.52*peaks+.17*(wave(a,spurs*6,51)-.5)-.12*couloir
-    const crag=face*(12+28*wave(a+.045*t,spurs*9,132))+
-      (wave(a+t*.061,spurs*13,144)-.49)*33*face*face
-    // A real shallow saddle, rather than a view-dependent cutout, keeps
-    // the older signature pinnacles visible above these shoulders.
-    const bearing=Math.atan2(x,d-Math.min(204,.17*length))
-    const apart=landmark?Math.abs(turn.x*(bearing+turn.y)-landmark[0]):0
-    const saddle=landmark?1-landmark[2]*(1-smooth(.019,landmark[1],apart)):1
-    let y=y0+face*(relief*(layer?2.18:1.51)*mass+crag)*saddle
-    if(carve){
-      // Render-only incised gullies break the rounded crowns of the
-      // original two rings. Counts, azimuth, radius and all the original
-      // landmark clearance stay fixed. Wet optics retain the old mesh.
-      const rib=wave(a+t*.012,spurs*5,201),minor=wave(a-.011*t,spurs*9,249)
-      const fork=wave(a+t*.028,spurs*3,285)
-      const cut=1-smooth(.065,.244,Math.abs(rib-.44+.12*(minor-.5)))
-      const divide=smooth(.27,.81,fork)
-      const fall=face*(.37+.63*face)
-      const tuck=(.49+.51*bulk)*(layer?.91:1)
-      y+=fall*saddle*tuck*(46*(divide-.37)-76*cut+27*(minor-.46))
-      // M21: take ice-cut saddles out of the old uphill bowls, along
-      // the same mountain coordinates regardless of the viewing angle.
-      // M19's forward profiles, the basin foot and atlas anchors stay.
-      const rear=smooth(.38,.90,-Math.cos(phase+sideWarp))
-      if(rear>.001){
-        const trough=(u,count,id)=>{
-          const p=u*count,k=Math.floor(p),v=p-k
-          const h=hashR(seed+id+((k%count+count)%count)*91)
-          const seam=.24+.51*h
-          return 1-smooth(.026,.143+.083*h,Math.abs(v-seam))
-        }
-        const g=trough(a+.019*t,spurs*5+4,117)
-        const spurCut=trough(a-.012*t,spurs*9+3,307)
-        const drainage=.39+.61*wave(a+.032*t,spurs*4+1,422)
-        y-=rear*saddle*face*(.52+.48*face)*relief
-          *(g*(.18+.32*drainage)+.105*spurCut*drainage)
-        // Lengthen the lee buttress where there is a real rock face,
-        // and cut its drainage clear into the upper ridge. Two distinct
-        // depths, not copies of the same cloud/silhouette.
-        const head=smooth(.39,.76,wave(a+.015*t,spurs*2+1,536))
-        const gash=1-smooth(.047,.19,Math.abs(wave(a-.019*t,spurs*5+2,591)-.49))
-        const climb=face*rear*saddle*smooth(.08,.51,t)*(1-smooth(.67,.96,t))
-        const shoulder=hashR(seed+425)>.52?-.028:.036
-        const central=1-smooth(.035,.31,Math.abs(a-.50-shoulder))
-        const massHeight=(layer?205:156)+.045*length
-        y+=climb*(head*(64+massHeight*central)-gash*(layer?90:71))
-        const mainWall=central*(.54+.46*head)*(1-.73*gash)
-        y+=climb*mainWall*((layer?83:105)+.034*length)
-        // An irregular skyline above the couloirs. Carry big cuts from the
-        // summit into a few side gullies; cut a crooked bench on the face.
-        // The two ranges use different erosion seeds and contours.
-        const cornice=wave(a+.009*t,spurs*7+13,782)
-        const rockfall=wave(a-.024*t,spurs*11+3,863)
-        const divide=trough(a+.031*t+.006*(rockfall-.5),spurs*5+8,932)
-        const nick=trough(a-.011*t,spurs*12+7,1107)
-        const ribs=wave(a+.021*t,spurs*4+11,1297)
-        const roof=smooth(.23,.55,t)*(1-smooth(.66,.91,t))
-        const lee=rear*saddle*face
-        const slice=(.59+.41*cornice)*roof*divide
-        y+=lee*relief*(roof*.18*(ribs-.41)-(.26*slice+.107*nick*roof+.069*rockfall*divide))
-      }
-      if(!layer&&c.m.id==='boreal'&&c.route===0){
-        // The polar forward bowl above North Star is on this existing
-        // nearer ring, not the photographed peak or the aurora.
-        const bearing=Math.atan2(Math.sin(phase+sideWarp),Math.cos(phase+sideWarp))
-        const fold=1-smooth(.012,.052,Math.abs(bearing-.142-.046*(t-.42)))
-        const snip=1-smooth(.014,.037,Math.abs(bearing-.209+.031*(t-.42)))
-        y-=face*face*relief*(.19*fold+.086*snip)
-      }
-    }
-    p.push(x,y,-d)
-    cover.push(Math.pow(face,.65))
-    if(j>0){
-      const q=(i+1)%n,row=j*n,prev=row-n
-      idx.push(prev+i,row+q,row+i,prev+i,prev+q,row+q)
-    }
-  }
-  const g=new T.BufferGeometry()
-  g.setIndex(idx)
-  g.setAttribute('position',new T.Float32BufferAttribute(p,3))
-  g.setAttribute('cover',new T.Float32BufferAttribute(cover,1))
-  g.computeVertexNormals()
-  return g
-}
-function distantRanges(root,c,assets,storm,forecast,farAir,nightArt,wetBackdrop,cloud){
-  const style=resortCharacter[c.m.id],grouped=group(root)
-  const tone=(id)=>new T.Color(id).convertLinearToSRGB()
-  const weather=c.m.weather
-  const profile=airFrame(c)
-  const mist=tone((c.m.light||lightSets[weather])[2])
-  const air=tone(style.air).lerp(mist,weather===3?.68:weather===5?.67:.37)
-  const keyLight=tone(style.sun).lerp(tone((c.m.light||lightSets[weather])[5]),.43)
-  const carve=wetBackdrop.wetBackdropStyle.value.x===0
-  const apron=finishApron(c)
-  const apronCenter=apron>0?vec(c.center(apron),c.middle(apron)+1.8,-apron):null
-  const landmark={ildervale:[-.06,.31,.66],sereclast:[.0,.39,.52],vambril:[.001,.217,.49],thimbrake:[.076,.23,.39],purliven:[-.064,.27,.42],isvel:[-.018,.235,.64],karnvoss:[.037,.239,.63]}[c.m.id]
-  for(const layer of [1,0]){
-    // Draw above the skydome but before transparent netting and effects.
-    const material=new T.ShaderMaterial({vertexShader:distantVS,fragmentShader:distantFS,defines:{...(storm?{DISTANCE_FOG:1}:{}),...(apronCenter?{FINISH_APRON_ROCK:1}:{}),...(carve?{CARVED_RANGES:1}:{}),...forecast.defines},depthWrite:true,depthTest:true,side:T.FrontSide,
-      blending:T.CustomBlending,blendSrc:T.SrcAlphaFactor,blendDst:T.OneMinusSrcAlphaFactor,
-      // Source-over preserves the opaque background in the framebuffer;
-      // partial crest coverage is not transparency of the rendered world.
-      blendSrcAlpha:T.OneFactor,blendDstAlpha:T.OneMinusSrcAlphaFactor,
-      uniforms:{
-        ...storm,...forecast.uniforms,...farAir,...wetBackdrop,...cloud,...sunShade(c).uniforms,nightDayStyle:nightArt.nightDayStyle,grain:{value:assets.noise},horizonMap:{value:assets.range},rangeTurn:{value:facing(c)},darkBed:{value:tone(style.stone[0])},paleBed:{value:tone(style.stone[1])},
-        air:{value:air},keyLight:{value:keyLight},sunDir:{value:forecast.sun},
-        ...(apronCenter?{finishApronCenter:{value:apronCenter}}:{}),
-        ...(carve?{rockScan,rangeRidgeMid:{value:.53*c.length}}:{}),
-        basinColour:{value:mist},rangeWinter:{value:winterCap[c.m.id]??.70},
-        rockFootFog:{value:distantBasin[c.m.id]??0},snowDomeRelief:{value:c.m.id==='thimbrake'?1:0},
-        ridgeAir:{value:profile.look},ridgePhase:{value:profile.phase},airGlow:{value:profile.warm},
-        airColour:{value:air.clone().lerp(profile.haze,.44)},farValley:{value:farValleyFrame(c)},
-        ridgeLight:{value:weather===5?.39:weather===3?.84:weather===2||weather===4?.87:.94},
-        strata:{value:new T.Vector4(...style.joints)},depthBand:{value:new T.Vector3(
-          (layer?.47:.27)+(weather===3?.13:0),layer?.77:.86,clamp(c.m.snow/62)+(weather===3?.20:0))}
-      }})
-    const ridge=new T.Mesh(distantGeometry(c,layer,style,landmark,carve),material)
-    Object.assign(material.uniforms,layer?{faceHead:{value:new T.Vector4(0,0,0,0)},faceFoot:{value:new T.Vector4()}}:releaseLine(ridge.geometry))
-    ridge.frustumCulled=false;ridge.renderOrder=layer?91:92
-    ridge.name=layer?'Far ridge relief':'Outer ridge relief'
-    if(!layer&&wetBackdrop.wetBackdropStyle.value.x>.5){
-      // Select a point on the existing nearer range's forward roof,
-      // preserving a physically attached pool of light as the eye moves.
-      const positions=ridge.geometry.attributes.position
-      const across=forecast.sun.x<0?22:266
-      wetBackdrop.wetSunSlope.value.fromBufferAttribute(positions,4*288+across)
-    }
-    grouped.add(ridge)
-  }
-  return grouped
-}
 // The Ember Bowl is a real, distant topographic crown. Neither physics
 // nor any occupied terrain can query this mesh. The old postcard is
 // retired only at this bearing in the new premium fair-weather path.
@@ -3020,7 +2033,7 @@ export class Atmosphere{
     const linearColor=c=>({value:new T.Color(c).convertLinearToSRGB()})
     const forecast=this.forecast=forecastBackdrop(course)
     const sunDir=forecast.sun
-    const profile=airFrame(course),stone=resortCharacter[m.id]??resortCharacter.vento
+    const profile=airFrame(course)
     const farAir=this.farAir=farAirFrame(course,profile)
     const nightArt=this.nightArt=nightArtFrame(course,storm)
     const wetArt=this.wetArt=wetBackdropFrame(course,storm,scene.fog)
@@ -3028,15 +2041,14 @@ export class Atmosphere{
       vertexShader:skyVS, fragmentShader:skyFS,
       defines:{...(storm?{DISTANCE_FOG:1}:{}),...(course.open?{OPEN_LAND:1}:{}),...(storm&&m.id==='cairn'?{CAIRN_UPHILL_AIR:1}:{}),...forecast.defines},
       depthWrite:false,depthTest:true,side:T.BackSide,
-      uniforms:{...storm,...forecast.uniforms,...farAir,...nightArt,...wetArt,...shade.uniforms,farCrests:{value:null},rangeMap:{value:assets.range},phoneWinterMap:{value:null},
+      uniforms:{...storm,...forecast.uniforms,...farAir,...nightArt,...wetArt,...shade.uniforms,farCrests:{value:null},rangeMap:{value:assets.range},
         phoneSnowTint:{value:vec(w===5?.33:.947,w===5?.465:.973,w===5?.635:1.00)},
-        phoneHazeTint:{value:vec(w===5?.197:.609,w===5?.286:.720,w===5?.437:.832)},barrierFace:{value:m.id==='vento'?1:0},authoredRange:{value:m.skyline?1:isNewMountain(course.mountain)?.93:0},rangeTurn:{value:facing(course)},panoramaWinter:{value:winterCap[m.id]??.70},decorDetail:{value:0},grain:{value:assets.noise},topCol:linearColor(top),horizon:linearColor(lower),
+        rangeTurn:{value:facing(course)},grain:{value:assets.noise},topCol:linearColor(top),horizon:linearColor(lower),
         sunCol:linearColor(glow),sunDir:{value:sunDir},clock:forecast.uniforms.alpineCloudClock??{value:0},weather:{value:w},aurora:{value:m.dark?0:1},
         skyAir:{value:profile.look},skyPhase:{value:profile.phase},skyHaze:{value:profile.haze},
         skyWarm:{value:profile.warm},cloudWind:{value:profile.drift},farValley:{value:farValleyFrame(course)},
         ...daylightCloudFrame(course),dayCloudDensity:{value:null},
-        panoramaStoneLow:linearColor(stone.stone[0]),panoramaStoneHigh:linearColor(stone.stone[1]),
-        panoramaStrata:{value:new T.Vector4(...stone.joints)},rockFootFog:{value:distantBasin[m.id]??0},snowDomeRelief:{value:m.id==='thimbrake'?1:0},
+        rockFootFog:{value:distantBasin[m.id]??0},
         // Bluebird means it: only a trace of cirrus. The valley fills with the shade colour, not the sky's.
         cirrus:{value:mix(.1,1,clamp(shade.haze*1.6))},valleyCol:{value:new T.Color(low?mist:lower).convertLinearToSRGB().multiply(new T.Color(mix(1,.94,low),mix(1,.95,low),mix(1,.98,low)))},
         // Height on the far range of the sun line, how strongly it is drawn, and how tan the rock is.
@@ -3044,11 +2056,6 @@ export class Atmosphere{
         glowCol:{value:new T.Color(light).convertLinearToSRGB().lerp(new T.Color(1,1,1),.3).multiplyScalar(1.2)},shadeCol:{value:new T.Color(ambient).convertLinearToSRGB().multiply(new T.Color(.7,.7,.68))}}
     })
     const sky=new T.Mesh(new T.SphereGeometry(10,44,26),this.material)
-    // The same actual camera that renders the scene provides parallax,
-    // including lift cameras. No camera/rider state is changed.
-    sky.onBeforeRender=(_renderer,_scene,camera)=>{
-      if(this.ranges?.visible)this.crestProfile?.place(camera)
-    }
     sky.frustumCulled=false
     sky.renderOrder=90
     this.root.add(sky)
@@ -3078,21 +2085,9 @@ export class Atmosphere{
     this.view=0
   }
   setDecorDetail(tier){
-    this.material.uniforms.decorDetail.value=clamp(tier|0,0,2)
     if(!!this.material.defines.FULL_AIR!==(tier>0)){
       if(tier>0)this.material.defines.FULL_AIR=1
       else delete this.material.defines.FULL_AIR
-      this.material.needsUpdate=true
-    }
-    if(tier<=0&&!this.triedPhoneWinter){
-      this.triedPhoneWinter=true
-      this.phoneWinter=bakePhonePanorama(this.assets.range,this.course)
-      this.material.uniforms.phoneWinterMap.value=this.phoneWinter
-    }
-    const phone=tier<=0&&!!this.phoneWinter
-    if(phone!==!!this.material.defines.PHONE_WINTER){
-      if(phone)this.material.defines.PHONE_WINTER=1
-      else delete this.material.defines.PHONE_WINTER
       this.material.needsUpdate=true
     }
     if(tier>0&&!this.night&&!this.storm&&!this.forecast.defines.ALPINE_PRESET)
@@ -3103,26 +2098,10 @@ export class Atmosphere{
       Object.assign(this.material.uniforms,this.grandCloud)
     }
     if(tier>0&&resortCharacter[this.course.m.id]){
-      this.ranges??=distantRanges(this.root,this.course,this.assets,this.storm,this.forecast,this.farAir,this.nightArt,this.wetArt,this.grandCloud)
-      if(!this.fittedCrown){
-        let best=-Infinity
-        // Pick the highest fitted crown in the forward outlook, not a
-        // screen-space hotspot. It stays there when you turn or take a lift.
-        const downhill=this.course.length*.5
-        for(const ridge of this.ranges.children){
-          const p=ridge.geometry.attributes.position
-          for(let i=0;i<p.count;i++){
-            const x=p.getX(i),z=p.getZ(i),y=p.getY(i)
-            if(z>=-downhill||Math.abs(x)>-.62*z||y<=best)continue
-            best=y;this.shade.uniforms.liveCrown.value.set(x,y,z,390)
-          }
-        }
-        this.fittedCrown=true
-      }
       if(this.nightArt.nightDayStyle.value.x>.5&&!this.nightArt.nightField.value)
         this.nightArt.nightField.value=nightAtlas()
       if(this.farAir.farAirDynamics.value.x>.005&&!this.crestProfile){
-        this.crestProfile=new CrestProfile(this.ranges,this.assets.range,facing(this.course))
+        this.crestProfile=new CrestProfile(this.assets.range,facing(this.course))
         this.material.uniforms.farCrests.value=this.crestProfile.texture
       }
     }
@@ -3152,11 +2131,10 @@ export class Atmosphere{
     }
     if(this.caldera)this.caldera.visible=ember
     if(this.grandValley)this.grandValley.visible=tier>0
-    if(this.ranges)this.ranges.visible=tier>0
     // Medium and High share the snow level, not the scenery setting.
     const field=fieldsByScene.get(this.scene)
     field?.setNearPeaks(tier>0)
-    field?.setPhoneSpire(phone)
+    field?.setPhoneSpire(tier<=0)
   }
   livingLight(seconds,calm=false,premium=false,fromHour){
     const b=this.dayBase,c=this.course,m=c.m,u=this.material.uniforms,edge=this.shade.uniforms.sunEdge.value
@@ -3217,9 +2195,7 @@ export class Atmosphere{
   }
   update(t,r,ride){
     this.material.uniforms.clock.value=t
-    // The far ridges stand round the height of the start: on a long way down they would end up overhead, so they come along. In a snowstorm nobody sees them.
-    if(this.ranges&&(this.course.look||this.course.open))this.ranges.position.y=r.y-this.course.middle(0)-(this.storm?900:0)
-    if(this.ranges?.visible){
+    if(this.material.defines.FULL_AIR&&resortCharacter[this.course.m.id]){
       const when=this.farAirSample??-Infinity
       if(t<when||t-when>=.40){
         // Reading the existing key also observes the same-window Settings
@@ -3256,7 +2232,7 @@ export class Atmosphere{
     this.material.uniforms.sunSeen.value=k
     this.shade.uniforms.sunGain.value=1/exposure
   }
-  dispose(){this.nightArt.nightField.value?.dispose();this.crestProfile?.texture.dispose();this.phoneWinter?.dispose();this.sun.shadow.dispose();disposeTree(this.root)}
+  dispose(){this.nightArt.nightField.value?.dispose();this.crestProfile?.texture.dispose();this.sun.shadow.dispose();disposeTree(this.root)}
 }
 // Two tones of bedrock for each range, dark bed and light bed (linear).
 // Vento is pale dolomite, Lumière rusty granite, Boreal and Asahi dark.
