@@ -4771,7 +4771,7 @@ export function seams(course){
   // The beds of an ordinary run's two chairlift stations, and the cuttings up from them (lift-plan.js bedded()).
   for(const e of course.open||course.chair?[]:liftPlan(course).ends){
     const {wheel:p}=e,s=liftPlan(course).side
-    out.push({from:Math.min(p.d-e.dir*(e.back+5),p.d+e.dir*40),to:Math.max(p.d-e.dir*(e.back+5),p.d+e.dir*40),x:d=>lineX(e,d),ks:[-4.5,-3.5,-2.5,-1.5,-.5,.5,1.5,2.5,3.5,5.4,6.5,7.5,9,10].map(u=>s*u)})
+    out.push({from:Math.min(p.d-e.dir*(e.back+5),p.d+e.dir*40),to:Math.max(p.d-e.dir*(e.back+5),p.d+e.dir*40),x:d=>lineX(e,d),ks:[-4.5,-3.5,-2.5,-1.5,-.5,.5,1.5,2.5,3.5,5.4,6.5,7.5,9,10,...e.dir<0?[11.5,13,14,16,18,20,22,24,26]:[]].map(u=>s*u)})
   }
   if(tow)out.push({from:tow.d0-21,to:tow.d1+23,x:d=>tow.at(d)+towSheave,ks:[-11,-9.5,-8,-6.5,-5,-4,-3,-2,-1,0,1,2,3,4.1]})
   return out

@@ -77,7 +77,8 @@ export const berth=8.3
 export const tiptoe=8
 // The end stations of an ordinary run stand on snow dug and heaped nearly level (trails.js heightAt), outside the band a
 // rider can reach: `s` metres from the wheel along the line, `u` outward. Where the bank still comes up at the rope as it
-// climbs away, it is cut back until the chairs have `room` under it.
+// climbs away, it is cut back until the chairs have `room` under it. The bottom bed goes on under the whole queue, its huts
+// and the path to it, leaning a little as the bank does, and meets the bank behind them (`join`).
 const cut=40,room=s=>min(clearance,2.4+.12*max(0,s-5)),dug=s=>3*(1-smooth(12,cut-6,s))
 // The rope (its loaded side, which hangs lower) `s` metres from the wheel of end `e`, over the middle of the line.
 function ropeAt(e,s){
@@ -92,9 +93,9 @@ export function bedded(p,x,d,y,v,w){
     const s=e.dir*(d-e.wheel.d)
     if(s<-e.back-5||s>cut)continue
     const u=p.side*(x-lineX(e,d))
-    if(u<-10||u>10)continue
+    if(u<-10||u>e.join[1])continue
     const keep=smooth(w+reach,w+reach+1.6,v)*smooth(-10,-6,u)
-    y+=keep*smooth(-e.back-5,-e.back,s)*(1-smooth(5,apron+2,s))*(1-smooth(5.4,10,u))*(e.y+e.rise*s-y)
+    y+=keep*smooth(-e.back-5,-e.back,s)*(1-smooth(5,apron+2,s))*(1-smooth(...e.join,u))*(e.y+e.rise*s+e.tilt*max(0,u-5)-y)
     if(s>0)y-=keep*(1-smooth(4,8,u))*(1-smooth(cut-6,cut,s))*max(0,y-ropeAt(e,s)+room(s))
   }
   return y
@@ -159,7 +160,8 @@ function plan(c,e){
   const upper=(s,x,d)=>seen(`u${s}|${d}|${x.toFixed(2)}`,()=>flat(s,x,d,[-3,0,2,4.5],[-4,0,4],station))
   const lower=(s,x,d)=>seen(`l${s}|${d}|${x.toFixed(2)}`,()=>{
     const a=flat(s,x,d,[-3,0,3],[-3,0,3],station),b=typeof a==='string'?a:flat(s,x,d,[2,5,8,11,14],[-8,-2,4],queue)
-    return typeof b==='string'?b:a+b
+    // Dear where a high bank would have to be cut away behind the queue.
+    return typeof b==='string'?b:a+b+.08*max(0,H(x+s*15,d-3)-H(x+s*1.2,d-3)-2.5)**2
   })
   // What the run's shape asks for, as metres across or down the run.
   const shape=c.identity?.shape||''
@@ -321,7 +323,8 @@ function plan(c,e){
     // People get off on the level; at the bottom it climbs a little, as the hill does, and the snow is heaped up below it.
     const up=dir>0?0:clamp((level(8)-level(-4))/24,0,.14),from=dir>0?-1.5:3,y=level(from)-up*from,hang=dir>0?unloading:loading
     wheel.y=y+hang;stub.y=wheel.y+up*apron+.3
-    const stood=tower.y,e={dir,y,rise:up,steep:abs(level(8)-level(-6))/14,back:dir>0?8:4,wheel,tower,stub}
+    const stood=tower.y,tilt=dir>0?0:clamp((at(14,3)-y)/9,-.25,.25)
+    const e={dir,y,rise:up,tilt,join:dir>0?[5.4,10]:[14,26],steep:abs(level(8)-level(-6))/14,back:dir>0?8:6,wheel,tower,stub}
     // What cannot be dug away, and that is little on the side of the piste, the first tower lifts the rope over.
     for(let pass=0;pass<4;pass++){
       const l=spanLength-apron

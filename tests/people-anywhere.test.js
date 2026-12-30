@@ -55,8 +55,8 @@ test('in a snowstorm few are at the open top of a mountain and nobody stands abo
 }))
 // Last moved on purpose on 30 December 2026, when the lift stations came down onto flatter ground, and then to the snow.
 test('rocks and trees stay where they are on the pistes there were before: what they keep clear of has not moved',()=>{
-  // The third lift stands 40 m further down since its stations came down to the snow, and people beside it moved too.
-  assert.deepEqual([1,2,9].map(m=>Math.round(keepClear(makeCourse(m,0,{},'free')).spots.reduce((s,q)=>s+q.d,0))),[5766,10976,9690])
+  // The third lift stands further down since its stations and queue were dug level into the snow, and people beside it moved too.
+  assert.deepEqual([1,2,9].map(m=>Math.round(keepClear(makeCourse(m,0,{},'free')).spots.reduce((s,q)=>s+q.d,0))),[5766,10976,10580])
 })
 test('the forest planted piece by piece, as the people ask for it, is the one planted whole',()=>{
   const c=makeCourse(9,7,{},'free'),keep=keepClear(c),pieces=[]

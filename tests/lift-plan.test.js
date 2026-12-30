@@ -61,6 +61,14 @@ function constraints(c,at){
   for(const [g,L] of [[plane(c,s,hi.x,top,[-3,0,2,4.5],[-4,0,4]),S],[plane(c,s,low.x,bottom,[-3,0,3],[-3,0,3]),S],[plane(c,s,low.x,bottom,[2,5,8,11,14],[-8,-2,4]),Q]]){
     assert.ok(g.a>=L.across[0]*k&&g.a<=L.across[1]*k&&g.res<=L.res*k&&Math.abs(g.b)<=(L.along??9)*k,`${at}: a station on rough ground ${JSON.stringify(g)}`)
   }
+  // And on the snow as dug, where they really stand: the queue lane and the walker's path can be walked, the hut has no tower under it.
+  const dug=(u,w)=>c.heightAt(low.x+s*u,bottom+w)
+  for(const [name,w,from,to] of [['queue lane',-2.25,4.5,11],["walker's path",1.25,5.2,12.4]])for(let u=from;u<=to-1;u+=.2){
+    const k=Math.abs(dug(u+1,w)-dug(u,w))
+    assert.ok(k<.6,`${at}: the ${name} climbs ${k.toFixed(2)} m in a metre, ${u.toFixed(1)} m out`)
+  }
+  const h=operatorHut(c),under=[[-1,-1],[-1,1],[1,-1],[1,1]].map(([u,w])=>c.heightAt(h.x+u,h.d+w)),uneven=Math.max(...under)-Math.min(...under)
+  assert.ok(uneven<1,`${at}: the ground under the hut differs by ${uneven.toFixed(2)} m`)
   // Clear of the start arch and the trail board, the finish area, the gondola and the drag lift.
   assert.ok(top-radius-3.2>archAt+20,`${at}: top station on the start`)
   const {sign,hut}=crowdSpots(c)
