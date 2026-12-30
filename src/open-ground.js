@@ -16,6 +16,17 @@ export function folds(x,z){
   const i=floor(x),j=floor(z),u=x-i,v=z-j,a=u*u*(3-2*u),b=v*v*(3-2*v)
   return 1-abs(2*mix(mix(hash(i,j),hash(i+1,j),a),mix(hash(i,j+1),hash(i+1,j+1),a),b)-1)
 }
+// Where the trunk that fell near this tree lies, or null: one tree in eleven has one at most, along the slope as it is and
+// never near a piste. forest-floor.js draws it there and solids.js trips the rider there.
+const pick=(a,b)=>{const v=sin(a*41.3+b*17.9)*43758.5453;return v-floor(v)}
+export function fallen(t,{border,heightAt}){
+  if(pick(t.x,t.d)>.09||t.h<6)return null
+  const a=pick(t.d,t.x)*2*Math.PI,b=pick(t.x+3,t.d)*Math.PI,x=t.x+2.6*cos(a),d=t.d+2.6*sin(a),size=.75+.5*pick(t.x,t.d+5),u=2*size*cos(b),v=2*size*sin(b)
+  if([-1,0,1].some(s=>border(x+s*u,d+s*v)<4))return null
+  const along=heightAt(x+u,d+v)-heightAt(x-u,d-v),over=heightAt(x-v,d+u)-heightAt(x+v,d-u)
+  // It would have rolled off a place steeper than 44 degrees.
+  return hypot(along,over)>3.856*size?null:{x,d,size,a:b,u,v,along,over}
+}
 // The height down the hill for a gradient at every d.
 export function profile(grade,length){
   const d0=-400,rows=ceil((length+900)/cell)+200,fall=new Float64Array(rows)
@@ -437,9 +448,18 @@ export function layMountain(map,land){
     const at=k=>crowns[k]+(crowns[k+1]-crowns[k])*(u-i),k=j*across+i
     return at(k)+(at(k+across)-at(k))*(v-j)
   }
+  const border=(x,d)=>nearest(x,d).edge
+  const ripple=(x,d)=>.61*(sin(.61*x-.43*d)*cos(.24*x+.518*d)+.47*cos(.41*x+.28*d+1)*sin(.57*x-.62*d))
+  const heightAt=(x,d,near=null,base=undefined)=>(base??ground(x,d))+(d>4?(.012+.07*smooth(-2,2,near?.edge??border(x,d)))*ripple(x,d):0)
   const solidJob=stage(function*(shape){
     const {trees,rocks,huts,poles,signs,arches,benches}=standing(),out=[]
+    let n=0
     for(const t of trees){if((out.length&1023)===0)yield;out.push({kind:'tree',x:t.x,d:t.d,r:.34+.024*t.h,h:t.h})}
+    for(const t of trees){
+      if((++n&1023)===0)yield
+      const l=fallen(t,{border,heightAt})
+      if(l)out.push({kind:'log',x:l.x,d:l.d,hx:2.3*l.size,hz:.2*l.size,a:l.a,h:.4*l.size})
+    }
     for(const k of rocks){
       const w=.79+.38*k.tone,l=1.03+.51*(1-k.shape),h=-.39-.12*k.r+.8*k.r*(.53+.48*k.shape)
       if(h>.25)out.push({kind:'rock',x:k.x,d:k.d,hx:.85*k.r*w,hz:.85*k.r*l,round:.85*k.r*min(w,l),a:k.axis,h})
@@ -497,7 +517,6 @@ export function layMountain(map,land){
     // Clear air shows the whole mountain; the thick air of the narrow pistes hid where they stop being drawn.
     m.light=[...(m.light||lights[m.weather])];m.light[6]*=m.weather===3?.2:.033
     const wind=makeWind(m,seed),s={},exposure=d=>1-smooth(...land.bare,d)
-    const border=(x,d)=>nearest(x,d).edge
     // What the snow is like: packed on the pistes, scraped hard on the steep ones
     // later in the day, deep and soft beside them, wind crust high up.
     const fresh=cond?clamp(cond.fresh/45)*(1-.4*cond.traffic):0,local={}
@@ -516,8 +535,6 @@ export function layMountain(map,land){
       out.glide=1-.4*ice+.75*soft*(on?1:.5)+.3*crust+.5*wet+(cond?.14*cond.cold:0)
       return out
     }
-    const ripple=(x,d)=>.61*(sin(.61*x-.43*d)*cos(.24*x+.518*d)+.47*cos(.41*x+.28*d+1)*sin(.57*x-.62*d))
-    const heightAt=(x,d,near=null,base=undefined)=>(base??ground(x,d))+(d>4?(.012+.07*smooth(-2,2,near?.edge??border(x,d)))*ripple(x,d):0)
     // The piste under the rider, or `wild`: the fall line through them.
     let on=lines[0],held={x:0,d:0,t:0},wild=null,window=null,wx=1e9,wd=1e9
     const all=shape?solids(shape):null
@@ -563,7 +580,7 @@ export function layMountain(map,land){
           let lo=0,hi=all.length;while(lo<hi){const k=lo+hi>>1;if(all[k].d<d-64)lo=k+1;else hi=k}
           window=[]
           for(let i=lo;i<all.length&&all[i].d<d+64;i++)if(abs(all[i].x-x)<64)window.push(all[i])
-          window.reach=max(5,...window.map(o=>o.R));window.view=window.filter(o=>o.kind!=='pole').map(o=>o.view??={x:o.x,d:o.d,r:o.R,h:o.h});window.view.reach=window.reach
+          window.reach=max(5,...window.map(o=>o.R));window.view=window.filter(o=>o.kind!=='pole'&&o.kind!=='log').map(o=>o.view??={x:o.x,d:o.d,r:o.R,h:o.h});window.view.reach=window.reach
           c.solids=window
         }
       }

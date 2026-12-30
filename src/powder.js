@@ -206,7 +206,7 @@ export class Tracks{
     const st=this.st=stance(r,{scale},this.st)
     // Edges leave almost nothing on ice, so the line breaks across a patch. A rider who stands may shuffle: what he drew stays.
     const body=!st.contact&&r.contact!==false&&r.crash?.phase==='slide'
-    if(!st.contact&&!body||r.d<.28||r.ice>.62||r.speed<.25){this.lift();return}
+    if(!st.contact&&!body||r.d<.28||r.ice>.62||r.rock>.5||r.speed<.25){this.lift();return}
     const mark=body?slider(r):st,n=mark.skis.length,now=this.rows(r,mark,this.now??=[0,1].map(()=>[0,1,2,3].map(()=>Array(corner).fill(0))))
     let last=this.last
     if(last&&(last.rows.length!==n||Math.hypot(r.x-last.x,r.d-last.d)>6)){this.lift();last=null}
@@ -509,7 +509,7 @@ export class SnowFX{
       if(ride&&enabled)this.fly(dt,cam,r,high,focal,this.capFor(height),windX,windZ)
       else if(this.flying)this.clearAir()
     }else if(ride){
-      const k=clamp(r.speed/22)
+      const k=clamp(r.speed/22)*(1-(r.rock||0))
       const load=clamp(c.m.snow/54)
       // How much snow the edges move: little in a clean carve, a wall of it
       // in a skid, chips and dust on ice, a deep plume in soft snow.

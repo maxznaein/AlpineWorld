@@ -5,7 +5,7 @@
 import {skiEdit,filmShot,lenses} from './ski-film.js'
 import {liftVolumes} from './film-clearance.js'
 import {moving} from './crash.js'
-const poseFields='time x d y ground yaw pitch bank speed edge turn lean tuck brake wedge vy air jump land bump gaze wobble down skid spin flip flipVelocity spinVelocity edgeRate press terrainLoad launch takeoff pumping grab sink slip ice soft wet rough load off carve slide length'.split(' ')
+const poseFields='time x d y ground yaw pitch bank speed edge turn lean tuck brake wedge vy air jump land bump gaze wobble down skid spin flip flipVelocity spinVelocity edgeRate press terrainLoad launch takeoff pumping grab sink slip ice soft wet rock rough load off carve slide length'.split(' ')
 const tags='board contact switch ended axis flipDir grabKind downSide'.split(' ')
 const width=poseFields.length+tags.length
 const mix=(a,b,t)=>a+(b-a)*t,cut=(v,a,b)=>Math.max(a,Math.min(b,v))

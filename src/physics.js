@@ -22,7 +22,7 @@ export function spawn(course, board = false) {
     load:1, slip:0, wash:0, washTime:0, ice:0, soft:0, crust:0, wind:0, gust:0,
     // How far the skis are in the snow (metres), meltwater under the base,
     // and how packed or piled the snow here was left by earlier passes.
-    sink:0, wet:0, packed:0, pile:0,
+    sink:0, wet:0, rock:0, packed:0, pile:0,
     // Balance: a stagger that the rider saves, or a slide on the hip.
     wobble:0, down:0, downSide:1, falls:0,
     grab:0, grabTime:0, grabKind:0, grabs:0,
@@ -131,6 +131,12 @@ export function tick(r,c,u,dt,assist=true,emit=()=>{},o=null){
     snow.grip+=.04*trod.pack-.4*polish-.08*trod.pile
     snow.glide+=-.35*polish-.3*trod.pack*snow.soft+.6*trod.pile
   }
+  // Steep ground off the pistes of an open mountain is bare rock where its shader draws it (alpine.js `crags`): no snow to
+  // sink into, a poor hold, and stone that drags (`glide` multiplies the friction), but not from
+  // one who poles or steps across it.
+  const rock=snow&&c.open?smooth(.205,.39,1-1/hypot(1,fall,cross))*smooth(2.3,8,off):0
+  if(rock){snow.soft*=1-rock;snow.crust*=1-rock;snow.grip*=1-.45*rock;snow.glide+=13*rock*smooth(.5,5,speed)}
+  r.rock=damp(r.rock||0,rock,14,dt)
   r.packed=damp(r.packed,trod?trod.pack:0,14,dt)
   r.pile=damp(r.pile,trod?trod.pile:0,14,dt)
   const ice=snow?snow.ice:0
@@ -143,7 +149,7 @@ export function tick(r,c,u,dt,assist=true,emit=()=>{},o=null){
   const plane=smooth(3,17,speed)*(board?.8:.62)
   // Off the piste nobody has packed it: the further out, the deeper and slower.
   const deep=r.wide?smooth(2.4,11,off):0
-  r.sink=damp(r.sink,snow?snow.soft*loose*(1-plane)+.13*deep:0,6,dt)
+  r.sink=damp(r.sink,snow?snow.soft*loose*(1-plane)+.13*deep*(1-rock):0,6,dt)
   const bogged=clamp(r.sink/.25)
   r.crust=damp(r.crust,snow?snow.crust:0,12,dt)
   // At speed a rider pivots across the fall line to shed velocity. A
@@ -288,7 +294,7 @@ export function tick(r,c,u,dt,assist=true,emit=()=>{},o=null){
     const resistance=(c.m.snow/75)*(.12+.88*r.off)*speed*(.029+.083*abs(r.skid)+.035*r.carve)+r.sink*6*(.3-.24*powder+(.06+.03*powder)*speed)
     if(c.pack&&snow){
       // Leave this pass in the snow for the next one.
-      const firm=1-.7*ice
+      const firm=(1-.7*ice)*(1-rock)
       c.pack.press(x,d,(.2+.25*snow.soft)*firm*speed*dt/1.2)
       const thrown=max(r.slip,abs(r.skid))*(.25+.75*snow.soft)*firm*speed*dt*.22
       if(thrown>.0004){

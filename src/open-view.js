@@ -282,7 +282,7 @@ class OpenForest extends Forest{
         const {x,d,h,e}=t,r=n=>hash(x+n*7.3,d-n*3.1),tx=species(c,r(1),r(2),5,e)
         const width=(.9+r(3)*.38)*(tx===5?.95:1)*(1-.16*e)
         const tree={x,y:c.heightAt(x,d,null,t.terrainY)-max(h*.044,.17),d,h:h*(tx===3?1.08:1),width,rot:(r(4)-.5)*PI,sway:h*(r(5)-.5)*.047+c.wind.dx*h*.085*e,
-          lean:c.wind.dz*h*.085*e,facing:r(6)<.52?-1:1,near:h>2.6&&!bare(tx),dry:h>2.6&&bare(tx),tx,glow:(.68+r(7)*.55)*(tx===7?.86:1),e}
+          lean:c.wind.dz*h*.085*e,facing:r(6)<.52?-1:1,near:h>2.6&&!bare(tx),dry:h>2.6&&bare(tx),tx,glow:(.68+r(7)*.55)*(tx===7?.86:1),e,plan:t}
         if(tree.near){tree.loaded=tx===4||tx===6;tree.shape=habit[tx]}
         trees.push(tree)
         if((trees.length&127)===0)yield
@@ -303,7 +303,7 @@ class OpenForest extends Forest{
     foliageRider.value=d
     if(hypot(d-this.lastD,x-this.lastX)<1&&quality===this.quality&&lx*this.lookX+lz*this.lookZ>.9994)return
     this.quality=quality;this.lastD=d;this.lastX=x;this.lookX=lx;this.lookZ=lz
-    const eco=quality==='eco',ahead=eco?0:quality==='ultra'?50:46,behind=layered?-17:-9
+    const eco=quality==='eco',ahead=eco?0:quality==='ultra'?50:46,littered=ahead||36,behind=layered?-17:-9
     foliageReach.value=ahead
     this.stem.count=this.trunks.mesh.count=0
     this.dry.clear()
@@ -314,14 +314,16 @@ class OpenForest extends Forest{
       // Far off, one card a tree; on the lightest settings a third of them past 500 m, too small there to tell.
       q.card.geometry.setDrawRange(0,far<(eco?160:quality==='ultra'?620:380)?all:eco&&far>500?floor(all/36)*6:all/2)
       q.near.length=0
-      if(eco||far>ahead)continue
+      if(far>littered)continue
       for(const tree of q.trees){
         const u=tree.x-x,v=tree.d-d,gap=hypot(u,v)
-        if(gap>ahead||u*lx-v*lz<behind)continue
+        if(gap>littered||u*lx-v*lz<behind)continue
+        // Whatever the tree is and however lightly it is drawn: a rider trips over every trunk open-ground.js lays.
+        this.trunks.add(tree.plan,this.course,gap,littered)
+        if(eco)continue
         if(layered&&tree.dry)this.dry.add(tree,tree.tx===SNAG)
         if(!tree.near)continue
         q.near.push(tree)
-        this.trunks.add(tree,this.course,gap,ahead)
         const o=this.boughs[tree.shape]
         if(o.count>=o.instanceMatrix.count||this.stem.count>=this.stem.instanceMatrix.count)continue
         o.geometry.attributes.open.setX(o.count,tree.e)

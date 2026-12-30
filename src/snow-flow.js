@@ -85,11 +85,11 @@ export function looseness(r,c){
 // Project the velocity into the normal of the cutting edge, not just the
 // direction of travel. A clean arc loads the outside ski. During a hockey
 // stop it is the transverse movement of the base that pushes the snow.
-// `r.loose` is looseness() above; `r.ice`, `r.wet` and `r.fallen` are 0 to 1.
+// `r.loose` is looseness() above; `r.ice`, `r.wet`, `r.rock` and `r.fallen` are 0 to 1. Bare rock gives no snow.
 export function loading(r,out={}){
   const speed=max(0,r.speed),edge=r.edge||0,skid=r.skid||0
   const loose=r.loose||0,ice=r.ice||0,wet=r.wet||0,fallen=r.fallen||0
-  const mobile=r.contact?smooth(.26,6.7,speed):0
+  const mobile=r.contact?smooth(.26,6.7,speed)*(1-(r.rock||0)):0
   const k=mobile*clamp(speed/19,0,1.45)
   // A rider sliding on the hip ploughs with everything they have.
   const slip=sin(skid),slide=clamp(max(abs(slip),.7*(r.slip||0),.85*fallen)),bank=abs(edge)
@@ -117,7 +117,7 @@ export function loading(r,out={}){
 }
 
 const keys=['x','d','yaw','skid','bank','pitch','brake','tuck','edge','press','terrainLoad','speed',
-  'carve','land','lean','off','collision','slip','soft','sink','ice','wet','loose','fallen']
+  'carve','land','lean','off','collision','slip','soft','sink','ice','wet','rock','loose','fallen']
 function savePosition(dest,r){
   for(const key of keys)dest[key]=r[key]||0
   dest.contact=!!r.contact

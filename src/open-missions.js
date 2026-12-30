@@ -41,7 +41,7 @@ export const missions={
       after:'Lotte’s brother: They danced in ski boots'},
     {id:'rope',name:'A dry rope',who:'Guide Sunniva',from:[13,3520],to:[4,720],ask:'My group is waiting above the icefall on Blackthaw and our rope is wet. Take them this one',thanks:'Just in time. We can go on',
       after:'Sunniva: All seven came home. The rope is drying'},
-    {id:'ski',name:'Gone in the woods',who:'Emil',from:[8,1960],to:{at:[2276,602]},clue:'Trapper’s hut, on the Back Side',ask:'My ski ran away into the trees, near the old trapper’s hut',thanks:'There it is! Emil owes you a cocoa',
+    {id:'ski',name:'Gone in the woods',who:'Emil',from:[8,1960],to:{at:[2279,602]},clue:'Trapper’s hut, on the Back Side',ask:'My ski ran away into the trees, near the old trapper’s hut',thanks:'There it is! Emil owes you a cocoa',
       after:'Emil: I still owe you that cocoa'},
     {id:'keys',name:'Church keys',who:'Old Henrik',from:[10,1720],to:[13,4480],limit:360,ask:'I still have the church keys and the choir is standing outside in the cold',thanks:'The door is open. Listen to them sing',
       after:'Henrik: I have hung them on a nail. By the door this time'},

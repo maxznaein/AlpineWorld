@@ -2,10 +2,9 @@
 // and the larches and dead snags that stand (art/bare-trees.py).
 import * as T from 'three'
 import {smooth} from './trails.js'
+import {fallen} from './open-ground.js'
 import {LOG} from './fallen-log-mesh.js'
 import {BARE} from './bare-trees-mesh.js'
-const {sin,cos,PI}=Math
-const hash=(a,b)=>{const v=sin(a*41.3+b*17.9)*43758.5453;return v-Math.floor(v)}
 // What Blender made: corners, normals and shade, bark first and then snow.
 function baked(m,step,snow,bark){
   const read=(k,Kind)=>new Kind(Uint8Array.from(atob(m[k]),q=>q.charCodeAt(0)).buffer),g=new T.BufferGeometry()
@@ -16,17 +15,13 @@ function baked(m,step,snow,bark){
   g.setAttribute('color',new T.BufferAttribute(color,3))
   return g
 }
-// Where the trunk near this tree lies, or null: one tree in eleven has one at most, along the slope as it is and never near a piste.
 export function fallenBy(t,c){
-  if(hash(t.x,t.d)>.09||t.h<6)return null
-  const a=hash(t.d,t.x)*2*PI,b=hash(t.x+3,t.d)*PI,x=t.x+2.6*cos(a),d=t.d+2.6*sin(a),size=.75+.5*hash(t.x,t.d+5),u=2*size*cos(b),v=2*size*sin(b)
-  if([-1,0,1].some(s=>c.border(x+s*u,d+s*v)<4))return null
-  const y=c.heightAt(x,d),along=new T.Vector3(2*u,c.heightAt(x+u,d+v)-c.heightAt(x-u,d-v),-2*v).normalize()
-  const over=new T.Vector3(-2*v,c.heightAt(x-v,d+u)-c.heightAt(x+v,d-u),-2*u).normalize(),up=over.clone().cross(along).normalize()
+  const l=fallen(t,c)
+  if(!l)return null
+  const {x,d,size,u,v}=l,along=new T.Vector3(2*u,l.along,-2*v).normalize(),over=new T.Vector3(-2*v,l.over,-2*u).normalize()
+  const up=over.cross(along).normalize()
   if(up.y<0)up.negate()
-  // It would have rolled off a steeper place.
-  if(up.y<.72)return null
-  return new T.Matrix4().makeBasis(along,up,along.clone().cross(up)).scale(new T.Vector3(size,size,size)).setPosition(x,y-.07*size,-d)
+  return new T.Matrix4().makeBasis(along,up,along.clone().cross(up)).scale(new T.Vector3(size,size,size)).setPosition(x,c.heightAt(x,d)-.07*size,-d)
 }
 export class FallenTrunks{
   constructor(root,limit=40){

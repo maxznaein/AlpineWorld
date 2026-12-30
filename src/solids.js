@@ -23,9 +23,9 @@ export const shoulder=.3
 export const reach=edge
 // Rigid: a hit above `fall` m/s into the surface is a fall.
 const rigid=new Set(['building','gantry','tower','cannon','machine','rock','tree','sign'])
-export const kinds=['building','tree','pole','net','cannon','sign','gantry','tower','rock','machine','person']
+export const kinds=['building','tree','pole','net','cannon','sign','gantry','tower','rock','machine','log','person']
 export const hard=k=>rigid.has(k)
-const fall=6,netFall=16,personFall=8
+const fall=6,logFall=9,netFall=16,personFall=8
 
 // Shape fields from a prop: {x,d,r} is a circle, {x,d,hx,hz,a} a box, and a
 // box with `round` has rounded ends (a boulder).
@@ -101,8 +101,8 @@ export function hitSolids(r,c,dt,emit,tumble){
     for(let j=i;j<all.length&&all[j].d<=hi;j++){
       const o=all[j]
       // On foot after a fall (crash.js) a net is ducked under, not walked round.
-      if(r.y>o.top||o.kind==='net'&&r.crash?.phase==='walk')continue
-      let k=contact(o,r.x,r.d,o.kind==='person'?shoulder:body)
+      if((o.kind==='log'?r.jump>o.h:r.y>o.top)||o.kind==='net'&&r.crash?.phase==='walk')continue
+      let k=contact(o,r.x,r.d,o.kind==='person'||o.kind==='log'?shoulder:body)
       if(k&&beyond(c,r,r.x+k.nx*k.pen,r.d+k.nd*k.pen))k=within(c,r,o)||k
       if(k&&meet(r,c,o,k,j,emit,tumble))touch=j
     }
@@ -121,7 +121,8 @@ export function hitSolids(r,c,dt,emit,tumble){
   }
   r.touch=touch
   // A genuinely stuck rider is returned to a clear, uphill point on the run.
-  r.touched=touch!==-1?.5:max(0,(r.touched||0)-dt)
+  // (Nobody is held by a fallen trunk, so standing on one is not being stuck.)
+  r.touched=touch!==-1&&all?.[touch]?.kind!=='log'?.5:max(0,(r.touched||0)-dt)
   if((r.sT=(r.sT||0)+dt)>=.5){
     r.pinned=!r.crash&&r.touched>0&&r.contact&&hypot(r.x-r.sx,r.d-r.sd)<.25
     r.sx=r.x;r.sd=r.d;r.sT=0
@@ -170,6 +171,25 @@ function meet(r,c,o,{nx,nd,pen},id,emit,tumble){
   // A marker pole bends and springs back: a slap, a little speed, a stagger.
   if(kind==='pole'){
     if(fresh&&!down){r.speed*=.96;r.wobble=max(r.wobble,.4);say('pole')}
+    return true
+  }
+  // A fallen trunk lies half under the snow: it trips a rider and stops nobody. Slow, they stumble up over it; fast, they
+  // go down over the tips. Off the snow already, only low feet meet it.
+  if(kind==='log'){
+    if(!fresh||down||r.touchT>0)return true
+    const vx=sin(r.yaw)*r.speed,vd=cos(r.yaw)*r.speed,hit=max(-vx*nx-vd*nd,abs(vx*sin(o.a)-vd*cos(o.a)))
+    if(hit<.5)return true
+    say('log',hit)
+    r.touchT=1
+    if(hit>logFall){
+      r.speed*=.6
+      tumble(r,sign(nx)||1,emit,{kind:'solid',speed:hit,dir:r.switch?'back':'front',what:'log'})
+    }else{
+      const kept=1-.5*clamp(hit/5)
+      r.speed*=kept
+      r.wobble=max(r.wobble,.3+.06*hit)
+      if(r.contact){r.contact=false;r.vy=r.vy*kept+2.3}
+    }
     return true
   }
   r.x+=nx*pen;r.d+=nd*pen
