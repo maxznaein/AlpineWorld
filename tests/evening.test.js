@@ -13,17 +13,18 @@ globalThis.document={createElement:()=>({getContext:()=>fauxCanvas})}
 const texture=()=>new T.Texture(),scenery=c=>new Scenery(new T.Scene(),c,{spruce:texture(),boughs:texture(),noise:texture()})
 const seen=s=>{let n=0;s.root.traverseVisible(o=>{if(o.isMesh)n++;assert.ok(!o.isLight)});return n}
 
-test('after dark there is one draw more on High and Ultra, none on the levels below and none by day',()=>{
+test('after dark there is one draw more on Medium and up, none on the levels below and none by day',()=>{
   for(const [n,hour,dark] of [[5,1,true],[0,4,true],[0,2,false],[9,4,true]]){
     const c=makeCourse(n,1,{},'free');c.day={day:{hour,cloud:0}}
     const s=scenery(c)
-    s.update(60,true,1,'high');const plain=seen(s)
-    assert.ok(!s.evening,'nothing is made on Medium')
+    s.update(60,true,1,'eco');const plain=seen(s)
+    assert.ok(!s.evening,'nothing is made on Light and Battery')
+    s.update(60,true,1,'high');assert.equal(!!s.evening,dark,'Medium '+c.name+' '+hour)
     s.setDecorDetail(2);s.update(60,true,1,'high')
     assert.equal(!!s.evening,dark,c.name+' '+hour)
     if(dark){
       const lit=s.evening.geometry;assert.equal(s.evening.castShadow,false);assert.ok(lit.index.count/3<16000,c.name+' '+lit.index.count/3)
-      s.setDecorDetail(0);s.update(60,true,1,'high');assert.equal(s.evening.visible,false);assert.equal(seen(s),plain)
+      s.setDecorDetail(0);s.update(60,true,1,'eco');assert.equal(s.evening.visible,false);assert.equal(seen(s),plain)
     }
     s.dispose()
   }

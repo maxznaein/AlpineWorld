@@ -1,4 +1,4 @@
-// What the lamps do after dark, on High and Ultra: the light that falls out of
+// What the lamps do after dark, on Medium and up: the light that falls out of
 // windows and stations onto the snow, a glow round the lamps, smoke from the
 // chimneys. All of it on one mountain is painted in one draw; nothing here is
 // a light. Light is added to the picture, smoke covers it (premultiplied).

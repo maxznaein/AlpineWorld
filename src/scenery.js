@@ -1103,8 +1103,9 @@ export class Scenery{
     // A lit tree in December, pumpkins in the last week of October: by the date of the device.
     if(this.seasonQuality!==quality)this.season.update({enabled:true,date:new Date(),quality:this.seasonQuality=quality,sites:this.seasonSites})
     // Night, and the last lift of a day.
-    if(!this.evening&&this.decorDetail&&lamps(this.course)>=.9)this.root.add(this.evening=evening(this.course,this.sections.flatMap(q=>q.homes),this.sections.flatMap(q=>q.plan.lamps)))
-    if(this.evening){this.evening.visible=this.decorDetail>0;this.evening.userData.reach(d);this.evening.material.uniforms.time.value=t}
+    const lit=this.decorDetail>0||quality!=='eco' // one draw, so phones have it too
+    if(!this.evening&&lit&&lamps(this.course)>=.9)this.root.add(this.evening=evening(this.course,this.sections.flatMap(q=>q.homes),this.sections.flatMap(q=>q.plan.lamps)))
+    if(this.evening){this.evening.visible=lit;this.evening.userData.reach(d);this.evening.material.uniforms.time.value=t}
     this.netRange()
     for(const {g,gate} of this.flags)g.visible=flags&&gate.d>d-12&&gate.d<d+(quality==='eco'?186:260)
     this.finish.visible=d>this.length-(quality==='eco'?208:300)
