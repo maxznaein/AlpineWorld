@@ -30,6 +30,10 @@ test('on a steep slope the foot of a rock goes down into the snow all round',()=
   for(let i=0;i<p.count;i++){const x=p.getX(i)-40,z=p.getZ(i)+90;if(Math.hypot(x,z)>.8){const k=Math.floor((Math.atan2(z,x)+Math.PI)/(2*Math.PI)*8)%8;low[k]=Math.min(low[k],p.getY(i)-ground(p.getX(i),p.getZ(i)))}}
   assert.ok(low.every(v=>v<0),low.map(v=>v.toFixed(2)).join(' '))
 })
+test('a stone on a wall has no drift: it would hang down the rock as a white strip',()=>{
+  const lids=k=>{const b=new Parts();boulder(b,40,6,-90,2,{shape:.6,tone:.2,axis:.4},['#544c45','#a39582'],(x,z)=>5.5+k*(x-40),{dx:.6,dz:.8});return b.parts.filter(g=>g.userData.stone.lid).length}
+  assert.equal(lids(.3),1);assert.equal(lids(1.6),0)
+})
 test('the ice towers beside a piste are no taller than what the skier hits, blue in the cracks and white on top',async()=>{
   const {drawBeside,things}=await import('../src/beside.js')
   for(let k=0;k<6;k++){

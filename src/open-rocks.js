@@ -53,7 +53,9 @@ export function boulder(b,x,y,z,r,{shape,axis,tone,tall=1},beds,ground,wind){
   const kind=Math.floor(shape*97)
   lay(kind,[x,y,z],r,[w,h,l],axis,.19*(shape-.5))
   if(tone>.54)lay(kind+1,[x-.52*r,y+.07*r,z+.87*r],.5*r,[1,.86,1.32],axis+.75,0)
-  if(wind&&r>1.1){
+  // Snow does not lie on a wall: no drift where the ground falls away behind the stone or beside it.
+  const steep=(dx,dz)=>Math.abs(ground(x+dx*r*2,z+dz*r*2)-ground(x,z))>1.5*r
+  if(wind&&r>1.1&&!steep(wind.dx,wind.dz)&&!steep(wind.dz,-wind.dx)&&!steep(-wind.dz,wind.dx)){
     // The drift in its lee: high against the stone, running out to nothing downwind, lying on the slope all round.
     const tail=new T.SphereGeometry(1,9,4,0,2*Math.PI,0,Math.PI/2),p=tail.attributes.position,X=x+wind.dx*r*.85,Z=z+wind.dz*r*.85
     for(let v=0;v<p.count;v++){
