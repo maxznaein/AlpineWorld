@@ -173,7 +173,7 @@ export function begin(r,side=1,how={}){
   // or -1 for a roll over the back (going backwards); told: 'down' was sent;
   // reel: 0..reeling how much of the balance grab's pose shows; shed: m/s
   // the bank has still to take, at `shedding` m/s2 (banked).
-  const s=r.crash={kind,cause:how.kind||'',speed,side:side||1,phase:flipped?'roll':'grab',t:0,age:0,
+  const s=r.crash={kind,cause:how.kind||'',what:how.what||how.kind||'',speed,side:side||1,phase:flipped?'roll':'grab',t:0,age:0,
     roll:flipped?turned:0,rest:0,press:0,said:-9,yaw:r.yaw,stride:0,target:-1,gear:[],strap:false,seed,walked:0,
     grab:flipped?0:land?values.grabLand:dead?values.grabDead:hit?values.grabHit:values.grab,
     slid:0,over:false,done:0,across:0,go:0,span:values.up,look:0,quick:false,round:0,
