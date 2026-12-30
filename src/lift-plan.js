@@ -118,7 +118,7 @@ function plan(c,e){
     let res=0
     for(const [u,w,y] of P)res=max(res,abs(y-my-a*(u-mu)-b*(w-mw)))
     if(a<lim.across[0]||a>lim.across[1]||res>lim.res||abs(b)>(lim.along??9))return lim.name
-    return max(0,a-.8)*3+max(0,-.2-a)*3+max(0,res-.6*lim.res)*3
+    return max(0,a-.4)*5+max(0,-.2-a)*3+max(0,res-.6*lim.res)*3
   }
   // The top station and its attendant; the bottom station with the loading
   // gates, both huts, the queue lanes and the walker's path, all on the outside.
@@ -191,7 +191,7 @@ function plan(c,e){
     }else if(want==='dam'&&dam!=null){
       const miss=max(0,d0+15-(dam-30),(dam+60)-(d1-15))
       v+=3*clamp(miss/150)
-      if(!miss)why.push('beside the dam and lake')
+      if(miss<20)why.push('beside the dam and lake')
     }
     return {s,d0,d1,n,o,nodes,v,why}
   }

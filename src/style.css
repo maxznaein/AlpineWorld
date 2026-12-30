@@ -574,7 +574,7 @@ p.say.sms small{color:#9db5c9}
 body[data-screen="lift"] .lift-skip{pointer-events:auto}
 
 /* What the snow is under the skis */
-#underfoot{position:absolute;left:50%;bottom:calc(var(--bottom) + 8.4em);transform:translateX(-50%);padding:3px 11px;border-radius:99px;background:var(--glass);font-size:.78em;font-weight:700;letter-spacing:.04em;opacity:0;transition:opacity .25s;pointer-events:none;white-space:nowrap}
+#underfoot{position:absolute;left:calc(50% + 4.4em);bottom:calc(var(--bottom) + 2.6em);padding:3px 11px;border-radius:99px;background:var(--glass);font-size:.78em;font-weight:700;letter-spacing:.04em;opacity:0;transition:opacity .25s;pointer-events:none;white-space:nowrap}
 #underfoot.on,#underfoot.ice{opacity:.92}
 #underfoot.ice{color:#bfe6ff}
 
@@ -820,7 +820,7 @@ body[data-screen="lift"] .lift-skip{pointer-events:auto}
 .gamepad .steer-pad,.gamepad .actions{display:none}
 @media (max-width:590px) and (max-aspect-ratio:89/100){
  .play:not(.no-keys):not(.gamepad){--pad-h:calc(var(--stick-h) + var(--lift))}
- .play:not(.no-keys):not(.gamepad) #underfoot{bottom:calc(var(--bottom) + var(--pad-h) + 100px)}
+ .play:not(.no-keys):not(.gamepad) #underfoot{bottom:calc(var(--bottom) + var(--pad-h) + 42px)}
 }
 
 /* Two ski columns: the second touch layout. A column at each edge with a ball for each ski, in place of the stick and its keys. input.js sets .skis from the setting, and on each column where its ball is (--bx --by), where the thumb landed (--ox --oy), the ski's angle (--a, -1..1) and how loaded that ski is (--load). */
@@ -1035,6 +1035,7 @@ kbd{white-space:nowrap}
 }
 @supports (height:100dvh){.cut{--bar:clamp(max(46px,min(12dvh,88px)),calc((100dvh - 100vw / 2.1) / 2),24dvh)}}
 @media (min-aspect-ratio:89/100) and (max-height:565px){
+ .cut{--bar:82px}
  .cut-line{bottom:calc(env(safe-area-inset-bottom) + 8px);transform:translateX(-50%)}
  .cut-next{bottom:calc(env(safe-area-inset-bottom) + 10px);transform:none}
 }

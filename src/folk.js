@@ -636,7 +636,7 @@ function pause(a,{l,r,n},t,o){
   let face=facing(a)
   o.see=o.heed=0
   // In the queue, facing the gate, one thing and another to pass the time.
-  if(l.kind==='line'||l.kind==='gone'){if(bide(o,t,a.i,WAITERS)==='look'&&a.size>1)o.talk=here*Math.sin(t*.8+a.like)*(a.m?-1:1);for(const k of ['read','stamp','wave','fuss'])o[k]*=here;return PI*.999}
+  if(l.kind==='line'||l.kind==='gone'){if(bide(o,t,a.i,WAITERS)==='look'&&a.size>1)o.talk=here*Math.sin(t*.8+a.like)*(a.m?-1:1);for(const k of ['read','stamp','wave','fuss'])o[k]*=here;o.easy=here;return PI*.999}
   if(l.kind==='hut'&&a.pose==='ski'){
     // A drink at the hut: out of the skis, which stand in the snow beside them, closer together, and back into them to go on.
     const w=Math.min(all,left),cup=smooth(ON+.3,ON+1.1,w)
@@ -1183,6 +1183,7 @@ export function place(plan,a,t,c,o={}){
   if(c.open)return settle(plan,a,t,c,o)
   o.show=true;o.rises=1;o.roll=0;o.speed=0;o.down=0;o.s=a.scale||1;o.y=undefined;o.turn=0;o.talk=null;o.lie=0;o.lift=0;o.skid=0;o.glance=0;o.point=0;o.film=0;o.heed=0;o.sit=0;o.brush=0;o.strap=0;o.slide=false;o.clap=0;o.bell=0;o.cheer=0;o.woe=0;o.thumb=0;o.fright=0;o.fell=0;o.mind=0;o.cut=-1
   o.off=0;o.drill=0;o.haul=0;o.fuss=0;o.bowl=0;o.bask=0;o.toast=0;o.tray=0;o.kneel=0;o.stamp=0;o.read=0;o.pocket=0;o.wave=0;o.shuffle=0;o.halt=0;o.foot=0;o.apart=0;o.left=0;o.right=0;o.clock=t;o.tool=0;o.work=0;o.drink=0;o.hold=0;o.sip=0;o.seat=0;o.cam=0;o.tow=0;o.ride=0;o.bed=null
+  if(a.type==='cruise'&&!a.base)o.easy=0 // only a queue stands easy
   const T=t+(plan.shift||0),hit=fallOf(c,a,T)
   if(a.type==='cruise'||a.type==='stroll'){t=clockOf(c,a,T);a.late=T-t}
   const on=a.type==='cruise'?stage(a,t):null

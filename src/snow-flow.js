@@ -271,7 +271,7 @@ export class SnowFlow{
         const shard=clod?.76:mist?.91:1.13
         const lateral=(.29+(1.38+energy*5.48)*cutting)*shard*side*(bow?.66:1)
         const entrained=bow&&type===GRAIN
-        const travel=r.speed*(entrained?.62+rand()*.28:.18+rand()*(mist?.49:.46))*(1-.47*a.slide)
+        const travel=r.speed*(entrained?.62+rand()*.28:.18+rand()*(mist?.49:.46))*(1-a.slide)+r.speed*1.05*a.slide
         // Deep snow is light: the cloud it makes climbs to the hip and higher.
         const lift=shard*(.21+(.69+5.05*rand()**1.47)*cutting)*(.76+.51*loose)*(bow?.58:1)*(mist?1+.45*loose:1)+
                    (entrained?.92*loose:0)

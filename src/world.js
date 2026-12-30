@@ -10,7 +10,7 @@ import {Atmosphere,loadSceneAssets,clearOldRanges,SnowField} from './alpine.js'
 import {Scenery,Lift} from './scenery.js'
 import {SnowFX} from './powder.js'
 import {Rider} from './rider.js'
-import {outfitKind} from './outfit.js'
+import {outfitKind,loadOutfit,outfitReady} from './outfit.js'
 import {towBar} from './stance.js'
 import {spawn} from './physics.js'
 import {ghostState} from './goals.js'
@@ -62,8 +62,9 @@ export class World {
   }
   async load(course,board,look,paint=null){
     const id=++this.lastId
-    const [assets]=await Promise.all([loadSceneAssets(course.m),rungs[this.rung].soft&&loadHeads()])
+    const [assets]=await Promise.all([loadSceneAssets(course.m),rungs[this.rung].soft&&loadHeads(),rungs[this.rung].soft&&loadOutfit()])
     if(id!==this.lastId)return false
+    if(rungs[this.rung].soft)for(let k=0;k<4&&!outfitReady(this.renderer);k++); // so nobody changes clothes on the piste
     clearLiving(this)
     // setRider releases the old rig itself; disposing it twice wastes the entire traversal.
     for(const k of ['sky','field','scenery','lift','fx','shade','work','snowCannons'])this[k]?.dispose()
@@ -220,7 +221,7 @@ export class World {
   detail(){for(const _ of this.detailRows()){} }
   *detailRows(){
     outfitKind.now=this.rung===0?'low':'lite'
-    if(rungs[this.rung].soft)loadHeads()
+    if(rungs[this.rung].soft){loadHeads();loadOutfit()}
     const g=rungs[this.rung],map=this.renderer.shadowMap,type=g.soft?T.PCFSoftShadowMap:T.PCFShadowMap
     // A change of filter, or shadows on or off, is compiled into every lit material:
     // without it, materials keep sampling a shadow map that is no longer drawn.

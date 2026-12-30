@@ -17,11 +17,11 @@ export const wardrobe=Object.freeze({
   dad:L(3,0,0,4,3,5,{face:{wide:1.03,jaw:1.1,nose:1.14,age:.85,hollow:.6,cheek:.9,brow:1.1,hook:.5,fem:0},hat:'#c8c1b2',hair:'#8d877d',skin:'#d39b78',tint:'#8fe0b0',size:1,moustache:true}),
   mum:L(5,0,1,2,5,5,{face:{wide:.99,jaw:.99,nose:.90,age:.38,cheek:1.15,plump:.60,fem:1},hair:'#3b2a20',tail:2,skin:'#e2ad8b',tint:'#d7b3ff',size:.94}),
   lena:L(1,0,0,1,2,0,{face:{wide:.97,jaw:.95,nose:.84,cheek:1.3,plump:.65,snub:.9,tilt:1.5,freckle:.8,fem:1},hair:'#d9b66a',tail:true,skin:'#e9b896',tint:'#b7a6ff',size:.97,carry:'board'}),
-  hannes:L(0,2,4,0,1,5,{face:{wide:1.05,jaw:1.2,nose:1.24,age:1,stubble:.8,brow:1.4,hook:1,fem:0},hat:'#39424d',hair:'#6b6158',skin:'#c98f6c',tint:'#b9c4d0',size:1.02,moustache:true}),
+  hannes:L(7,2,4,0,1,5,{face:{wide:1.05,jaw:1.2,nose:1.24,age:1,stubble:.8,brow:1.4,hook:1,fem:0},hat:'#39424d',hair:'#6b6158',skin:'#c98f6c',tint:'#b9c4d0',size:1.02,moustache:true}),
   ilaria:L(6,5,5,3,4,5,{face:{wide:.95,jaw:.94,nose:.98,cheek:1.1,hook:.5,tilt:1,fem:1},hair:'#2a1d17',tail:true,skin:'#d9a27f',tint:'#8fe4cd',size:.93}),
   margit:L(7,2,3,0,5,5,{face:{wide:1.01,jaw:1.04,nose:1.02,age:1,plump:.5,fem:1},hair:'#b9b4ad',tail:1,skin:'#e0aa88',tint:'#f2b36b',size:.95}),
   davide:L(2,0,1,5,1,1,{face:{wide:.98,jaw:1.08,nose:1.1,age:.2,stubble:.9,brow:1.2,hook:.8,fem:0},hair:'#2b2220',skin:'#c48a63',tint:'#ff9d8a',size:1,cross:true}),
-  gamper:L(0,0,4,5,1,5,{face:{wide:1.03,jaw:.98,nose:.92,age:.08,plump:.7,brow:.55,snub:.7,cheek:1.1,fem:.15},hair:'#6d4a2b',skin:'#e7b08e',tint:'#ffc46b',size:.99}),
+  gamper:L(6,0,4,5,1,5,{face:{wide:1.03,jaw:.98,nose:.92,age:.08,plump:.7,brow:.55,snub:.7,cheek:1.1,fem:.15},hair:'#6d4a2b',skin:'#e7b08e',tint:'#ffc46b',size:.99}),
   gerard:L(7,0,2,0,2,1,{face:{wide:.97,jaw:1.12,nose:1.22,age:.65,stubble:.6,hollow:1,brow:1.5,hook:1.1,chin:1.6,fem:0},hair:'#4a4440',skin:'#c99272',tint:'#7cc7ff',size:1.01,moustache:true,carry:'shovel',cross:true}),
   marta:L(4,4,1,2,3,5,{face:{wide:.98,jaw:.90,nose:.92,plump:.3,snub:.4,cheek:1.2,fem:1},hair:'#141010',tail:true,skin:'#c98d68',tint:'#e6f56a',size:.92}),
   pip:L(6,3,3,1,0,4,{face:{wide:1.02,jaw:.92,nose:.84,snub:1,plump:.5,freckle:1,brow:.6,fem:.3},hat:'#2f6b4f',hair:'#c2753f',skin:'#f0c2a2',tint:'#9ee6ff',size:.95}),
@@ -44,11 +44,12 @@ export const nameOf=id=>id==='you'?'You':(people[id]?.[0]||String(id).replace(/^
 export const sizeAt=(age,small)=>small||(age<=6?.6:age<=7?.66:age<=8?.72:age<=13?.88:age<=15?.95:1)
 
 // A face chip for the caption: flat shapes, drawn in code like icons.js.
-export function portrait(id,size=40){
+export function portrait(id,size=40,bare=false){
   const w=dress(id),pal=palette,hat=w.hat,helmet=pal.helmet[w.look.helmet]||'#1c2634',lens=pal.goggles[w.look.goggles]||'#c3d7ef'
-  const top=hat?`<path d="M9 19Q9 6 20 6Q31 6 31 19Z" fill="${hat}"/><rect x="8" y="16" width="24" height="5" rx="2.5" fill="${hat}" opacity=".85"/><circle cx="20" cy="5" r="3.2" fill="${hat}"/>`:
+  // Indoors: their own hair, no helmet, hat or goggles.
+  const top=bare?`<path d="M10.6 21Q9 8.5 20 8.5Q31 8.5 29.4 21Q28.5 15.5 24 14.5Q17 15.5 14 14.5Q11.5 16 10.6 21Z" fill="${w.hair}"/>`:hat?`<path d="M9 19Q9 6 20 6Q31 6 31 19Z" fill="${hat}"/><rect x="8" y="16" width="24" height="5" rx="2.5" fill="${hat}" opacity=".85"/><circle cx="20" cy="5" r="3.2" fill="${hat}"/>`:
     `<path d="M8.5 20Q8.5 6.5 20 6.5Q31.5 6.5 31.5 20L28 21Q27 12 20 12Q13 12 12 21Z" fill="${helmet}"/>`
-  const eyes=hat?`<circle cx="16.3" cy="21.5" r="1.3" fill="#1b2430"/><circle cx="23.7" cy="21.5" r="1.3" fill="#1b2430"/>`:
+  const eyes=hat||bare?`<circle cx="16.3" cy="21.5" r="1.3" fill="#1b2430"/><circle cx="23.7" cy="21.5" r="1.3" fill="#1b2430"/>`:
     `<rect x="11" y="16.5" width="18" height="6.5" rx="3.2" fill="#1b2430"/><rect x="12.4" y="17.6" width="15.2" height="4.3" rx="2.1" fill="${lens}"/>`
   return `<svg class="chip" aria-hidden="true" width="${size}" height="${size}" viewBox="0 0 40 40"><circle cx="20" cy="20" r="20" fill="${w.tint}"/>`+
     `<path d="M5 40Q6 30 20 30Q34 30 35 40Z" fill="${pal.jacket[w.look.jacket]||'#243040'}"/>`+
@@ -107,7 +108,7 @@ export const overrides=Object.freeze({
   // In the net below the Verrou. Gérard down beside you, Lena and the sled.
   'lumiere:good':{spot:'net',at:.62,boots:true,props:['sled'],cast:{you:{pose:'down'},gerard:{pose:'crouch',near:true}},
     shots:{'Don’t move':'down','in the net':'up','a metre right':'close','on the blue':'close','It’s the knee':'two'}},
-  ward:{cast:{you:{pose:'sit'}},shots:{'I’ve seen the scan':'wide','wheel on this bed':'two','Zip tie':'close','Fourteenth':'ots','your bag from the hotel':'two','ranking’s protected':'close'}},
+  ward:{cast:{you:{pose:'sit'}},shots:{'I’ve seen the scan':'wide','wheel on this bed':'two','Zip tie':'two','Fourteenth':'ots','your bag from the hotel':'two','ranking’s protected':'close'}},
   knee:{cast:{you:{pose:'sit'}}},
   kitchen:{cast:{you:{pose:'sit'},mum:{pose:'sit'}}},
   school:{cast:{you:{pose:'sit'},mum:{pose:'sit'}}},

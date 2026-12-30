@@ -3,9 +3,10 @@
 const clamp=(n,a=0,b=1)=>Math.min(b,Math.max(a,n))
 export const snowing=w=>w.fx?.snow??w.c?.m?.snowing??(w.c?.m?.weather===3)
 export function dustStep(s,w,r,dt){
-  const ride=w.mode==='ride',falls=r.falls||0,down=!!r.down||!!r.crash
+  const ride=w.mode==='ride',falls=r.falls||0,down=r.crash?r.crash.phase!=='grab':!!r.down
   if(ride){
     if(s.run!==r){s.run=r;s.falls=falls;s.down=false} // an old counter is not a new impact when a rig is re-equipped
+    if(r.crash&&!down)s.falls=falls // still losing the edge: the snow comes when they hit it
     // Detect the impact once, not once per grounded frame. Honour classic falls too.
     if(falls>s.falls||down&&!s.down){
       s.contact=clamp(Math.max(s.contact,.70+.22*clamp((r.crash?.speed??r.speed??0)/20)))

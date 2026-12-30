@@ -216,7 +216,9 @@ float litSide(vec3 v){return smoothstep(-.75,.8,dot(normalize(v.xz+.0001),sunSid
           vMapUv.x+=.25*(snowTile-tile);
           vTreeSurface=treeSurface;
           ${shadow?'':'vGrove=needleForm.w;'}
-        `).replace('mvPosition=modelViewMatrix*mvPosition;',`${shadow?'':'vCap=mat3(instanceMatrix)*position;'}
+        `).replace('mvPosition=modelViewMatrix*mvPosition;',`${shadow?'':`vCap=mat3(instanceMatrix)*position;
+      // Boughs between the lens and the rider thin out; their shadows stay.
+      vTreeCoverage*=smoothstep(3.4,5.,-(viewMatrix*vec4(mvPosition.xyz,1.)).z);`}
       mvPosition=modelViewMatrix*mvPosition;`).replace('#include <begin_vertex>',`
           #include <begin_vertex>
           float lowBranch=1.-smoothstep(.32,.92,position.y);

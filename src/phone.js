@@ -488,7 +488,7 @@ export function createPhone({host,sound,store,game,env=globalThis}){
         Promise.resolve().then(()=>{
           if(pendingStory!==ticket)return
           pendingStory=null
-          if(screenName==='finish'&&!history.some(h=>h.key===call.key)&&s.call?.key!==call.key)startCall(call.id,'ringing',call)
+          if(screenName==='finish'&&!globalThis.document?.body.classList.contains('cutting')&&!history.some(h=>h.key===call.key)&&s.call?.key!==call.key)startCall(call.id,'ringing',call)
         })
       }
     },
