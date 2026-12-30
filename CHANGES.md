@@ -15,8 +15,10 @@ Part 3 joined afterwards, in `liam/real-motion-2`. What is different there:
 - On the three open mountains (Tarnholt, Firnhallow, Merrowfell) only main's rules run. No Part 3 field reaches anyone there.
 - The rider's falls, pose, camera and physics are main's, untouched. What does change for the rider: bumping a skier `heed`
   has in hand goes by the speed the two close at (`src/solids.js` `meet()`), so a slow bump is a stagger and the skier falls.
-- Two things fitted to main's crowd: a body knocked down above the start or in the last metres before the finish lies where
-  it fell (`fallen()`), and a rider beside a fallen skier is not counted as stuck (`hitSolids()`).
+- Fitted to main's crowd: a body knocked down above the start or in the last metres before the finish lies where it fell,
+  and stops sliding once it is held there (`fallen()`); a rider beside a skier who is down or getting up is not counted as
+  stuck, while one who only stands there still holds a rider as on main (`hitSolids()`); a ski line begun again after a
+  stand starts square to its own way (`Trails.lay()`).
 - `tests/folk-manners.test.js` is the branch's file, unedited. 17 of its 36 tests fail here: 16 stage their scene on the
   old crowd (school of six, slower skiers, people gone above the finish, the old figure), 1 because main's `giveWay` is on too.
 

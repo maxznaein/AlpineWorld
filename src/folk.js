@@ -2041,7 +2041,10 @@ function fallen(c,plan,m,e,T,dt){
   }
   const px=e.x,pd=e.d
   // (Main's people come over the brow from above the start and ski on past the finish: knocked down out there, they lie where they fell.)
-  let d=clamp(f.d+cy*f.speed*dt,min(1,f.d),max(c.length-4,f.d))
+  const to=f.d+cy*f.speed*dt
+  let d=clamp(to,min(1,f.d),max(c.length-4,f.d))
+  // (Held there they are not sliding along the run either: without this crash.js has them slide on the spot for seconds, snow flying.)
+  if(d!==to)f.speed*=abs(sy)
   const mid=c.center(d),half=bound(c,d)+e.out
   spot.x=clamp(f.x+sy*f.speed*dt,mid-half,mid+half);spot.d=d;spot.s=e.s
   e.out=min(e.out,max(0,abs(spot.x-mid)-bound(c,d)))
@@ -2337,6 +2340,8 @@ export class Trails{
     if(far<this.step&&!(k.on&&far>=trail.turn&&Math.abs(dx*k.nx+dd*k.nd)>trail.bend*far))return
     // Across the way they went: the ends of each piece meet the last one's.
     const nx=dd/far,nd=-dx/far
+    // (Off again another way after a stand: the piece starts square to its own way, not twisted round from the last one's.)
+    if(k.on&&nx*k.nx+nd*k.nd<.26){k.nx=nx;k.nd=nd}
     if(k.on){
       const w=this.wide
       if(kind===1)this.quad(k,x,d,nx,nd,0,trail.board*(1+(w-1)*.3))
