@@ -1422,6 +1422,8 @@ void main(){
     vec3 farAir=horizon;
   #endif
   hills.rgb=mix(hills.rgb,farAir,(1.-smoothstep(.12,.85,dot(hills.rgb,vec3(.3,.55,.15))))*mix(.5,.3,smoothstep(.02,.2,alt)));
+  // The land below the summits lies in blue air: its own colour is the first thing to go. Red plains read as sunset cloud.
+  hills.rgb=mix(hills.rgb,dot(hills.rgb,vec3(.3,.55,.15))*vec3(.88,.98,1.13),.8*(1.-smoothstep(-.03,.10,alt)));
   if(liveRange.w>.001){
     float rim=smoothstep(.085,.32,alt)*exp(-4.6*abs(az-.12));
     vec3 warm=vec3(1.16,1.038,.92),cool=vec3(.72,.80,.91);
