@@ -31,7 +31,7 @@ export function icefall(i,wide,tall,deep){
 export function boulder(b,x,y,z,r,{shape,axis,tone,tall=1},beds,ground,wind){
   const h=(.53+.48*shape)*tall,w=.79+.38*tone,l=1.03+.51*(1-shape),white=new T.Color(snow),c=new T.Color()
   const lay=(i,at,size,scale,turn,tilt)=>{
-    const {g,shade}=stone(i,+(size<1.6)),stoneColor=new T.Color(beds[0]).lerp(new T.Color(beds[1]),.25+.5*tone).lerp(new T.Color('#6b727b'),.55)
+    const {g,shade}=stone(i,+(size<1.6)),stoneColor=new T.Color(beds[0]).lerp(new T.Color(beds[1]),.25+.5*tone).lerp(new T.Color('#6b727b'),.3)
     g.scale(size*scale[0],size*scale[1],size*scale[2]).rotateX(tilt).rotateY(turn)
     const home=ground(at[0],at[2])-at[1],p=g.attributes.position,n=g.attributes.normal,col=new Float32Array(3*p.count)
     for(let v=0;v<p.count;v++){
@@ -42,7 +42,9 @@ export function boulder(b,x,y,z,r,{shape,axis,tone,tall=1},beds,ground,wind){
       if(deep)p.setY(v,snowAt-.15)
       // Snow lies where the stone looks up, and is blown against its foot.
       const cover=Math.max(smooth(.5,.82,up)*clamp(dim*1.5),.85*(1-smooth(.02,.3,above))*(deep?0:1))
-      c.copy(stoneColor).multiplyScalar(.36+.6*dim).lerp(white,cover).toArray(col,3*v)
+      // Beds of the mountain's own stone, darker and paler by turns and dipping a little, with stains across them.
+      const bed=Math.sin(5.1*(p.getY(v)+.22*p.getX(v))+7*tone),stain=Math.sin(2.3*p.getX(v)+3.7*p.getZ(v)+9*shape)
+      c.copy(stoneColor).multiplyScalar((.36+.6*dim)*(1+.2*bed+.13*stain)).lerp(white,cover).toArray(col,3*v)
     }
     g.setAttribute('color',new T.BufferAttribute(col,3))
     g.userData.stone={x:at[0],y:at[1],z:at[2],r:size,scale,tilt,axis:turn}
@@ -52,8 +54,17 @@ export function boulder(b,x,y,z,r,{shape,axis,tone,tall=1},beds,ground,wind){
   lay(kind,[x,y,z],r,[w,h,l],axis,.19*(shape-.5))
   if(tone>.54)lay(kind+1,[x-.52*r,y+.07*r,z+.87*r],.5*r,[1,.86,1.32],axis+.75,0)
   if(wind&&r>1.1){
-    const tail=new T.SphereGeometry(1,7,4,0,2*Math.PI,0,Math.PI/2).scale(r*.62*w,r*.34*h,r*1.1).rotateY(Math.atan2(wind.dx,wind.dz))
+    // The drift in its lee: high against the stone, running out to nothing downwind, lying on the slope all round.
+    const tail=new T.SphereGeometry(1,9,4,0,2*Math.PI,0,Math.PI/2),p=tail.attributes.position,X=x+wind.dx*r*.85,Z=z+wind.dz*r*.85
+    for(let v=0;v<p.count;v++){
+      const a=p.getZ(v),thin=.5-.5*a,across=p.getX(v)*r*.8*w*(.25+.75*Math.sqrt(thin)),along=a*r*1.35
+      const gx=across*wind.dz+along*wind.dx,gz=along*wind.dz-across*wind.dx
+      p.setXYZ(v,gx,ground(X+gx,Z+gz)-.08+p.getY(v)*r*.5*h*thin**1.4,gz)
+    }
+    // Lit almost as the slope it lies on, or it stands out as a white cap.
+    const n=tail.attributes.normal,up=[ground(X-.6,Z)-ground(X+.6,Z),1.2,ground(X,Z-.6)-ground(X,Z+.6)]
+    for(let v=0;v<n.count;v++){const a=n.getZ(v),q=n.getX(v),m=[up[0]+.45*(q*wind.dz+a*wind.dx),up[1],up[2]+.45*(a*wind.dz-q*wind.dx)],l=Math.hypot(...m);n.setXYZ(v,m[0]/l,m[1]/l,m[2]/l)}
     tail.userData.stone={lid:true}
-    b.add(tail,snow,x+wind.dx*r*.7,y+.24,z+wind.dz*r*.7)
+    b.add(tail,'#dfe7f0',X,0,Z)
   }
 }
