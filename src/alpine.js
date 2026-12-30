@@ -2905,18 +2905,20 @@ void main(){
       *smoothstep(70.,321.,abs(reach))*(.31+.69*basinPlan.w);
     woodland*=1.-.68*cultivated;
     vec3 floorSnow=light*mix(vec3(.66,.77,.828),vec3(.91,.96,1.),snow);
-    vec3 farm=light*mix(vec3(.67,.64,.53),vec3(.68,.75,.55),parcels)*(.86+.22*floorGrain.g);
-    vec3 timber=light*mix(vec3(.35,.48,.44),vec3(.52,.64,.58),floorGrain.r);
-    local=mix(mix(floorSnow,farm,cultivated*(.74-.22*basinPlan.z)),timber,woodland*.83);
+    // Winter: the fields lie white, told apart by a shade and by the hedges between them.
+    float hedge=(1.-smoothstep(.012,.04,edge))*step(.4,floorGrain.r+.2*(wild.b-.5));
+    vec3 farm=light*mix(vec3(.80,.86,.92),vec3(.95,.97,1.),parcels)*(.93+.12*floorGrain.g);
+    vec3 timber=light*mix(vec3(.13,.19,.20),vec3(.34,.42,.44),floorGrain.r);
+    local=mix(mix(floorSnow,farm,cultivated*(.74-.22*basinPlan.z)),timber,max(woodland*.9,.5*hedge*smoothstep(170.,390.,along)*(1.-smoothstep(315.,494.,abs(reach)))));
   }else if(plot.x<1.5){
     // The crossing and fork take the pale gravel palette; water follows
     // the separate broad meander, with snow refracting at its edges.
     if(mine>.81){
-      local=light*vec3(.31,.56,.64)+basinAir*.055;
+      local=light*vec3(.17,.27,.33)+basinAir*.055;
     }else if(mine>.65){
-      local=light*vec3(.65,.72,.71);
+      local=light*vec3(.86,.92,.97);
     }else{
-      local=mix(light*vec3(.78,.769,.702),light*vec3(.42,.44,.43),mine);
+      local=light*mix(vec3(.72,.76,.80),vec3(.56,.60,.65),mine);
     }
   }else if(plot.x<2.5){
     vec3 plaster=mix(vec3(.73,.64,.56),vec3(.81,.84,.81),mine);
@@ -2990,9 +2992,9 @@ function grandBasin(c,assets,sky,cloud){
     }
   }
   line(brook,125,1980,17,.86,.72)
-  line(brook,125,1980,11,1.05,.88)
-  line(road,150,1745,7.8,1.08,.35)
-  line(byway,lead+4,lead+527,5.3,1.12,.46)
+  line(brook,125,1980,6.5,1.05,.88)
+  line(road,150,1745,4.4,1.08,.35)
+  line(byway,lead+4,lead+527,3,1.12,.46)
   function plots(track,center,count,range){
     let prev=-99
     for(let i=0;i<count;i++){
@@ -3003,7 +3005,7 @@ function grandBasin(c,assets,sky,cloud){
       if(Math.abs(x-brook(d))<24||Math.abs(d-prev)<10)continue
       prev=d
       const rise=5.1+4.5*rng(),slope=2.1+3.2*rng()
-      const toe=rim(x,d)-1.08,tint=rng(),snowLoad=.30+.69*rng()
+      const toe=rim(x,d)-1.08,tint=rng(),snowLoad=.74+.25*rng()
       const orient=(rng()-.5)*.84+Math.atan2(track(d+12)-track(d-12),24)
       const cs=Math.cos(orient),sn=Math.sin(orient)
       const a=(u,v,y)=>[x+cs*u+sn*v,d+cs*v-sn*u,toe+y]
