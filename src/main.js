@@ -1221,6 +1221,7 @@ function event(name,value){
   if(name==='field')message(value+' / '+course.moguls.bands.length+' mogul fields','good')
   if(name==='bank')message('Deep snow','',.72)
   if(name==='jib')message('Clipped the '+value.name.toLowerCase(),'',.9)
+  if(name==='call')phone.ring(value.id,value)
   if(name==='work'){message(value.text,value.level,value.seconds);if(value.voice)sound.say(...value.voice)}
   if(name==='reposition')message((course.open&&!course.piste?'':'Back on the piste · ')+'Clear of obstacles','',2)
   if(name==='tree')message('Tree!','bad',1.1)

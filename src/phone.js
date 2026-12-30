@@ -492,7 +492,7 @@ export function createPhone({host,sound,store,game,env=globalThis}){
         })
       }
     },
-    ring:id=>startCall(id,'ringing'),
+    ring:(id,script)=>startCall(id,'ringing',script),
     shared:()=>music.speaker&&music.playing&&!music.song.file?{track:music.song.id,at:music.position(),volume:music.volume}:null
   }
 }

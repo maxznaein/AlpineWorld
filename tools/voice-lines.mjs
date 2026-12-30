@@ -12,7 +12,7 @@ const talk=book=>book.flatMap(i=>[i.brief,...Object.values(i.after||{}),...(i.op
 const votes=Array.from({length:members+1},(_,votes)=>[-1,0,1].flatMap(bank=>finale({votes,against:members-votes,kept:votes>=majority,bank},0))).flat()
 const calls=contacts.flatMap(({id})=>[0,1,2].flatMap(turn=>[{day:{snowing:true,air:-5}},{day:{snowing:false,air:5}}].flatMap(c=>['ride','lift','finish'].flatMap(s=>checkIn(id,turn,c,s))).map(text=>[id,text])))
 const favours=Object.values(missions).flatMap(list=>list.flatMap((m,i)=>[[m.who,m.ask],[m.who,hails[i%3]],[m.who,spoken('',m.after)[1]],
-  ...m.clue?[]:[['the one who waits for '+m.name,m.thanks]],...(m.along||[]).map(a=>spoken(m.who,a[1]).slice(0,2))]))
+  ...m.home?[m.home]:[],...m.clue?[]:[['the one who waits for '+m.name,m.thanks]],...(m.along||[]).map(a=>spoken(m.who,a[1]).slice(0,2))]))
 export const lines=[...new Map([...talk(script),...talk(winter),...votes,...Object.values(phoneAfter),...Object.values(winterCalls),...calls,...Object.values(news).flatMap(part=>Object.entries(part).flatMap(([id,said])=>said.map(text=>[id,text]))),...script.filter(i=>i.lesson).flatMap(i=>coachLines(i).map(text=>[i.coach,text])),...favours]
   .map(([who,text])=>[voiceId(who,text),[who,text]])).entries()]
 if(process.argv[1]?.endsWith('voice-lines.mjs'))console.log(JSON.stringify(lines))
