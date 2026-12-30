@@ -2670,7 +2670,8 @@ function snowMaterial(assets,c,plume){
         wrinkle.x+=cos(cordFreq)*grooves*.062*cordK;
       #endif
       wrinkle+=blow*.15*windMask*ribSlope;
-      wrinkle+=crags*.42*(surface.rg-.5)+crumbTilt*.5;
+      wrinkle+=crumbTilt*.5;
+      wrinkle+=crags*.42*(surface.rg-.5);
       ${mat.defines.NEAR_PEAKS?'':'wrinkle*=1.-crags;'}
       ${mat.defines.NEAR_PEAKS?'if(sideBankWeight>0.)wrinkle-=crags*.42*(surface.rg-.5)*sideBankWeight;':''}
       wrinkle.x+=sign(vTrail.x)*windrow*.5*clamp(-3.*ridge,-1.,1.);
