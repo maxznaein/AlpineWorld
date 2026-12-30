@@ -1334,7 +1334,7 @@ export class Rider {
     // On skis tall when slow. Running straight at speed ankles and knees bend together, ready for what comes;
     // in a turn the outside leg stays long.
     const ready=board?0:speed*(1-tuck)*(1-air)*(1-smooth(.1,.55,max(abs(lean),abs(edge))))
-    const stance=board?.09*speed+.049*mass+.041*pressure:.02*speed+.05*ready+.02*mass+.012*pressure
+    const stance=board?.09*speed+.049*mass+.041*pressure:.02*speed+.066*ready+.02*mass+.012*pressure
     // Draw the knees up ahead of contact, then spot the landing.
     const anticipate=this.follow('ahead',r&&!r.contact&&r.vy<0?smooth(.04,.34,r.air)*(1-smooth(.1,1.18,r.jump)):0,14)
     // Heel side is a seat on a low chair. Toe side drives both knees at
@@ -1663,7 +1663,8 @@ export class Rider {
         pole.position.copy(palm)
         const poleY=clamp((palm.y+.018)/1.20,.16,.997)
         const trail=Math.acos(poleY)
-        const clear=speed*.153+.28*air+.076*brake
+        // At speed, running straight, the baskets fly well behind the boots and clear of the snow.
+        const clear=speed*.153+.34*(board||fall?0:moving*free*straight*speed*(1-tuck)*(1-air)*(1-swung))+.28*air+.076*brake
         const contact=.79*stroke*clamp(plant+.32)
         // Tucked, the poles lie back along the ribs under the arms.
         const carried=mix(min(1.62,trail+clear*(1-contact)+.29*stroke*max(0,-plant)),1.47,tuck*(1-air))

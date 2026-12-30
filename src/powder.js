@@ -328,6 +328,13 @@ export class SnowFX{
         const g=ctx.createRadialGradient(w/2,h/2,0,w/2,h/2,w/2)
         g.addColorStop(0,'#405474a0');g.addColorStop(.5,'#4b628876');g.addColorStop(1,'#6887ac00')
         ctx.fillStyle=g;ctx.fillRect(0,0,w,h)
+        // Tight and dark right under each ski: what says it stands on the snow, in the shade too.
+        for(const s of [-1,1]){
+          ctx.save();ctx.translate(w/2+s*.135/1.16*w,h/2);ctx.scale(.15/1.16*w,.88/2.12*h)
+          const k=ctx.createRadialGradient(0,0,0,0,0,1)
+          k.addColorStop(0,'#1d2a42e0');k.addColorStop(.6,'#1d2a42a8');k.addColorStop(1,'#1d2a4200')
+          ctx.fillStyle=k;ctx.fillRect(-1,-1,2,2);ctx.restore()
+        }
       }),
       depthWrite:false,side:T.DoubleSide,transparent:true,opacity:.67,polygonOffset:true,polygonOffsetFactor:-2
     }))
