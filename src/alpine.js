@@ -146,7 +146,7 @@ export const resortCharacter={
   ildervale:look(['#3b4c57','#a3aca8'],[.63,.74,.95,.13],'#fbedd5','#94b9c2',[.96,1.05,1.03,.51]),
   sereclast:look(['#713b2e','#d48a53'],[.20,.36,1.23,.09],'#ffd59f','#afadc2',[1.10,.96,.86,-.56]),
   purliven:look(['#675463','#bca0a1'],[.57,.34,.72,.37],'#f9c1ad','#b9acd0',[1.06,.98,1.04,.22]),
-  isvel:look(['#17456a','#70b7cc'],[.76,.67,1.31,.11],'#d7f1ff','#92c1de',[.82,1.12,1.09,.19]),
+  isvel:look(['#3b5a70','#abc7d1'],[.76,.67,1.31,.11],'#d7f1ff','#92c1de',[.82,1.12,1.09,.19]),
   karnvoss:look(['#29242c','#746065'],[.39,.27,1.10,.22],'#f7af78','#aa8996',[1.04,1.02,.84,-.41])
 }
 // Distant visual retention only. These do not feed the piste, local
@@ -1631,6 +1631,9 @@ void main(){
   #if defined(OPEN_LAND) && defined(DISTANCE_FOG)
     // Miles of falling snow hide the far land, and the sky by it, in the same white as the near slopes fade to.
     color=mix(color,stormFog,1.-smoothstep(.10,.62,d.y));
+  #elif defined(DISTANCE_FOG)
+    // Cloud and falling snow are one light: no dark lid with an edge over a bright bank of fog.
+    color=mix(color,stormFog,.8*(1.-smoothstep(.12,.9,d.y)));
   #endif
   #ifdef CAIRN_UPHILL_AIR
     // When looking back into Cairn's cloud, the dome and fully veiled
@@ -2253,7 +2256,7 @@ export class Atmosphere{
 export const rocks={ildervale:['#3d4d57','#a6afac'],sereclast:['#6e3829','#d58852'],vento:['#6e5a43','#c9b190'],arolla:['#544c45','#a39582'],kestrel:['#5c5143','#b3a288'],asahi:['#3a3837','#77706a'],lumiere:['#554e47','#b3a290'],
   boreal:['#343a44','#77818e'],tasman:['#4b4c4d','#989a98'],cairn:['#5d4c48','#a8928a'],condor:['#6a4636','#b98a68'],
   vambril:['#454854','#9ca3b2'],thimbrake:['#394745','#83948a'],purliven:['#675565','#bd9a94'],
-  isvel:['#194c6d','#73bcd0'],karnvoss:['#2b262c','#806762']}
+  isvel:['#3d5c71','#aecad3'],karnvoss:['#2b262c','#806762']}
 // What the snow shader spends at each level of detail. Lite reads three
 // textures, draws fewer old carves and leaves out glitter, litter, grass,
 // buried tracks, the day's scuffs and the plume's shade. Standard reads
