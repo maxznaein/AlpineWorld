@@ -1773,7 +1773,10 @@ void main(){
   float light=smoothstep(-.12,.86,dot(n,sunDir));
   // The rock's own grain frays the edge of the snow, finer than the picture can.
   float fray=plate+.6*(outcropGrain(lavaP.zyx,px.zyx,py.zyx,n.zyx,.0093)-.5);
-  float snow=smoothstep(.43,.60,baked.b+1.25*fray);
+  // No two flanks hold the same snow: one is plastered white, the next blown bare, and hard bands of lava cross the ribs.
+  vec3 broad=texture2D(grain,local.xz*.00061+.17).rgb,bent=texture2D(grain,local.xz*.0017+.6).rgb;
+  float course=(local.y+90.*(bent.r-.5)+.11*local.x)*.0105,band=smoothstep(.62,.78,abs(fract(course)-.5)*2.)*smoothstep(.42,.62,bent.g);
+  float snow=smoothstep(.43,.60,baked.b+1.25*fray+1.5*(broad.r-.5)-.42*band);
   // Wind-blown snow lies in every crack of the bare ribs: grey and broken from afar, never black stripes.
   snow=max(snow,.46+.50*smoothstep(-.18,.20,fray+.35*(n.y-.72)));
   vec3 ash=mix(vec3(.135,.125,.130),vec3(.55,.47,.43),clamp(baked.b*2.5+.45*plate,0.,1.))*(.50+.72*light);
@@ -1784,7 +1787,6 @@ void main(){
   rock=livingRangeLight(rock,lavaP);
   float dustAir=(1.-exp(-travel*.00027))*(.45+.69*(1.-smoothstep(20.,330.,local.y)));
   vec3 color=mix(rock,basinAir,dustAir);
-  color=summitCloudWash(color,aim,travel);
   color=fumarole(color,aim,travel);
   gl_FragColor=vec4(color,seen);
 }`
@@ -1892,6 +1894,10 @@ void main(){
     vec3 farm=light*mix(vec3(.80,.86,.92),vec3(.95,.97,1.),parcels)*(.93+.12*floorGrain.g);
     vec3 timber=light*mix(vec3(.13,.19,.20),vec3(.34,.42,.44),floorGrain.r);
     local=mix(mix(floorSnow,farm,cultivated*(.74-.22*basinPlan.z)),timber,max(woodland*.9,.5*hedge*smoothstep(170.,390.,along)*(1.-smoothstep(315.,494.,abs(reach)))));
+    // Seen almost level, woods hide the clearings behind them. Drawn flat, the gaps were ripples on a lake.
+    float level=1.-smoothstep(.13,.29,-view.y/distanceToEye);
+    vec3 far=light*mix(vec3(.30,.39,.42),vec3(.62,.72,.79),.10*wild.r+.18*basinPlan.z);
+    local=mix(local,far,.88*level*(1.-.6*cultivated));
   }else if(plot.x<1.5){
     // The crossing and fork take the pale gravel palette; water follows
     // the separate broad meander, with snow refracting at its edges.
@@ -2548,7 +2554,7 @@ function snowMaterial(assets,c,plume){
       // Sugar scraped off an ice patch collects in a coarse bright rim below it.
       float sugar=smoothstep(.1,.3,vCond.x+.3*(detail.b-.5))*(1.-ice);
       float value=.874+grooming*(1.-ice)*(1.-.6*carveFade)+granules*(1.-.6*ice)+frost+relief*(1.+.5*soft)+old*(1.-ice)
-        +windMask*crest*(.06+.05*crust)+windrow*(.03+.3*(surface.b-.5))-carveGroove*.038+carveLip*.026+sugar*(.026+.11*(surface.b-.5));
+        +windMask*crest*(.06+.05*crust)+windrow*(.05+.62*(surface.b-.5)-.20*smoothstep(.02,.5,ridge))-carveGroove*.038+carveLip*.026+sugar*(.026+.11*(surface.b-.5));
       // Long shallow ruts where skis have run up under the cable.
       float towAA=fwidth(towX);
       if(towLane>.001){
@@ -2674,8 +2680,8 @@ function snowMaterial(assets,c,plume){
       wrinkle+=crags*.42*(surface.rg-.5);
       ${mat.defines.NEAR_PEAKS?'':'wrinkle*=1.-crags;'}
       ${mat.defines.NEAR_PEAKS?'if(sideBankWeight>0.)wrinkle-=crags*.42*(surface.rg-.5)*sideBankWeight;':''}
-      wrinkle.x+=sign(vTrail.x)*windrow*.5*clamp(-3.*ridge,-1.,1.);
-      wrinkle+=windrow*1.5*(surface.rg-.5);
+      wrinkle.x+=sign(vTrail.x)*windrow*.95*clamp(-3.*ridge,-1.,1.);
+      wrinkle+=windrow*2.6*(surface.rg-.5);
       wrinkle.x+=carveTilt*.26*(1.-crags);
       #if SNOW_DETAIL > 0
         wrinkle=wrinkle*(1.-.58*pressed)+scuffs.rg*.9;

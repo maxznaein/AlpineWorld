@@ -176,10 +176,10 @@ export class OpenGround extends SnowField{
       .replace('(vTrail.x+sin(at.y*.107+vTrail.x*.068)*3.91','(at.x+sin(at.y*.107+at.x*.068)*3.91')
       .replace('(vTrail.x-3.21*cos(at.y*.087)','(at.x-3.21*cos(at.y*.087)')
       // The ridge at a piste's edge is lit for an edge that runs straight down the hill; here it bends and runs across too.
-      .replace('wrinkle.x+=sign(vTrail.x)*windrow*.5*clamp(-3.*ridge,-1.,1.);',`{
+      .replace('wrinkle.x+=sign(vTrail.x)*windrow*.95*clamp(-3.*ridge,-1.,1.);',`{
         vec2 ex=dFdx(at),ey=dFdy(at),to=vec2(dFdx(border),dFdy(border));
         to=vec2(ey.y*to.x-ex.y*to.y,ex.x*to.y-ey.x*to.x);
-        wrinkle-=normalize(to*sign(ex.x*ey.y-ex.y*ey.x)+vec2(1e-9))*windrow*.5*clamp(3.*ridge,-1.,1.);
+        wrinkle-=normalize(to*sign(ex.x*ey.y-ex.y*ey.x)+vec2(1e-9))*windrow*.95*clamp(3.*ridge,-1.,1.);
       }`)
       .replace(easeGlare,'outgoingLight*=mix(vec3(1.),vec3(.34,.42,.52),max(0.,vCanopy.x)*smoothstep(30.,230.,length(vViewPosition)));\n'+easeGlare)
     }
