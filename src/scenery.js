@@ -1,7 +1,7 @@
 import {berthGround,shoePlane} from './parking-berth.js'
 import {Chairlift} from './chairlift.js'
 import * as T from 'three'
-import {brokenRocks,rockMaterial,shadeMaterial} from './rock-forms.js'
+import {plainStone,brokenRocks,rockMaterial,shadeMaterial} from './rock-forms.js'
 import {boulder} from './open-rocks.js'
 import {mergeVertices} from 'three/addons/utils/BufferGeometryUtils.js'
 import {vec,group,Parts,put,canvasTexture,disposeTree,PI,TAU} from './mesh.js'
@@ -798,6 +798,9 @@ export function bake(q,b,mat){
     start+=count
   }
   q.mesh=b.mesh(q.g,mat)
+  const mark=new Uint8Array(start)
+  for(const s of q.stones)if(!s.lid)mark.fill(1,s.start,s.start+s.count)
+  q.mesh.geometry.setAttribute('stoneMark',new T.BufferAttribute(mark,1))
   q.base=q.mesh.geometry
 }
 export class Scenery{
@@ -809,7 +812,7 @@ export class Scenery{
     this.rearHook=()=>this.retainRearDecor()
     const keep=keepClear(c),plan=sceneryPlan(c,keep)
     this.forest=new Forest(this.root,c,assets,clearOf(c,plan,keep))
-    const mat=new T.MeshLambertMaterial({vertexColors:true})
+    const mat=plainStone(new T.MeshLambertMaterial({vertexColors:true}))
     this.batchMaterial=mat
     this.course=c
     this.ground=drawnGround(c)

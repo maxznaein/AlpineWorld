@@ -12,6 +12,7 @@ import {Forest,species,bare,SNAG,dressCrown,placeWells} from './forest.js'
 import {FallenTrunks,BareTrees} from './forest-floor.js'
 import {Scenery,bake,bench,chalet,fencing,huts,netVeil} from './scenery.js'
 import {boulder} from './open-rocks.js'
+import {plainStone} from './rock-forms.js'
 import {netForm} from './piste-furniture.js'
 import {habit,leaderHeight} from './tree-forms.js'
 import {evening,villageEvening} from './evening.js'
@@ -359,7 +360,7 @@ export class OpenScenery{
   *prepare(c,assets,camera){
     this.forest=new OpenForest(this.root,c,assets,camera)
     yield* this.forest.plant(c)
-    this.batchMaterial=new T.MeshLambertMaterial({vertexColors:true})
+    this.batchMaterial=plainStone(new T.MeshLambertMaterial({vertexColors:true}))
     const ground=this.ground=(x,z)=>c.heightAt(x,-z),beds=rocks[c.m.id],net={pos:[],uv:[],idx:[],u:0},plan=c.plan(),on={}
     const tag=(kind,list)=>list.map(o=>({...o,kind}))
     // The nets at the lifts, each a section of its own.

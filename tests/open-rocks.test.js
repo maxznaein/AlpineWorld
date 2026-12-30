@@ -43,3 +43,12 @@ test('the ice towers beside a piste are no taller than what the skier hits, blue
     assert.ok(top<things.serac[4]+.4&&top>2.4,'height '+top);assert.ok(blue>.2&&white>.8,blue+' '+white)
   }
 })
+test('the shader finds the stones of a section, and nothing else, by their mark',async()=>{
+  const {bake}=await import('../src/scenery.js'),{Group}=await import('three'),b=new Parts(),q={g:new Group()}
+  b.block('#6b4a33',0,0,0,1,1,1);const post=b.parts[0].attributes.position.count
+  boulder(b,40,6,-90,2,{shape:.6,tone:.2,axis:.4},['#544c45','#a39582'],()=>5.5,{dx:.6,dz:.8})
+  const stone=b.parts[1].attributes.position.count,count=b.parts.map(g=>g.attributes.position.count);bake(q,b,null)
+  const mark=[...q.mesh.geometry.attributes.stoneMark.array]
+  assert.equal(mark.length,count.reduce((a,b)=>a+b));assert.deepEqual([...new Set(mark.slice(0,post))],[0]);assert.deepEqual([...new Set(mark.slice(post,post+stone))],[1])
+  assert.deepEqual([...new Set(mark.slice(post+stone))],[0],'its drift is snow')
+})

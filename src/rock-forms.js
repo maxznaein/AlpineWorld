@@ -250,6 +250,36 @@ export function stoneSkin(){
   skin.userData.shared=true
   return skin
 }
+// The plain boulders of a phone, and the far ones of a computer: grain, chips and clefts on the colours they already have
+// (`stoneMark` 1), and an edge to their snow. Mixed from corner to corner it smeared down every face like folded paper.
+export function plainStone(mat){
+  mat.onBeforeCompile=s=>{
+    s.uniforms.stoneSkin={value:stoneSkin()}
+    s.vertexShader='attribute float stoneMark; varying vec4 vMark; varying vec3 vMarkN;\n'+s.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\nvMark=vec4(position,stoneMark);vMarkN=normal;')
+    s.fragmentShader='uniform sampler2D stoneSkin; varying vec4 vMark; varying vec3 vMarkN; vec3 stoneTurn;\n'+s.fragmentShader.replace('#include <color_fragment>',`
+      #include <color_fragment>
+      stoneTurn=vec3(0.);
+      if(vMark.w>.5){
+        vec3 p=vMark.xyz,a=abs(vMarkN);
+        bool east=a.x>max(a.y,a.z),level=a.y>a.z;
+        vec2 uv=east?p.zy:level?p.xz:p.xy;
+        vec4 big=texture2D(stoneSkin,uv*.23),fine=texture2D(stoneSkin,uv*1.13+.3);
+        const vec3 white=vec3(.855,.855,.823);
+        float cover=smoothstep(.2,.8,dot(diffuseColor.rgb,vec3(.3,.56,.14)));
+        vec3 rock=max((diffuseColor.rgb-white*cover)/max(.2,1.-cover),vec3(.03))*(.5+fine.r)*(.7+.6*big.a);
+        rock*=1.-.5*smoothstep(.54,.62,big.a+.4*(fine.r-.5));
+        cover=smoothstep(.46,.58,cover+.4*(fine.a-.5)+.3*(big.r-.5));
+        vec2 chip=(big.gb-.5+.7*(fine.gb-.5))*2.*(1.-.9*cover);
+        stoneTurn=east?vec3(0.,chip.y,chip.x):level?vec3(chip.x,0.,chip.y):vec3(chip,0.);
+        diffuseColor.rgb=mix(rock,vec3(.835,.855,.875),cover);
+        // Snow lies rounded over the corners under it.
+        stoneTurn.y+=1.6*cover;
+      }`).replace('#include <normal_fragment_maps>',`
+      #include <normal_fragment_maps>
+      normal=normalize(normal+(viewMatrix*vec4(stoneTurn,0.)).xyz);`)
+  }
+  return mat
+}
 // The stone itself: beds in the mountain's two tones, cracks, chips, and snow
 // that lies where a face looks up and thins out raggedly at its edge.
 export function rockMaterial(course,snow){
