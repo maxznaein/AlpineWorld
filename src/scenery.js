@@ -9,7 +9,7 @@ import {Forest,plantings} from './forest.js'
 import {rocks,rearTerrainSections,sunShade} from './alpine.js'
 import {cable,dragLine} from './chairlift.js'
 import {people,fixed} from './people.js'
-import {keepClear,kept,folkAt,onHill,lend} from './folk.js'
+import {keepClear,kept,folkAt,onHill,lend,heed,knock} from './folk.js'
 import {body,colliders,reach,shape,contact} from './solids.js'
 import {Signage,poleColor,poleTop,solidsOf,arch,propFinish,wearMaterial,weatherPanel,panelFittings,clothClock,swinging,wornPrint} from './signage.js'
 import {levelOn} from './identity.js'
@@ -1242,14 +1242,19 @@ export class Lift{
     // go by the run clock the rider ticks with: the same people at the same
     // run time on every device and every attempt; update() puts the drawn
     // crowd on that clock. The drag-lift queue keeps to its hangers.
+    // Asked from a rider's own tick (solids.js hands the rider over), the
+    // skiers near them answer first (folk.js heed): they move over, and one
+    // who is run into (c.knock, from solids.js meet) stumbles or goes down.
     this.course=c
     const crowd=this.chairs.crowd.plan
-    c.people=this.people=(d0,d1,run)=>{
+    c.people=this.people=(d0,d1,run,r)=>{
       const t=this.t||0
       if(run==null)return folkAt(c,t,d0,d1,2,crowd.shift||0)
       this.run=run
+      if(r)heed(c,run,r)
       return folkAt(c,t,d0,d1,2,run+onHill-t)
     }
+    c.knock=this.knock=(i,r,nx,nd,w)=>knock(c,i,r,nx,nd,w)
   }
   // High and Ultra: the big gondola's own cabins, all eight in one draw and
   // their glass in another, and its towers in the draw the two posts had.
@@ -1312,6 +1317,11 @@ export class Lift{
     }
     if(near)this.draw(null)
   }
-  dispose(){this.hooks?.delete(this.hook);if(this.course.people===this.people)delete this.course.people;this.chairs.dispose();for(const k of [this.plain,this.close])if(k){k.geometry.dispose();k.material.dispose()};disposeTree(this.root)}
+  dispose(){
+    this.hooks?.delete(this.hook)
+    if(this.course.people===this.people)delete this.course.people
+    if(this.course.knock===this.knock)delete this.course.knock
+    this.chairs.dispose();for(const k of [this.plain,this.close])if(k){k.geometry.dispose();k.material.dispose()};disposeTree(this.root)
+  }
 }
 lend({crowdSpots,sceneryPlan,clearOf,propsOf,plantings,hutDesigns})

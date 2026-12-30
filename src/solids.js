@@ -107,17 +107,25 @@ export function hitSolids(r,c,dt,emit,tumble){
       if(k&&meet(r,c,o,k,j,emit,tumble))touch=j
     }
   }
-  // People on the hill (folk.js folkAt through scenery.js Lift), by the run clock.
+  // People on the hill (folk.js folkAt through scenery.js Lift), by the run
+  // clock. The rider is left in c.skier for the crowd (folk.js giveWay,
+  // mindRider) and handed over too, which lets the skiers near them answer
+  // (folk.js heed): they come back as they are this tick, those who have
+  // moved over or been knocked down with their own velocity (vx, vd in
+  // m/s), `down` when they lie in the snow (a body to jump is .6 m high,
+  // not 1.7, or `h` m as they are now: sitting up they are higher than
+  // lying) and their own radius `r` (lying, the body is longer than it is
+  // wide).
   c.skier=r
-  const folk=c.people?.(r.d-1.5,r.d+1.5,r.time)
+  const folk=c.people?.(r.d-1.5,r.d+1.5,r.time,r)
   if(folk)for(const p of folk){
-    if(r.y>c.heightAt(p.x,p.d)+1.7*p.s)continue
-    const k=contact({x:p.x,d:p.d,a:0,ex:0,ez:0,rr:.3*p.s},r.x,r.d,shoulder)
+    if(r.y>c.heightAt(p.x,p.d)+(p.h??(p.down?.6:1.7))*p.s)continue
+    const k=contact({x:p.x,d:p.d,a:0,ex:0,ez:0,rr:p.r??.3*p.s},r.x,r.d,shoulder)
     if(!k)continue
-    // Hit hard enough, they go down too (folk.js knock): the rider's speed into them.
-    const vx=sin(r.yaw)*r.speed,vd=cos(r.yaw)*r.speed
-    folk.knock?.(p.i,-(vx*k.nx+vd*k.nd),vx,vd)
-    if(meet(r,c,{kind:'person'},k,-2-p.i,emit,tumble))touch=-2-p.i
+    // Hit hard enough, they go down too. Someone heed has in hand comes with a velocity and answers in meet() (c.knock: by
+    // what the two close at). Anyone else goes down by the crowd's own clock (folk.js knock): the rider's speed into them.
+    if(p.vx==null){const vx=sin(r.yaw)*r.speed,vd=cos(r.yaw)*r.speed;folk.knock?.(p.i,-(vx*k.nx+vd*k.nd),vx,vd)}
+    if(meet(r,c,{kind:'person',i:p.i,vx:p.vx,vd:p.vd,down:p.down},k,-2-p.i,emit,tumble))touch=-2-p.i
   }
   r.touch=touch
   // A genuinely stuck rider is returned to a clear, uphill point on the run.
