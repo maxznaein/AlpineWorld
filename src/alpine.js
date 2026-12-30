@@ -2404,9 +2404,9 @@ function snowMaterial(assets,c,plume){
       #if SNOW_DETAIL > 0
         // Further off the corduroy still reads, as fine streaks down the fall line.
         // The fine grooves are lost a few metres out; these carry the pattern on.
-        float bands=(1.-smoothstep(.022,.075,footprint))*smoothstep(.004,.016,footprint)*(1.-smoothstep(.3,.85,fresh))*(1.-ice)*(1.-.7*crust)*min(1.,cordK);
+        float bands=(1.-smoothstep(.028,.11,footprint))*smoothstep(.004,.016,footprint)*(1.-smoothstep(.3,.85,fresh))*(1.-ice)*(1.-.7*crust)*min(1.,cordK);
         float bandPhase=stripe*35.75+.5*detail.g;
-        float bandCord=sin(bandPhase)*.03*bands;
+        float bandCord=sin(bandPhase)*.05*bands;
       #endif
       float marks=pow(abs(cos(stripe*.927)),164.);
       #if SNOW_DETAIL > 0
@@ -2476,8 +2476,10 @@ function snowMaterial(assets,c,plume){
         grooming*=rubbed;
       #endif
       float granules=(surface.r-.5)*.108+(surface.g-.5)*.071+(surface.b-.5)*.18;
-      float frost=(detail.g-.5)*(.085+.096*fresh)+(macrograin.r-.5)*(.067+.133*fresh);
-      float relief=(hollows.b-.5)*(.102+.225*fresh)+(bumps.b-.5)*(.061+.112*fresh);
+      // On the piste the snow is one even tone; the big soft patches belong beside it.
+      float even=mix(.35,1.,powder);
+      float frost=even*(detail.g-.5)*(.085+.096*fresh)+even*(macrograin.r-.5)*(.067+.133*fresh);
+      float relief=even*(hollows.b-.5)*(.102+.225*fresh)+(bumps.b-.5)*(.061+.112*fresh);
       // Scoured wind ribs run obliquely across exposed powder.
       // Sastrugi lie across the wind: a long ramp on the windward side and
       // a sharp shadowed drop in the lee. Off the piste and on wind crust.
@@ -2525,7 +2527,7 @@ function snowMaterial(assets,c,plume){
       #endif
       vec3 snow=mix(mix(vec3(.952,.983,1.),vec3(.955,.955,.93),wet*.7),vec3(.82,.93,1.02),ice)*value;
       ${bankGrainShader}
-      snow.rg*=1.-.074*smoothstep(.52,.93,1.-hollows.b);
+      snow.rg*=1.-.074*even*smoothstep(.52,.93,1.-hollows.b);
       #if SNOW_DETAIL > 0
         snow.rg*=1.-.1*max(0.,-scuffs.b)-.07*skirt;
         snow*=mix(vec3(1.),vec3(.86,.94,1.),pressed);
@@ -2615,9 +2617,9 @@ function snowMaterial(assets,c,plume){
       float fresnel=1.-clamp(dot(normalize(vViewPosition),normalize(vNormal)),0.,1.);
     `).replace('#include <normal_fragment_maps>',`
       #include <normal_fragment_maps>
-      vec2 wrinkle=(hollows.rg-.50)*(.084+.47*fresh)+(bumps.rg-.50)*(.099+.25*fresh);
+      vec2 wrinkle=mix(.55,1.,powder)*(hollows.rg-.50)*(.084+.47*fresh)+(bumps.rg-.50)*(.099+.25*fresh);
       #if SNOW_DETAIL > 0
-        wrinkle.x+=(cos(cordFreq)*grooves*.062*cordK+cos(bandPhase)*bands*.085)*rubbed;
+        wrinkle.x+=(cos(cordFreq)*grooves*.062*cordK+cos(bandPhase)*bands*.15)*rubbed;
       #else
         wrinkle.x+=cos(cordFreq)*grooves*.062*cordK;
       #endif
@@ -2724,6 +2726,9 @@ function snowMaterial(assets,c,plume){
       #endif
       outgoingLight+=ice*(1.-crags)*vec3(.05,.085,.14)*pow(fresnel,3.)*2.2;
       ${mat.defines.NEAR_PEAKS?bankPowderSparkles:''}
+      // Shaded snow still reads as white: no more than a pale blue.
+      float dyed=smoothstep(.22,.75,1.-outgoingLight.r/max(outgoingLight.b,.001))*day*(1.-.6*ice);
+      outgoingLight=mix(outgoingLight,dot(outgoingLight,vec3(.3,.5,.2))*vec3(1.04,1.12,1.34),.55*dyed);
       if(nightLights>0.){
         float along=abs(fract((at.y+16.)/45.+.5)-.5)*45.;
         float across=abs(abs(vTrail.x)-vTrail.y*.41);
