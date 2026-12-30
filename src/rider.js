@@ -1329,8 +1329,10 @@ export class Rider {
     // `fore` 0..1 is how far the pole has come round to the front, and
     // `touch` the moment its tip is in the snow.
     const fore=sw.t<0?0:free*smooth(0,.19,sw.t)*(1-smooth(.21,.46,sw.t)),touch=sw.t<0?0:free*smooth(.16,.19,sw.t)*(1-smooth(.21,.25,sw.t))
-    // On skis a tall, ready stance, a little lower at speed and through a turn.
-    const stance=board?.09*speed+.049*mass+.041*pressure:.02*speed+.02*mass+.012*pressure
+    // On skis tall when slow. Running straight at speed ankles and knees bend together, ready for what comes;
+    // in a turn the outside leg stays long.
+    const ready=board?0:speed*(1-tuck)*(1-air)*(1-smooth(.1,.55,max(abs(lean),abs(edge))))
+    const stance=board?.09*speed+.049*mass+.041*pressure:.02*speed+.05*ready+.02*mass+.012*pressure
     // Draw the knees up ahead of contact, then spot the landing.
     const anticipate=this.follow('ahead',r&&!r.contact&&r.vy<0?smooth(.04,.34,r.air)*(1-smooth(.1,1.18,r.jump)):0,14)
     // Heel side is a seat on a low chair. Toe side drives both knees at
@@ -1425,7 +1427,7 @@ export class Rider {
       // tall that is over the heels; in a tuck a hand's width behind them,
       // not out over the tails.
       const tall=min(.833,.811-clamp(posture,-.014,deepest)+bounce-jolt)
-      flexed=clamp(.33+1.05*(.8-tall),.24,.58)+.06*tuck
+      flexed=clamp(.33+1.05*(.8-tall)+.06*ready,.24,.58)+.06*tuck
       seat=tall*sin(shinOff(tall)-flexed)
       // `reach` is the same leg with what the snow is doing to it. The
       // hips stay as far behind the ankles as the posture put them and
