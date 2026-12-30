@@ -2,7 +2,7 @@
 // runs off it (stream power, solved from the sea upwards, after Braun and Willett 2013), with slopes that slip when too steep.
 //   g++ -O3 -march=native art/skyline.cpp -o skyline && ./skyline <seed> <height, km> <file> [how far right of straight ahead one great mountain stands, km]
 // Which way the water goes has some chance in it, or every gully would run along one of eight lines.
-// In the game: merrowfell 7 2.1, firnhallow 5 2.7, tarnholt 12 2.4, isvel 3 2.3 with its mountain at -.2; each rendered at 2048 wide with 24 samples.
+// In the game: merrowfell 7 2.1, firnhallow 5 2.7, tarnholt 12 2.4, isvel 3 2.3 with its mountain at -.2, ildervale 8 2.5 at -.65; each rendered at 2048 wide with 24 samples.
 // The file: n*n floats, metres above the sea, on a square `span` km wide with the skier in the middle. art/skyline.py renders it.
 #include <cmath>
 #include <cstdio>
