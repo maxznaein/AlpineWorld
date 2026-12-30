@@ -149,7 +149,7 @@ export const leaderHeight=[.987,.980,.990,.866]
 export const crownBudget=[1664,1474,1830,1300]
 export function crownForm(type){
   const rng=random(6121+type*877),pos=[],uv=[],col=[],idx=[],twig=[],treeSurface=[],caps=[]
-  const width=[1,.74,1.04,.89][type],base=[.151,.215,.130,.222][type],reach=[.86,.91,.74,1.05][type]
+  const width=[1.04,.86,1.08,.95][type],base=[.105,.135,.090,.165][type],reach=[.86,.91,.74,1.05][type]
   const broken=type===3,limit=broken?.855:.953
   const snow=[1.46,.62,2.3,1.05][type],lean=(rng()-.5)*.035
   const patch=(nu,nv,point,tile,top,shade,phase)=>{

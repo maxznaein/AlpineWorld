@@ -272,7 +272,7 @@ function crown(type){
   const pos=[],uv=[],col=[],idx=[]
   const load=[1.48,.56,2.24,.94][type]
   const shape=[1,.91,1.09,.86][type]
-  const start=[.132,.193,.102,.247][type]
+  const start=[.080,.105,.066,.165][type]
   const leanX=(rand()-.5)*.031
   const leanZ=(rand()-.5)*.031
   const startAt=t=>vec(leanX*t*t,t,leanZ*t*t)

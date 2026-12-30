@@ -9,7 +9,7 @@ from PIL import Image
 here = os.path.dirname(os.path.abspath(__file__)); spec = importlib.util.spec_from_file_location('needles', os.path.join(here, 'needles.py')); N = importlib.util.module_from_spec(spec); spec.loader.exec_module(N)
 TALL, W, H = 8, 512, 1024
 # Column, row, snow load, lowest boughs, widest reach (both of the height), how full.
-TREES = [(0, 0, 2.7, .125, .150, 1.1), (1, 0, 2.3, .215, .113, 1), (2, 0, .7, .135, .180, 1.15), (0, 1, 3, .19, .175, 1.1), (1, 1, 1.5, .315, .125, .9), (2, 1, 3.4, .085, .187, 1.2)]
+TREES = [(0, 0, 2.7, .070, .178, 1.15), (1, 0, 2.3, .105, .150, 1.1), (2, 0, .7, .075, .200, 1.2), (0, 1, 3, .090, .195, 1.15), (1, 1, 1.5, .170, .158, 1), (2, 1, 3.4, .060, .205, 1.2)]
 
 def branch(load):
     """A bough with its flat spray and its hanging shoots, as one mesh to plant many times."""
