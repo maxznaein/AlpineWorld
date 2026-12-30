@@ -2,17 +2,20 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import {Box3} from 'three'
 import {boulder} from '../src/open-rocks.js'
-import {boulder as plain} from '../src/scenery.js'
 import {Parts} from '../src/mesh.js'
 
-test('the rocks of the open mountains keep the place, size and marks of the plain ones, with snow on top and at the foot',()=>{
-  for(const [r,shape,tone] of [[.8,.1,.2],[1.5,.5,.9],[3.2,.93,.6]]){
-    const make=(f,...more)=>{const b=new Parts();f(b,40,6,-90,r,{shape,tone,axis:.7},['#544c45','#a39582'],...more);return b.parts.filter(g=>!g.userData.stone.lid)}
-    const a=make(boulder,()=>5.5),b=make(plain,{dx:.6,dz:.8})
-    assert.deepEqual(a.map(g=>g.userData.stone),b.map(g=>g.userData.stone))
-    const size=g=>new Box3().setFromBufferAttribute(g.attributes.position)
-    const [p,q]=[size(a[0]),size(b[0])]
-    for(const k of ['x','y','z']){assert.ok(Math.abs(p.max[k]-q.max[k])<.55*r,k);if(k!=='y')assert.ok(Math.abs(p.min[k]-q.min[k])<.55*r,k)}
+test('a boulder has the place, size and marks that its plan gives it, with snow on top and at the foot, and a drift behind it beside a piste',()=>{
+  for(const [r,shape,tone,tall] of [[.8,.1,.2,1],[1.5,.5,.9,1],[3.2,.93,.6,1],[2.3,.8,.4,2.1]]){
+    const make=wind=>{const b=new Parts();boulder(b,40,6,-90,r,{shape,tone,axis:.7,tall},['#544c45','#a39582'],()=>5.5,wind);return b.parts}
+    const a=make(),scale=[.79+.38*tone,(.53+.48*shape)*tall,1.03+.51*(1-shape)]
+    assert.deepEqual(a[0].userData.stone,{x:40,y:6,z:-90,r,scale,tilt:.19*(shape-.5),axis:.7})
+    assert.equal(a.length,tone>.54?2:1)
+    assert.equal(make({dx:.6,dz:.8}).filter(g=>g.userData.stone.lid).length,r>1.1?1:0)
+    const p=new Box3().setFromBufferAttribute(a[0].attributes.position)
+    // Never larger than what the skier hits, and not much smaller.
+    assert.ok(p.max.y-6>.6*r*scale[1]&&p.max.y-6<1.1*r*scale[1],'height '+(p.max.y-6)/r/scale[1])
+    const wide=Math.max(p.max.x-40,40-p.min.x,p.max.z+90,-90-p.min.z)
+    assert.ok(wide>.55*r*scale[0]&&wide<1.1*r*Math.max(scale[0],scale[2]),'width '+wide/r)
     const {position,normal,color}=a[0].attributes
     assert.ok(color.array.every(v=>v>=0&&v<=1)&&normal.array.every(Number.isFinite))
     let top=0,side=1

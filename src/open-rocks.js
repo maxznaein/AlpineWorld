@@ -1,4 +1,4 @@
-// The plain boulders of the open mountains: every rock on Medium and Eco, and those further off on High and Ultra, where
+// The plain boulders: every rock on Medium and Eco, and those further off on High and Ultra, where
 // rock-forms.js breaks the near ones up. Four stones from art/open-rocks.py, turned, stretched and snowed on in turn.
 import * as T from 'three'
 import {clamp,smooth} from './trails.js'
@@ -13,9 +13,10 @@ function stone(i,small){
   for(const k of ['position','normal'])g.setAttribute(k,new T.BufferAttribute(stock[k].slice(3*from,3*(from+n)),3))
   return {g,shade:stock.shade.subarray(from,from+n)}
 }
-// The same place, size and marks as scenery.js boulder(), so that collisions and the broken rocks fit it. `ground` is the snow.
-export function boulder(b,x,y,z,r,{shape,axis,tone},beds,ground){
-  const h=.53+.48*shape,w=.79+.38*tone,l=1.03+.51*(1-shape),white=new T.Color(snow),c=new T.Color()
+// Its place, size and marks are what collisions and the broken rocks go by. `ground` is the snow; beside a piste the `wind` leaves
+// a drift behind the bigger ones.
+export function boulder(b,x,y,z,r,{shape,axis,tone,tall=1},beds,ground,wind){
+  const h=(.53+.48*shape)*tall,w=.79+.38*tone,l=1.03+.51*(1-shape),white=new T.Color(snow),c=new T.Color()
   const lay=(i,at,size,scale,turn,tilt)=>{
     const {g,shade}=stone(i,+(size<1.6)),stoneColor=new T.Color(beds[0]).lerp(new T.Color(beds[1]),.25+.5*tone).lerp(new T.Color('#6b727b'),.55)
     g.scale(size*scale[0],size*scale[1],size*scale[2]).rotateX(tilt).rotateY(turn)
@@ -37,4 +38,9 @@ export function boulder(b,x,y,z,r,{shape,axis,tone},beds,ground){
   const kind=Math.floor(shape*97)
   lay(kind,[x,y,z],r,[w,h,l],axis,.19*(shape-.5))
   if(tone>.54)lay(kind+1,[x-.52*r,y+.07*r,z+.87*r],.5*r,[1,.86,1.32],axis+.75,0)
+  if(wind&&r>1.1){
+    const tail=new T.SphereGeometry(1,7,4,0,2*Math.PI,0,Math.PI/2).scale(r*.62*w,r*.34*h,r*1.1).rotateY(Math.atan2(wind.dx,wind.dz))
+    tail.userData.stone={lid:true}
+    b.add(tail,snow,x+wind.dx*r*.7,y+.24,z+wind.dz*r*.7)
+  }
 }
