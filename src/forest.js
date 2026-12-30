@@ -421,7 +421,7 @@ function scatter(c,d0,line,keep,ground=drawnGround(c)){
     if(gondolaClear(c,x,d,h,min(3,.2*h*width)))return
     const y=ground(x,-d)-max(h*.044,.17)
     // Bare trees stay cards up close: they have no boughs to grow.
-    result.push({x,y,d,h,width,rot,sway,lean,facing,near:near&&h>2.6&&!bare(tx),tx,glow,e})
+    result.push({x,y,d,h,width,rot,sway,lean,facing,near:near&&h>2.6&&!bare(tx),close:near&&h>2.6,tx,glow,e})
   }
   for(const side of [-1,1]){
     if(d0<0&&density>.25){
@@ -447,6 +447,11 @@ function scatter(c,d0,line,keep,ground=drawnGround(c)){
         if(row<=1&&rng()>.45)tree(d+1.2,offset+side*(.65+rng()),size*(.23+.24*rng()),young,intensity*.96,false)
       }
     }
+  }
+  // A brown tree inside a green one looked like a dead rag hung on it: where crowns meet, a spruce stands instead.
+  if(c.m.id!=='ildervale'){
+    const green=result.filter(t=>!bare(t.tx))
+    for(const t of result)if(bare(t.tx)&&green.some(g=>hypot(g.x-t.x,g.d-t.d)<.17*(g.h+t.h))){t.tx=dusted[floor(8*hash(t.x,t.d))];t.near=t.close}
   }
   // Tree run: the firs that stand on the piste, exactly where the rider
   // can hit them. They are always drawn as full trees.
