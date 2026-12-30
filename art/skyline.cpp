@@ -1,8 +1,8 @@
 // A mountain range grown the way ranges grow: rock pushed up in a ring round the skier and worn down by the water that
 // runs off it (stream power, solved from the sea upwards, after Braun and Willett 2013), with slopes that slip when too steep.
-//   g++ -O3 -march=native art/skyline.cpp -o skyline && ./skyline <seed> <height, km> <file> [how far right of straight ahead one great mountain stands, km] [how far up it a table of hard rock lies, of 1]
+//   g++ -O3 -march=native art/skyline.cpp -o skyline && ./skyline <seed> <height, km> <file> [how far right of straight ahead one great mountain stands, km] [how far up it a table of hard rock lies, of 1; or, less than 0, how deep a notch splits it in two]
 // Which way the water goes has some chance in it, or every gully would run along one of eight lines.
-// In the game: merrowfell 7 2.1, firnhallow 5 2.7, tarnholt 12 2.4, isvel 3 2.3 with its mountain at -.2, ildervale 8 2.5 at -.65, purliven 4 2.05 at -.2 with its table at .42; each rendered at 2048 wide with 24 samples.
+// In the game: merrowfell 7 2.1, firnhallow 5 2.7, tarnholt 12 2.4, isvel 3 2.3 with its mountain at -.2, ildervale 8 2.5 at -.65, purliven 4 2.05 at -.2 with its table at .42, vambril 9 2.9 at -.1 split by -.55; each rendered at 2048 wide with 24 samples.
 // The file: n*n floats, metres above the sea, on a square `span` km wide with the skier in the middle. art/skyline.py renders it.
 #include <cmath>
 #include <cstdio>
@@ -28,6 +28,8 @@ int main(int c,char**v){
     double u=ring*mass*(.22+1.5*peaks*peaks);
     // One great mountain straight ahead, with the ranges low round it.
     if(c>4){const double X=x-atof(v[4]),Y=y-10,q=hypot(X*(1+.25*step(0,3,X)),Y*1.1)+2.2*(fbm(x*.42,y*.42,100,4)-.47);u=max(u*(.25+.75*step(3,8,hypot(X,Y))),2.6*(1-step(.3,3.3,q))*(.35+1.3*step(.3,.7,fbm(x*.55,y*.55,120,3))));}
+    // Or that mountain split down the middle, by a fault the frost has opened.
+    if(c>5&&atof(v[5])<0){const double X=x-atof(v[4])-.25*(fbm(y*.9,3,160,3)-.47),near=1-step(2.5,4,hypot(X,y-10));u*=1-near*(-atof(v[5]))*exp(-X*X/.16);}
     up[j*n+i]=u<.05?0:u;
     hard[j*n+i]=.55+.9*fbm(x*.5,y*.5,40,5);
     h[j*n+i]=up[j*n+i]*30*fbm(x*1.7,y*1.7,60,6);
@@ -59,7 +61,7 @@ int main(int c,char**v){
   }
   float top=0;for(float q:h)top=max(top,q);
   // Or a table mountain: a bed of hard rock lies level through it at this part of its height, with a cliff under it and a ledge half way down.
-  if(c>5)for(int p=0;p<N;p++){
+  if(c>5&&atof(v[5])>0)for(int p=0;p<N;p++){
     const double x=(p%n+.5)/n*span-span/2,y=(p/n+.5)/n*span-span/2,near=1-step(3.4,5.2,hypot(x-atof(v[4]),y-10)),bed=atof(v[5]),q=h[p]/top,w=.012*(fbm(x*2.6,y*2.6,140,4)-.47);
     const double cap=.70*min(q,bed-.16)+.20*step(bed-.16+w,bed-.125+w,q)+.05*max(0.,min(q,bed)-bed+.125)+.26*step(bed-.03+w,bed+w,q)+.10*max(0.,q-bed);
     h[p]=top*(q+(cap-q)*near);

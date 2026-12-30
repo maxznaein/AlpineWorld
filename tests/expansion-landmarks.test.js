@@ -16,8 +16,8 @@ import {makeCourse,mountains} from '../src/trails.js'
 // these exact WebPs. Check the fingerprint so an unrelated panorama cannot
 // pass the visibility test. Refresh the witnesses when regenerating the art.
 const shapes={
-  vambril:{name:'Split Crown',rays:[[-3.3,5.48],[.1,4.58],[3.6,4.78]],
-    fingerprint:'8bc3e0dad46f40077724520666493636e0a35585d9b9db40529d905cfdbe5172'},
+  vambril:{name:'Split Crown',rays:[[-7.2,5.2],[-3.8,3.7],[5.5,5.6]],
+    fingerprint:'83a8a576477e2db22df5f019e96e391f6583aa4d3f4780dd2de800bbd81b6220'},
   thimbrake:{name:'Crooked Needle',rays:[[-.4,3.45],[4.5,5.75],[7.1,4.25]],
     fingerprint:'d59fd38a229e2b12920f94a4584af391c5452af3b93c8d5cf193f1461e8f1ae2'},
   purliven:{name:'Apricot Table',rays:[[-8.5,6.4],[-2,6.4],[4,6.4]],
