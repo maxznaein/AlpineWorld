@@ -17,11 +17,11 @@ import {makeCourse,mountains} from '../src/trails.js'
 // pass the visibility test. Refresh the witnesses when regenerating the art.
 const shapes={
   vambril:{name:'Split Crown',rays:[[-7,5.1],[-2,3.7],[4.5,5.8]],
-    fingerprint:'ace36d575a48d34df79a5b06d66c3f084b62c6920b1579b696c86053e4514af0'},
+    fingerprint:'8b760449bff83976a8b412e3e31c656db7d55323c317d84d7bed0cbceabd2a85'},
   thimbrake:{name:'Needle',rays:[[-2,3.2],[1,5.9],[3,3.7]],
-    fingerprint:'beca143d1ff2893eb702660fe52f6a083d57e57df8ebff434f0b51145ec7378a'},
+    fingerprint:'394d7f0d317009a22ed44e068b547956f3eaf35ab4de810853abfb12d9946c43'},
   purliven:{name:'Apricot Table',rays:[[-10,5.2],[-4,4.8],[2,4.8]],
-    fingerprint:'e31630a434e6964bbfaea719ba419776d4b17c2430c5da2b874a3f8183f0949b'},
+    fingerprint:'b1b770102f7a67e67d718be2953d2beda0aa91ed145ba97c4d6140a7f6bd0b14'},
 }
 const radians=Math.PI/180
 const assetURL=src=>new URL('../public/'+src.replace(/^\.\//,''),import.meta.url)

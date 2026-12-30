@@ -127,7 +127,7 @@ export function createReplay(){
       const cam=w.camera
       // Reuse the picture's camera on the restoration pass too. Never disturb the original lens.
       const restore=Object.create(w);restore.camera=cam.clone();restore.snowFX=false;restore.rig=null
-      restore.present=()=>{w.renderer.render(w.scene,cam)}
+      restore.present=()=>{w.draw(cam)}
       restore.frame(0,live.rider,true)
       crowd.puff=prior.puff;crowd.spray=prior.spray
     }
@@ -200,7 +200,7 @@ export function createReplay(){
       // The work view may place a snowcat or rescue sled instead of the skier.
       // Its renderer can read a historical phase without modifying the actual shift.
       if(crew?.kind==='rescue'&&r.replayPhase){const local=Object.create(crew);local.phase=r.replayPhase;local.wait=r.replayWait;w.work.run=local}
-      picture.present=()=>{cam.position.set(aim.x,aim.y,aim.z);cam.up.set(0,1,0);cam.lookAt(aim.ax,aim.ay,aim.az);cam.fov=aim.fov;cam.updateProjectionMatrix();w.renderer.render(w.scene,cam)}
+      picture.present=()=>{cam.position.set(aim.x,aim.y,aim.z);cam.up.set(0,1,0);cam.lookAt(aim.ax,aim.ay,aim.az);cam.fov=aim.fov;cam.updateProjectionMatrix();w.draw(cam,gap)}
       try{picture.frame(gap,r,state.paused)}finally{if(crew&&w.work)w.work.run=crew}
     }
     const sig=[Math.floor(edit?state.clock:state.time),state.paused,state.selected,aim.which,state.speed<.995].join('/')

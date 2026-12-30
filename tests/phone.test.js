@@ -406,7 +406,7 @@ test('a selfie uses a separate facing camera and restores the original first-per
   const {Group,PerspectiveCamera,Scene}=await import('three'),{takeFrame}=await import('../src/selfie.js')
   const root=new Group(),head=new Group();head.position.y=1.4;root.add(head);const scene=new Scene();scene.add(root)
   const camera=new PerspectiveCamera(50,1,.1,50),used=[],eyeChanges=[]
-  const world={camera,scene,rider:{head,root,eyes:true,firstPerson:v=>eyeChanges.push(v)},renderer:{domElement:{width:300,height:600},render:(_,cam)=>used.push(cam)}}
+  const world={camera,scene,rider:{head,root,eyes:true,firstPerson:v=>eyeChanges.push(v)},renderer:{domElement:{width:300,height:600}},draw:cam=>used.push(cam)}
   assert.throws(()=>takeFrame(world,true,{createElement:()=>({getContext:()=>({drawImage(){throw Error('synthetic readback failure')}})})}),/readback/)
   assert.equal(used.length,2);assert.notEqual(used[0],camera);assert.ok(used[0].position.z<0);assert.equal(used[1],camera);assert.deepEqual(eyeChanges,[false,true])
 })

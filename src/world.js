@@ -16,6 +16,7 @@ import {towBar} from './stance.js'
 import {spawn} from './physics.js'
 import {ghostState} from './goals.js'
 import {rungs,rungOf,settlePrograms} from './governor.js'
+import {Film} from './film.js'
 import {workView,Mate} from './work.js'
 import {chase} from './camera.js'
 import {gondolaRide} from './gondola-view.js'
@@ -438,6 +439,12 @@ export class World {
     this.fx.tick(freeze?0:dt,time,cam,r,ride,this.yaw,this.renderer.domElement.height,this.quality!=='eco',this.snowFX!==false)
     updateSnowCannons(this,freeze?null:time)
     updateLiving(this,r,freeze)
-    this.renderer.render(this.scene,cam)
+    this.draw(cam,freeze||this.calm?0:dt)
+  }
+  // Every picture that a player sees: the soft rungs get the film pass, a headset and the rest are drawn straight.
+  draw(cam,dt=0){
+    if(!rungs[this.rung].soft||this.renderer.xr.isPresenting){this.film?.dispose();this.film=null;return this.renderer.render(this.scene,cam)}
+    const rider=this.rider?.root
+    ;(this.film??=new Film(this.renderer)).render(this.scene,cam,dt,rider?.visible?rider.position:null)
   }
 }
