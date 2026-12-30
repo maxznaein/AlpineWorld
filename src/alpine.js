@@ -1542,7 +1542,7 @@ void main(){
     // The new polar renders already contain snow/ice/stone by real
     // surface slope. Do not overwrite their near-horizontal ribs.
     if(authoredRange>.0)
-      hills.rgb=mix(hills.rgb,native,authoredRange*.89*smoothstep(-.055,.045,alt));
+      hills.rgb=mix(hills.rgb,native,authoredRange*.89*smoothstep(-.30,-.10,alt));
   #else
     hills.rgb=sRGBTransferOETF(hills).rgb;
   #endif
@@ -1811,7 +1811,8 @@ void main(){
   float valley=1.-smoothstep(-.30,.15,alt);
   // Past full strength the air overshot its own colour, and a sunset valley went bright blue.
   float mist=min(.9,valley*(.32+.55*fbm(vec2(az*.65+clock*.0004,alt*2.90)))*(1.+1.1*farSun.y));
-  color=mix(color,valleyCol,mist);
+  // The newer pictures have hills and woods of their own down there.
+  color=mix(color,valleyCol,mist*(1.-.4*authoredRange));
   #endif
   #ifdef FULL_AIR
     #ifndef DISTANCE_FOG

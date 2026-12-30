@@ -21,12 +21,19 @@ if crater:
     off = np.clip((abs(np.arctan2(x - x0, y)) - .30) / .30, 0, 1); h = np.maximum(h * (.45 + .55 * off * off * (3 - 2 * off)), bowl)
 
 # A fan of the ground, finer than the picture: nearer rows closer together.
-A, R = int(W * 1.5), 760
-az = np.linspace(-wide / 2, wide / 2, A); r = 5.5 * (20.5 / 5.5) ** np.linspace(0, 1, R)
+A, R = int(W * 1.5), 1000
+az = np.linspace(-wide / 2, wide / 2, A); r = 1.3 * (20.5 / 1.3) ** np.linspace(0, 1, R)
 r, az = np.meshgrid(r, az, indexing='ij'); x, y = r * np.sin(az), r * np.cos(az)
 u, v = [(q + span / 2) / span * n - .5 for q in (x, y)]
 i, j = u.astype(int), v.astype(int); a, b = u - i, v - j
 z = (h[j, i] * (1 - a) + h[j, i + 1] * a) * (1 - b) + (h[j + 1, i] * (1 - a) + h[j + 1, i + 1] * a) * b
+# Low hills in front of the mountains, with brooks between them: a flat floor reads as a frozen lake.
+def bumps(x, y, seed):
+    g = np.random.default_rng(seed).random((256, 256)); i, j = np.floor(x).astype(int), np.floor(y).astype(int); a, b = x - i, y - j; a, b = a * a * (3 - 2 * a), b * b * (3 - 2 * b)
+    q = lambda k, l: g[(j + l) % 256, (i + k) % 256]
+    return (q(0, 0) * (1 - a) + q(1, 0) * a) * (1 - b) + (q(0, 1) * (1 - a) + q(1, 1) * a) * b
+hill = sum((1 - abs(2 * bumps(x * 2 ** o / 1.4 + 31, y * 2 ** o / 1.4 + 57, o) - 1)) * .5 ** o for o in range(6)) / 2
+z = z + .62 * np.clip(hill - .42, 0, 1) * np.clip((r - 1.3) / 1.2, 0, 1) * np.clip(1 - z / .5, 0, 1)
 co = np.stack([x, y, z - (x * x + y * y) / 12742], -1).reshape(-1, 3).astype('f4')
 k = (np.arange((R - 1) * A).reshape(R - 1, A)[:, :-1]).ravel()
 faces = np.stack([k, k + 1, k + A + 1, k + A], -1)
@@ -80,7 +87,13 @@ if crater:
     L(val('ADD', own, val('MULTIPLY', val('SUBTRACT', chip, .5), .7)), lies.inputs[0]); q = node('MixRGB'); L(val('GREATER_THAN', own, 0), q.inputs[0]); L(ramp, q.inputs[1]); L(lies.outputs[0], q.inputs[2]); ramp = q.outputs[0]
 rock = node('MixRGB'); rock.inputs[1].default_value, rock.inputs[2].default_value = ((.045, .036, .038, 1), (.20, .155, .14, 1)) if crater else ((.035, .04, .05, 1), (.16, .165, .18, 1)); L(val('MULTIPLY_ADD', bed, 1.8, -.4), rock.inputs[0])
 col = node('MixRGB'); col.inputs[2].default_value = (.86, .89, .93, 1); L(ramp, col.inputs[0]); L(rock.outputs[0], col.inputs[1])
-bs = node('BsdfDiffuse'); L(col.outputs[0], bs.inputs[0])
+# Woods on the low ground, on the slopes more than on the flat meadows: bare snow down there reads as a lake of cloud.
+low_ = node('MapRange', interpolation_type='SMOOTHSTEP'); low_.inputs[1].default_value, low_.inputs[2].default_value = .6, .2; L(val('MULTIPLY_ADD', drift, .5, val('ADD', pos.outputs[2], -.25)), low_.inputs[0])
+lean = node('SeparateXYZ'); L(geo.outputs['Normal'], lean.inputs[0])
+patch = val('ADD', val('MULTIPLY_ADD', noise(5, 6), .8, val('MULTIPLY', val('SUBTRACT', 1, lean.outputs[2]), 4)), val('MULTIPLY', val('SUBTRACT', noise(60, 3), .5), .35))
+trees = node('MapRange', interpolation_type='SMOOTHSTEP'); trees.inputs[1].default_value, trees.inputs[2].default_value = .57, .62; L(patch, trees.inputs[0])
+wood = node('MixRGB'); wood.inputs[2].default_value = (.022, .036, .036, 1); L(val('MULTIPLY', val('MULTIPLY', low_.outputs[0], trees.outputs[0]), .9), wood.inputs[0]); L(col.outputs[0], wood.inputs[1])
+bs = node('BsdfDiffuse'); L(wood.outputs[0], bs.inputs[0])
 soft = node('Bump'); soft.inputs['Strength'].default_value = 1; soft.inputs['Distance'].default_value = .02; L(drift, soft.inputs['Height'])
 nm = node('MixRGB'); L(ramp, nm.inputs[0]); L(bump.outputs[0], nm.inputs[1]); L(soft.outputs[0], nm.inputs[2]); L(nm.outputs[0], bs.inputs['Normal'])
 o = node('OutputMaterial'); L(bs.outputs[0], o.inputs[0]); me.materials.append(m); floor.materials.append(m)
