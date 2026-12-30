@@ -18,7 +18,7 @@ import {rungs,rungOf,settlePrograms} from './governor.js'
 import {workView,Mate} from './work.js'
 import {chase} from './camera.js'
 import {gondolaRide} from './gondola-view.js'
-import {chairRide,leaveChair} from './chair-ride.js'
+import {chairRide} from './chair-ride.js'
 import {ParkView} from './park-view.js'
 import {OpenGround,OpenScenery} from './open-view.js'
 import {OpenLifts} from './open-lifts.js'
@@ -260,7 +260,7 @@ export class World {
     this.autoAngle=true
     this.liftDone=false
     this.liftSeat=null
-    leaveChair(this)
+    this.liftOff=null
     this.boarding=this.boarding?.stop()
   }
   frame(dt,state,freeze=false){

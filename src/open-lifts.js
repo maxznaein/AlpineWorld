@@ -142,7 +142,7 @@ export class OpenLifts{
     const low=track.nodes.at(-1)
     return Object.assign(stage,{x0:low.x+load.x,d0:-low.z-load.d,at:q=>track.sample(s0+q).point,hand(m){
       const k=touchdown(track)
-      Object.assign(world,{liftSeat:stage.seat(m),liftClock:stage.clock(m),liftClock0:stage.clock(m),liftStart:s0+m.x,liftTop:{...k,side:track.side,deck:l.view.course.heightAt(k.x,-k.z),fall:0}})
+      Object.assign(world,{liftSeat:stage.seat(m),liftClock:stage.clock(m),liftClock0:stage.clock(m),liftStart:s0+m.x,liftTop:{...k,deck:l.view.course.heightAt(k.x,-k.z)}})
     }})
   }
 

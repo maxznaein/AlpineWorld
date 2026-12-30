@@ -6,6 +6,7 @@ import {peakCount,settingsFor} from './config.js'
 import {makeWind,windOf} from './wind.js'
 import {conditions,lights,pisteLight} from './day.js'
 import {looks} from './piste-looks.js'
+import {liftPlan,bedded} from './lift-plan.js'
 import {gondolaPlan,top as liftTop,length as liftLength} from './gondola.js'
 import {layout as parkLayout} from './park.js'
 import {layers,bank,levelOf,lineVersion,lineFor,runOf,asBefore,levelFor,steepness,parkSections} from './identity.js'
@@ -309,9 +310,9 @@ export function makeCourse(mountain = 0, route = 0, patch = {}, mode = 'race', d
   }
   // Outside the band, the drag lift's track and the gondola's station pads
   // are groomed level into the snow (towTrack, gondola.js gondolaPlan).
-  let tow=null,lift=null
+  let tow=null,lift=null,chair=null
   const plan=()=>lift??=gondolaPlan(center, half, terrain, route>6 ? .8 : 1)
-  function heightAt(x, d, c = center(d), floor = middle(d), w = half(d)) {
+  function bare(x, d, c = center(d), floor = middle(d), w = half(d)) {
     let y=terrain(x, d, c, floor, w)
     const v=abs(x-c)
     if(v<=w+reach)return y
@@ -319,6 +320,12 @@ export function makeCourse(mountain = 0, route = 0, patch = {}, mode = 'race', d
     if(d>liftTop-40&&d<liftTop+liftLength+40)y=plan().lay(x, d, y, v, w)
     return y
   }
+  // And the beds of the chairlift's two stations, whose place is found on the snow as it was (`bare`).
+  function heightAt(x, d, c = center(d), floor = middle(d), w = half(d)) {
+    const y=bare(x, d, c, floor, w),v=abs(x-c)
+    return v<=w+reach?y:bedded(chair??=liftPlan(course), x, d, y, v, w)
+  }
+  heightAt.bare=bare
   const line=towLine(route, length, center, half, newPeak)
   if(line)tow=towTrack(line, terrain)
   const gates=[]
@@ -352,8 +359,9 @@ export function makeCourse(mountain = 0, route = 0, patch = {}, mode = 'race', d
   // `level` is the colour this course earns as built (its mode, Studio tuning),
   // measured when first asked; identity.level is the run's own (identity.js levelOn).
   let earned=null
-  return {mountain, route, m, look, tuning, mode, seed, name, length, distance, grade, width, drop, center, direction, half, middle, heightAt, terrain, tow:line, towY:tow&&tow.y, get lift(){return plan()}, exposure, wind, surface, day:cond, dayKey:cond?cond.key:'', moguls, gates:timed(mode)?gates:[], rolls, waves, trees, lane, trap, wild, kicker, layout:parkPlan,
+  const course={mountain, route, m, look, tuning, mode, seed, name, length, distance, grade, width, drop, center, direction, half, middle, heightAt, terrain, tow:line, towY:tow&&tow.y, get lift(){return plan()}, exposure, wind, surface, day:cond, dayKey:cond?cond.key:'', moguls, gates:timed(mode)?gates:[], rolls, waves, trees, lane, trap, wild, kicker, layout:parkPlan,
     line:earlier?1:park?2:solo?version:lineVersion, get level(){return earned??=itinerary?'itinerary':levelFor(steepness(this).steep)}, itinerary, sections:park?parkSections(parkPlan,kicker):id.sections, identity}
+  return course
 }
 // The big-air kicker as a height added to the run, by metres past the lip
 // (dz) and across (v from the middle, w the half width). Under it the run

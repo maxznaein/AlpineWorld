@@ -383,7 +383,7 @@ export function crowdSpots(c){
     spots.push({kind:['carry','queue','board','queue','carry'][i],x:kx-ks*2.6*Math.cos(a),d:kd+2.6*Math.sin(a),ry:-ks*PI/2-a,s:.62,jacket:['#f0b323','#33c1d6','#ff7a00'][i%3]})
   }
   // Ticket hut at the end of the lift queue, and a bench facing the finish.
-  const hut={x:low.x+side*3.2,d:-low.z-5.5,ry:-side*PI/2}
+  const hut={x:low.x+side*10.5,d:-low.z+4.9,ry:-side*PI/2}
   const bd=c.length+10.5,bench={x:c.center(bd)+c.half(bd)+8.5,d:bd,ry:-PI/2}
   Object.assign(cat,parking(c,-low.z-9,low.x,spots))
   // Trail board at the start, on the side away from the lift line.
@@ -477,7 +477,7 @@ function crowd(at,c,ground){
   // Blue fabric lane dividers funnel the lift queue, as at any busy base station.
   const {nodes,side:lift}=cable(c),low=nodes.at(-1),blue='#1763d6'
   for(const side of [-1,1])for(let k=0;k<4;k++){
-    const x=low.x+lift*(4.4+k*2.3),x1=x+lift*1.5,d=-low.z+.2+side*1.5,y=ground(x,-d),y1=ground(x1,-d)
+    const x=low.x+lift*(5.6+k*2.3),x1=x+lift*1.5,d=-low.z-2.05+side*1.5,y=ground(x,-d),y1=ground(x1,-d)
     plainOnly(at(d),()=>at(d).block(blue,x,y+.5,-d,.05,1.2,.05).block(blue,x1,y1+.5,-d,.05,1.2,.05)
      .block(blue,(x+x1)/2,(y+y1)/2+.72,-d,1.5,.5,.03,0,0,0,lift*Math.atan((y1-y)/1.5)),
       (f,g,wind)=>tapeForm(f,[x,-d],[x1,-d],blue,g,wind))
@@ -788,7 +788,7 @@ function spans(out,run,inward=0,hz=.07,h=1.86){
 export function propsOf(c,plan=sceneryPlan(c),trees=plantings(c,clearOf(c,plan))){
   const out=standing(c,plan)
   // The feet of both lifts, for a rider in the powder under them (offpiste.js).
-  for(const p of [...liftPlan(c).nodes,...gondolaLine(c).towers])out.push({kind:'tower',x:p.x,d:p.d,r:.95,h:9})
+  for(const p of [...liftPlan(c).nodes,...gondolaLine(c).towers])out.push({kind:'tower',x:p.x,d:p.d,r:p.stub?.4:.95,h:p.stub?3:9})
   // The forest edge, trunk and lowest boughs. Glade trunks stay c.trees.
   for(const t of trees)if(!t.solid)out.push({kind:'tree',x:t.x,d:t.d,r:.34+.024*t.h,h:t.h})
   return out

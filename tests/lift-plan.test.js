@@ -5,7 +5,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import {makeCourse,mountains,reach} from '../src/trails.js'
 import {modes} from '../src/config.js'
-import {liftPlan,limits,eased,legacy,radius,spanLength} from '../src/lift-plan.js'
+import {liftPlan,limits,eased,legacy,radius,spanLength,height,loading,unloading,tiptoe} from '../src/lift-plan.js'
 import {cable,operatorHut,dragLine,dragMaze} from '../src/chairlift.js'
 import {crowdSpots} from '../src/scenery.js'
 import {archAt} from '../src/signage.js'
@@ -15,7 +15,7 @@ const off=(c,x,d)=>Math.abs(x-c.center(d))-c.half(d)
 // A plane through the ground, outward (u, from x on side s) and down the run (w): its slopes and the largest miss.
 function plane(c,s,x,d,us,ws){
   const P=[]
-  for(const u of us)for(const w of ws)P.push([u,w,c.heightAt(x+s*u,d+w)])
+  for(const u of us)for(const w of ws)P.push([u,w,c.heightAt.bare(x+s*u,d+w)])
   const n=P.length,m=[0,0,0]
   for(const p of P)for(let i=0;i<3;i++)m[i]+=p[i]/n
   let uu=0,ww=0,uw=0,uy=0,wy=0
@@ -32,20 +32,31 @@ function constraints(c,at){
   assert.ok(bottom-top>=5*spanLength&&bottom-top<=7*spanLength,`${at}: ${top}-${bottom} is not a sensible length`)
   // Towers stand on snow: not up a rock wall, not over a drop, not on a heap.
   for(const q of nodes){
-    const x=q.x,d=-q.z,h=u=>c.heightAt(x+s*u,d),sl=(h(2.5)-h(-2.5))/5,f=[h(0),h(-1),h(1),c.heightAt(x,d-1),c.heightAt(x,d+1)]
+    if(q.stub)continue
+    const x=q.x,d=-q.z,h=u=>c.heightAt.bare(x+s*u,d),sl=(h(2.5)-h(-2.5))/5,f=[h(0),h(-1),h(1),c.heightAt.bare(x,d-1),c.heightAt.bare(x,d+1)]
     assert.ok(sl>=F.low*k&&sl<=F.high*k,`${at}: tower at ${d} on a slope of ${sl.toFixed(2)}`)
     assert.ok(Math.max(...f)-Math.min(...f)<=F.range*k,`${at}: tower at ${d} on uneven ground`)
     // Its foot, plinth and all, outside the band a rider can reach.
     assert.ok(off(c,x,d)-.83>=reach,`${at}: tower at ${d} in reach`)
-    assert.ok(q.y-c.heightAt(x,d)<=13.8+limits.rise*k+1e-6,`${at}: tower at ${d} too tall`)
+    const over=q.y-c.heightAt.bare(x,d),end=nodes.indexOf(q)%(nodes.length-1)===0
+    // A tower beside a station may stand up to where the rope has to clear a steep bank.
+    assert.ok(end?q.y-c.heightAt(x,d)<4.5:over<=height+limits.rise*k+tiptoe,`${at}: ${over.toFixed(1)} m at ${d} too tall`)
   }
   // Both chair tracks, all the way down and up, outside the band, and the chairs over the snow.
   for(let i=0;i<=600;i++){
     const u=tr.total*i/600,{point:q}=tr.sample(u),d=-q.z
+    const out=Math.min(d-top,bottom-d)
     if(u<tr.length||u>tr.length+Math.PI*radius&&u<tr.total-Math.PI*radius)assert.ok(off(c,q.x,d)>=reach-1e-6,`${at}: a chair track in reach at ${d|0}`)
-    assert.ok(q.y-2.7-c.heightAt(q.x,d)>2,`${at}: a chair through the snow at ${d|0}`)
+    // Its skis hang 2.5 m under the rope: just over the snow where people get on and off, well over it out on the line.
+    assert.ok(q.y-c.heightAt(q.x,d)>(out>26?4.7:2.4),`${at}: a chair through the snow at ${d|0}`)
   }
   // The stations, the queue, the gates and both huts on ground flat enough to build on.
+  const wheels=[[nodes[0],unloading],[nodes.at(-1),loading]]
+  for(const [q,hang] of wheels){
+    // People get on and off standing on the snow: no wheel up a mast, and level enough under the chairs all the way round it.
+    assert.ok(Math.abs(q.y-c.heightAt(q.x,-q.z)-hang)<.25,`${at}: a wheel ${(q.y-c.heightAt(q.x,-q.z)).toFixed(1)} m up`)
+    assert.ok(off(c,q.x,-q.z)>=reach+radius+1.25,`${at}: a chair turns over a rider`)
+  }
   const S=limits.station,Q=limits.queue,low=nodes.at(-1),hi=nodes[0]
   for(const [g,L] of [[plane(c,s,hi.x,top,[-3,0,2,4.5],[-4,0,4]),S],[plane(c,s,low.x,bottom,[-3,0,3],[-3,0,3]),S],[plane(c,s,low.x,bottom,[2,5,8,11,14],[-8,-2,4]),Q]]){
     assert.ok(g.a>=L.across[0]*k&&g.a<=L.across[1]*k&&g.res<=L.res*k&&Math.abs(g.b)<=(L.along??9)*k,`${at}: a station on rough ground ${JSON.stringify(g)}`)

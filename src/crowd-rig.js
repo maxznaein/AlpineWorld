@@ -694,7 +694,7 @@ export function person(m,matrix,look,phase,speed,edge,child,down=0,lie=0,turn=0,
   else ride(s,size.seed,phase,act)
   if(act&&kind<3){
     s.point=act.point||0;s.film=act.film||0;s.sit=act.sit||0;s.brush=act.brush||0
-    s.stamp=act.stamp||0;s.read=act.read||0;s.pocket=act.pocket||0;s.prop=act.prop||0;s.wave=act.wave||0;s.shuffle=act.shuffle||0;s.clock=act.clock||0
+    s.stamp=act.stamp||0;s.read=act.read||0;s.pocket=act.pocket||0;s.prop=act.prop||0;s.wave=act.wave||0;s.shuffle=act.shuffle||0;s.crouch=act.crouch||0;s.clock=act.clock||0
     s.carry=act.foot||0;s.apart=act.apart||0;s.left=act.left||0;s.right=act.right||0;s.easy=act.easy||0;s.tilt=act.tilt||0;s.tool=act.tool||0;s.work=act.work||0
     s.drink=act.drink||0;s.sip=act.sip||0;s.seat=act.seat||0;s.cam=act.cam||0;s.tow=act.tow||0;s.bed=act.bed||null;s.hold=act.hold||0;s.duck=act.duck||0;s.strap=act.strap||0;s.clap=act.clap||0;s.bell=act.bell||0;s.cheer=act.cheer||0;s.woe=act.woe||0;s.drill=act.drill||0;s.haul=act.haul||0;s.fuss=act.fuss||0;s.how=act.how;s.bowl=act.bowl||0;s.tray=act.tray||0;s.bask=act.bask||0;s.toast=act.toast||0;s.to=act.toward||0;s.kneel=act.kneel||0;s.thumb=act.thumb||0;s.fright=act.fright||0
     s.back=act.back||0;s.from=act.from||0;s.nerve=act.nerve||0;s.guard=act.guard||0;s.whistle=act.whistle||0;s.call=act.call||0

@@ -9,7 +9,7 @@ import {lights,liveDayLight} from './day.js'
 import {daylightAtlas} from './cloud-art.js'
 import {cloudLightGLSL,livingRangeGLSL,cloudTransmissionAt} from './living-light.js'
 import {dragLine} from './chairlift.js'
-import {liftPlan} from './lift-plan.js'
+import {liftPlan,lineX} from './lift-plan.js'
 import {padSeams} from './gondola.js'
 import {band} from './offpiste.js'
 import {PowderShade,powderShadeShader,bankRockShader} from './snow-shade.js'
@@ -4768,6 +4768,11 @@ function buildRidge(section,c,safe){
 export function seams(course){
   const tow=course.tow,out=course.lift?padSeams(course.lift):[]
   // The tow lane is level from 2.6 m (6 m at the huts) outside the sheave line to 1.5 m inside it, then eases into the bank.
+  // The beds of an ordinary run's two chairlift stations, and the cuttings up from them (lift-plan.js bedded()).
+  for(const e of course.open||course.chair?[]:liftPlan(course).ends){
+    const {wheel:p}=e,s=liftPlan(course).side
+    out.push({from:Math.min(p.d-e.dir*(e.back+5),p.d+e.dir*40),to:Math.max(p.d-e.dir*(e.back+5),p.d+e.dir*40),x:d=>lineX(e,d),ks:[-4.5,-3.5,-2.5,-1.5,-.5,.5,1.5,2.5,3.5,5.4,6.5,7.5,9,10].map(u=>s*u)})
+  }
   if(tow)out.push({from:tow.d0-21,to:tow.d1+23,x:d=>tow.at(d)+towSheave,ks:[-11,-9.5,-8,-6.5,-5,-4,-3,-2,-1,0,1,2,3,4.1]})
   return out
 }

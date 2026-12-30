@@ -16,13 +16,14 @@
 // own seed, so the lift is not on the same side at the same place on every run.
 import {reach} from './trails.js'
 const {abs,min,max,hypot,round,sin,floor}=Math
-const clamp=(x,a=0,b=1)=>min(b,max(a,x))
+const clamp=(x,a=0,b=1)=>min(b,max(a,x)),smooth=(a,b,x)=>{const t=clamp((x-a)/(b-a));return t*t*(3-2*t)}
 
 // The two chair tracks either side of the tower line (the bullwheel radius),
 // and how much each rope hangs mid-span: more on the loaded side going up.
 export const radius=2.32,sag={loaded:6.2,slack:4.9}
 // Towers 56 m apart, the rope 13.8 m over the snow at each, the chairs
-// at least 7.5 m over it between them (raised where a bank comes up).
+// at least 7.5 m over it between them (raised where a bank comes up). At
+// either end it comes down to where people stand (grounded()).
 export const spanLength=56,height=13.8,clearance=7.5
 const step=8,outs=[6.7,8.2,9.7,11.2],spans=[6,5,7]
 // What the 2.9 lift was everywhere: right, top station 52 m down, six spans, 6.7 m out.
@@ -64,7 +65,39 @@ export function laidLine({from:[d1,x1],to:[d0,x0],towers},H){
     }
     if(low<.02)break
   }
-  return {side:-1,laid:true,from:d0,to:d1,nodes}
+  return {side:1,laid:true,from:d0,to:d1,nodes}
+}
+
+// Where people get on (boardview.js on a laid line), on the side the chairs go up: metres from the bottom wheel, outward
+// and up the hill, of the red line where the next rider waits and of the blue one where the chair takes them.
+export const wait={x:radius+1.95,d:2.25},load={x:radius,d:3.3}
+// Either wheel's middle stands this far out from the piste, so that the low chairs turn out of a rider's reach.
+export const berth=8.3
+// How much taller than the others the first tower may be, for the rope to clear a steep bank.
+export const tiptoe=8
+// The end stations of an ordinary run stand on snow dug and heaped nearly level (trails.js heightAt), outside the band a
+// rider can reach: `s` metres from the wheel along the line, `u` outward. Where the bank still comes up at the rope as it
+// climbs away, it is cut back until the chairs have `room` under it.
+const cut=40,room=s=>min(clearance,2.4+.12*max(0,s-5)),dug=s=>3*(1-smooth(12,cut-6,s))
+// The rope (its loaded side, which hangs lower) `s` metres from the wheel of end `e`, over the middle of the line.
+function ropeAt(e,s){
+  const [a,b]=s<apron?[e.wheel,e.stub]:[e.stub,e.tower],l=abs(b.d-a.d),t=(s-(s<apron?0:apron))/l
+  return a.y+(b.y-a.y)*t-sag.loaded*(l/spanLength)**2*t*(1-t)
+}
+// Where the line runs at d by end `e`: straight up and down the hill over the bed, and from the low frame on to the tower.
+export const lineX=({dir,wheel,stub,tower},d)=>stub.x+(tower.x-stub.x)*max(0,dir*(d-stub.d))/abs(tower.d-stub.d)
+export function bedded(p,x,d,y,v,w){
+  if(!p.ends||v<=w+reach)return y
+  for(const e of p.ends){
+    const s=e.dir*(d-e.wheel.d)
+    if(s<-e.back-5||s>cut)continue
+    const u=p.side*(x-lineX(e,d))
+    if(u<-10||u>10)continue
+    const keep=smooth(w+reach,w+reach+1.6,v)*smooth(-10,-6,u)
+    y+=keep*smooth(-e.back-5,-e.back,s)*(1-smooth(5,apron+2,s))*(1-smooth(5.4,10,u))*(e.y+e.rise*s-y)
+    if(s>0)y-=keep*(1-smooth(4,8,u))*(1-smooth(cut-6,cut,s))*max(0,y-ropeAt(e,s)+room(s))
+  }
+  return y
 }
 
 // The plan for a course, cached on it.
@@ -79,7 +112,8 @@ export function liftPlan(c){
 function plan(c,e){
   const q=e||1,{foot:F,station:S,queue:Q}=limits,foot={low:F.low*q,high:F.high*q,range:F.range*q},rise=limits.rise*q
   const station={across:S.across.map(v=>v*q),along:S.along*q,res:S.res*q,name:'steep ground for a station'},queue={across:Q.across.map(v=>v*q),res:Q.res*q,name:'no room for the queue'}
-  const L=c.length,H=(x,d)=>c.heightAt(x,d),edge=(s,d)=>c.center(d)+s*c.half(d)
+  // The snow as it lay before the lift was built.
+  const L=c.length,snow=c.heightAt.bare||c.heightAt,H=(x,d)=>snow(x,d),edge=(s,d)=>c.center(d)+s*c.half(d)
   const off=(x,d)=>abs(x-c.center(d))-c.half(d)
   const memo=new Map(),seen=(k,f)=>{let v=memo.get(k);if(v===undefined){v=f();memo.set(k,v)}return v}
   // The drag lift and the gondola: which side they are on and the stretch they take there.
@@ -118,7 +152,7 @@ function plan(c,e){
     let res=0
     for(const [u,w,y] of P)res=max(res,abs(y-my-a*(u-mu)-b*(w-mw)))
     if(a<lim.across[0]||a>lim.across[1]||res>lim.res||abs(b)>(lim.along??9))return lim.name
-    return max(0,a-.4)*5+max(0,-.2-a)*3+max(0,res-.6*lim.res)*3
+    return max(0,a-.4)*8+max(0,-.2-a)*3+max(0,res-.6*lim.res)*3
   }
   // The top station and its attendant; the bottom station with the loading
   // gates, both huts, the queue lanes and the walker's path, all on the outside.
@@ -163,7 +197,7 @@ function plan(c,e){
   })
   function line(s,d0,n,o){
     const nodes=[]
-    for(let k=0;k<=n;k++){const d=d0+k*spanLength;nodes.push({d,x:edge(s,d)+s*(o+max(k?short(s,o,d-spanLength):0,k<n?short(s,o,d):0))})}
+    for(let k=0;k<=n;k++){const d=d0+k*spanLength;nodes.push({d,x:edge(s,d)+s*(o+max(k&&k<n?0:berth-o+max(0,s*(edge(s,d+(k?-1:1)*apron)-edge(s,d))),k?short(s,o,d-spanLength):0,k<n?short(s,o,d):0))})}
     return nodes
   }
   // What a candidate costs whatever the ground: its side, its place, its
@@ -195,11 +229,15 @@ function plan(c,e){
     }
     return {s,d0,d1,n,o,nodes,v,why}
   }
-  // With them: the stations, the queue and the survey of every span.
-  function full(k){
+  // With them: the stations, the queue and the survey of every span; no further than it takes to see it cannot `beat` the best.
+  function full(k,beat=Infinity){
     const u=upper(k.s,k.nodes[0].x,k.d0),l=typeof u==='string'?u:lower(k.s,k.nodes[k.n].x,k.d1)
     if(typeof l==='string'){k.fault=l;return Infinity}
-    return check(k)?k.v+u+l:Infinity
+    // Best where little snow has to be moved for its stations, and the towers beside them need not stand on tiptoe.
+    if(k.v+u+l>=beat||!check(k))return Infinity
+    const {ends}=landed(k)
+    if(ends.some(e=>e.lift>tiptoe)){k.fault='a bank in the way of the climbing rope';return Infinity}
+    return ends.reduce((v,e)=>v+.4*e.lift+4*max(0,e.steep-.25),k.v+u+l)
   }
   // Why a line cannot stand there (null: it can, it is only worse).
   function fault(s,d0,n,o){
@@ -224,7 +262,7 @@ function plan(c,e){
     if(q.b>=bv)break
     const k=cost(q.s,q.d0,q.n,q.o)
     if(k.fault||k.v>=bv)continue
-    const v=full(k)
+    const v=full(k,bv)
     if(v<bv){bv=v;best=k}
   }
   if(best)return done(best,e>1?[...best.why,'steep banks, limits eased']:best.why)
@@ -244,7 +282,8 @@ function plan(c,e){
       const a=k.nodes[i-1],b=k.nodes[i]
       let up=0
       for(let j=0;j<=28;j++){
-        const t=j/28,x=a.x+(b.x-a.x)*t,d=a.d+(b.d-a.d)*t,y=ys[i-1]+(ys[i]-ys[i-1])*t
+        // Straight out of a station first, and only then toward the next tower.
+        const t=j/28,q=apron/spanLength,x=a.x+(b.x-a.x)*(i===1?max(0,t-q)/(1-q):i===k.n?min(1,t/(1-q)):t),d=a.d+(b.d-a.d)*t,y=ys[i-1]+(ys[i]-ys[i-1])*t
         for(const e of [-1,1]){
           if(off(x+e*radius,d)<reach){k.fault='the band a rider can reach';if(strict)return false}
           up=max(up,H(x+e*radius,d)+clearance+sag.loaded*t*(1-t)-y)
@@ -268,6 +307,30 @@ function plan(c,e){
       if(!want&&abs(k.d0-t)>100){const f=fault(k.s,t,6,k.o);say.push(`${f?f:'a worse fit'} at its own place (${t} m)`)}
     }
     return {eased:e!==1,side:k.s,from:k.d0,to:k.d1,spans:k.n,out:k.o,rise:k.rise,
-      nodes:k.nodes.map((p,i)=>({x:p.x,d:p.d,y:k.ys[i]})),why:say.join('; ')}
+      ...landed(k),why:say.join('; ')}
+  }
+  function landed(k){
+    const nodes=k.nodes.map((p,i)=>({x:p.x,d:p.d,y:k.ys[i]})),ends=[grounded(nodes,k.s,1),grounded(nodes,k.s,-1)]
+    return {nodes:[nodes[0],ends[0].stub,...nodes.slice(1,-1),ends[1].stub,nodes.at(-1)],ends}
+  }
+  // An end wheel brought down to the snow, the top one (`dir` 1, the line runs down from it) or the bottom one (-1): the bed
+  // it stands on, a low frame `apron` metres along, and from there the rope climbs to the first tower.
+  function grounded(nodes,s,dir){
+    const [wheel,tower]=dir>0?nodes:[nodes.at(-1),nodes.at(-2)]
+    const stub={x:wheel.x,d:wheel.d+dir*apron,stub:true},at=(u,q)=>H(lineX({dir,wheel,stub,tower},wheel.d+dir*q)+s*u,wheel.d+dir*q),level=q=>max(at(1.2,q),at(-radius-.8,q))
+    // People get off on the level; at the bottom it climbs a little, as the hill does, and the snow is heaped up below it.
+    const up=dir>0?0:clamp((level(8)-level(-4))/24,0,.14),from=dir>0?-1.5:3,y=level(from)-up*from,hang=dir>0?unloading:loading
+    wheel.y=y+hang;stub.y=wheel.y+up*apron+.3
+    const stood=tower.y,e={dir,y,rise:up,steep:abs(level(8)-level(-6))/14,back:dir>0?8:4,wheel,tower,stub}
+    // What cannot be dug away, and that is little on the side of the piste, the first tower lifts the rope over.
+    for(let pass=0;pass<4;pass++){
+      const l=spanLength-apron
+      let lack=0
+      for(let t=.04;t<1;t+=.04)for(const u of [-radius,0,radius]){const q=apron+l*t;lack=max(lack,(at(u,q)+room(q)-(u<0?0:dug(q))-ropeAt(e,q))/max(t,.25))}
+      if(lack<.02)break
+      tower.y+=lack
+    }
+    e.lift=tower.y-stood
+    return e
   }
 }
