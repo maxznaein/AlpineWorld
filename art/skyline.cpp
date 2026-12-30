@@ -1,8 +1,8 @@
 // A mountain range grown the way ranges grow: rock pushed up in a ring round the skier and worn down by the water that
 // runs off it (stream power, solved from the sea upwards, after Braun and Willett 2013), with slopes that slip when too steep.
-//   g++ -O3 -march=native art/skyline.cpp -o skyline && ./skyline <seed> <height, km> <file>
+//   g++ -O3 -march=native art/skyline.cpp -o skyline && ./skyline <seed> <height, km> <file> [how far right of straight ahead one great mountain stands, km]
 // Which way the water goes has some chance in it, or every gully would run along one of eight lines.
-// In the game: merrowfell 7 2.1, firnhallow 5 2.7, tarnholt 12 2.4; each rendered at 2048 wide with 24 samples.
+// In the game: merrowfell 7 2.1, firnhallow 5 2.7, tarnholt 12 2.4, isvel 3 2.3 with its mountain at -.2; each rendered at 2048 wide with 24 samples.
 // The file: n*n floats, metres above the sea, on a square `span` km wide with the skier in the middle. art/skyline.py renders it.
 #include <cmath>
 #include <cstdio>
@@ -25,7 +25,10 @@ int main(int c,char**v){
     // Separate massifs with sounds between them, not one wall.
     const double mass=step(.32,.58,fbm(x*.105+4,y*.105,20,3)),ring=step(6.4,12.5,r)*(1-step(14.5,18.5,r)),
       peaks=step(.30,.70,fbm(x*.30+9,y*.30,80,3));
-    const double u=ring*mass*(.22+1.5*peaks*peaks);up[j*n+i]=u<.05?0:u;
+    double u=ring*mass*(.22+1.5*peaks*peaks);
+    // One great mountain straight ahead, with the ranges low round it.
+    if(c>4){const double X=x-atof(v[4]),Y=y-10,q=hypot(X*(1+.25*step(0,3,X)),Y*1.1)+2.2*(fbm(x*.42,y*.42,100,4)-.47);u=max(u*(.25+.75*step(3,8,hypot(X,Y))),2.6*(1-step(.3,3.3,q))*(.35+1.3*step(.3,.7,fbm(x*.55,y*.55,120,3))));}
+    up[j*n+i]=u<.05?0:u;
     hard[j*n+i]=.55+.9*fbm(x*.5,y*.5,40,5);
     h[j*n+i]=up[j*n+i]*30*fbm(x*1.7,y*1.7,60,6);
   }
