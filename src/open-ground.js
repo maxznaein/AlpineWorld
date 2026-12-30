@@ -1,7 +1,7 @@
 // The ground, the pistes and everything that stands on an open mountain, worked out from its plain data list. The lists,
 // and what is in them, are in open-mountain.js (Tarnholt) and open-firnhallow.js. Pure and three-free, so physics, the
 // map, the people and the tests can all read it.
-import {clamp,mix,smooth,random} from './trails.js'
+import {clamp,mix,smooth,random,fray} from './trails.js'
 import {conditions,lights} from './day.js'
 import {makeWind,windOf} from './wind.js'
 import {settingsFor} from './config.js'
@@ -524,7 +524,7 @@ export function layMountain(map,land){
     const fresh=cond?clamp(cond.fresh/45)*(1-.4*cond.traffic):0,local={}
     function surface(x,d,out={},near=null){
       const {edge,hard}=near??nearest(x,d),on=1-smooth(-1.3,.5,edge)
-      const n=sin(.047*d+1.9)*sin(.19*x+.023*d+.7)+.55*sin(.083*d-.27*x)
+      const n=sin(.047*d+1.9)*sin(.19*x+.023*d+.7)+.55*sin(.083*d-.27*x)+fray(x,d)
       const t=cond?cond.at(clamp(d/length),local):null,wetness=t?t.wet:0,frozen=t?t.refrozen:0
       let ice=on*smooth(1.26-hard*.92,1.5-hard*.92,.6*n+.4)*(cond?.4+1.2*cond.traffic:1)
       if(land.ice)ice=max(ice,land.ice(x,d))
