@@ -262,6 +262,8 @@ export class OpenLifts{
     // A run that is ended or begun again on the way up.
     if(this.world.mode!=='lift')this.ridden=null
     const {world,course:c,ridden,gondola,tow}=this,now=world.time,dt=clamp(now-(this.now??now),0,.2)
+    // A run started again, with the clock set back: who sat on a chair and when a gate shut has yet to happen.
+    if(now<this.now)for(const l of this.all){l.since=-1e9;for(const ch of l.view.chairs||[])ch.pass=null}
     this.now=now
     this.folk.update(now,d,air)
     if(ridden){
