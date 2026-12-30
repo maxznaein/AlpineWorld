@@ -2858,7 +2858,7 @@ const grandBasinFS=`
 uniform sampler2D grain;
 uniform vec4 basinPlan;
 uniform vec2 valleyTurn, basinApproach;
-uniform vec3 basinDay,basinShadow,basinMist,sunDir;
+uniform vec3 basinHaze,basinDay,basinShadow,basinMist,sunDir;
 varying vec3 basinPoint,basinNormal,plot;
 ${summitCloudAir}
 ${livingRangeGLSL}
@@ -2871,7 +2871,8 @@ void main(){
   // The outer edge meets the same air as the sky and the real ranges.
   // Fade its landmarks well before the last transparent terrain strip.
   float fadeOut=(1.-smoothstep(934.,2090.,along))*(1.-smoothstep(431.,1020.,side));
-  float cover=fadeIn*fadeOut*smoothstep(223.,338.,distanceToEye);
+  // Its near edge is lost in the haze that lies on the end of the piste, not in the sky behind.
+  float cover=fadeOut*smoothstep(223.,338.,distanceToEye);
   // Seen from above a steep new chute, the near valley floor otherwise
   // floats across the conspicuous fog gap between two real slopes. Fade
   // the whole terrain and its roads, river and houses together instead
@@ -2938,7 +2939,7 @@ void main(){
   float extinction=(1.-exp(-distanceToEye*(.000198+.00013*basinPlan.w)))*.81;
   vec3 air=mix(basinAir,basinMist,.16*fadeOut);
   local=mix(local,air,max(max(extinction,(1.-fadeOut)*.97),separation*.80));
-  local=summitCloudWash(local,view/distanceToEye,distanceToEye);
+  local=mix(basinHaze,summitCloudWash(local,view/distanceToEye,distanceToEye),fadeIn);
   gl_FragColor=vec4(local,cover*.96);
 }`
 function grandBasin(c,assets,sky,cloud){
@@ -2973,12 +2974,13 @@ function grandBasin(c,assets,sky,cloud){
   const tile=(pts,kind,k1,k2)=>quad(...pts.map(([x,d,y])=>vertex(x,d,y,kind,k1,k2)))
   // Deliberately broad irregular slopes rather than a narrow rectangular base.
   const nn=32,mm=30
-  for(let j=0;j<=mm;j++)for(let i=0;i<=nn;i++){
-    const d=93+2037*j/mm
+  // The first row hangs 300 m down from the near edge: haze, where the sky showed through under the valley.
+  for(let j=-1;j<=mm;j++)for(let i=0;i<=nn;i++){
+    const d=93+2037*Math.max(j,0)/mm
     const x=(i/nn*2-1)*(1035+84*Math.sin(d*.0016+spin))
-    vertex(x,d,rim(x,d),0,.5,0)
-    if(i&&j){
-      const v=j*(nn+1)+i
+    vertex(x,d,rim(x,d)-(j<0?300:0),0,.5,0)
+    if(i&&j>=0){
+      const v=(j+1)*(nn+1)+i
       quad(v-1,v,v-nn-1,v-nn-2)
     }
   }
@@ -3046,7 +3048,7 @@ function grandBasin(c,assets,sky,cloud){
       basinPlan:{value:new T.Vector4(end,seed*.00763,snow,wet>.5?.35:clamp(m.forest/.98))},
       valleyTurn:{value:new T.Vector2(turn,spin)},
       basinApproach:{value:new T.Vector2(foot,isNewMountain(c.mountain)&&c.route>=7&&c.grade>=.153?1:0)},
-      basinDay:{value:lit},basinShadow:{value:shade},basinMist:{value:mist}}
+      basinDay:{value:lit},basinShadow:{value:shade},basinMist:{value:mist},basinHaze:{value:srgb(sky.scene.fog.color)}}
   })
   const basin=new T.Mesh(g,mat)
   basin.frustumCulled=false
