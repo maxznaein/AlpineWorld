@@ -2,7 +2,7 @@
 // runs off it (stream power, solved from the sea upwards, after Braun and Willett 2013), with slopes that slip when too steep.
 //   g++ -O3 -march=native art/skyline.cpp -o skyline && ./skyline <seed> <height, km> <file> [how far right of straight ahead one great mountain stands, km] [how far up it a table of hard rock lies, of 1; or, less than 0, how deep a notch splits it in two]
 // Which way the water goes has some chance in it, or every gully would run along one of eight lines.
-// In the game: merrowfell 7 2.1, firnhallow 5 2.7, tarnholt 12 2.4, isvel 3 2.3 with its mountain at -.2, ildervale 8 2.5 at -.65, purliven 4 2.05 at -.2 with its table at .42, vambril 9 2.9 at -.1 split by -.55, vento 32 2.7 at .5, arolla 36 2.7 at .7, kestrel 24 2.6 at .4, asahi 46 1.9 at -.3, lumiere 48 2.9 at .3 split by -.6, boreal 45 1.9 at .3, tasman 47 2.9 at 0 split by -.7, cairn 41 1.7, condor 33 2.7 at -.9 split by -.4, thimbrake 52 2.4 at .3; each rendered at 2048 wide with 24 samples (merrowfell, firnhallow and tarnholt before there were low ranges all round, and hills and woods in the valley).
+// In the game: merrowfell 7 2.1, firnhallow 5 2.7, tarnholt 12 2.4, isvel 3 2.3 with its mountain at -.2, ildervale 8 2.5 at -.65, purliven 4 2.05 at -.2 with its table at .42, vambril 9 2.9 at -.1 split by -.55, vento 32 2.7 at .5, arolla 36 2.7 at .7, kestrel 24 2.6 at .4, asahi 46 1.9 at -.3, lumiere 48 2.9 at .3 split by -.6, boreal 45 1.9 at .3, tasman 47 2.9 at 0 split by -.7, cairn 41 1.7, condor 33 2.7 at -.9 split by -.4, thimbrake 52 2.4 at .3, sereclast 61 2.6 at 0 with its towers (2); each rendered at 2048 wide with 24 samples (merrowfell, firnhallow and tarnholt before there were low ranges all round, and hills and woods in the valley).
 // The file: n*n floats, metres above the sea, on a square `span` km wide with the skier in the middle. art/skyline.py renders it.
 #include <cmath>
 #include <cstdio>
@@ -61,11 +61,28 @@ int main(int c,char**v){
   }
   float top=0;for(float q:h)top=max(top,q);
   // Or a table mountain: a bed of hard rock lies level through it at this part of its height, with a cliff under it and a ledge half way down.
-  if(c>5&&atof(v[5])>0)for(int p=0;p<N;p++){
+  if(c>5&&atof(v[5])>0&&atof(v[5])<2)for(int p=0;p<N;p++){
     const double x=(p%n+.5)/n*span-span/2,y=(p/n+.5)/n*span-span/2,near=1-step(3.4,5.2,hypot(x-atof(v[4]),y-10)),// The beds sag and dip, and the ledge is broken: ruled lines look cut with a knife.
       bed=atof(v[5])+.016*(x-atof(v[4]))+.11*(fbm(x*.55,y*.55,170,3)-.44),q=h[p]/top,w=.10*(fbm(x*1.7,y*1.7,140,5)-.47),ledge=step(.36,.52,fbm(x*.8+3,y*.8,180,3));
     const double cap=.70*min(q,bed-.16)+.20*(ledge*step(bed-.16+w,bed-.125+w,q)+(1-ledge)*step(bed-.17+w,bed-.02+w,q))+.05*max(0.,min(q,bed)-bed+.125)+.26*step(bed-.03+w,bed+w,q)+.10*max(0.,q-bed);
     h[p]=top*(q+(cap-q)*near);
+  }
+  // Or towers of sandstone (2): what is left of one bed, each worn back in steps to a ledge or two, on an apron of scree.
+  if(c>5&&atof(v[5])>=2){
+    const double T[8][4]={{-3.1,9.8,.95,.60},{-1.75,9.2,.30,.74},{-.95,9.7,.62,1.},{.15,9.0,.21,.66},{.70,9.6,.50,.86},{1.75,9.3,.27,.62},{2.55,10.,.80,.70},{4.1,10.2,.42,.54}};
+    for(int p=0;p<N;p++){
+      const double x=(p%n+.5)/n*span-span/2-atof(v[4]),y=(p/n+.5)/n*span-span/2;if(hypot(x,y-9.7)>7)continue;
+      // Deep joints run in from the edge, so no wall is round or smooth.
+      const double crack=.55*(fbm(x*2.3,y*2.3,200,6)-.47)+.62*(fabs(2*noise(x*4.4+y*1.9,y*4.4-x*1.9,210)-1)-.5),big=fbm(x*1.1,y*1.1,220,4)-.47;
+      double all=.30*top*(1-step(.4,4.2,hypot(x*.8-.3,y-9.7)))*(.75+.7*fbm(x*1.4,y*1.4,230,6));
+      for(auto&t:T){
+        const double q=hypot(x-t[0],(y-t[1])*.8)/t[2]+crack*(.16+.05/t[2])+.4*big,ragged=.13*(fbm(x*4.1,y*4.1,240,4)-.47)+.09*big+.05*(x-t[0]);
+        const double wall=.40*(1-step(.96,1.12,q))+.24*(1-step(.80,.93,q+.5*big))+.36*(1-step(.52,.76,q-.3*big)),scree=.24*(1-step(1.,2.5,q));
+        all=max(all,top*(scree+(t[3]+ragged-.24)*wall));
+      }
+      const double near=1-step(4.6,6.6,hypot(x,y-9.7));
+      h[p]=max(h[p]*(1-.72*near),all);
+    }
   }
   top=0;for(float q:h)top=max(top,q);
   for(float&q:h)q*=tall/top;
