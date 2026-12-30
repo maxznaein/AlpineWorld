@@ -755,7 +755,7 @@ vec3 legacyValley(vec4 hills,float lum,vec2 uv,vec3 direction,float az,float alt
   color+=sunCol*halo*power*(.91-.65*visible)*(.3+.7*sunSeen);
   color+=shine*sunCol*(1.-visible*.93)*(weather==3.?.18:1.)*sunSeen;
   float valley=1.-smoothstep(-.30,.15,alt);
-  float haze=valley*(.32+.55*fbm(vec2(az*.65+clock*.0004,alt*2.90)))*(1.+1.1*farSun.y);
+  float haze=min(.9,valley*(.32+.55*fbm(vec2(az*.65+clock*.0004,alt*2.90)))*(1.+1.1*farSun.y));
   return mix(color,valleyCol,haze);
 }
 `
@@ -1804,7 +1804,8 @@ void main(){
   color+=sunCol*halo*power*(.91-.65*visible)*(.3+.7*sunSeen);
   color+=shine*sunCol*cut*(weather==3.?.18:1.)*sunSeen;
   float valley=1.-smoothstep(-.30,.15,alt);
-  float mist=valley*(.32+.55*fbm(vec2(az*.65+clock*.0004,alt*2.90)))*(1.+1.1*farSun.y);
+  // Past full strength the air overshot its own colour, and a sunset valley went bright blue.
+  float mist=min(.9,valley*(.32+.55*fbm(vec2(az*.65+clock*.0004,alt*2.90)))*(1.+1.1*farSun.y));
   color=mix(color,valleyCol,mist);
   #endif
   #ifdef FULL_AIR
@@ -3092,7 +3093,7 @@ export class Atmosphere{
         panoramaStoneLow:linearColor(stone.stone[0]),panoramaStoneHigh:linearColor(stone.stone[1]),
         panoramaStrata:{value:new T.Vector4(...stone.joints)},rockFootFog:{value:distantBasin[m.id]??0},snowDomeRelief:{value:m.id==='thimbrake'?1:0},
         // Bluebird means it: only a trace of cirrus. The valley fills with the shade colour, not the sky's.
-        cirrus:{value:mix(.1,1,clamp(shade.haze*1.6))},valleyCol:{value:new T.Color(low?mist:lower).convertLinearToSRGB().multiply(new T.Color(mix(1,.7,low),mix(1,.78,low),mix(1,.94,low)))},
+        cirrus:{value:mix(.1,1,clamp(shade.haze*1.6))},valleyCol:{value:new T.Color(low?mist:lower).convertLinearToSRGB().multiply(new T.Color(mix(1,.94,low),mix(1,.95,low),mix(1,.98,low)))},
         // Height on the far range of the sun line, how strongly it is drawn, and how tan the rock is.
         farSun:{value:new T.Vector4(mix(-.05,.02,clamp((.46-shade.reach)/.3)),low,shade.clear?.7:.25,0)},sunSeen:{value:1},
         glowCol:{value:new T.Color(light).convertLinearToSRGB().lerp(new T.Color(1,1,1),.3).multiplyScalar(1.2)},shadeCol:{value:new T.Color(ambient).convertLinearToSRGB().multiply(new T.Color(.7,.7,.68))}}

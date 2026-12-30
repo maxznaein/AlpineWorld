@@ -152,16 +152,16 @@ test('close towers leave the carriers their way, stand in the snow, and turn the
     const p=lift.steel.geometry.attributes.position
     for(const [k,e] of nodes.entries()){
       if(!k||k===nodes.length-1)continue
-      // The line may run aslant to the hill: measure across from the rope.
-      const P=lift.track.down.path,slant=z=>{const q=P[k*16+(z>0?-1:1)];return (q.x-e.x)/(q.z-e.z)*z}
+      // The line may run aslant to the hill: measure from the rope, and square to it.
+      const P=lift.track.down.path,lean=z=>{const q=P[k*16+(z>0?-1:1)];return (q.x-e.x)/(q.z-e.z)},off=(x,z)=>Math.abs(x-lean(z)*z)/Math.hypot(1,lean(z))
       let low=1e9,worst=-9
       for(let i=0;i<p.count;i++){
         const x=p.getX(i)-e.x,y=p.getY(i)-e.y,z=p.getZ(i)-e.z
         if(Math.abs(z)>1.5||Math.abs(x)>4)continue
         if(Math.abs(x)<.84&&Math.abs(z)<.83&&y<-6)low=Math.min(low,p.getY(i))
         // The hanger's way (.33 out from the rope) and the chair's under it.
-        if(y<0&&y>-1)worst=Math.max(worst,Math.abs(x-slant(z))-radius)
-        if(y<-1.25&&y>-3.2)assert.ok(Math.abs(x-slant(z))<radius-1.3,`${c.m.id} chair ${[x,y,z]}`)
+        if(y<0&&y>-1)worst=Math.max(worst,off(x,z)-radius)
+        if(y<-1.25&&y>-3.2)assert.ok(off(x,z)<radius-1.3,`${c.m.id} chair ${[x,y,z]}`)
       }
       assert.ok(worst<.26,`${c.m.id} ${k} in the way of a hanger ${worst}`)
       for(const [u,w] of [[-.82,-.81],[.82,-.81],[.82,.81],[-.82,.81]])assert.ok(low<ground(e.x+u,e.z+w),`${c.m.id}: a foot in the air`)
