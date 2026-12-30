@@ -136,6 +136,12 @@ function sway(material,uniforms,instanced,canopy='',shadow=false,silver=false){
       // Larches and snags keep their old picture, the last column of its atlas.
       vec4 sampledDiffuseColor=vMapUv.x<.75?texture2D(map,vec2(vMapUv.x*4./3.,vMapUv.y)):texture2D(bareMap,vMapUv);
       diffuseColor*=sampledDiffuseColor;`)
+    // Bare twigs are finer than a pixel: they cover as much of it as they fill, not all or nothing.
+    if(canopy==='grove'&&!shadow)s.fragmentShader=s.fragmentShader.replace('#include <alphatest_fragment>',`
+      float twigs=smoothstep(.03,.62,diffuseColor.a);
+      if(vMapUv.x>.75)diffuseColor.a=1.;
+      #include <alphatest_fragment>
+      if(vMapUv.x>.75){diffuseColor.a=twigs;if(twigs<.02)discard;}`)
     if(canopy==='trunk'&&!shadow)s.fragmentShader=`varying vec4 vBark;
       float barkHash(vec2 p,float period){p.x=mod(p.x,period);return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}
       float barkGrain(vec2 p,float period){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(barkHash(i,period),barkHash(i+vec2(1.,0.),period),f.x),mix(barkHash(i+vec2(0.,1.),period),barkHash(i+1.,period),f.x),f.y);}
