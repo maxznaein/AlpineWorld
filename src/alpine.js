@@ -127,6 +127,8 @@ export function sunVector(c){
   const set=c.m.light||lightSets[c.m.weather]
   return vec(Math.sin(set[8]*rad),Math.tan(set[9]*rad),-Math.cos(set[8]*rad)).normalize()
 }
+// The light that casts the shadows: out of the same quarter as that sun, never so low that they run off the piste.
+export const shadowRay=set=>vec(38.6*Math.sin(set[8]*rad),set[9]<11.5?12:set[9]>24?26:17,-38.6*Math.cos(set[8]*rad))
 // Appearance only: (relief, long spurs, crest hardness, skew), exposed
 // minerals, dip & joint scale, light / air on distant rock, and the tint
 // and dusting of the existing conifers. Nothing reads these for physics.
@@ -2095,7 +2097,7 @@ export class Atmosphere{
     this.sun=sun
     this.power=di
     this.root.add(fill,sun,sun.target,reflected)
-    this.delta=vec(az<0?-33:33,alt<11.5?12:alt>24?26:17,-20)
+    this.delta=shadowRay(m.light||lightSets[w])
     this.dayFill=fill;this.dayBounce=reflected
     this.volcanicTint={value:new T.Color(light).convertLinearToSRGB()}
     this.dayBase={edge:shade.uniforms.sunEdge.value.clone(),delta:this.delta.clone(),direction:sunDir.clone(),

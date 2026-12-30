@@ -9,7 +9,7 @@ import {SnowClouds} from './snow-clouds.js'
 import {SnowCurl} from './snow-curl.js'
 import {SnowBanks} from './snow-banks.js'
 import {SnowFan} from './snow-fan.js'
-import {lightSets,sunShade} from './alpine.js'
+import {lightSets,sunShade,shadowRay} from './alpine.js'
 import {drawnGround} from './homestead.js'
 import {grooveMaterial} from './groove.js'
 const {abs,cos,sin,min,max}=Math
@@ -329,9 +329,9 @@ export class SnowFX{
         g.addColorStop(0,'#405474a0');g.addColorStop(.5,'#4b628876');g.addColorStop(1,'#6887ac00')
         ctx.fillStyle=g;ctx.fillRect(0,0,w,h)
         // Tight and dark right under each ski: what says it stands on the snow, in the shade too.
-        ctx.fillStyle='#1d2a4234'
-        for(const s of [-1,1])for(let i=0;i<6;i++){
-          const a=(.13-.016*i)/1.16*w,b=(.92-.05*i)/2.12*h
+        ctx.fillStyle='#1d2a4216'
+        for(const s of [-1,1])for(let i=0;i<16;i++){
+          const a=(.1-.0045*i)/1.16*w,b=(.92-.022*i)/2.12*h
           ctx.fillRect(w/2+s*.135/1.16*w-a,h/2-b,2*a,2*b)
         }
       }),
@@ -372,7 +372,7 @@ export class SnowFX{
     for(const k of 'rgb')lit[k]=mix(min(1.06,lit[k]),lit[k]*over,.4)
     this.flow=new SnowFlow(c,{shade:(x,y,d)=>1-sun.at(x,y,-d),budget:this.budget.flow})
     this.clouds=new SnowClouds(this.root,{noise,lit:lit.clone(),dim:dim.clone(),sunK:clamp(set[11]/3.2,.3,1),
-      sunlight:light||vec(set[8]<0?-33:33,set[9]<11.5?12:set[9]>24?26:17,-20)})
+      sunlight:light||shadowRay(set)})
     this.clouds.setFull(this.detail>1)
     this.curl=new SnowCurl(this.root,this.clouds.uniforms)
     this.banks=new SnowBanks()

@@ -124,7 +124,7 @@ void main(){
   // A wall that faces the light shines, but not like paint: at night nothing else would hold it back.
   k-=.55*max(vec3(0.),k-1.);
   // Between its edges a base presses the crumbs flat and polishes them: a band the width of the ski, not two rails.
-  k*=1.-inside*smoothstep(.02,.045,w)*(.11+.12*(coarse.g-.5))*vec3(1.25,.85,.5);
+  k*=1.-inside*smoothstep(.02,.045,w)*(.02+.15*smoothstep(.3,.7,coarse.r)+.12*(coarse.g-.5))*(.55+.45*smoothstep(.0,.05,w-abs(x)))*vec3(1.25,.85,.5);
   // Shade on this snow leans to violet, as every other shadow on it does.
   k*=mix(vec3(1.),vec3(1.,.88,1.),clamp(1.-k.g,0.,1.));
   // The canvas holds display values: a share of the light there is its root here.

@@ -73,3 +73,13 @@ test('the boarding stage has its own light after dark, and none by day',()=>{
     m.geometry.dispose();m.material.dispose()
   }
 })
+
+test('shadows fall straight away from the sun in the sky, on every light',async()=>{
+  const {lightSets,shadowRay,sunVector}=await import('../src/alpine.js')
+  for(const light of lightSets){
+    const ray=shadowRay(light),sun=sunVector({m:{light}})
+    const turn=Math.atan2(ray.x*sun.z-ray.z*sun.x,ray.x*sun.x+ray.z*sun.z)
+    assert.ok(Math.abs(turn)<1e-6,`shadow turned ${turn} from the sun`)
+    assert.ok(ray.y>0)
+  }
+})
