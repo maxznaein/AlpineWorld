@@ -2555,7 +2555,8 @@ function snowMaterial(assets,c,plume){
       // Lite's macrograin turns four times as fast: bent as far by it, the ribs curl up like marble.
       float windPhase=dot(at,blow*3.9+vec2(-blow.y,blow.x)*.9)+macrograin.g*(SNOW_DETAIL>0?8.:3.)+detail.r*1.2;
       float open=smoothstep(1.,4.,border)*smoothstep(.1,.55,hollows.b);
-      float windMask=max(open,crust)*(1.-crags)*(1.-smoothstep(.25,.7,length(fwidth(at))))*(1.-smoothstep(.1,.26,slope));
+      // The groomer planes them off a piste every night.
+      float windMask=max(open,crust*(1.-.9*groomed))*(1.-crags)*(1.-smoothstep(.25,.7,length(fwidth(at))))*(1.-smoothstep(.1,.26,slope));
       ${mat.defines.NEAR_PEAKS?`
       // Leave the original piste/track shader alone. Away from it, tame
       // the old uniform ripple beneath the patchy exposed-bank wind.
