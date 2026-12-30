@@ -34,11 +34,8 @@ test('night sky and glancing sunset are premium backdrop materials, independent 
       assert.equal(range.aurora.value,aurora)
       assert.equal(artist.nightField.value,null)
       sky.setDecorDetail(0)
-      assert.equal(sky.ranges,undefined)
       assert.equal(artist.nightField.value,null)
       sky.setDecorDetail(2)
-      assert.equal(sky.ranges.children.length,2)
-      assert.ok(sky.ranges.children.every(o=>o.material.uniforms.nightDayStyle===mood))
       sameLight()
       atlas=artist.nightField.value
       if(preset[0]){
@@ -50,7 +47,6 @@ test('night sky and glancing sunset are premium backdrop materials, independent 
       }else assert.equal(atlas,null)
       sky.setDecorDetail(0)
       assert.equal(sky.material.defines.FULL_AIR,undefined)
-      assert.equal(sky.ranges.visible,false)
       sameLight()
     }finally{
       sky.dispose()

@@ -184,6 +184,7 @@ async function jobRun(){
 const firstLessonStart=()=>pop.querySelector('[data-first-lesson]')
 const filming=(again=false)=>({world,prefs,session,again,sound,go:at=>sceneSet(at,again),done(){
   redraw()
+  if(screen==='finish')phone.screen('finish') // whoever rings waits until the scene is over
   // The film restores the dialog's Close button synchronously after done().
   // Keep Enter on the lesson, not Close, when returning from its opening scene.
   const transcript=pop.querySelector('[data-first-lesson-transcript]')
@@ -1220,9 +1221,11 @@ function event(name,value){
   if(name==='field')message(value+' / '+course.moguls.bands.length+' mogul fields','good')
   if(name==='bank')message('Deep snow','',.72)
   if(name==='jib')message('Clipped the '+value.name.toLowerCase(),'',.9)
+  if(name==='call')phone.ring(value.id,value)
   if(name==='work'){message(value.text,value.level,value.seconds);if(value.voice)sound.say(...value.voice)}
   if(name==='reposition')message((course.open&&!course.piste?'':'Back on the piste · ')+'Clear of obstacles','',2)
   if(name==='tree')message('Tree!','bad',1.1)
+  if(name==='log'&&!rider.crash)message('Fallen trunk','',1.1)
   if(name==='trap')message('Speed trap   '+Math.round(value*3.6)+' km/h','good',1.6)
   // A fall with a grab for balance first (crash.js) says so as the body goes down.
   if(name==='fall'&&!rider.crash&&!rider.cut||name==='down'&&rider.crash?.what!=='tree')message(rider.ice>.4?'Lost the edge on ice':'Down','bad',1.1)
@@ -1509,7 +1512,7 @@ function updateHUD(){
     if(from!==undefined&&c.piste&&r.time>=alertUntil)message(c.name,'',1.6)
   }
   // What is under the skis right now, when it is anything but packed snow.
-  const under=!r.contact?'':r.ice>.5?'Ice':r.wet>.5?'Slush':r.sink>.07?'Deep snow':r.pile>.4?'Pushed-up snow':r.soft>.55?'Soft snow':r.crust>.5?'Wind crust':r.packed>.55&&c.m.snow>22?'Your track':''
+  const under=!r.contact||r.crash?'':r.rock>.5?'Bare rock':r.ice>.5?'Ice':r.wet>.5?'Slush':r.sink>.07?'Deep snow':r.pile>.4?'Pushed-up snow':r.soft>.55?'Soft snow':r.crust>.5?'Wind crust':r.packed>.55&&c.m.snow>22?'Your track':''
   if(h.snow&&h.snow.textContent!==under){h.snow.textContent=under;h.snow.className=under==='Ice'?'ice':under?'on':''}
   // A job with a speed limit says so once, the moment it is broken.
   if(job&&brief.need.top&&!warned&&r.top*3.6>brief.need.top){warned=true;message('Over '+brief.need.top+' km/h','bad',2.4)}

@@ -24,21 +24,13 @@ test('premium wet backdrop preserves course light/fog and holds both wet art clo
       try{
         assert.equal(settings.value.x,kind)
         assert.deepEqual(sky.material.uniforms.sunDir.value.toArray(),sunDir)
-        assert.equal(sky.ranges,undefined)
         sky.setDecorDetail(0)
         sky.update(1,rider,true)
         assert.equal(oldClock.value,1)
         assert.equal(farClock.value,0)
         assert.equal(sky.material.defines.FULL_AIR,undefined)
         sky.setDecorDetail(2)
-        assert.equal(sky.ranges.children.length,2)
-        assert.ok(sky.ranges.children.every(q=>q.material.uniforms.wetBackdropStyle===settings))
-        assert.ok(sky.ranges.children.every(q=>q.material.uniforms.farAirClock===farClock))
-        if(kind){
-          const real=sky.ranges.children[1].geometry.attributes.position.array
-          const [x,y,z]=sky.wetArt.wetSunSlope.value.toArray()
-          assert.ok(real.some((v,i)=>i%3===0&&v===x&&real[i+1]===y&&real[i+2]===z))
-        }
+        assert.equal(sky.material.uniforms.farAirClock,farClock)
         sky.update(2,rider,true);sky.update(7,rider,true)
         assert.equal(farClock.value,5)
         assert.equal(oldClock.value,kind?5:7)

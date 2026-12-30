@@ -48,7 +48,7 @@ export function takeFrame(world,selfie,doc){
   const ctx=out.getContext('2d');if(!ctx)throw Error('Photo canvas unavailable')
   try{
     if(selfie&&eyes)hero.firstPerson(false)
-    renderer.render(world.scene,cam)
+    world.draw(cam)
     const w=Math.min(src.width,src.height*.8),h=w/.8
     ctx.drawImage(src,(src.width-w)/2,(src.height-h)/2,w,h,0,0,out.width,out.height)
     const shot={image:out.toDataURL('image/jpeg',.74),selfie:!!selfie}
@@ -56,6 +56,6 @@ export function takeFrame(world,selfie,doc){
     return shot
   }finally{
     if(selfie&&eyes)hero.firstPerson(true)
-    renderer.render(world.scene,base)
+    world.draw(base)
   }
 }

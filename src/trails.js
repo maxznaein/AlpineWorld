@@ -6,6 +6,7 @@ import {peakCount,settingsFor} from './config.js'
 import {makeWind,windOf} from './wind.js'
 import {conditions,lights,pisteLight} from './day.js'
 import {looks} from './piste-looks.js'
+import {liftPlan,bedded} from './lift-plan.js'
 import {gondolaPlan,top as liftTop,length as liftLength} from './gondola.js'
 import {layout as parkLayout} from './park.js'
 import {layers,bank,levelOf,lineVersion,lineFor,runOf,asBefore,levelFor,steepness,parkSections} from './identity.js'
@@ -13,6 +14,9 @@ export const clamp = (x, a = 0, b = 1) => Math.min(b, Math.max(a, x))
 export const mix = (a, b, k) => a + (b - a) * k
 export const damp = (a, b, rate, dt) => mix(a, b, -Math.expm1(-dt * rate))
 export const smooth = (a, b, v) => { const k = clamp((v - a) / (b - a)); return k * k * (3 - 2 * k) }
+// Edges of the ice in the picture: without it every patch is a smooth oval. The ice that is ridden keeps
+// its own, a metre or so off: every target time and medal was won on it.
+export const fray=(x,d)=>.36*Math.sin(.83*x+1.9*Math.sin(.21*d))*Math.sin(.37*d-.44*x+1.3*Math.sin(.29*x))
 export function random(seed) {
   return () => {
     seed = (seed + 0x6D2B79F5) | 0
@@ -168,11 +172,11 @@ export function makeCourse(mountain = 0, route = 0, patch = {}, mode = 'race', d
   // New snow lies over everything until enough people have packed it.
   const powder=cond?clamp(cond.fresh/45)*(1-.4*cond.traffic):0
   const windy=clamp((wind.mean-2.6)/3.6)
-  function surface(x,d,out={},c=center(d),w=half(d)){
+  function surface(x,d,out={},c=center(d),w=half(d),ragged=false){
     const offset=x-c,v=abs(offset)
     const on=(1-smooth(w-1.3,w+.5,v))*smooth(46,96,d)*(1-smooth(length-64,length-22,d))
     const steep=smooth(-.01,.09,-(.063*cos(.030*d+q)+.0637*cos(.049*d+p)))
-    const n=sin(.047*d+p*2.1)*sin(.19*x+.023*d+q)+.55*sin(.083*d-.27*x+p)
+    const n=sin(.047*d+p*2.1)*sin(.19*x+.023*d+q)+.55*sin(.083*d-.27*x+p)+(ragged?fray(x,d):0)
     let ice=icy>0?on*smooth(1.26-icy*.92,1.5-icy*.92,.6*n+.56*steep):0
     // A frozen lake, an icefall: ice whatever the snowpack.
     if(id.ice){const v=id.ice(d);if(v>0)ice=max(ice,on*v*clamp(.72+.28*n))}
@@ -309,9 +313,9 @@ export function makeCourse(mountain = 0, route = 0, patch = {}, mode = 'race', d
   }
   // Outside the band, the drag lift's track and the gondola's station pads
   // are groomed level into the snow (towTrack, gondola.js gondolaPlan).
-  let tow=null,lift=null
+  let tow=null,lift=null,chair=null
   const plan=()=>lift??=gondolaPlan(center, half, terrain, route>6 ? .8 : 1)
-  function heightAt(x, d, c = center(d), floor = middle(d), w = half(d)) {
+  function bare(x, d, c = center(d), floor = middle(d), w = half(d)) {
     let y=terrain(x, d, c, floor, w)
     const v=abs(x-c)
     if(v<=w+reach)return y
@@ -319,6 +323,12 @@ export function makeCourse(mountain = 0, route = 0, patch = {}, mode = 'race', d
     if(d>liftTop-40&&d<liftTop+liftLength+40)y=plan().lay(x, d, y, v, w)
     return y
   }
+  // And the beds of the chairlift's two stations, whose place is found on the snow as it was (`bare`).
+  function heightAt(x, d, c = center(d), floor = middle(d), w = half(d)) {
+    const y=bare(x, d, c, floor, w),v=abs(x-c)
+    return v<=w+reach?y:bedded(chair??=liftPlan(course), x, d, y, v, w)
+  }
+  heightAt.bare=bare
   const line=towLine(route, length, center, half, newPeak)
   if(line)tow=towTrack(line, terrain)
   const gates=[]
@@ -352,8 +362,9 @@ export function makeCourse(mountain = 0, route = 0, patch = {}, mode = 'race', d
   // `level` is the colour this course earns as built (its mode, Studio tuning),
   // measured when first asked; identity.level is the run's own (identity.js levelOn).
   let earned=null
-  return {mountain, route, m, look, tuning, mode, seed, name, length, distance, grade, width, drop, center, direction, half, middle, heightAt, terrain, tow:line, towY:tow&&tow.y, get lift(){return plan()}, exposure, wind, surface, day:cond, dayKey:cond?cond.key:'', moguls, gates:timed(mode)?gates:[], rolls, waves, trees, lane, trap, wild, kicker, layout:parkPlan,
+  const course={mountain, route, m, look, tuning, mode, seed, name, length, distance, grade, width, drop, center, direction, half, middle, heightAt, terrain, tow:line, towY:tow&&tow.y, get lift(){return plan()}, exposure, wind, surface, day:cond, dayKey:cond?cond.key:'', moguls, gates:timed(mode)?gates:[], rolls, waves, trees, lane, trap, wild, kicker, layout:parkPlan,
     line:earlier?1:park?2:solo?version:lineVersion, get level(){return earned??=itinerary?'itinerary':levelFor(steepness(this).steep)}, itinerary, sections:park?parkSections(parkPlan,kicker):id.sections, identity}
+  return course
 }
 // The big-air kicker as a height added to the run, by metres past the lip
 // (dz) and across (v from the middle, w the half width). Under it the run

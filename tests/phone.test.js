@@ -406,7 +406,7 @@ test('a selfie uses a separate facing camera and restores the original first-per
   const {Group,PerspectiveCamera,Scene}=await import('three'),{takeFrame}=await import('../src/selfie.js')
   const root=new Group(),head=new Group();head.position.y=1.4;root.add(head);const scene=new Scene();scene.add(root)
   const camera=new PerspectiveCamera(50,1,.1,50),used=[],eyeChanges=[]
-  const world={camera,scene,rider:{head,root,eyes:true,firstPerson:v=>eyeChanges.push(v)},renderer:{domElement:{width:300,height:600},render:(_,cam)=>used.push(cam)}}
+  const world={camera,scene,rider:{head,root,eyes:true,firstPerson:v=>eyeChanges.push(v)},renderer:{domElement:{width:300,height:600}},draw:cam=>used.push(cam)}
   assert.throws(()=>takeFrame(world,true,{createElement:()=>({getContext:()=>({drawImage(){throw Error('synthetic readback failure')}})})}),/readback/)
   assert.equal(used.length,2);assert.notEqual(used[0],camera);assert.ok(used[0].position.z<0);assert.equal(used[1],camera);assert.deepEqual(eyeChanges,[false,true])
 })
@@ -493,7 +493,7 @@ test('the first call in each part of the story knows where it stands, then the s
   assert.deepEqual(ring('dad'),['talking',...news[8].dad],'after the end')
   assert.match(ring('patrol')[1],/Patrol desk/,'those outside the story keep to small talk')
   assert.equal(newsFrom('dad',{item:script[0]}),null,'he is standing next to you')
-  const hush=['arcs','club','ward','knee','games']
+  const hush=['arcs','club','ward','knee','games','down']
   for(const item of script)for(const id of ['mum','dad','lena'])if(item.part>1)assert.equal(newsFrom(id,{item})?.lines.length,hush.includes(item.id)?undefined:2,item.id)
   assert.equal(newsFrom('mum',{item:script.find(i=>i.id==='lumiere'),stage:'debrief'}),null,'not in the hour after the crash')
   assert.deepEqual(g.kept,{})

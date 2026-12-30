@@ -6,7 +6,8 @@ import * as T from 'three'
 import {Parts,group,put,disposeTree,vec,PI} from './mesh.js'
 import {clamp,mix,smooth} from './trails.js'
 import {laidLine,radius} from './lift-plan.js'
-import {Chairlift,DragLift,operatorHut,covers,wait,load} from './chairlift.js'
+import {LANE} from './crowd-mountain.js'
+import {Chairlift,DragLift,operatorHut,covers,wait,load,towSpeed,TAKEN} from './chairlift.js'
 import {GondolaLift,liveries,trims} from './gondola-view.js'
 import {cabinAt,mouth,gauge} from './gondola.js'
 import {nearPieces} from './chairlift-finish.js'
@@ -49,17 +50,23 @@ export class OpenLifts{
     this.root=group(scene)
     for(const q of c.map.lifts){
       const [d1,x1]=q.from,[d0,x0]=q.to,l={...q,d0,d1,x:d=>x0+(x1-x0)*(d-d0)/(d1-d0),ahead:0,time:0,reach:reach[q.kind]}
-      // Nobody gets on in front of the rider's nose out of nothing: what loads while they are near goes up empty.
+      // Nobody gets on in front of the rider's nose out of nothing: what loads while they are near takes only who stands there.
       const quiet=t=>t>l.still&&t<l.busy
-      l.still=l.busy=-1e9
+      l.still=l.busy=l.since=-1e9
+      const aboard=t=>this.aboard(l,t)
       if(q.kind==='gondola'){
         // Its gates stand where the piste would be: to the right, looking down.
         l.course=on({lift:cableway(q,ground),center:d=>(d<c.length/2?q.leave:q.board)[1]+999.15,half:()=>1000,direction:()=>0})
         l.view=new GondolaLift(scene,l.course)
-      }else if(q.kind==='chair')l.view=new Chairlift(scene,on({chair:{...laidLine(q,ground),name:q.name,speed,gap,near,crowd,quiet}}))
-      else l.view=new DragLift(scene,l.course=on({tow:{d0,d1,at:l.x,laid:near,quiet}}),l.course.tow)
+      }else if(q.kind==='chair')l.view=new Chairlift(scene,on({chair:{...laidLine(q,ground),name:q.name,speed,gap,near,crowd,quiet,aboard}}))
+      else l.view=new DragLift(scene,l.course=on({tow:{d0,d1,at:l.x,laid:near,quiet,aboard}}),l.course.tow)
+      // One of its carriers takes somebody every `every` seconds, `first` after its clock began, `per` of them at a time, at `at`.
+      const {view}=l,{track}=view
+      if(track)Object.assign(l,{every:track.total/view.count/speed,first:(track.length+PI*radius+load.d)/speed,per:3,at:{x:x1+wait.x,d:d1-wait.d}})
+      else if(q.kind==='button')Object.assign(l,{every:2*view.length/view.count/towSpeed,first:TAKEN/towSpeed,per:1,at:{x:l.x(d1-3.4)+view.sheave+.52,d:d1-3.4}})
       this.all.push(l);yield
     }
+    this.folk.chairs.crowd.plan.flat.lane=(g,a,u,T)=>this.waits(g,a,u,T)
     c.lifts=this.all.map(l=>l.view.course) // for the lamps after dark (evening.js)
     this.gondola=this.all.find(l=>l.kind==='gondola');this.tow=this.all.find(l=>l.kind==='button');this.chairlifts=this.all.filter(l=>l.kind==='chair')
     this.nearest=this.chairlifts[0]
@@ -70,6 +77,47 @@ export class OpenLifts{
     this.people=[true,false].map(fine=>batch(this.root,0,fine,30,palette))
     this.o=new T.Object3D();this.ball=new T.Sphere(vec(),3);this.frustum=new T.Frustum();this.pv=new T.Matrix4()
     this.hooks=scene.userData.drawHooks;this.hook=(r,s,cam)=>this.draw(cam);this.hooks.add(this.hook)
+  }
+  // ---- the people of the mountain get on (crowd-mountain.js) ----
+  // The first carrier of lift l to pass after time t of its clock.
+  next(l,t){return l.first+ceil((t-l.first)/l.every)*l.every}
+  // The time T of the people's day on the clock of lift l.
+  clock(l,T){return T-this.folk.chairs.crowd.plan.shift+l.ahead}
+  // Whether the gate is shut at time t of its clock: for half a minute after the rider has gone through it.
+  shut(l,t){return t>l.since&&t<l.since+30}
+  // Whether somebody on the way up the lane to a lift is there: until the carrier that takes them comes by. While the rider gets on there, nobody
+  // else goes through the gate, and nobody stands where they stand.
+  waits(g,a,u,T){
+    const l=this.all.find(l=>l.id===g.l.lift),{at}=this.course
+    if(!l.every)return u<1
+    if(this.shut(l,this.clock(l,g.t0))||hypot(this.ridden===l?0:at.x-l.at.x,at.d-l.at.d)<2)return false // once they get on, `at` runs up the middle of the lift
+    // How many are before them, who shuffle up once those are gone: 1 is the first.
+    const t=this.clock(l,T);let n=1
+    for(const [b,go] of this.seats(l,t+LANE)){if(b===a)return t<go&&n;n+=smooth(1.5,0,t-go)}
+    return u<1&&n
+  }
+  // In what order those who are at the line of lift l by time t of its clock get on, and when each does: as many as there is room for, but a
+  // group that fits on one is not split. First come, first served, so that whoever comes later changes nothing. The queue has been empty at some
+  // time in the last ten minutes.
+  seats(l,t){
+    const loads=this.folk.chairs.crowd.plan.list[0]?.tow?.loads[l.id]||[],key=[t,l.since,loads.length].join()
+    if(l.seats?.key===key)return l.seats
+    const list=[],come=[];let go=-1e9,left=0
+    for(const {t:T,g} of loads){
+      const at=this.clock(l,T+max(...g.map(a=>a.late||0))) // held up on the way: a group waits for its last
+      if(at>t-600&&at<=t&&!this.shut(l,at-LANE))come.push([at,g])
+    }
+    for(const [at,g] of come.sort((a,b)=>a[0]-b[0])){
+      const first=this.next(l,at);if(first>go+.1){go=first;left=l.per}
+      if(g.length<=l.per&&left<g.length)left=0
+      for(const a of g){if(!left){go+=l.every;left=l.per}left--;list.push([a,go])}
+    }
+    return l.seats=Object.assign(list,{key})
+  }
+  // Who gets on the carrier that comes by at time t of the clock of lift l.
+  aboard(l,t){
+    const on=this.seats(l,t+.01).filter(([,go])=>abs(go-t)<.1).map(([a])=>a)
+    return on.length?on:null
   }
   spot(d,x){return {x,d,y:this.course.heightAt(x,d)}}
   get chairs(){return (this.ridden?.kind==='chair'?this.ridden:this.nearest).front}
@@ -94,6 +142,7 @@ export class OpenLifts{
       const at=this.spot(...l.board),t=createRoamGondola(l.course,this.gates,hypot(rider.x-at.x,rider.d-at.d)<l.reach[0]?rider:{...rider,...at},now),{rideAt,startExit}=t
       return Object.assign(t,own,{rideAt:at=>{this.ridden=l;return rideAt(at)},startExit:()=>{this.ridden=null;startExit()},arrive:()=>{l.ahead+=max(0,t.arrival-this.world.time-l.ahead-2.5)}})
     }
+    l.since=l.time
     const {track}=l.view,low=track?.nodes.at(-1),along=(a,...route)=>{
       const p=new T.CatmullRomCurve3([a,...route].map(p=>vec(p.x,0,-p.d))).getPoints(6*route.length)
       return snowTransfer(c,a,null,p.slice(1).map(p=>this.spot(-p.z,p.x)))
@@ -136,13 +185,17 @@ export class OpenLifts{
   // for the state `m` of the timing the lift's clock, the carrier that is meant and where it hangs. `hand` gives them to the ride.
   staged(l){
     const {world}=this,{track}=l.view,v=track?speed:2.4,s0=track?track.length+PI*radius+load.d:3.4,count=l.view.count
-    const step=(track?track.total:2*l.view.length)/count,clock=l.time,i=floor((s0-2.5*v-clock*v)/step),x=clock*v+i*step-s0
+    const step=(track?track.total:2*l.view.length)/count,clock=l.time
+    let i=floor((s0-2.5*v-clock*v)/step)
+    // Whoever went up the lane first has the first one.
+    while(this.aboard(l,l.first-i*l.every))i--
+    const x=clock*v+i*step-s0
     const stage={gap:step,x,clock:m=>clock+(m.x+m.n*step-x)/v,seat:m=>((i-m.n)%count+count)%count}
     if(!track)return stage
     const low=track.nodes.at(-1)
     return Object.assign(stage,{x0:low.x+load.x,d0:-low.z-load.d,at:q=>track.sample(s0+q).point,hand(m){
       const k=touchdown(track)
-      Object.assign(world,{liftSeat:stage.seat(m),liftClock:stage.clock(m),liftClock0:stage.clock(m),liftStart:s0+m.x,liftTop:{...k,side:track.side,deck:l.view.course.heightAt(k.x,-k.z),fall:0}})
+      Object.assign(world,{liftSeat:stage.seat(m),liftClock:stage.clock(m),liftClock0:stage.clock(m),liftStart:s0+m.x,liftTop:{...k,deck:l.view.course.heightAt(k.x,-k.z)}})
     }})
   }
 
@@ -209,6 +262,8 @@ export class OpenLifts{
     // A run that is ended or begun again on the way up.
     if(this.world.mode!=='lift')this.ridden=null
     const {world,course:c,ridden,gondola,tow}=this,now=world.time,dt=clamp(now-(this.now??now),0,.2)
+    // A run started again, with the clock set back: who sat on a chair and when a gate shut has yet to happen.
+    if(now<this.now)for(const l of this.all){l.since=-1e9;l.view.own=null;for(const ch of l.view.chairs||[])ch.pass=null}
     this.now=now
     this.folk.update(now,d,air)
     if(ridden){

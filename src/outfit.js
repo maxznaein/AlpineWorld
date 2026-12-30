@@ -16,18 +16,17 @@ const tie=Object.fromEntries(Object.entries(OUTFIT.tie).map(([k,q])=>[k,new T.Qu
 
 // ---- pictures and meshes, shared by every rider and never disposed
 const pictures=Object.fromEntries(['a','b','shade','mark'].map(k=>[k,{value:null}]))
-let asked=false,sent=0
-// True once every picture is on the graphics card; the first call asks for them, one is sent a frame.
+let waiting=null,sent=0
+// Asks for the pictures; done when each has come or failed.
+export const loadOutfit=()=>waiting??=Promise.all(Object.entries(pictures).map(([k,p])=>new Promise(done=>{
+  const name=`outfit-${k}.webp`
+  new T.TextureLoader().load(window.ALPINE_ASSETS?.[name]||'./assets/'+name,t=>{t.anisotropy=8;t.userData.shared=true;p.value=t;done()},undefined,done)
+})))
+// True once every picture is on the graphics card; one is sent a call.
 export function outfitReady(renderer){
   if(typeof document==='undefined')return false
   const all=Object.entries(pictures)
-  if(!asked){
-    asked=true
-    for(const [k,p] of all){
-      const name=`outfit-${k}.webp`
-      new T.TextureLoader().load(window.ALPINE_ASSETS?.[name]||'./assets/'+name,t=>{t.anisotropy=8;t.userData.shared=true;p.value=t})
-    }
-  }
+  loadOutfit()
   if(sent===all.length)return true
   if(all[sent][1].value)renderer.initTexture(all[sent++][1].value)
   return false
@@ -148,7 +147,9 @@ float inked(float m){float w=max(fwidth(m)*.7,.04);return smoothstep(.5-w,.5+w,m
       bool flesh=vPaint==${SKIN};
       if(flesh)dye*=mix(vec3(1.),vec3(1.04,.70,.64),shade.b*.75);
       vec2 grains=vSheet*900.;float grain=mix(speck(grains)*.6+speck(grains*2.3)*.4,.5,smoothstep(.4,1.4,length(fwidth(grains))));
-      float dust=flesh?0.:smoothstep(1.,1.30,shade.b+snow+(grain-.5)*.55)*.85;
+      // More than a dry day's: packed on in patches, as a fall leaves it.
+      float lain=min(snow,.42)+max(0.,snow-.42)*(.3+1.6*speck(vSheet*16.));
+      float dust=flesh?0.:smoothstep(1.,1.30,shade.b+lain+(grain-.5)*.55)*.85;
       dye=mix(dye*mix(.62,1.,open),vec3(.82,.88,.95),dust);
       if(!gl_FrontFacing)dye*=.35;
       diffuseColor.rgb=dye;

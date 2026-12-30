@@ -42,7 +42,7 @@ export function who(look,child=false,same=0){
 // to edge, an edge that follows a little late for the upper body, and which of several people in the same clothes they are.
 // What somebody is doing besides skiing: see habit() and pastime().
 export const idle=()=>({plant:1,reach:0,low:0,both:0,hand:1,...calm})
-const calm={laugh:0,drill:0,haul:0,fuss:0,how:'',bowl:0,bask:0,toast:0,to:0,tray:0,kneel:0,shift:0,look:0,goggles:0,gloves:0,talk:0,listen:0,point:0,film:0,sit:0,brush:0,stamp:0,read:0,pocket:0,prop:0,wave:0,shuffle:0,carry:0,apart:0,left:0,right:0,clock:0,easy:0,tilt:0,tool:0,work:0,drink:0,sip:0,seat:0,cam:0,tow:0,bed:null,loose:0,floor:0,hold:0,duck:0,strap:0,clap:0,bell:0,cheer:0,woe:0,thumb:0,fright:0,twist:0,nod:0,back:0,from:0,nerve:0,guard:0,whistle:0,call:0}
+const calm={laugh:0,crouch:0,drill:0,haul:0,fuss:0,how:'',bowl:0,bask:0,toast:0,to:0,tray:0,kneel:0,shift:0,look:0,goggles:0,gloves:0,talk:0,listen:0,point:0,film:0,sit:0,brush:0,stamp:0,read:0,pocket:0,prop:0,wave:0,shuffle:0,carry:0,apart:0,left:0,right:0,clock:0,easy:0,tilt:0,tool:0,work:0,drink:0,sip:0,seat:0,cam:0,tow:0,bed:null,loose:0,floor:0,hold:0,duck:0,strap:0,clap:0,bell:0,cheer:0,woe:0,thumb:0,fright:0,twist:0,nod:0,back:0,from:0,nerve:0,guard:0,whistle:0,call:0}
 const memory=new WeakMap(),worn=new Map()
 export function carry(look,phase,edge){
   const key=look[0]*256+look[1]*16+look[2]

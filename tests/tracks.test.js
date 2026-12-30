@@ -7,6 +7,7 @@ import {SnowFlow} from '../src/snow-flow.js'
 import {drawnGround} from '../src/homestead.js'
 import {makeCourse} from '../src/trails.js'
 import {spawn} from '../src/physics.js'
+import {begin} from '../src/crash.js'
 import {chase} from '../src/camera.js'
 
 const c=makeCourse(0,1,{},'free')
@@ -31,6 +32,17 @@ test('a groove lies on the drawn snow, starts and ends in nothing, and is shallo
   let most=0;for(let i=5;i<icy.fresh.data.length;i+=size)most=Math.max(most,icy.fresh.data[i])
   assert.ok(most>0&&most<deep*.65)
   icy.update({...q,ice:.9});assert.ok(!icy.last)
+})
+test('a body sliding on the snow leaves one band, and none while it is thrown',()=>{
+  const laid=phase=>{
+    const t=new Tracks(new T.Group(),c),r=state({speed:8});begin(r,1);Object.assign(r.crash,{phase,kind:'tumble'})
+    go(r,q=>t.update(q),8)
+    const d=t.fresh.data,wide=[];for(let i=0;i<d.length;i+=14)if(d[i+5]>0)wide.push(d[i+4])
+    return wide
+  }
+  assert.equal(laid('fall').length,0)
+  const slid=laid('slide')
+  assert.ok(slid.length>50&&slid.every(w=>w>.1&&w<.65),`${slid.length} ${slid[0]}`)
 })
 test('only the stretches that were written go to the graphics card, and standing still lets the track be',()=>{
   const tracks=new Tracks(new T.Group(),c),r=state()

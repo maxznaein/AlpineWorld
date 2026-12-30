@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 import { Scene, Texture } from 'three'
 import { Atmosphere } from '../src/alpine.js'
 import { makeCourse, mountains } from '../src/trails.js'
+import { craterRings, craterCorners } from '../src/crater-mesh.js'
 
 function fixture(m,day,run){
   const c=makeCourse(m,0,{},'free',day),scene=new Scene()
@@ -23,27 +24,27 @@ test('the Ember Bowl has a breached, excavated world-space rim, built on premium
     a.setDecorDetail(1)
     const mesh=a.caldera,geo=mesh.geometry
     assert.ok(mesh.visible&&mesh.isMesh&&!mesh.castShadow)
-    assert.ok(geo.index.count/3<=2400)
-    assert.equal(a.ranges.children.length,2)
-    const p=geo.attributes.position,b=geo.attributes.lavaChart
+    assert.ok(geo.index.count/3<=13000)
+    const p=geo.attributes.position
     const centre=mesh.material.uniforms.calderaCentre.value
     assert.ok(centre.z < -c.length)
-    let floor=-Infinity,front=-Infinity,back=-Infinity,stone=0,hollows=0
+    // The floor of the bowl, the highest of the lip toward the piste and of the wall behind, and how the flank rises and falls
+    // from rib to gully on one ring half way down.
+    let floor=-Infinity,front=-Infinity,back=-Infinity;const ring=[]
     for(let i=0;i<p.count;i++){
       assert.ok(-p.getZ(i)>c.length*.7)
-      if(b.getX(i)<.17)floor=Math.max(floor,p.getY(i))
-      if(b.getX(i)>.30&&b.getX(i)<.409){
-        if(p.getZ(i)>centre.z+189&&Math.abs(p.getX(i)-centre.x)<182)front=Math.max(front,p.getY(i))
-        if(p.getZ(i)<centre.z-215)back=Math.max(back,p.getY(i))
-      }
-      if(b.getX(i)>.45&&b.getX(i)<.82){
-        if(b.getY(i)>.75)stone++
-        if(b.getY(i)<.30)hollows++
-      }
+      const x=p.getX(i)-centre.x,z=p.getZ(i)-centre.z,y=p.getY(i)-centre.y,r=Math.hypot(x/1750,z/1170)
+      assert.ok(y>=0&&y<1300)
+      if(r<.1)floor=Math.max(floor,y)
+      if(z>189&&Math.abs(x)<182)front=Math.max(front,y)
+      if(z<-215)back=Math.max(back,y)
+      if(Math.abs(r-craterRings[27])<1e-4)ring.push(y)
     }
-    assert.ok(back>front+158,JSON.stringify({floor,front,back,centre:centre.toArray()}))
+    assert.ok(back>front+158,JSON.stringify({floor,front,back}))
     assert.ok(back>floor+270)
-    assert.ok(stone>15&&hollows>15)
+    assert.equal(ring.length,craterCorners)
+    const ribs=ring.filter((y,i)=>y>ring.at(i-3)+8&&y>ring[(i+3)%ring.length]+8).length
+    assert.ok(ribs>8,`ribs ${ribs}`)
     assert.equal(a.material.uniforms.calderaCentre,mesh.material.uniforms.calderaCentre)
     assert.equal(scene.fog,fog)
     assert.deepEqual([0,80,481,c.length].map(d=>c.heightAt(c.center(d),d)),all)

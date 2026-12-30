@@ -60,7 +60,7 @@ function makeLens(){
   return {render(w,c,focus,amount){
     const r=w.renderer,prior=r.getRenderTarget();r.getDrawingBufferSize(size);target.setSize(size.x,size.y)
     u.pixel.value.set(1/size.x,1/size.y);u.nf.value.set(c.near,c.far);u.amount.value=amount;u.focus.value=focus
-    try{r.setRenderTarget(target);r.render(w.scene,c);r.setRenderTarget(prior);r.render(scene,cam)}finally{r.setRenderTarget(prior)}
+    try{w.draw(c,0,target);u.depth.value=w.film?.full.depthTexture??target.depthTexture;r.setRenderTarget(prior);r.render(scene,cam)}finally{r.setRenderTarget(prior)}
   },dispose(){target.dispose();mat.dispose();geo.dispose()}}
 }
 // Relight only for the shutter. The genuine run clock, weather and snowpack are never changed.
@@ -107,14 +107,14 @@ export function photoStudio(world,finish){
     cam.zoom=base.zoom*val('zoom');cam.aspect=world.camera.aspect;cam.updateProjectionMatrix()
     const eyes=world.rider?.eyes,showFace=eyes&&loc.distanceTo(cam.position)>1.45
     if(showFace)world.rider.firstPerson(false)
-    try{underPhotoLight(world,light.value,()=>{const blur=val('blur');if(blur)(lens??=makeLens()).render(world,cam,val('focus'),blur);else world.renderer.render(world.scene,cam)})}
+    try{underPhotoLight(world,light.value,()=>{const blur=val('blur');if(blur)(lens??=makeLens()).render(world,cam,val('focus'),blur);else world.draw(cam)})}
     finally{if(showFace)world.rider.firstPerson(true)}
   }
   function hidden(on){panel.hidden=on;if(on)box.focus();else box.querySelector('[data-ps=hide]').focus({preventScroll:true})}
   function close(){
     if(closed)return;closed=true;window.removeEventListener('keydown',key,true);src.removeEventListener('webglcontextlost',close)
     box.close?.();box.remove();doc.body.classList.remove('composing-photo');lens?.dispose()
-    if(!world.renderer.getContext().isContextLost()){world.renderer.render(world.scene,world.camera)}
+    if(!world.renderer.getContext().isContextLost())world.draw(world.camera)
     finish();if(prior?.isConnected)prior.focus({preventScroll:true})
   }
   function key(e){

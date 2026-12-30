@@ -53,7 +53,7 @@ function play(result,picks,store=memory(),each=()=>{}){
 const every=fn=>{for(let a=0;a<2;a++)for(let b=0;b<2;b++)for(let c=0;c<3;c++)for(let d=0;d<2;d++)fn([a,b,c,d])}
 
 test('every call after a job belongs to a real job, comes from a contact and can be read out',()=>{
-  assert.equal(Object.keys(phoneAfter).length,36)
+  assert.equal(Object.keys(phoneAfter).length,37)
   for(const [id,[who,text]] of Object.entries(phoneAfter)){
     const [job,tier]=id.split(':'),item=script.find(i=>i.id===job)
     assert.ok(item?.type==='job'&&(!tier||item.after[tier]),id)
@@ -331,6 +331,12 @@ test('what people say about a run is true of it: a fall, a medal that was not en
   for(const [medal,falls,want] of [[1,0,/^That was a medal/],[2,1,/^You went down/],[-1,0,/^They’ve stopped it/]])assert.match(at('games',{medal,falls}).said,want)
   assert.match(at('watch',{trap:0,falls:1}).said,/^You fell\. I stopped the watch/)
   assert.match(at('watch',{trap:0}).said,/^You stood up/)
+  assert.match(at('coppa',{trap:110/3.6,falls:1}).said,/^You fell, you got up/);assert.match(at('coppa',{trap:110/3.6}).said,/^I didn’t look at the watch/)
+  assert.match(at('training',{trap:120/3.6,falls:1}).said,/^You fell\. Better today/)
+  for(const line of [0,1]){
+    assert.match(brief('games',{line}).join(' '),line?/Blue line at the Verrou/:/Low and early at the Verrou/)
+    assert.doesNotMatch(brief('games',{line}).join(' '),line?/Low and early at the Verrou/:/Blue line at the Verrou/)
+  }
   // The same result again, on your feet this time: that is the run they talk about.
   const {s}=at('watch',{trap:0,falls:1});s.finish(s.begin(s.view().item),{...good,trap:0});assert.match(s.view().lines[0][1],/^You stood up/)
   for(const [knee,want] of [[0,/^It’s stiff/],[1,/^You waited/],[2,/^Brace on/]])assert.match(brief('barn',{knee})[0][1],want)

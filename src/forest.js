@@ -136,6 +136,12 @@ function sway(material,uniforms,instanced,canopy='',shadow=false,silver=false){
       // Larches and snags keep their old picture, the last column of its atlas.
       vec4 sampledDiffuseColor=vMapUv.x<.75?texture2D(map,vec2(vMapUv.x*4./3.,vMapUv.y)):texture2D(bareMap,vMapUv);
       diffuseColor*=sampledDiffuseColor;`)
+    // Bare twigs are finer than a pixel: they cover as much of it as they fill, not all or nothing.
+    if(canopy==='grove'&&!shadow)s.fragmentShader=s.fragmentShader.replace('#include <alphatest_fragment>',`
+      float twigs=smoothstep(.03,.62,diffuseColor.a);
+      if(vMapUv.x>.75)diffuseColor.a=1.;
+      #include <alphatest_fragment>
+      if(vMapUv.x>.75){diffuseColor.a=twigs;if(twigs<.02)discard;}`)
     if(canopy==='trunk'&&!shadow)s.fragmentShader=`varying vec4 vBark;
       float barkHash(vec2 p,float period){p.x=mod(p.x,period);return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}
       float barkGrain(vec2 p,float period){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(barkHash(i,period),barkHash(i+vec2(1.,0.),period),f.x),mix(barkHash(i+vec2(0.,1.),period),barkHash(i+1.,period),f.x),f.y);}
@@ -158,6 +164,7 @@ function sway(material,uniforms,instanced,canopy='',shadow=false,silver=false){
         }`}
         `)
     }
+    const plain=!canopy&&!shadow&&!!material.map
     s.vertexShader=swayGLSL+(canopy?spruceProfileGLSL:'')+(canopy?`uniform float foliageRider,foliageReach;
 ${uniforms.foliageView?`uniform vec3 foliageView;
 // An open mountain is crossed in every direction: this far round the rider, and back to a card only behind the camera.
@@ -194,15 +201,22 @@ float litSide(vec3 v){return smoothstep(-.75,.8,dot(normalize(v.xz+.0001),sunSid
         mvPosition.y+=reach*(.011+.0047*sp+.026*g)*sin(f*3.1*windTime+n+position.y*16.);
       }
       ${shadow?'':'vSun=sunReach(mvPosition.xyz);vCloud=mix(1.,cloudTransmission(instanceMatrix[3].xz),.83);'}
-      mvPosition=modelViewMatrix*mvPosition;
+      mvPosition=modelViewMatrix*mvPosition;${plain?'vNear=smoothstep(2.6,4.4,-mvPosition.z);':''}
       gl_Position=projectionMatrix*mvPosition;`:`
       vec4 mvPosition=vec4(transformed,1.);
       ${canopy?'vTreeCoverage=1.-crowned*nearTree(bend.xy);':''}${canopy&&!shadow?'vLit=.48+.3*clamp(dot(normalize(position.xz-bend.xy),sunSide.xz),-1.,1.);':''}
       ${canopy==='grove'?`if(uv.x<.75)mvPosition.xz=bend.xy+spruceProfile(mvPosition.xz-bend.xy,bend.z,step(.5,fract(uv.y*2.)),bend.w,windDir);`:''}
       mvPosition.xz+=treeBend(bend.xy,bend.z,step(.5,fract(uv.y*2.)),bend.w);
       ${shadow?'':'vSun=sunReach(mvPosition.xyz);vCloud=mix(1.,cloudTransmission(bend.xy),.83);'}
-      mvPosition=modelViewMatrix*mvPosition;
+      mvPosition=modelViewMatrix*mvPosition;${plain?`vNear=smoothstep(2.6,4.4,-mvPosition.z);
+      // Where a crown has grown round it, its flat picture steps back.
+      if(foliageReach>0.&&bend.z>2.6&&uv.x<.75)vNear*=smoothstep(18.,24.,distance(bend.xy,cameraPosition.xz));`:''}
       gl_Position=projectionMatrix*mvPosition;`)
+    // Without the soft fade of the full crowns, what is at the lens wears away to nothing.
+    if(plain){
+      s.vertexShader='varying float vNear;uniform float foliageReach;\n'+s.vertexShader
+      s.fragmentShader='varying float vNear;\n'+s.fragmentShader.replace('#include <alphatest_fragment>','diffuseColor.a*=vNear;\n#include <alphatest_fragment>')
+    }
     if(canopy==='crown'){
       s.vertexShader=(shadow?'':richer)+'uniform vec4 forestCharacter; attribute vec4 needleForm; attribute float twig,treeSurface; varying float vTreeSurface;'+(shadow?'':'varying vec3 vCap;')+'\n'+s.vertexShader
         .replace('#include <uv_vertex>',`
@@ -216,7 +230,9 @@ float litSide(vec3 v){return smoothstep(-.75,.8,dot(normalize(v.xz+.0001),sunSid
           vMapUv.x+=.25*(snowTile-tile);
           vTreeSurface=treeSurface;
           ${shadow?'':'vGrove=needleForm.w;'}
-        `).replace('mvPosition=modelViewMatrix*mvPosition;',`${shadow?'':'vCap=mat3(instanceMatrix)*position;'}
+        `).replace('mvPosition=modelViewMatrix*mvPosition;',`${shadow?'':`vCap=mat3(instanceMatrix)*position;
+      // Boughs between the lens and the rider thin out; their shadows stay.
+      vTreeCoverage*=smoothstep(3.4,5.,-(viewMatrix*vec4(mvPosition.xyz,1.)).z);`}
       mvPosition=modelViewMatrix*mvPosition;`).replace('#include <begin_vertex>',`
           #include <begin_vertex>
           float lowBranch=1.-smoothstep(.32,.92,position.y);
@@ -290,7 +306,7 @@ function crown(type){
           const side=(.50-v)*.65*length
           return vec(px-side*z,py-length*.27*u+side*.19,pz+side*x)
         }
-        return vec(px,py+length*(v-.623)*.671,pz)
+        return vec(px,py+length*((v-.69)*.671-.17*u),pz)
       }
       face(point(0,0),point(1,0),point(1,1),point(0,1),tile,false,intensity,intensity*occlusion)
       if(h<.88)face(point(0,0,true),point(1,0,true),point(1,1,true),point(0,1,true),tile,true,intensity*.91,intensity*occlusion)
@@ -501,7 +517,7 @@ export function placeWells(art,forest,c,d){
 }
 export class Forest{
   constructor(parent,c,assets,keep=keepClear(c)){
-    this.course=c;this.scene=parent;this.silver=c.m.id==='ildervale'
+    this.course=c;this.scene=parent;this.needles=assets.needles;this.silver=c.m.id==='ildervale'
     while(this.scene&&!this.scene.isScene)this.scene=this.scene.parent
     this.root=group(parent)
     this.sections=[]
@@ -566,9 +582,10 @@ export class Forest{
       this.stem.geometry.setAttribute('treeLeader',new T.InstancedBufferAttribute(
         new Float32Array(this.stem.instanceMatrix.count).fill(1),1).setUsage(T.DynamicDrawUsage))
       this.groveMaterial=sway(this.cardMaterial.clone(),this.wind,false,'grove',false,this.silver)
+      const needles=boughArt(this.needles?.image)
       this.groveMaterial.map=cardArt();soften(this.groveMaterial)
       this.layeredMaterial=sway(this.boughMaterial.clone(),this.wind,true,'crown')
-      this.layeredMaterial.map=boughArt();this.layeredMaterial.alphaTest=.32
+      this.layeredMaterial.map=needles;this.layeredMaterial.alphaTest=.32
       soften(this.layeredMaterial)
       this.stem.material=this.stemDetail=sway(this.barkMaterial.clone(),this.wind,true,'trunk')
       soften(this.stemDetail)

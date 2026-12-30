@@ -54,6 +54,12 @@ class Ribbon{
 }
 // The same rows with their cut only `k` as deep and without lips.
 const fade=(rows,k)=>rows.map(row=>row.map(p=>p.map((v,i)=>i===5?v*k:i===10?0:v)))
+// Somebody sliding on their back or side wipes one wide band, never an even one: hips, shoulders and arms dig in by turns.
+const slider=r=>{
+  const yaw=r.yaw||0,l=r.length||0,u=.05*sin(l*1.7)+.03*sin(l*5.9+1),wide=.5+.1*sin(l*2.3+2)+.08*sin(l*7.7)
+  const end=k=>({x:r.x+k*sin(yaw)+u*cos(yaw),d:r.d+k*cos(yaw)-u*sin(yaw)})
+  return {board:true,travel:yaw,skis:[{heading:yaw,skid:0,roll:0,edge:0,bite:.25+.2*sin(l*4.3),load:1,width:wide,length:.6,tip:end(.3),tail:end(-.3)}]}
+}
 export class Tracks{
   constructor(parent,c,look={}){
     this.course=c
@@ -199,8 +205,9 @@ export class Tracks{
     // Where the skis are comes from stance.js, the same as the figure's.
     const st=this.st=stance(r,{scale},this.st)
     // Edges leave almost nothing on ice, so the line breaks across a patch. A rider who stands may shuffle: what he drew stays.
-    if(!st.contact||r.d<.28||r.ice>.62||r.speed<.25){this.lift();return}
-    const n=st.skis.length,now=this.rows(r,st,this.now??=[0,1].map(()=>[0,1,2,3].map(()=>Array(corner).fill(0))))
+    const body=!st.contact&&r.contact!==false&&r.crash?.phase==='slide'
+    if(!st.contact&&!body||r.d<.28||r.ice>.62||r.rock>.5||r.speed<.25){this.lift();return}
+    const mark=body?slider(r):st,n=mark.skis.length,now=this.rows(r,mark,this.now??=[0,1].map(()=>[0,1,2,3].map(()=>Array(corner).fill(0))))
     let last=this.last
     if(last&&(last.rows.length!==n||Math.hypot(r.x-last.x,r.d-last.d)>6)){this.lift();last=null}
     const copy=()=>({x:r.x,d:r.d,length:r.length,rows:now.slice(0,n).map(row=>row.map(p=>p.slice()))})
@@ -502,7 +509,7 @@ export class SnowFX{
       if(ride&&enabled)this.fly(dt,cam,r,high,focal,this.capFor(height),windX,windZ)
       else if(this.flying)this.clearAir()
     }else if(ride){
-      const k=clamp(r.speed/22)
+      const k=clamp(r.speed/22)*(1-(r.rock||0))
       const load=clamp(c.m.snow/54)
       // How much snow the edges move: little in a clean carve, a wall of it
       // in a skid, chips and dust on ice, a deep plume in soft snow.

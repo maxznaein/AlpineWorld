@@ -42,7 +42,8 @@ function coat(mat,sign,state){
 function air(s,w,pulse,active,metres=0){
   const c=w.c,wind=w.scenery.forest?.wind,sky=w.sky.storm
   const fog=active?densityAt(s.density,pulse,metres):s.density
-  w.scene.fog.density=fog;if(sky)sky.stormDensity.value=fog
+  // Fog is squared wherever it is drawn: below nought says that it is a storm's, whose lulls are not clear air (alpine.js clearAir).
+  w.scene.fog.density=active?-fog:fog;if(sky)sky.stormDensity.value=fog
   if(wind){wind.windMean.value=c.wind.mean*(1+.17*pulse);wind.windAmp.value=c.wind.amp*(1+.47*pulse)}
   w.fx.stormPulse=active?pulse:null
   s.coat.value[2]=active?s.rime:0

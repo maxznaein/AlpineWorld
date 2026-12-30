@@ -254,7 +254,7 @@ export function stationForm({W,L,mid,u0,u1,dir,hang,wheel:R,half:G,mouth,paint,g
   box(PAINT,hazard,f-.32,.055,gate,.16,.016,2.7)
   return b.geo()
 }
-// The chairlift's end stations: a housing 13.8 m up on three legs. Same
+// The chairlift's end stations: a housing over the wheel, on three legs. Same
 // supports, same shell; `ground(x,z)` is the snow under it from its foot.
 export function terminalForm({paint,ground,grip,feet,rings,deck,name,seed,low}){
   const b=new Crafted(),rng=random(seed),half=rings.map(([y,w,d])=>[y,w/2,d/2])

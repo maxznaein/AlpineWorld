@@ -5,7 +5,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import {createHash} from 'node:crypto'
 import {readFileSync} from 'node:fs'
-import {makeCourse,mountains,soloRun} from '../src/trails.js'
+import {makeCourse,mountains,soloRun,reach} from '../src/trails.js'
 import {validCourse} from '../src/config.js'
 import {moreRuns} from '../src/more-runs.js'
 import {liftPlan} from '../src/lift-plan.js'
@@ -16,12 +16,13 @@ const free=new Map()
 const course=(n,r)=>{const k=n+'-'+r;if(!free.has(k))free.set(k,makeCourse(n,r,{},'free'));return free.get(k)}
 
 // Heights, gates and trees of one piste in every mode that has its own, to a millionth of a metre.
+// Out of a rider's reach it is the snow before the lift's stations were dug into it.
 function print(n,r){
   const h=createHash('sha1')
   for(const mode of ['free','race','downhill','park','glade','bumps']){
     const c=makeCourse(n,r,{},mode)
     h.update(JSON.stringify([c.name,c.level,c.length,c.drop,c.sections,c.gates,c.trees,c.moguls],(k,v)=>typeof v==='number'?+v.toFixed(6):v))
-    for(let d=-20;d<c.length+40;d+=17.3)for(const x of [-60,-24,-11,-3,0,5,14,33,70])h.update(c.heightAt(x,d).toFixed(6)+' ')
+    for(let d=-20;d<c.length+40;d+=17.3)for(const x of [-60,-24,-11,-3,0,5,14,33,70])h.update((Math.abs(x-c.center(d))>c.half(d)+reach?c.heightAt.bare:c.heightAt)(x,d).toFixed(6)+' ')
   }
   return h.digest('hex').slice(0,12)
 }

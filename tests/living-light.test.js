@@ -53,7 +53,6 @@ test('atmosphere shares one drifting mask and one rising shade boundary, with no
   const u=a.material.uniforms, base=u.sunEdge.value.toArray(),dir=u.sunDir.value.toArray()
   try{
     a.setDecorDetail(2)
-    assert.strictEqual(a.ranges.children[0].material.uniforms.cloudLight,u.cloudLight)
     assert.strictEqual(a.grandValley.material.uniforms.cloudLight,u.cloudLight)
     const children=a.root.children.length
     a.livingLight(64,false,true)

@@ -16,12 +16,12 @@ import {makeCourse,mountains} from '../src/trails.js'
 // these exact WebPs. Check the fingerprint so an unrelated panorama cannot
 // pass the visibility test. Refresh the witnesses when regenerating the art.
 const shapes={
-  vambril:{name:'Split Crown',rays:[[-3.3,5.48],[.1,4.58],[3.6,4.78]],
-    fingerprint:'8bc3e0dad46f40077724520666493636e0a35585d9b9db40529d905cfdbe5172'},
-  thimbrake:{name:'Crooked Needle',rays:[[-.4,3.45],[4.5,5.75],[7.1,4.25]],
-    fingerprint:'d59fd38a229e2b12920f94a4584af391c5452af3b93c8d5cf193f1461e8f1ae2'},
-  purliven:{name:'Apricot Table',rays:[[-8.2,5.05],[-3.8,5.55],[1.8,5.05]],
-    fingerprint:'fecee43aca661d1668872d97aa3f9f636a7d0b74a4a7362a4444bad8aaccad27'},
+  vambril:{name:'Split Crown',rays:[[-7,5.1],[-2,3.7],[4.5,5.8]],
+    fingerprint:'8b760449bff83976a8b412e3e31c656db7d55323c317d84d7bed0cbceabd2a85'},
+  thimbrake:{name:'Needle',rays:[[-2,3.2],[1,5.9],[3,3.7]],
+    fingerprint:'394d7f0d317009a22ed44e068b547956f3eaf35ab4de810853abfb12d9946c43'},
+  purliven:{name:'Apricot Table',rays:[[-10,5.2],[-4,4.8],[2,4.8]],
+    fingerprint:'b1b770102f7a67e67d718be2953d2beda0aa91ed145ba97c4d6140a7f6bd0b14'},
 }
 const radians=Math.PI/180
 const assetURL=src=>new URL('../public/'+src.replace(/^\.\//,''),import.meta.url)

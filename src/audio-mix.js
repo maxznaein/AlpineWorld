@@ -63,6 +63,8 @@ export function ride(r,{action=true,wind=null,temp=0,cut=false,wood=0}={},out={}
   // A wind slab breaks up under the loaded edge. Once a ski has compacted
   // that line it has fewer brittle grains left. Wet snow damps the crackle.
   const crust=live?clamp(num(r.crust))*(1-s.slush)*(1-s.ice)*(1-.8*clamp(num(r.packed))):0
+  // Bare rock under the skis: the scrape of a skid the whole time, higher and harsher.
+  const rock=live?clamp(num(r.rock)):0
   const crunch=crust*(.23+.42*press+.35*load)
   // Corduroy: a soft hiss that climbs in pitch and level with speed.
   out.hiss=[on*.13*sqrt(s.groomed)*pow(v,.8)*(1+.6*rough)*(1-.45*slip),1300+1700*v]
@@ -71,7 +73,7 @@ export function ride(r,{action=true,wind=null,temp=0,cut=false,wood=0}={},out={}
   out.carve=[on*.17*tear*pow(v,.7)*(1-.65*s.powder)*(1-.7*s.ice)*(1-.4*s.slush),650+700*edge+900*v+460*crunch]
   // Skid, side slip and hockey stop: a broad rough scrape.
   const skid=.2*slip*(1-.6*s.powder)*(1-.5*s.slush)*(1-.3*s.ice)
-  out.scrape=[on*(skid+.082*crunch)*pow(v,.6),700+1600*v+400*load+780*crunch]
+  out.scrape=[on*(skid+.082*crunch+.2*rock)*pow(v,.6),700+1600*v+400*load+780*crunch+900*rock]
   // Ice: a loud bright rasp that chatters (the chatter rate is out.chatter).
   out.ice=[on*s.ice*(.14+.2*slip+.12*edge)*pow(v,.65),2400+1900*v]
   // Deep snow is muffled; sliding on the hip after a fall is too.
@@ -224,7 +226,7 @@ export function shots(name,v,r){
     // Brushing the side of a rail or box, or glancing off its top (park.js):
     // a knock on it, a metal rail ringing higher, and a soft thump.
     case 'jib':return [['clip','knock',.16,v?.jib==='rail'?1.6:v?.jib==='tube'?1.3:1,0],['thump',80,45,.14,.16,0]]
-    case 'tree':return [['clip','knock',.22,.8,0],['thump',110,60,.2,.18,0],['burst','bandpass',1900,.6,.07,.9,.06]]
+    case 'log':case 'tree':return [['clip','knock',.22,.8,0],['thump',110,60,.2,.18,0],['burst','bandpass',1900,.6,.07,.9,.06]]
     case 'style':{
       // Plain air outside the park already has its landing thump.
       if(v&&!v.scored&&v.landing==='clean'&&!v.grab)return []

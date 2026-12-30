@@ -87,7 +87,7 @@ export class SnowCurl{
     const speed=smooth(.65,10.5,r.speed)
     // Hardly anything curls off ice; on a firm piste a low lip; in deep
     // snow a wave to the ankle.
-    const energy=speed*(.09+.62*depth+.18*a.cut+.28*a.slide+.21*clamp(r.land))*(1-.75*a.ice)
+    const energy=speed*(.09+.62*depth+.18*a.cut+.28*a.slide+.21*clamp(r.land))*(1-.75*a.ice)*(1-(r.rock||0))
     if(energy<.04)return
     const board=r.board,reverse=r.switch?-1:1,inner=-2*gearOf(board).waist
     const axis=r.yaw+r.skid,ca=cos(axis),sa=sin(axis)

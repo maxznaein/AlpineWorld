@@ -13,12 +13,15 @@ import {OpenLifts} from '../src/open-lifts.js'
 import {OpenScenery} from '../src/open-view.js'
 import {Atmosphere} from '../src/alpine.js'
 import {mid} from './open-checks.js'
+import {place} from '../src/folk.js'
 const {abs,min,max,hypot,atan2,sin,cos}=Math
 
 // The station signs are painted on a canvas.
 const paint=new Proxy({},{get:(_,n)=>n.startsWith('create')?()=>({addColorStop(){}}):n==='measureText'?()=>({width:50}):n==='getImageData'?()=>({data:new Uint8ClampedArray(4)}):()=>{},set:()=>true})
 globalThis.document??={createElement:()=>({getContext:()=>paint,width:0,height:0})}
 globalThis.addEventListener??=()=>{}
+// Whoever is on the way from the gate up the lane of lift l now.
+const lane=(plan,l,c)=>plan.list.flatMap(a=>{const o=place(plan,a,l.time-l.ahead,c,{});return o.show&&a.on.l.kind==='gone'&&a.on.l.lift===l.id?[[o.x,o.d,a]]:[]})
 for(const map of openMountains){
   const c=map.openCourse(null,shape),{lines,length}=c,scene=new T.Scene(),none={update(){}}
   scene.userData.drawHooks=new Set()
@@ -130,6 +133,61 @@ for(const map of openMountains){
       const skipped=[1,20,40,60,80].map(nearest),say=[whole,...skipped].map(v=>v.toFixed(2)).join(' ')
       assert.ok(min(...skipped)>whole-.15,l.id+': '+say)
     }
+  })
+
+  test(map.name+': whoever queues goes up the lane to the chair or bar that takes them, and that one carries them; none is left empty for it',()=>{
+    for(const l of lifts.all.filter(l=>l.every)){
+      // Somebody stands off to the side of the station, and looks on.
+      const {plan}=lifts.folk.chairs.crowd,wheel=l.view.track?.nodes.at(-1);let was=new Map(),n=0
+      c.follow({x:l.at.x+30,d:l.at.d+20});c.at.x=l.at.x+30;c.at.d=l.at.d+20
+      w.time=700;w.mode='ride';lifts.update(w.time,c.at.d)
+      for(;w.time<1500&&n<6;w.time+=.25){
+        lifts.update(w.time,c.at.d)
+        const here=new Map()
+        for(const [x,d,a] of lane(plan,l,c))here.set(a,[x,d])
+        for(const [a,p] of was)if(!here.has(a)){
+          assert.ok(hypot(p[0]-l.at.x,p[1]-l.at.d)<1.2+.8*(l.per-1),`${l.name}: gone ${hypot(p[0]-l.at.x,p[1]-l.at.d).toFixed(1)} m from it`)
+          // The one that has just come by has them on it.
+          const t=l.first+Math.round((l.time-.125-l.first)/l.every)*l.every
+          assert.ok(abs(l.time-.125-t)<.3,`${l.name}: gone with nothing there`)
+          assert.ok(lifts.aboard(l,t),`${l.name}: it goes up empty`)
+          assert.ok(lifts.aboard(l,t).length<=l.per,`${l.name}: more on it than there is room for`)
+          if(wheel){
+            const v=l.view,ch=v.chairs.reduce((a,b)=>hypot(a.point.x-l.at.x,a.point.z+l.at.d)<hypot(b.point.x-l.at.x,b.point.z+l.at.d)?a:b)
+            w.time+=1.5;lifts.update(w.time,c.at.d);v.party(ch,v.chairs.indexOf(ch),l.time);assert.ok(ch.mask,`${l.name}: nobody drawn on it`);here.clear()
+          }
+          n++;break
+        }
+        was=here
+      }
+      assert.ok(n>=3,`${l.name}: ${n} seen getting on`)
+    }
+    w.time=3
+  })
+
+  test(map.name+': the rider gets a chair or bar nobody has, stands alone at the line, and those ahead stay on theirs',()=>{
+    const {plan}=lifts.folk.chairs.crowd
+    for(const l of lifts.all.filter(l=>l.every)){
+      let met=0
+      c.follow({x:l.at.x+30,d:l.at.d+20});c.at.x=l.at.x+30;c.at.d=l.at.d+20
+      w.time=700;w.mode='ride';lifts.update(w.time,c.at.d)
+      for(;w.time<1300;w.time+=1.5){
+        lifts.update(w.time,c.at.d)
+        const q=lifts.staged(l),t=l.time-q.x*l.every/q.gap
+        for(const late of [0,l.first-3.4/2.4])if(l===lifts.tow||!late)assert.ok(!lifts.aboard(l,t+late),`${l.name}: somebody has it already`)
+        // Getting on: `at` is in the middle of the lift by then.
+        const {x,d}=c.at;met+=lane(plan,l,c).some(([x,d])=>hypot(x-l.at.x,d-l.at.d)<1)
+        c.at.x=l.x(l.at.d);c.at.d=l.at.d+.5;lifts.ridden=l
+        assert.ok(!lane(plan,l,c).some(([x,d])=>hypot(x-l.at.x,d-l.at.d)<1),`${l.name}: somebody stands where the rider does`)
+        Object.assign(c.at,{x,d});lifts.ridden=null
+      }
+      assert.ok(met>5,`${l.name}: ${met}`)
+    }
+    // The clock of a lift runs ahead while it is ridden.
+    const l=lifts.tow,now=Math.floor(l.time/l.every),on=()=>Array.from({length:30},(_,i)=>l.view.carries(now-i,60,0)),was=on()
+    assert.ok(was.filter(Boolean).length>2)
+    l.ahead+=9;l.time+=9;assert.ok(on().every((v,i)=>v?.[0]===was[i]?.[0]),'somebody changed bars');l.ahead-=9;l.time-=9
+    w.time=3;lifts.update(w.time,c.at.d)
   })
 
   test(map.name+': chairs, cabins and towers keep clear of whoever skis',()=>{

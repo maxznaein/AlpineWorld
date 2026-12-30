@@ -3,9 +3,10 @@
 const clamp=(n,a=0,b=1)=>Math.min(b,Math.max(a,n))
 export const snowing=w=>w.fx?.snow??w.c?.m?.snowing??(w.c?.m?.weather===3)
 export function dustStep(s,w,r,dt){
-  const ride=w.mode==='ride',falls=r.falls||0,down=!!r.down||!!r.crash
+  const ride=w.mode==='ride',falls=r.falls||0,down=r.crash?r.crash.phase!=='grab':!!r.down
   if(ride){
     if(s.run!==r){s.run=r;s.falls=falls;s.down=false} // an old counter is not a new impact when a rig is re-equipped
+    if(r.crash&&!down)s.falls=falls // still losing the edge: the snow comes when they hit it
     // Detect the impact once, not once per grounded frame. Honour classic falls too.
     if(falls>s.falls||down&&!s.down){
       s.contact=clamp(Math.max(s.contact,.70+.22*clamp((r.crash?.speed??r.speed??0)/20)))
@@ -66,7 +67,7 @@ export class ColdClothes{
       for(const [m,hero] of [[w.rider.figure?.material,false],[w.rider.hero?.material,true]])if(m)this.undo.push(hook(m,hero,w.rider,this.u))
     }
     // The new outfit lets snow settle in its own folds (outfit.js): only more of it.
-    const folds=w.rider.garb?.material.userData.u.snow;if(folds)folds.value=dry+.45*this.s.contact+.3*this.s.cap
+    const folds=w.rider.garb?.material.userData.u.snow;if(folds)folds.value=dry+.6*this.s.contact+.3*this.s.cap
     const v=this.u.value;v[0]=this.s.contact;v[1]=this.s.cap;v[2]=this.s.side
   }
   hide(){this.u.value[0]=this.u.value[1]=0}

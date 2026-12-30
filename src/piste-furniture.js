@@ -101,8 +101,8 @@ export function netForm(plans,c,ground){
 }
 // The cords are worked out per pixel as the share of it they cover, so from
 // afar they melt into one even veil and nothing flickers.
-export function netMaterial(plain){
-  const mat=new T.MeshLambertMaterial({transparent:true,depthWrite:false,side:T.DoubleSide,alphaTest:plain.alphaTest})
+export function netMaterial(){
+  const mat=new T.MeshLambertMaterial({transparent:true,depthWrite:false,side:T.DoubleSide,alphaTest:.08})
   mat.onBeforeCompile=s=>{
     s.vertexShader='varying vec2 vNet;\n'+s.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\nvNet=uv;')
     s.fragmentShader=`varying vec2 vNet;

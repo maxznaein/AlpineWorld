@@ -18,8 +18,9 @@ const bands=new WeakMap()
 
 function shut(c,x,d,s){
   if(d<34||d>c.length-72)return true
+  // Along the line further than behind the wheels: the chairs hang low there.
   const l=liftPlan(c)
-  if(s===l.side&&(abs(d-l.from)<14||abs(d-l.to)<18))return true
+  if(s===l.side&&(d>l.from-14&&d<l.from+26||d>l.to-26&&d<l.to+18))return true
   if(c.tow&&d>c.tow.d0-28&&d<c.tow.d1+24&&abs(x-c.tow.at(d)-towSheave)<8)return true
   const g=c.lift
   if(g){

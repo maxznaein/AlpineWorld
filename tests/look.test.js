@@ -79,3 +79,12 @@ test('drag lift keeps its ride interface with a hanger about every twelve metres
   }
   assert.equal(new Chairlift(new T.Group(),makeCourse(0,1)).drag,null)
 })
+test('no pyramids on the outer edge of the hillside: a rib that runs out over it is rounded off',async()=>{
+  const {snowRow}=await import('../src/alpine.js'),{makeCourse}=await import('../src/trails.js')
+  for(const [m,r] of [[1,9],[8,9],[12,5]]){
+    const c=makeCourse(m,r,{},'free'),rim=[]
+    for(let d=60;d<c.length-60;d+=7){const row=snowRow(c,d,[]),f=c.middle(d);rim.push([row[0][1]-f,row.at(-1)[1]-f])}
+    let most=0;for(const s of [0,1])for(let i=2;i<rim.length-2;i++)most=Math.max(most,rim[i][s]-Math.max(rim[i-2][s],rim[i+2][s]))
+    assert.ok(most<9,c.name+': '+most.toFixed(1)+' m over both sides') // up to 16 m as the ground lies
+  }
+})

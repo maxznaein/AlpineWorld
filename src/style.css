@@ -574,7 +574,7 @@ p.say.sms small{color:#9db5c9}
 body[data-screen="lift"] .lift-skip{pointer-events:auto}
 
 /* What the snow is under the skis */
-#underfoot{position:absolute;left:50%;bottom:calc(var(--bottom) + 8.4em);transform:translateX(-50%);padding:3px 11px;border-radius:99px;background:var(--glass);font-size:.78em;font-weight:700;letter-spacing:.04em;opacity:0;transition:opacity .25s;pointer-events:none;white-space:nowrap}
+#underfoot{position:absolute;left:calc(50% + 4.4em);bottom:calc(var(--bottom) + 2.6em);padding:3px 11px;border-radius:99px;background:var(--glass);font-size:.78em;font-weight:700;letter-spacing:.04em;opacity:0;transition:opacity .25s;pointer-events:none;white-space:nowrap}
 #underfoot.on,#underfoot.ice{opacity:.92}
 #underfoot.ice{color:#bfe6ff}
 
@@ -820,7 +820,7 @@ body[data-screen="lift"] .lift-skip{pointer-events:auto}
 .gamepad .steer-pad,.gamepad .actions{display:none}
 @media (max-width:590px) and (max-aspect-ratio:89/100){
  .play:not(.no-keys):not(.gamepad){--pad-h:calc(var(--stick-h) + var(--lift))}
- .play:not(.no-keys):not(.gamepad) #underfoot{bottom:calc(var(--bottom) + var(--pad-h) + 100px)}
+ .play:not(.no-keys):not(.gamepad) #underfoot{bottom:calc(var(--bottom) + var(--pad-h) + 42px)}
 }
 
 /* Two ski columns: the second touch layout. A column at each edge with a ball for each ski, in place of the stick and its keys. input.js sets .skis from the setting, and on each column where its ball is (--bx --by), where the thumb landed (--ox --oy), the ski's angle (--a, -1..1) and how loaded that ski is (--load). */
@@ -1035,6 +1035,7 @@ kbd{white-space:nowrap}
 }
 @supports (height:100dvh){.cut{--bar:clamp(max(46px,min(12dvh,88px)),calc((100dvh - 100vw / 2.1) / 2),24dvh)}}
 @media (min-aspect-ratio:89/100) and (max-height:565px){
+ .cut{--bar:82px}
  .cut-line{bottom:calc(env(safe-area-inset-bottom) + 8px);transform:translateX(-50%)}
  .cut-next{bottom:calc(env(safe-area-inset-bottom) + 10px);transform:none}
 }
@@ -1559,7 +1560,7 @@ html:is([data-text-size=large],[data-text-size=largest]) .prefs :is(.pair,.optio
    same Vento art as on the hill; the solid card remains legible without it. */
 #loading.choosing > :not(.trailhead){display:none}
 .trailhead{height:100%;width:100%;position:relative;isolation:isolate;overflow:auto;display:grid;align-items:safe center;justify-items:center;padding:max(14px,env(safe-area-inset-top)) max(16px,env(safe-area-inset-right)) max(14px,env(safe-area-inset-bottom)) max(16px,env(safe-area-inset-left));background:linear-gradient(165deg,#3e7896,#b9d2d7 57%,#32526a 58%,#183245)}
-.trailhead-ridge{position:absolute;inset:0;z-index:-1;width:100%;height:100%;object-fit:cover;object-position:center;pointer-events:none}
+.trailhead-ridge{position:absolute;inset:0;z-index:-1;width:100%;height:100%;object-fit:cover;object-position:86% 0;pointer-events:none}
 .trailhead-card{width:min(100%,27rem);display:grid;gap:.7rem;padding:clamp(18px,4vmin,36px);background:#0a2135f5;border:1px solid #8cacc1;border-radius:18px;box-shadow:0 12px 45px #0a20373d;text-align:left}
 #loading .trailhead-card .brand{font-size:1.25rem;margin-bottom:.55em}
 #loading .trailhead-card p{max-width:none;text-align:left;padding:0}

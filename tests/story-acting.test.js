@@ -224,12 +224,12 @@ test('the big moments happen, also when somebody taps through them',()=>{
     f=play('kitchen',4,skip?7:1.5,undefined,skip);assert.ok(apart(f.who('mum'),f.who('you'))<.8,'she stands by you');assert.ok(onShoulder(f.who('mum'),f.who('you'))<.22)
     // The barn: in the snow, up, a hand.
     f=play('barn:good',3,3.5,undefined,skip);assert.ok(hip(f.who('dad'))<.3,'sat in the snow')
-    f=play('barn:good',4,skip?6:2.6,undefined,skip);assert.ok(hip(f.who('dad'))>1)
+    f=play('barn:good',6,skip?6:2.6,undefined,skip);assert.ok(hip(f.who('dad'))>1)
     // The Games.
     f=play('games:good',2,1,undefined,skip);assert.ok(skip||hip(f.who('lena'))<.3,'she did sit down')
   }
   let up=0;play('games:good',0,2.6,f=>{const y=f.who('you'),b=y.rider;for(const p of b.parts)up=max(up,p.glove.position.y-p.shoulder.y)});assert.ok(up>.12,'a fist in the air '+up)
-  for(const [id,n,t,who] of [['games:good',5,4.4,'mum'],['end',4,4.8,'dad']]){
+  for(const [id,n,t,who] of [['games:good',5,4.4,'mum'],['end',6,4.8,'dad']]){
     f=play(id,n,t);const a=f.who(who),y=f.who('you');assert.ok(apart(a,y)<.46,who+' '+apart(a,y))
     for(const [p,o] of [[a,y],[y,a]])for(const h of p.rider.parts){const b=o.rider.body,q=o.rider.spinGroup.worldToLocal(p.rider.spinGroup.localToWorld(h.glove.position.clone())).sub(b.position).applyQuaternion(b.quaternion.clone().invert());assert.ok(q.z>.05,p.id+' has a hand on the back of '+o.id+' '+q.z.toFixed(2))}
   }
@@ -237,7 +237,7 @@ test('the big moments happen, also when somebody taps through them',()=>{
 test('whoever walks does not slide: one foot is always down where it was',()=>{
   for(const id of ['ward','kitchen','games:good','end','face:good']){
     const last=new Map();let slid=0,walked=0
-    play(id,(stagings[id]['He’s walking down']?5:4),4,f=>{for(const a of f.figures){
+    play(id,(id==='end'?6:stagings[id]['He’s walking down']?5:4),4,f=>{for(const a of f.figures){
       const root=a.rider.root;root.updateMatrixWorld(true);const feet=a.rider.parts.map(p=>a.rider.spinGroup.localToWorld(p.base.position.clone())),o=last.get(a.id);last.set(a.id,feet)
       if(o&&a.act.path){walked++;if(min(...feet.map((w,i)=>hypot(w.x-o[i].x,w.z-o[i].z)))*30>.45)slid++}
     }})

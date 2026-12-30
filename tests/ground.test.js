@@ -56,10 +56,10 @@ test('the snow shader reads nothing new at lite and a counted few above it',()=>
   const field=new SnowField(new T.Scene(),makeCourse(0,1,{},'free'),assets())
   const src=fragment(field).fragmentShader
   const lite=compiled(src,0),std=compiled(src,1),full=compiled(src,2)
-  assert.equal(count(lite,'texture2D('),3,'lite reads three maps, as before')
+  assert.equal(count(lite,'texture2D('),4,'lite reads three maps, and a fourth on rock alone')
   for(const word of ['cutSnow','powderShadow','powderRect','sprayShade','scuff','airborne','pineScatter','driftGradient'])assert.equal(count(lite,word),0,'lite has no '+word)
-  // Standard: five of grain and drift, two of carved snow inside cutSurface, one of the plume's map inside sprayShade.
-  assert.equal(count(std,'texture2D('),8)
+  // Standard: five of grain and drift, one on rock, two of carved snow inside cutSurface, one of the plume's map inside sprayShade.
+  assert.equal(count(std,'texture2D('),9)
   assert.equal(count(std,'texture2D(cutSnow'),2)
   assert.equal(count(std,'texture2D(powderShadow'),1)
   const body=text=>text.slice(text.indexOf('vec2 at=vec2(vCoord.x,-vCoord.z);'))

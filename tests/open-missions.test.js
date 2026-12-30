@@ -106,6 +106,10 @@ test('the last chapter waits until all ten are helped, is told on the way down, 
     for(let k=0;k<=1;k+=.01){Object.assign(r,{x:end.from.x,d:end.from.d+(end.to.d-end.from.d)*k,speed:15});jobs.step(r,.1,emit)}
     assert.deepEqual(said,[last.ask,...last.along.map(v=>v[1])])
     Object.assign(r,{...end.to,speed:0});jobs.step(r,.1,emit);assert.equal(said.at(-1),last.thanks)
+    // Then somebody at home rings, once.
+    const rung=[],ring=(name,v)=>{if(name==='call')rung.push(v)}
+    jobs.step(r,5,ring);assert.equal(rung.length,0);for(let i=0;i<9;i++)jobs.step(r,5,ring)
+    assert.deepEqual(rung,[{key:'open:'+map.id,id:last.home[0],text:last.home[1]}])
     assert.equal(createMissions(store,map).text(),'10 of 10 missions · '+last.name)
   }
 })

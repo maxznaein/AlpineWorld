@@ -398,10 +398,10 @@ export class Film{
       u.cardText.textContent=b.text
     }else{
       const w=dress(b.who)
-      u.face.innerHTML=portrait(b.who,40)
+      u.face.innerHTML=portrait(b.who,40,!!this.lay?.room)
       u.name.textContent=b.name
       u.name.style.color=w.tint
-      u.tag.textContent=b.tag==='radio'?'on the radio':b.role||''
+      u.tag.textContent=b.tag==='radio'?'on the radio':b.tag==='off'?(b.role?b.role+', ':'')+'off screen':b.role||''
       u.text.textContent=b.text
     }
     const open=first&&this.plan.open

@@ -28,7 +28,7 @@ export const contacts=[
   {id:'lena',name:'Lena Brandt',role:'Coach'}
 ]
 // The people of the lift company only ring after their jobs. They are in the list while a call of theirs is waiting to be returned.
-const callers=[...contacts,...Object.entries(cast).filter(([id])=>!contacts.some(c=>c.id===id)).map(([id,[name,role]])=>({id,name,role}))]
+const callers=[...contacts,...Object.entries({...cast,gamper:['Andrea Gamper','Teammate']}).filter(([id])=>!contacts.some(c=>c.id===id)).map(([id,[name,role]])=>({id,name,role}))]
 // Short check-ins, not story events. The only speaker is the contact.
 // All variation stays on this handset in memory; don't consume the game's RNG.
 // Every line has a recording (art/voices.py), so none can hold the name of a run.
@@ -488,11 +488,11 @@ export function createPhone({host,sound,store,game,env=globalThis}){
         Promise.resolve().then(()=>{
           if(pendingStory!==ticket)return
           pendingStory=null
-          if(screenName==='finish'&&!history.some(h=>h.key===call.key)&&s.call?.key!==call.key)startCall(call.id,'ringing',call)
+          if(screenName==='finish'&&!globalThis.document?.body.classList.contains('cutting')&&!history.some(h=>h.key===call.key)&&s.call?.key!==call.key)startCall(call.id,'ringing',call)
         })
       }
     },
-    ring:id=>startCall(id,'ringing'),
+    ring:(id,script)=>startCall(id,'ringing',script),
     shared:()=>music.speaker&&music.playing&&!music.song.file?{track:music.song.id,at:music.position(),volume:music.volume}:null
   }
 }

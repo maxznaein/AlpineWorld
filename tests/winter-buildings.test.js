@@ -117,8 +117,10 @@ test('the chairlift housing stays in its place on foundations that reach the sno
       let low=1e9
       for(let i=0;i<p.count;i++){
         const x=p.getX(i)-e.x,y=p.getY(i)-e.y,z=p.getZ(i)-e.z
-        if(Math.abs(x)<.84&&Math.abs(z)<.83&&y<-8)low=Math.min(low,p.getY(i))
-        if(Math.hypot(x,z)<3.2&&y>-6&&y<-.12&&Math.hypot(x,z)>1)assert.ok(Math.abs(x)<=.72&&z>-.5,`in the way of the chairs: ${[x,y,z]}`)
+        if(Math.abs(x)<.84&&Math.abs(z)<.83&&y<-2.5)low=Math.min(low,p.getY(i))
+        // The block it stands on is wider, and lies between the two tracks.
+        const block=y<-1.2
+        if(Math.hypot(x,z)<3.2&&y>-2.4&&y<-.12&&Math.hypot(x,z)>1)assert.ok(Math.abs(x)<=(block?.83:.72)&&z>(block?-.82:-.5),`in the way of the chairs: ${[x,y,z]}`)
       }
       for(const [u,w] of [[-.82,-.81],[.82,-.81],[.82,.81],[-.82,.81]])assert.ok(low<ground(e.x+u,e.z+w),`${c.m.id}: its foot hangs in the air`)
     }

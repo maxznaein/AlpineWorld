@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {makeCourse,mountains} from '../src/trails.js'
-import {cable,dragLine,dragMaze,dragStep,taken,raised,loaded,operatorHut,sag,chair,restraint} from '../src/chairlift.js'
+import {cable,dragLine,dragMaze,dragStep,taken,raised,loaded,operatorHut,sag,chair,restraint,wait,load} from '../src/chairlift.js'
 import {Crowd,folkPlan,mood,place,caps,openModes,skierFigure,boarderFigure,walkerFigure,passengers,boarded,LEAD} from '../src/folk.js'
 import {crowdSpots} from '../src/scenery.js'
 
@@ -191,16 +191,15 @@ test('chairs: bar up through the stations and down on the line; up full, down em
     assert.equal(loaded(tr,length/2),false)
     assert.equal(loaded(tr,length+arc+back/2),true)
     // The loaded side hangs lower than the slack side mid-span.
-    const mid=tr.down.path[8].y-tr.up.path[8].y
+    const mid=tr.down.path[40].y-tr.up.path[40].y // from the first tower to the second
     assert.ok(Math.abs(mid-(sag.loaded-sag.slack)/4)<.01,String(mid))
-    // Chairs pass over the gates and the operator's hut with room to spare.
+    // Chairs pass clear of the operator's hut, and of whoever waits at the red line.
     const hut=operatorHut(c),low=tr.nodes.at(-1)
     const roof=hut.y+2.45
     for(let s=0;s<total;s+=.5){
       const {point:p}=tr.sample(s)
       if(Math.abs(p.x-hut.x)<2.8&&Math.abs(-p.z-hut.d)<2.8)assert.ok(p.y-2.7>roof,`${n}/${r} chair through the hut`)
-      const gx=low.x+tr.side*3.5
-      for(const w of [-1.4,0,1.4])if(Math.abs(p.x-gx)<1.5&&Math.abs(-p.z+low.z-w)<.8)assert.ok(p.y-2.7>c.heightAt(gx,-low.z+w)+1.1)
+      assert.ok(Math.hypot(p.x-low.x-tr.side*(wait.x+.25),-p.z+low.z+wait.d)>1.25+.35,`${n}/${r} chair through the queue`)
     }
   }
 })
@@ -284,13 +283,14 @@ test('the chair queue: whoever goes through the gate is on the next chair, nobod
         for(const o of here.slice(0,k))assert.ok(Math.hypot(o.x-q.x,o.d-q.d)>.6,`${m}/${r} two in one place at ${t}`)
         if(was){const e=Math.min(...was.map(o=>Math.hypot(o.x-q.x,o.d-q.d)));assert.ok(e<.2||Math.abs(q.x-low.x)>11,`${m}/${r} a jump of ${e} at ${t}`)}
       })
-      // The last moment each was seen by the foot of the wheel.
-      for(const q of here)if(Math.hypot(q.x-low.x,q.d+low.z)<2.6)left.set(q.look,t)
+      // The last moment each was seen on the loading line.
+      for(const q of here)if(Math.hypot(q.x-low.x-cable(c).side*load.x,q.d+low.z+load.d)<1)left.set(q.look,t)
       lift.update(t,-low.z-20)
       lift.chairs.forEach((ch,k)=>{
         if(t>308&&ch.mask&&!seated[k]&&ch.at.distanceTo(low)<6)for(let j=0;j<3;j++)if(ch.mask&1<<j){
           const id=k*3+j,look=[(ch.look[0]+j*3)%10,(ch.look[1]+id)%10,12+id%4].join()
-          assert.ok(t-left.get(look)<7,`${m}/${r} a stranger on the chair at ${t}`);sat++
+          // They are where the chair is when they become its own.
+          assert.ok(t-left.get(look)<.11,`${m}/${r} a stranger on the chair at ${t}`);sat++
         }
         seated[k]=ch.mask
       })

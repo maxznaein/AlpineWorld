@@ -36,13 +36,6 @@ test('finish rock is located by the actual run length, outside free ski, and sha
         assert.equal(base.geometry.attributes.position,positions)
         assert.equal(base.geometry.index,idx)
         assert.equal(chosen.g.children.filter(x=>x.visible).length,grade?2:1)
-        if(grade){
-          const special=venue===0&&run===4
-          for(const range of sky.ranges.children){
-            assert.equal(range.material.defines.FINISH_APRON_ROCK,special?1:undefined)
-            if(special)assert.equal(range.material.uniforms.finishApronCenter.value.z,-liftPlan(course).to)
-          }
-        }
       }
     }finally{
       field.dispose();sky.dispose()

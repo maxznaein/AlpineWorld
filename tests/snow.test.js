@@ -182,7 +182,7 @@ test('the snow field has three levels of detail and lite is the cheapest',async(
   // The snow's own five; the carved-snow and plume maps are read in helpers above this point (ground.test.js counts those).
   const [head,rest]=shader.fragmentShader.slice(shader.fragmentShader.indexOf('vec2 at=')).split('#if SNOW_DETAIL > 0\n        vec3 macrograin')
   assert.equal(reads(head),3,'three reads at every level')
-  assert.equal(reads(rest),2,'two more of grain above lite')
+  assert.equal(reads(rest),3,'two more of grain above lite, and one on rock alone')
   assert.ok(/for\(int k=0;k<SNOW_CARVES;k\+\+\)/.test(shader.fragmentShader))
   // A second field on another mountain starts at standard again and puts the shared maps back.
   field.setDetail(0)
@@ -247,4 +247,9 @@ test('snow particles keep to their budget at every level of detail',async()=>{
     fx.dispose();fresh.dispose()
     assert.equal(live,0)
   }finally{globalThis.document=had}
+})
+test('ice is ragged in the picture alone: the ice that is ridden, and every time won on it, stays',()=>{
+  const c=makeCourse(8,1,{},'free'),a={},b={};let moved=0
+  for(let d=60;d<c.length-60;d+=2)for(let k=-.8;k<=.8;k+=.2){const x=c.center(d)+k*c.half(d);c.surface(x,d,a);c.surface(x,d,b,undefined,undefined,true);moved+=Math.abs(a.ice-b.ice)>.3}
+  assert.ok(moved>20)
 })

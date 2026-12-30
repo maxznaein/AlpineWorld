@@ -41,3 +41,18 @@ test('real I Fienili course: same collision plan and same scene mesh when the st
   assert.equal(q.mesh,mesh);assert.notEqual(mesh.geometry,base);assert.ok(q.fine);assert.equal(contains(q.fine),true);assert.equal(c.solids,solids)
   s.setDecorDetail(0);assert.equal(q.mesh,mesh);assert.equal(mesh.geometry,base);assert.equal(c.solids,solids);s.dispose()
 })
+test('a dry stone wall is lighter on phones, and closed at both ends on a slope',async()=>{
+  const {drawFence}=await import('../src/beside.js'),{Parts}=await import('../src/mesh.js'),was=Object.getOwnPropertyDescriptor(globalThis,'navigator')
+  try{
+    const [desk,phone]=[0,5].map(maxTouchPoints=>{
+      Object.defineProperty(globalThis,'navigator',{value:{maxTouchPoints},configurable:true})
+      const b=new Parts();drawFence(b,'dyke',[{x:0,y:0,z:0},{x:4,y:1.2,z:0}]);return b.geo()
+    })
+    assert.ok(phone.index.count<.4*desk.index.count,phone.index.count+' of '+desk.index.count)
+    for(const g of [desk,phone]){
+      const p=g.attributes.position,n=g.attributes.normal,ends=[0,0]
+      for(let i=0;i<p.count;i++){assert.ok(p.getX(i)>-1e-4&&p.getX(i)<4+1e-4,'nothing sticks out past the last post');if(n.getX(i)<-.99&&p.getX(i)<1e-4)ends[0]++;if(n.getX(i)>.99&&p.getX(i)>4-1e-4)ends[1]++}
+      assert.ok(ends[0]>=8&&ends[1]>=8,ends.join())
+    }
+  }finally{was?Object.defineProperty(globalThis,'navigator',was):delete globalThis.navigator}
+})

@@ -34,7 +34,7 @@ test('the Karnvoss vent grows out of the actual distant breached rim; no extra g
  const a=new Atmosphere(scene,c,assets,'ultra');try{
    a.setDecorDetail(0);assert.equal(a.caldera,undefined)
    a.setDecorDetail(2);const m=a.caldera,u=m.material.uniforms.calderaVent,p=m.geometry.attributes.position
-   assert.ok(m.visible);assert.equal(m.geometry.index.count/3,2208);assert.equal(m.geometry.groups.length,0)
+   assert.ok(m.visible);assert.ok(m.geometry.index.count/3<=13000);assert.equal(m.geometry.groups.length,0)
    assert.equal(a.material.uniforms.calderaVent,u);assert.ok(!m.castShadow);assert.ok(-u.value.z>c.length)
    let near=Infinity;for(let i=0;i<p.count;i++)near=Math.min(near,u.value.distanceTo(new T.Vector3().fromBufferAttribute(p,i)))
    assert.equal(near,0);a.setDecorDetail(0);assert.equal(m.visible,false)

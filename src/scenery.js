@@ -2,6 +2,7 @@ import {berthGround,shoePlane} from './parking-berth.js'
 import {Chairlift} from './chairlift.js'
 import * as T from 'three'
 import {brokenRocks,rockMaterial,shadeMaterial} from './rock-forms.js'
+import {boulder} from './open-rocks.js'
 import {mergeVertices} from 'three/addons/utils/BufferGeometryUtils.js'
 import {vec,group,Parts,put,canvasTexture,disposeTree,PI,TAU} from './mesh.js'
 import {random,clamp,mix,smooth} from './trails.js'
@@ -22,7 +23,7 @@ import {expansionLiveries} from './expansion-details.js'
 import {hutDesigns,drawLandmark,landmarkGeometry} from './expansion-huts.js'
 import {evening} from './evening.js'
 import {shadowList,thriftyShadow} from './chairlift-finish.js'
-import {pisteForm,netForm,netMaterial,boardForm,tapeForm,finishForm,finishWord,gateForm} from './piste-furniture.js'
+import {pisteForm,netForm,netMaterial,netHeight,boardForm,tapeForm,finishForm,finishWord,gateForm} from './piste-furniture.js'
 import {homesteads,homeMaterial,lamps,drawnGround,settle,Crafted,drawVillageHome} from './homestead.js'
 import {finishVillage,villageSolid} from './village.js'
 import {SeasonDecor,seasonSites} from './season.js'
@@ -133,62 +134,6 @@ export function chalet(b,x,y,z,ground,scale=1,[wall,boardA,boardB,roof]=[wood,'#
   b.parts.at(-1).userData.home={kind:'chalet',x,y,d:-z,scale,yaw:.29,colours:[wall,boardA,boardB,roof]}
   b.parts.at(-1).userData.support={shape:'chalet',x,y,d:-z,scale,base,first,count}
 }
-export function boulder(b,x,y,z,r,{shape,axis,tone,tall=1},beds,wind){
-  // One craggy mesh: jittered lump split by joint planes into flat faces,
-  // cold strata, dark lichen on the steep shaded faces, snow where a face
-  // looks up and a drift tail in the lee. Shape, axis and tone come from
-  // the plan (sceneryPlan), drawn in the same rng order as ever.
-  const h=(.53+.48*shape)*tall,w=.79+.38*tone,l=1.03+.51*(1-shape)
-  const raw=new T.DodecahedronGeometry(r,1)
-  raw.deleteAttribute('normal');raw.deleteAttribute('uv')
-  const g=mergeVertices(raw,1e-4),p=g.attributes.position
-  raw.dispose()
-  const hash=(a,b,c)=>{const v=sin(a*127.1+b*311.7+c*74.7+x*.37+z*.71)*43758.5;return v-Math.floor(v)}
-  // A bedding plane tilted with the mountain's dip, then steep joints.
-  const cuts=[[.18*(hash(1,1,1)-.5),1,.18*(hash(2,2,2)-.5),.62+.22*hash(3,3,3)]]
-  for(let k=0;k<4;k++){const a=hash(k,7,1)*TAU,t=.5*hash(k,8,2)-.15;cuts.push([cos(a)*cos(t),sin(t),sin(a)*cos(t),.72+.26*hash(k,9,3)])}
-  const v=new T.Vector3()
-  for(let i=0;i<p.count;i++){
-    const k=1+.24*(hash(Math.round(p.getX(i)*40),Math.round(p.getY(i)*40),Math.round(p.getZ(i)*40))-.5)
-    v.set(p.getX(i)*k,p.getY(i)*k,p.getZ(i)*k)
-    for(const [nx,ny,nz,o] of cuts){
-      const n=Math.hypot(nx,ny,nz),e=(v.x*nx+v.y*ny+v.z*nz)/n-o*r
-      if(e>0)v.set(v.x-nx/n*e,v.y-ny/n*e,v.z-nz/n*e)
-    }
-    p.setXYZ(i,v.x,v.y,v.z)
-  }
-  g.scale(w,h,l).rotateX(.19*(shape-.5)).rotateY(axis)
-  // Hard facets: broken rock, not a pebble.
-  const f=g.toNonIndexed();g.dispose()
-  f.computeVertexNormals()
-  const q=f.attributes.position,n=f.attributes.normal,col=new Float32Array(q.count*3),rock=new T.Color(tone<.32?'#6c737d':tone<.67?'#5a616b':'#4a5058').lerp(new T.Color(beds[tone<.5?1:0]),.5),white=new T.Color(snow),lichen=new T.Color('#2c312c'),c=new T.Color()
-  for(let v=0;v<q.count;v++){
-    const fy=q.getY(v)/(r*h),band=.84+.3*hash(Math.round(fy*5+q.getX(v)*.06),1,2),ny=n.getY(v)
-    // Lichen and wet streaks darken the steep faces turned away from the sun.
-    const dark=Math.max(0,.45-Math.abs(ny))*(.5+.5*n.getZ(v))
-    const cover=clamp((ny-.34-.2*hash(v/3|0,3,4)+.2*fy)/.16)
-    c.copy(rock).multiplyScalar(band).lerp(lichen,min(.6,dark*1.4)).lerp(white,cover)
-    c.toArray(col,v*3)
-  }
-  f.setAttribute('color',new T.BufferAttribute(col,3))
-  // High and Ultra draw a broken rock in its place (rock-forms.js); it, its
-  // drift and its chip are found again in the baked section by these marks.
-  f.userData.stone={x,y,z,r,scale:[w,h,l],tilt:.19*(shape-.5),axis}
-  b.add(f,null,x,y,z)
-  // Drifted snow trails downwind of the bigger rocks and banks against them.
-  if(r>1.1){
-    const tail=new T.SphereGeometry(1,7,4,0,TAU,0,PI/2).scale(r*.62*w,r*.34*h,r*1.1).rotateY(Math.atan2(wind.dx,wind.dz))
-    tail.userData.stone={lid:true}
-    b.add(tail,snow,x+wind.dx*r*.7,y+.24,z+wind.dz*r*.7)
-  }
-  if(tone>.54){
-    const chip=new T.IcosahedronGeometry(.5*r)
-    chip.scale(1,.86,1.32).rotateY(axis+.75)
-    const at=[x-.52*r,y+.07*r,z+.87*r]
-    chip.userData.stone={x:at[0],y:at[1],z:at[2],r:.5*r,scale:[1,.86,1.32],tilt:0,axis:axis+.75}
-    b.add(chip,new T.Color('#44505b').lerp(new T.Color(beds[0]),.5),...at)
-  }
-}
 // B-net: red poles carrying a tall red net that sags from pole to pole,
 // with a yellow crash pad where a faller would meet the first and last pole.
 export function netRun(b,net,run){
@@ -202,9 +147,9 @@ export function netRun(b,net,run){
       coat(b,propFinish.fabric)
     }
     if(!q)return
-    const u=Math.hypot(q.x-p.x,q.z-p.z)/.42,v=net.u,i0=net.pos.length/3,mx=(p.x+q.x)/2,my=(p.y+q.y)/2,mz=(p.z+q.z)/2
+    const u=Math.hypot(q.x-p.x,q.z-p.z),v=net.u,h=netHeight,i0=net.pos.length/3,mx=(p.x+q.x)/2,my=(p.y+q.y)/2,mz=(p.z+q.z)/2
     net.pos.push(p.x,p.y+.1,p.z,mx,my+.1,mz,q.x,q.y+.1,q.z,q.x,q.y+1.86,q.z,mx,my+1.7,mz,p.x,p.y+1.86,p.z)
-    net.uv.push(v,0,v+u/2,0,v+u,0,v+u,1,v+u/2,.91,v,1)
+    net.uv.push(v,0,v+u/2,0,v+u,0,v+u,h,v+u/2,h,v,h)
     net.idx.push(i0,i0+1,i0+4,i0,i0+4,i0+5,i0+1,i0+2,i0+3,i0+1,i0+3,i0+4)
     net.u=v+u
   })
@@ -240,14 +185,7 @@ export function netVeil(root,net){
   g.setAttribute('position',new T.Float32BufferAttribute(net.pos,3))
   g.setAttribute('uv',new T.Float32BufferAttribute(net.uv,2))
   g.computeVertexNormals()
-  const map=canvasTexture(64,64,(ctx,w,h)=>{
-    ctx.fillStyle='rgba(227,38,28,.46)';ctx.fillRect(0,0,w,h)
-    ctx.strokeStyle=netRed;ctx.lineWidth=4.5
-    for(let k=0;k<=w;k+=16){ctx.beginPath();ctx.moveTo(k,0);ctx.lineTo(k,h);ctx.moveTo(0,k);ctx.lineTo(w,k);ctx.stroke()}
-  })
-  map.wrapS=map.wrapT=T.RepeatWrapping
-  map.repeat.set(1,4.4)
-  const mesh=put(root,g,new T.MeshLambertMaterial({map,transparent:true,alphaTest:.08,depthWrite:false,side:T.DoubleSide}))
+  const mesh=put(root,g,netMaterial())
   mesh.castShadow=false
   mesh.renderOrder=2
   return mesh
@@ -320,7 +258,7 @@ const outfits=[['#d8322a','#1f5fbf','#f2f2f2','#f0b323','#2d2d2d'],['#2a7d6f','#
   ['#1b3b6f','#c8a165','#8c1c13','#e9e4d8','#4f6d7a'],['#ff7a00','#00a19a','#e8e8e8','#b51f5a','#3155c4']]
 const pants=['#1c2230','#2f3a2c','#3b3f46','#121212','#4b3a2a'],helmets=['#f4f4f4','#1d1d1d','#c0c6cc','#2c4f7c']
 // Where the groomer is parked: on snow that rises no more than 1.3 m under its whole length, blade to tiller, beside the
-// loading terminal (d0) or as near to it as there is any; failing that, on the flattest there is. Off the nets and out of a
+// loading terminal (d0) or as near to it as there is any, and so even that both its tracks bear on it; failing that, on the flattest there is. Off the nets and out of a
 // rider's reach: along the piste, or square to it with its blade to the snow.
 const parked=new WeakMap()
 function parking(c,d0,liftX,spots){
@@ -341,7 +279,7 @@ function parking(c,d0,liftX,spots){
     const x=c.center(d)+s*(c.half(d)+out)
     for(const ry of out>8?[s*PI/2+.35,.1]:[.1]){
       const steep=least>1.3?rise(x,d,ry):Infinity
-      if(steep===Infinity||underLift(c,x,d,4.5)||gondolaClear(c,x,d,3.2,4.5)||spots.some(p=>p.d&&Math.hypot(p.x-x,p.d-d)<6))continue
+      if(steep===Infinity||underLift(c,x,d,4.5)||gondolaClear(c,x,d,3.2,4.5)||spots.some(p=>p.d&&Math.hypot(p.x-x,p.d-d)<6)||(steep<=1.3&&shoePlane(G,x,d,ry).gap>.3))continue
       best={x,d,ry};least=steep
     }
   }
@@ -383,7 +321,7 @@ export function crowdSpots(c){
     spots.push({kind:['carry','queue','board','queue','carry'][i],x:kx-ks*2.6*Math.cos(a),d:kd+2.6*Math.sin(a),ry:-ks*PI/2-a,s:.62,jacket:['#f0b323','#33c1d6','#ff7a00'][i%3]})
   }
   // Ticket hut at the end of the lift queue, and a bench facing the finish.
-  const hut={x:low.x+side*3.2,d:-low.z-5.5,ry:-side*PI/2}
+  const hut={x:low.x+side*10.5,d:-low.z+4.9,ry:-side*PI/2}
   const bd=c.length+10.5,bench={x:c.center(bd)+c.half(bd)+8.5,d:bd,ry:-PI/2}
   Object.assign(cat,parking(c,-low.z-9,low.x,spots))
   // Trail board at the start, on the side away from the lift line.
@@ -477,7 +415,7 @@ function crowd(at,c,ground){
   // Blue fabric lane dividers funnel the lift queue, as at any busy base station.
   const {nodes,side:lift}=cable(c),low=nodes.at(-1),blue='#1763d6'
   for(const side of [-1,1])for(let k=0;k<4;k++){
-    const x=low.x+lift*(4.4+k*2.3),x1=x+lift*1.5,d=-low.z+.2+side*1.5,y=ground(x,-d),y1=ground(x1,-d)
+    const x=low.x+lift*(5.6+k*2.3),x1=x+lift*1.5,d=-low.z-2.05+side*1.5,y=ground(x,-d),y1=ground(x1,-d)
     plainOnly(at(d),()=>at(d).block(blue,x,y+.5,-d,.05,1.2,.05).block(blue,x1,y1+.5,-d,.05,1.2,.05)
      .block(blue,(x+x1)/2,(y+y1)/2+.72,-d,1.5,.5,.03,0,0,0,lift*Math.atan((y1-y)/1.5)),
       (f,g,wind)=>tapeForm(f,[x,-d],[x1,-d],blue,g,wind))
@@ -788,7 +726,7 @@ function spans(out,run,inward=0,hz=.07,h=1.86){
 export function propsOf(c,plan=sceneryPlan(c),trees=plantings(c,clearOf(c,plan))){
   const out=standing(c,plan)
   // The feet of both lifts, for a rider in the powder under them (offpiste.js).
-  for(const p of [...liftPlan(c).nodes,...gondolaLine(c).towers])out.push({kind:'tower',x:p.x,d:p.d,r:.95,h:9})
+  for(const p of [...liftPlan(c).nodes,...gondolaLine(c).towers])out.push({kind:'tower',x:p.x,d:p.d,r:p.stub?.4:.95,h:p.stub?3:9})
   // The forest edge, trunk and lowest boughs. Glade trunks stay c.trees.
   for(const t of trees)if(!t.solid)out.push({kind:'tree',x:t.x,d:t.d,r:.34+.024*t.h,h:t.h})
   return out
@@ -880,7 +818,7 @@ export class Scenery{
       plainOnly(b,()=>dropFence(b,net,c,q.bends))
       for(const k of q.rocks){
         this.rocks.push({x:k.x,d:k.d,r:k.r})
-        boulder(b,k.x,ground(k.x,-k.d)-.39-.12*k.r,-k.d,k.r,k,beds,c.wind)
+        boulder(b,k.x,ground(k.x,-k.d)-.39-.12*k.r,-k.d,k.r,k,beds,ground,c.wind)
       }
       for(const run of q.rails??[])drawFence(b,c.look.fence,run)
       for(const [kind,run] of q.marks??[])drawFence(b,kind,run)
@@ -921,7 +859,6 @@ export class Scenery{
     if(net.idx.length){
       this.netMesh=netVeil(this.root,net)
       this.net=this.netMesh.geometry
-      this.netPlain=this.netMesh.material
     }
     this.flags=[]
     for(const red of [false,true]){
@@ -985,9 +922,7 @@ export class Scenery{
         for(const {g,gate} of this.flags)for(const p of g.children){p.userData.plain=[p.geometry,p.material];p.geometry=this.gateFine.forms[+gate.red];p.material=this.gateFine.mat}
       }
       if(this.netMesh){
-        this.netDetail??=netMaterial(this.netPlain)
         this.netFine??=netForm(this.sections.map(q=>q.plan),this.course,this.ground)
-        this.netMesh.material=this.netDetail
         this.netMesh.geometry=this.netFine.g
       }
     }else{
@@ -999,10 +934,9 @@ export class Scenery{
         this.wordFine=this.gateFine=null
       }
       if(this.signDetail){this.signDetail.map.dispose();this.signDetail.dispose();this.signDetail=null}
-      if(this.netDetail){
-        this.netMesh.material=this.netPlain
+      if(this.netFine){
         this.netMesh.geometry=this.net
-        this.netFine.g.dispose();this.netDetail.dispose();this.netFine=this.netDetail=null
+        this.netFine.g.dispose();this.netFine=null
       }
     }
     for(const q of this.sections){

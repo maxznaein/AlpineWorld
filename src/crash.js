@@ -456,7 +456,7 @@ function ski(g,s,r,c,dt){
 // A rider on foot goes round a trunk or anything solid, not through it:
 // pushed back out of it, a little at a time, along the way out, and from a
 // little further off than physics.js would knock into it.
-// A net they duck under (solids.js lets them). s.nx, s.nd: the way out of
+// A net they duck under and a fallen trunk they step over (solids.js lets them). s.nx, s.nd: the way out of
 // the deepest thing met this tick, for going along it.
 function round(r,c,most,s){
   let deep=0
@@ -472,7 +472,7 @@ function round(r,c,most,s){
   }
   for(const o of c.solids||[]){
     // (On foot a marker pole is walked round as well, not stood in.)
-    if(abs(o.d-r.d)>=o.R+1||o.kind==='person'||o.kind==='net')continue
+    if(abs(o.d-r.d)>=o.R+1||o.kind==='person'||o.kind==='net'||o.kind==='log')continue
     const q=contact(o,r.x,r.d,person+.1)
     if(q){
       const m=min(q.pen,most)

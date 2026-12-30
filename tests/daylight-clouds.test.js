@@ -15,10 +15,8 @@ test('premium daylight has distinct cloud regimes without changing the physical 
       assert.equal(args.farAirClock,sky.farAir.farAirClock)
       const terrainFog=scene.fog.density
       assert.equal(s.defines.FULL_AIR,undefined)
-      assert.equal(sky.ranges,undefined)
       sky.setDecorDetail(1)
       assert.equal(s.defines.FULL_AIR,1)
-      assert.equal(sky.ranges.children.length,2)
       assert.deepEqual(args.sunDir.value.toArray(),sun)
       assert.equal(scene.fog.density,terrainFog)
       const fog=!!s.defines.DISTANCE_FOG
@@ -27,7 +25,6 @@ test('premium daylight has distinct cloud regimes without changing the physical 
       assert.match(s.fragmentShader,/if\(skyPhase\.z<\.5&&visible<\.998\)skyVisible=daylightSky/)
       sky.setDecorDetail(0)
       assert.equal(s.defines.FULL_AIR,undefined)
-      assert.equal(sky.ranges.visible,false)
       return {look,fog,night,forecast:s.defines.ALPINE_PRESET}
     }finally{sky.dispose()}
   }

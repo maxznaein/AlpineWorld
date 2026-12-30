@@ -163,3 +163,15 @@ test('a towed rider sits on the bar: its pole leans forward between the legs int
     hero.dispose();lift.dispose()
   }
 })
+test('the skis lie on the snow as it is drawn: a flat triangle over a dip does not cover them',async()=>{
+  const {berthGround,skiLift}=await import('../src/parking-berth.js'),{stance}=await import('../src/stance.js'),{spawn,tick,still}=await import('../src/physics.js')
+  const c=makeCourse(1,3,{},'free'),ground=berthGround(c),r=spawn(c),u=still();let plain=0,sat=0
+  const over=y=>Math.max(...stance({...r,y}).skis.flatMap(s=>[s.tip,s.tail].map(p=>ground(p.x,p.d)-p.y)))
+  r.d=60;r.x=c.center(60);r.y=c.heightAt(r.x,r.d)
+  for(let i=0;i<120*40;i++){
+    u.steer=Math.max(-1,Math.min(1,(c.center(r.d+14)-r.x)/9));r.time=i/120;tick(r,c,u,1/120)
+    if(i<240||i%30||!r.contact||r.crash)continue
+    plain=Math.max(plain,over(r.y));sat=Math.max(sat,over(r.y+skiLift(ground,r)))
+  }
+  assert.ok(plain>.05,'the run has such dips: '+plain);assert.ok(sat<=0,sat+' m under')
+})

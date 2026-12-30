@@ -24,7 +24,7 @@ import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js'
 import {PI,disposeTree} from './mesh.js'
 import {random,clamp,smooth,mix,timed,isNewMountain} from './trails.js'
 import {cable,dragLine,dragMaze,dragStep,operatorHut,taken,lags,sheave,towSpeed,HOOKED,speed as ropeSpeed} from './chairlift.js'
-import {radius} from './lift-plan.js'
+import {radius,wait,load} from './lift-plan.js'
 import {kindOf} from './identity.js'
 import {drawnGround} from './homestead.js'
 import {flatten,dayOut,seated,where} from './crowd-mountain.js'
@@ -109,9 +109,11 @@ export function folkMesh(parent,geo,{mat,depth},cap){
 export const skierFigure=()=>figure(0)
 export const boarderFigure=()=>figure(1)
 export const walkerFigure=()=>figure(2)
+// The three places on a chair.
+const SEATS=[-.72,.06,.77]
 // Compact preview for an unanimated chair outside the moving line.
 export function passengers(){
-  const seats=[-.72,.06,.77].map(x=>{
+  const seats=SEATS.map(x=>{
     const g=figure(3).translate(x,-2.45,0)
     g.deleteAttribute('joint')
     g.deleteAttribute('cut')
@@ -192,7 +194,7 @@ export function folkPlan(c,closed=!!c.m.dark,posts=!closed){
   // Someone walking between the ticket hut and the queue with skis on the
   // shoulder, outside the bottom station on the lift's side (lift-plan.js).
   const low=nodes.at(-1)
-  if(!closed)list.push({type:'stroll',pose:'ski',tier:1,a:[low.x+side*5.4,-low.z+3.3],b:[low.x+side*11.8,-low.z+3.3],v:1.1,look:[4,6,13,15],scale:1})
+  if(!closed)list.push({type:'stroll',pose:'ski',tier:1,a:[low.x+side*5.2,-low.z+1.25],b:[low.x+side*12.4,-low.z+1.25],v:1.1,look:[4,6,13,15],scale:1})
   // The chair's operator at the panel in the hut, watching the gates.
   const hut=operatorHut(c,low)
   list.push({type:'stand',pose:'walk',tier:0,x:hut.x+side*.15,d:hut.d,y:hut.y,yaw:-side*PI/2,turn:0,look:[HIVIS,1,12,7],scale:1})
@@ -258,6 +260,10 @@ function mountainPlan(c){
   }
   return {...all,waiting:[],here:{x:0,d:0}}
 }
+// Whoever has come up the lane to a lift of an open mountain waits there for its next chair (open-lifts.js `lane`); all others are gone at the end of the way.
+const standing=(plan,a,g,u,T)=>g.l.kind!=='gone'||(plan.flat?.lane&&g.l.lift?plan.flat.lane(g,a,u,T):u<1)
+// How far they have closed up on those before them there (`n` as standing() gives it): shoulder to shoulder for a chair, one behind the other for a bar.
+const closed=(a,l,u,n)=>l.lift&&n>0?(a.back-(l.abreast?.8:1.4)*(n-1))*smooth(.4,1,u):0
 // Where everybody is on the mountain at time T, as {x,d}, the way {u,v} they go and how far from the viewer (plan.here), counted down the hill:
 // their own track, without the room they make for each other. Beyond 350 m four pictures in a row share the work.
 function around(plan,T,old=0){
@@ -270,9 +276,10 @@ function around(plan,T,old=0){
       const {i}=a
       if(!all&&Math.abs(r.off[i]-here.d)>350&&(i&3)!==turn)continue
       const {d,k,u,side,edge,g}=leg(a,clockOf(flat,a,T),own,s[i])
-      if(u===1&&g.l.kind==='gone'){r.x[i]=1e6;continue}
+      const n=standing(plan,a,g,u,T)
+      if(!n){r.x[i]=1e6;continue}
       flat.on=g.l
-      const y=flat.half(d),p=where(g.l,d,onto),x=a.side*y*across(a,d,k,y,side,edge)
+      const y=flat.half(d),p=where(g.l,d+closed(a,g.l,u,n),onto),x=a.side*y*across(a,d,k,y,side,edge)
       r.x[i]=p.x+x*p.v;r.d[i]=p.d-x*p.u;r.u[i]=p.u;r.v[i]=p.v
     }
   }
@@ -285,9 +292,11 @@ function settle(plan,a,t,c,o){
   const {flat}=plan,g=stage(a,clockOf(flat,a,t+(plan.shift||0))),{l,was}=g
   flat.on=l
   place(plan,a,t,flat,o)
-  const p=where(l,o.d,onto),x=o.x,s=o.d-l.from+a.back
+  const u=Math.min(1,(clockOf(flat,a,t+(plan.shift||0))-g.t0)/g.time),p=where(l,o.d+closed(a,l,u,+o.show),onto),x=o.x,s=o.d-l.from+a.back
+  o.show=!!o.show
   o.across=x;o.u=p.u;o.v=p.v
   o.x=p.x+x*p.v;o.d=p.d-x*p.u;o.yaw-=Math.atan2(p.u,p.v)
+  if(l.uphill)o.yaw-=wrap(o.yaw)*smooth(.75,1,u) // the way the chair or bar will take them
   if(was?.kind==='hut'&&s<14){
     // From where they stood at the hut, which they looked at, round to the way back.
     flat.on=was
@@ -302,36 +311,37 @@ function settle(plan,a,t,c,o){
 const outLate=(a,few)=>a.type!=='cruise'||hash(Math.floor(7*a.d0),91)<1-few*(a.lag!=null?1:a.look[3]>>4===1?.8:.5)
 // Where a snowstorm blows over open ground nobody stays longer than they must. An overcast day has that weather too, without snow.
 const bleak=(c,d)=>(c.m.snowing??c.m.weather===3)&&c.exposure(d)>.5
-// The bottom station, all on the lift's side of the run, inside what keepClear() keeps clear: the queue for the chairs, in
-// a lane of its own along the uphill side of the barriers, and a group of friends where the snow is most level, unless it is
+// The bottom station, all on the lift's side of the run, inside what keepClear() keeps clear: the queue for the chairs
+// between its barriers, up to the red line (chairlift.js `wait`), and a group of friends where the snow is most level, unless it is
 // too steep to stand on anywhere there. `u` is outward from the lift, `w` down the run.
-const LANE=[[3.9,-.5],[3.9,-1.5],[4.7,-2.1],[16,-2.1]],GATE=[[3.9,-.5],[3.5,-.36],[1.9,.6],[1.35,1.4],[1.2,1.9]],AWAY=3.25,WAITING=7,APART=1.05
+const LANE=[[wait.x+.25,-wait.d],[16,-wait.d]],WAITING=7,APART=1.05
 function atTheBase(low,side,evening,level){
   const at=(u,w)=>({x:low.x+side*u,d:-low.z+w}),out=[]
   for(let k=0;k<WAITING;k++)out.push({type:'lift',pose:'ski',tier:k<3?0:k<5?1:2,slot:k,scale:1,side,low})
   // Clear of the ropes, the hut, the queue and the way of the one with the skis; or where the bank is steep, between the lift and
   // the piste.
-  const mid=at(10.2,-5.5),by=at(-9,-4),room=level&&level([[0,-6],[6.4,-4.6],[7,-1.2],[11,-1.2],[15,-1.2]].map(([u,w])=>({...at(u,w),wide:2}))),free=room?room(mid.x,mid.d,1.2,2,50)||room(by.x,by.d,1.2,1.1,50):mid
+  const mid=at(10.2,-5.5),by=at(-9,-4),room=level&&level([[0,-6],[2.3,-7],[7,-2.3],[11,-2.3],[15,-2.3]].map(([u,w])=>({...at(u,w),wide:2}))),free=room?room(mid.x,mid.d,1.2,2,50)||room(by.x,by.d,1.2,1.2,50):mid
   if(!free)return out
   const [p,q,o]=[[-.8,.2],[.7,.6],[.1,-.8]].map(([u,w])=>({x:free.x+side*u,d:free.d+w})),to=(a,b)=>Math.atan2(b.x-a.x,a.d-b.d)
   // One reads the map to the others; one sees the skier with the skis arrive, and waves, if that is not behind them.
   for(const [m,a,b,look,menu] of [[0,p,q,[6,2,12,15],['map','map','talk']],[1,q,p,[2,7,14,15],['phone','stamp','talk']],[2,o,p,[8,4,13,7],['stamp','phone','talk']]])
-    out.push({type:'stand',pose:'walk',tier:m<2?1:2,base:true,...a,yaw:to(a,b),turn:m===2?.5:0,look,scale:1,say:m===0?1:m===1?-1:0,menu:evening?COLD:menu,hail:m===1&&Math.abs(wrap(to(a,at(11.8,3.3))-to(a,b)))<2.1?at(11.8,3.3):null})
+    out.push({type:'stand',pose:'walk',tier:m<2?1:2,base:true,...a,yaw:to(a,b),turn:m===2?.5:0,look,scale:1,say:m===0?1:m===1?-1:0,menu:evening?COLD:menu,hail:m===1&&Math.abs(wrap(to(a,at(12.4,1.25))-to(a,b)))<2.1?at(12.4,1.25):null})
   return out
 }
-// The people who get on each chair, worked out as chairlift.js draws them on it: chair after chair comes off the bottom wheel, `gap`
+// The people who get on each chair, worked out as chairlift.js draws them on it: chair after chair comes over the loading line, `gap`
 // seconds apart, with the people whose seats they are. So whoever has shuffled through the queue is on the next chair, in the
 // same clothes. Counted from the start of the day and remembered; the same on every device.
 function chairs(plan,c){
   if(plan.chairs)return plan.chairs
-  const {total,length}=cable(c),n=Math.round(total/31),gap=total/n/ropeSpeed,on=length+PI*radius*.85,first=Math.floor(-on/(total/n))-3
+  const {total,length,side}=cable(c),n=Math.round(total/31),gap=total/n/ropeSpeed,on=length+PI*radius+load.d,first=Math.floor(-on/(total/n))-3
   const people=[],before=[0],when=e=>(on+e*total/n)/ropeSpeed
   const more=e=>{
     while(before.length<=e-first+1){
       const k=first+before.length-1,i=((-k)%n+n)%n,lap=Math.round((k+i)/n),h=hash(i,lap),mask=[0,1,2,4,3,6,5,7,7,3,6,2,7,5,1,4][Math.floor(h*16)]
-      for(let j=0;j<3;j++)if(mask&1<<j){
+      // Whoever has the seat furthest from the queue goes first.
+      for(const j of side>0?[0,1,2]:[2,1,0])if(mask&1<<j){
         const id=i*3+j
-        people.push({e:k,look:[(jackets[Math.floor(hash(lap,i)*10)]+j*3)%10,(Math.floor(hash(i+lap,7)*10)+id)%10,12+id%4,15]})
+        people.push({e:k,at:side*SEATS[j],look:[(jackets[Math.floor(hash(lap,i)*10)]+j*3)%10,(Math.floor(hash(i+lap,7)*10)+id)%10,12+id%4,15]})
       }
       before.push(people.length)
     }
@@ -390,7 +400,7 @@ function posted(c,low,side,others){
   }
   const staff=(p,tool)=>add(p,{tier:0,tool,look:[HIVIS,1,12,7],menu:['work','work','look','work','wave']})
   spots.filter(p=>p.kind==='attendant').forEach(p=>staff(p,1))
-  staff({x:low.x+side*8.2,d:-low.z+.35,ry:side*1.9},2)
+  staff({x:low.x+side*8.2,d:-low.z-.7,ry:side*1.9},2)
   const race=timed(c.mode)||c.mode==='cross',people=spots.filter(p=>p.kind!=='attendant'&&p.kind!=='groomer'&&p.kind!=='cannon').slice(7)
   people.forEach((p,k)=>{
     if(k>4&&mood(c.m)==='evening')return // the school
@@ -644,7 +654,7 @@ function pause(a,{l,r,n},t,o){
   let face=facing(a)
   o.see=o.heed=0
   // In the queue, facing the gate, one thing and another to pass the time.
-  if(l.kind==='line'||l.kind==='gone'){if(bide(o,t,a.i,WAITERS)==='look'&&a.size>1)o.talk=here*Math.sin(t*.8+a.like)*(a.m?-1:1);for(const k of ['read','stamp','wave','fuss'])o[k]*=here;return PI*.999}
+  if(l.kind==='line'||l.kind==='gone'){if(bide(o,t,a.i,WAITERS)==='look'&&a.size>1)o.talk=here*Math.sin(t*.8+a.like)*(a.m?-1:1);for(const k of ['read','stamp','wave','fuss'])o[k]*=here;o.easy=here;return PI*.999}
   if(l.kind==='hut'&&a.pose==='ski'){
     // A drink at the hut: out of the skis, which stand in the snow beside them, closer together, and back into them to go on.
     const w=Math.min(all,left),cup=smooth(ON+.3,ON+1.1,w)
@@ -1214,7 +1224,8 @@ const inside=(zones,x,d)=>zones.some(z=>Math.hypot(x-z.x,d-z.d)<z.r)
 export function place(plan,a,t,c,o={}){
   if(c.open)return settle(plan,a,t,c,o)
   o.show=true;o.rises=1;o.roll=0;o.speed=0;o.down=0;o.s=a.scale||1;o.y=undefined;o.turn=0;o.talk=null;o.lie=0;o.lift=0;o.skid=0;o.glance=0;o.point=0;o.film=0;o.heed=0;o.sit=0;o.brush=0;o.strap=0;o.slide=false;o.clap=0;o.bell=0;o.cheer=0;o.woe=0;o.thumb=0;o.fright=0;o.fell=0;o.mind=0;o.cut=-1;o.sway=0;o.v=0
-  o.off=0;o.drill=0;o.haul=0;o.fuss=0;o.bowl=0;o.bask=0;o.toast=0;o.tray=0;o.kneel=0;o.stamp=0;o.read=0;o.pocket=0;o.wave=0;o.shuffle=0;o.halt=0;o.foot=0;o.apart=0;o.left=0;o.right=0;o.clock=t;o.tool=0;o.work=0;o.drink=0;o.hold=0;o.sip=0;o.seat=0;o.cam=0;o.tow=0;o.ride=0;o.bed=null
+  o.off=0;o.drill=0;o.haul=0;o.fuss=0;o.bowl=0;o.bask=0;o.toast=0;o.tray=0;o.kneel=0;o.stamp=0;o.read=0;o.pocket=0;o.wave=0;o.shuffle=0;o.crouch=0;o.halt=0;o.foot=0;o.apart=0;o.left=0;o.right=0;o.clock=t;o.tool=0;o.work=0;o.drink=0;o.hold=0;o.sip=0;o.seat=0;o.cam=0;o.tow=0;o.ride=0;o.bed=null
+  if(a.type==='cruise'&&!a.base)o.easy=0 // only a queue stands easy
   const T=t+(plan.shift||0),hit=fallOf(c,a,T)
   if(a.type==='cruise'||a.type==='stroll'){t=clockOf(c,a,T);a.late=T-t}
   const on=a.type==='cruise'?stage(a,t):null
@@ -1263,7 +1274,7 @@ export function place(plan,a,t,c,o={}){
       }
       if(tipped(a,l,r)>0)o.fell=1
     }
-    o.show=u<1||l.kind!=='gone'
+    o.show=standing(plan,a,on,u,T)
     // In front of the small ones their teacher skis backwards for part of the way, with both hands out to them.
     if(a.tutor&&u>.25&&u<.6){const w=smooth(.25,.25+4/on.l.ride,u)*smooth(.6,.6-4/on.l.ride,u);o.yaw+=a.side*PI*w;o.roll*=1-2*w;o.skid=0;o.drill=.75*w}
     if(a.sled&&!a.m){o.bed=a.bed??=[0,0,-1.8];o.prop=9;o.haul=1}
@@ -1375,13 +1386,13 @@ export function place(plan,a,t,c,o={}){
     a.look=me.look
     const go=GO-left-.9*a.slot
     if(me.e===e&&go>0){
-      // Through the gate and round behind the foot of the wheel, one after the other, out of sight there. The wheel is some
-      // twelve metres up (lift-plan.js): nobody can be seen to sit down.
-      const from=a.slot*APART,u=smooth(0,4,go),q=u*(AWAY+from)-from,p=q<0?walk(LANE,-q):walk(GATE,q),b=walk(GATE,Math.max(0,q)+.3)
+      // Out onto the loading line, one after the other, side by side as they will sit; and as the chair comes up behind
+      // them they sit down on it, and are the chair's own from there (chairlift.js loaded()).
+      const [w0]=LANE,to=[load.x+me.at,-load.d],away=Math.hypot(to[0]-w0[0],to[1]-w0[1]),from=a.slot*APART,u=smooth(0,4,go),q=u*(away+from)-from,p=q<0?walk(LANE,-q):walk([w0,to],q)
       world(p.x,p.d)
-      o.yaw=Math.atan2(side*(b.x-p.x),p.d-b.d)
+      o.yaw=Math.atan2(side*(to[0]-w0[0]),w0[1]-to[1])*(1-smooth(.6,1,u))
       o.shuffle=1-smooth(.85,1,u)
-      o.show=q<AWAY-.2
+      o.crouch=smooth(.35,0,left)
     }else{
       // Up to where those before them stood, one after the other; somebody new comes in behind the last.
       const goes=left<GO?more(e+1):first,slot=rank-goes,moved=left<GO?more(e+1)-first:0,k=me.e===e?0:smooth(.9*moved+.3*slot,.9*moved+.3*slot+2,GO-left)
@@ -2218,7 +2229,7 @@ export function walk(path,q){
 
 // ---- drawing ----
 // All the same shape from the start, which keeps everything that reads them quick.
-const somebody=()=>({drill:0,haul:0,fuss:0,how:'',bowl:0,bask:0,toast:0,tray:0,kneel:0,who:undefined,with:0,word:0,mouth:0,toward:0,lower:0,show:true,rises:1,roll:0,speed:0,down:0,s:1,y:undefined,turn:0,talk:null,lie:0,lift:0,skid:0,glance:0,point:0,film:0,sit:0,brush:0,stamp:0,read:0,pocket:0,torch:false,off:0,prop:0,wave:0,shuffle:0,strap:0,clap:0,bell:0,cheer:0,woe:0,slide:false,halt:0,scrape:0,foot:0,apart:0,left:0,right:0,clock:0,base:false,extra:false,post:false,easy:0,tilt:0,tool:0,work:0,drink:0,hold:0,grow:1,sip:0,seat:0,cam:0,tow:0,ride:0,bed:null,heed:0,see:0,d:0,x:0,push:0,yaw:0,k:0,
+const somebody=()=>({drill:0,crouch:0,haul:0,fuss:0,how:'',bowl:0,bask:0,toast:0,tray:0,kneel:0,who:undefined,with:0,word:0,mouth:0,toward:0,lower:0,show:true,rises:1,roll:0,speed:0,down:0,s:1,y:undefined,turn:0,talk:null,lie:0,lift:0,skid:0,glance:0,point:0,film:0,sit:0,brush:0,stamp:0,read:0,pocket:0,torch:false,off:0,prop:0,wave:0,shuffle:0,strap:0,clap:0,bell:0,cheer:0,woe:0,slide:false,halt:0,scrape:0,foot:0,apart:0,left:0,right:0,clock:0,base:false,extra:false,post:false,easy:0,tilt:0,tool:0,work:0,drink:0,hold:0,grow:1,sip:0,seat:0,cam:0,tow:0,ride:0,bed:null,heed:0,see:0,d:0,x:0,push:0,yaw:0,k:0,
   across:undefined,u:0,v:1,at0:0,eye:0,phase:0,build:0,tall:0,pose:'',look:null,carve:0,room:false,p:0,m:null,stood:false,posed:false,rowed:0,rise:0,h:0,at:null,row:null,high:1,bare:false,eyes:0,notice:0,mind:0,minds:0,eyes2:0,over:false,shoulder:1,greet:0,thumb:0,fright:0,back:0,from:0,nerve:0,guard:0,whistle:0,call:0,met:-99,mood:0,snowed:-99,shake:0,cut:-1,shove:0,alert:0,fell:0,nod:0,id:0,was:'',now:0,onx:NaN,ond:NaN,hill:0,faced:NaN,slope:0,drawn:0,i:undefined,fall:null,edge:0,mark:0})
 const poses=['ski','board','walk']
 // Nearest first. For so few this takes a tenth of the time of sort().

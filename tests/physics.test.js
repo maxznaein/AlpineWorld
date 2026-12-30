@@ -4,6 +4,9 @@ import {makeCourse,mountains} from '../src/trails.js'
 import {spawn,step,still,tick,penalty,elapsedText} from '../src/physics.js'
 import {settingsFor} from '../src/config.js'
 import {levelOf} from '../src/identity.js'
+import {openMountains} from '../src/open-firnhallow.js'
+import {loading,looseness} from '../src/snow-flow.js'
+import {ride} from '../src/audio-mix.js'
 
 function complete(c,board=false,control=()=>{}){
   const r=spawn(c,board), u=still(),events=[]
@@ -77,4 +80,21 @@ test('mogul fields vary in height and can be cleared on skis or a snowboard',()=
     assert.equal(r.fields,m.bands.length)
     assert.equal(events.filter(e=>e[0]==='field').length,r.fields)
   }
+})
+test('bare rock on an open mountain drags, holds less, scrapes and throws no snow',()=>{
+  const c=openMountains.find(m=>m.name==='Firnhallow').openCourse(),face=(rocky,x=337.9,d=1560)=>{
+    const r=spawn(c),bare=c.surface(x,d,{});Object.assign(r,{x,d,yaw:0,speed:7,time:5});c.follow(r);r.y=r.ground=c.heightAt(x,d);r.vy=0
+    // The same face with its rock out of reach: off the open mountain nothing is stone.
+    const at=rocky?c:Object.create(c,{open:{value:false},follow:{value:null}});let most=0
+    for(let i=0;i<30;i++){tick(r,at,still(),step,false);most=Math.max(most,r.rock)}
+    return {r,most,bare}
+  }
+  const stone=face(true),snow=face(false),{r}=stone
+  assert.ok(stone.most>.6&&snow.most===0,'rock '+stone.most)
+  assert.ok(r.speed<snow.r.speed-.3,`${r.speed} against ${snow.r.speed}`)
+  assert.ok(r.snow.grip<snow.r.snow.grip-.2&&r.sink<snow.r.sink*.6)
+  const spray=r=>loading({...r,loose:looseness(r,c)}).grains
+  assert.ok(spray(r)<spray(snow.r)*.4);assert.ok(ride(r).scrape[0]>ride(snow.r).scrape[0]*2)
+  // The ground tiles ask surface() too: it goes on answering for snow alone.
+  assert.deepEqual(c.surface(337.9,1560,{}),stone.bare)
 })

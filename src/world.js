@@ -1,3 +1,4 @@
+import {berthGround,skiLift} from './parking-berth.js'
 import {stormFrame} from './storm-front.js'
 import {airSnowFrame} from './snow-air-detail.js'
 import {clearLiving,updateLiving} from './living-mountain.js'
@@ -10,15 +11,16 @@ import {Atmosphere,loadSceneAssets,clearOldRanges,SnowField} from './alpine.js'
 import {Scenery,Lift} from './scenery.js'
 import {SnowFX} from './powder.js'
 import {Rider} from './rider.js'
-import {outfitKind} from './outfit.js'
+import {outfitKind,loadOutfit,outfitReady} from './outfit.js'
 import {towBar} from './stance.js'
 import {spawn} from './physics.js'
 import {ghostState} from './goals.js'
 import {rungs,rungOf,settlePrograms} from './governor.js'
+import {Film} from './film.js'
 import {workView,Mate} from './work.js'
 import {chase} from './camera.js'
 import {gondolaRide} from './gondola-view.js'
-import {chairRide,leaveChair} from './chair-ride.js'
+import {chairRide} from './chair-ride.js'
 import {ParkView} from './park-view.js'
 import {OpenGround,OpenScenery} from './open-view.js'
 import {OpenLifts} from './open-lifts.js'
@@ -53,6 +55,8 @@ export class World {
     if(this.renderer.xr.isPresenting)return
     const w=this.canvas.clientWidth||innerWidth,h=this.canvas.clientHeight||innerHeight
     const pixels=rungs[this.rung].pixels
+    // Without the film pass (draw) the browser gives a phone some of its colours; the two smallest pictures go without.
+    if(this.canvas.style)this.canvas.style.filter=!rungs[this.rung].soft&&rungs[this.rung].shadow?'contrast(1.05) saturate(1.08)':''
     const ratio=Math.min(this.ratioLimit,window.devicePixelRatio||1,Math.sqrt(pixels/(w*h)))
     this.renderer.setPixelRatio(ratio)
     this.renderer.setSize(w,h,false)
@@ -62,8 +66,9 @@ export class World {
   }
   async load(course,board,look,paint=null){
     const id=++this.lastId
-    const [assets]=await Promise.all([loadSceneAssets(course.m),rungs[this.rung].soft&&loadHeads()])
+    const [assets]=await Promise.all([loadSceneAssets(course.m),rungs[this.rung].soft&&loadHeads(),rungs[this.rung].soft&&loadOutfit()])
     if(id!==this.lastId)return false
+    if(rungs[this.rung].soft)for(let k=0;k<4&&!outfitReady(this.renderer);k++); // so nobody changes clothes on the piste
     clearLiving(this)
     // setRider releases the old rig itself; disposing it twice wastes the entire traversal.
     for(const k of ['sky','field','scenery','lift','fx','shade','work','snowCannons'])this[k]?.dispose()
@@ -220,7 +225,7 @@ export class World {
   detail(){for(const _ of this.detailRows()){} }
   *detailRows(){
     outfitKind.now=this.rung===0?'low':'lite'
-    if(rungs[this.rung].soft)loadHeads()
+    if(rungs[this.rung].soft){loadHeads();loadOutfit()}
     const g=rungs[this.rung],map=this.renderer.shadowMap,type=g.soft?T.PCFSoftShadowMap:T.PCFShadowMap
     // A change of filter, or shadows on or off, is compiled into every lit material:
     // without it, materials keep sampling a shadow map that is no longer drawn.
@@ -259,7 +264,7 @@ export class World {
     this.autoAngle=true
     this.liftDone=false
     this.liftSeat=null
-    leaveChair(this)
+    this.liftOff=null
     this.boarding=this.boarding?.stop()
   }
   frame(dt,state,freeze=false){
@@ -345,7 +350,8 @@ export class World {
         cam.rotation.set(0,0,0)
       }
     }else if(!this.vrView){
-      hero.root.position.set(r.x,r.y+.012-.15*(r.sink||0),-r.d)
+      if(this.drawnFor!==c){this.drawnFor=c;this.drawn=c.open?null:berthGround(c)}
+      hero.root.position.set(r.x,r.y+.012-.15*(r.sink||0)+(this.drawn?skiLift(this.drawn,r):0),-r.d)
       hero.root.rotation.set(r.pitch,-r.yaw,r.bank,'YXZ')
       hero.pose(time,r,'ride')
       const motion=freeze?0:dt
@@ -435,6 +441,13 @@ export class World {
     this.fx.tick(freeze?0:dt,time,cam,r,ride,this.yaw,this.renderer.domElement.height,this.quality!=='eco',this.snowFX!==false)
     updateSnowCannons(this,freeze?null:time)
     updateLiving(this,r,freeze)
-    this.renderer.render(this.scene,cam)
+    this.draw(cam,freeze?0:dt)
+  }
+  // Every picture that a player sees: the soft rungs get the film pass, a headset and the rest are drawn straight.
+  draw(cam,dt=0,target=null){
+    if(!rungs[this.rung].soft||this.renderer.xr.isPresenting){this.film?.dispose();this.film=null;this.renderer.setRenderTarget(target);this.renderer.render(this.scene,cam);return this.renderer.setRenderTarget(null)}
+    // On a chair, in a cabin or a snowcat (the skier is not drawn) what is round the camera goes with it, and a story is cut from still shots: no smear.
+    const rider=this.rider?.root?.visible?this.rider:null,still=this.calm||this.cut||!rider
+    ;(this.film??=new Film(this.renderer)).render(this.scene,cam,still?0:dt,rider?.root.position,!!rider?.eyes,target)
   }
 }

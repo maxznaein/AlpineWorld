@@ -37,7 +37,7 @@ function limb(first,l1,l2,sign){
   P[first].copy(joint);P[first+2].copy(joint)
 }
 // What else they are doing (crowd-people.js idle()): nothing.
-export const usual={laugh:0,drill:0,haul:0,fuss:0,how:'',bowl:0,bask:0,toast:0,to:0,tray:0,kneel:0,plant:1,reach:0,low:0,shift:0,look:0,goggles:0,gloves:0,talk:0,listen:0,point:0,film:0,sit:0,brush:0,stamp:0,read:0,pocket:0,wave:0,shuffle:0,carry:0,apart:0,left:0,right:0,clock:0,easy:0,tilt:0,both:0,hand:1,tool:0,work:0,drink:0,sip:0,seat:0,cam:0,tow:0,bed:null,loose:0,floor:0,hold:0,duck:0,prop:0,strap:0,clap:0,bell:0,cheer:0,woe:0,thumb:0,fright:0,twist:0,nod:0,back:0,from:0,nerve:0,guard:0,whistle:0,call:0}
+export const usual={laugh:0,crouch:0,drill:0,haul:0,fuss:0,how:'',bowl:0,bask:0,toast:0,to:0,tray:0,kneel:0,plant:1,reach:0,low:0,shift:0,look:0,goggles:0,gloves:0,talk:0,listen:0,point:0,film:0,sit:0,brush:0,stamp:0,read:0,pocket:0,wave:0,shuffle:0,carry:0,apart:0,left:0,right:0,clock:0,easy:0,tilt:0,both:0,hand:1,tool:0,work:0,drink:0,sip:0,seat:0,cam:0,tow:0,bed:null,loose:0,floor:0,hold:0,duck:0,prop:0,strap:0,clap:0,bell:0,cheer:0,woe:0,thumb:0,fright:0,twist:0,nod:0,back:0,from:0,nerve:0,guard:0,whistle:0,call:0}
 const plain={leg:1,arm:1,torso:1,head:1,legs:1,arms:1,wide:1,deep:1,stoop:0}
 // kind as in crowd-rig.js. t phase, speed 0..1, edge lean into the turn (the whole figure is rolled by it),
 // style 1 snowplough, 2 tuck; rate, how fast that lean is changing, and late, the lean the upper body has got to;
@@ -63,7 +63,7 @@ export function pose(out,o,kind,t=0,speed=0,edge=0,style=0,fall=0,lie=0,size=pla
   const edgy=board?clamp(lead/.38,-1.2,1.2):0,both=board?.5*sqrt(edgy*edgy+.04)-.1:0,heel=both+.5*edgy,toe=both-.5*edgy
   // Hips.
   const free=fall?0:speed*(1-tuck),low=.04*now.low*free
-  const sink=ski?.03+.1*bob+low+.05*speed+(.13+.12*carver)*deep+.07*plough+.17*tuck:board?.05+low+.05*speed+.16*deep+.1*heel:walk?.015*speed*(1+cos(2*t)):0
+  const sink=ski?.03+.24*now.crouch*up+.1*bob+low+.05*speed+(.13+.12*carver)*deep+.07*plough+.17*tuck:board?.05+low+.05*speed+.16*deep+.1*heel:walk?.015*speed*(1+cos(2*t)):0
   const legs=(l1+l2)/(thigh+shin),yaw=board?1.25:0
   tip.set(
     ski?-(.13+.13*carver*speed-.36*plough)*lead+.03*sway:board?-.13*lead-.1*heel+.09*toe:walk?.03*sway:0,

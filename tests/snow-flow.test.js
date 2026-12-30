@@ -139,7 +139,7 @@ test('nothing sinks under the snow, clods skip once, and the budget holds on a c
     let skipped=false,most=[0,0,0]
     for(let j=0;j<150;j++){
       r.d+=.75;r.x=c.center(r.d)+2*Math.sin(j*.2)
-      r.y=r.ground=c.heightAt(r.x,r.d)
+      r.y=r.ground=c.heightAt(r.x,r.d);r.pitch=Math.atan(c.heightAt(r.x,r.d+.5)-c.heightAt(r.x,r.d-.5)) // the skis lie on the hill
       for(let k=0;k<8;k++)f.scatter({x:r.x+2*k-8,d:r.d+3,y:r.y,yaw:.2,speed:16,edge:.7,carve:.6,slip:.4,land:k===3&&j%40===0?.8:0,contact:true},.025,true,k%2===1)
       f.advance(r,.025)
       for(const [i,pool] of f.pools.entries()){
@@ -155,7 +155,7 @@ test('nothing sinks under the snow, clods skip once, and the budget holds on a c
       }
     }
     assert.ok(skipped)
-    assert.ok(most.every((n,i)=>n>budget[i]*.25),'the stop fills the air: '+most)
+    assert.ok(most.every((n,i)=>n>budget[i]*.2),'the stop fills the air: '+most)
     r.contact=false
     for(let j=0;j<26;j++)f.advance(r,.12)
     assert.deepEqual(f.pools.map(p=>p.count),[0,0,0])

@@ -53,7 +53,7 @@ void main(){
   float side=(.25+(1.1+5.2*energy)*cut)*(.8+.5*b.y)*(dust?1.5:.8);
   float rise=pow(b.z,1.5)*(.4+.9*burst);
   float lift=(.25+(.5+4.4*rise)*cut)*(.78+.5*loose)*(dust?1.6:.9);
-  vec3 v=push.xyz*side+way.xyz*(.12+.42*c.y)*(1.-.4*slide)+bed.xyz*lift;
+  vec3 v=push.xyz*side+way.xyz*mix(.12+.42*c.y,1.05,slide)+bed.xyz*lift;
   vec3 air=vec3(wind.x,0.,wind.y)*.4,fall=vec3(0.,dust?2.6:9.81,0.);
   float left=exp(-k*age),gone=(1.-left)/k;
   vec3 place=from+(v-air)*gone+air*age-fall/k*(age-gone);

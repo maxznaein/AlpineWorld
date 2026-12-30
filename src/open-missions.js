@@ -2,6 +2,7 @@
 // Pure: no DOM and no Three.js. One mission at a time; its own storage key, and no record is ever read or written.
 //   from, to   [piste number, metres down] at the edge of that piste, or for a search {at:[d,x]}, with a clue in place of a distance
 //   after      what became of it, said when you come past again; `last` waits until the other ten are done, `along` is told on the way down
+//   home       who rings, and what they say, the first time the whole mountain has been helped
 //   limit      seconds on the snow (the lifts are free), `gentle` a top speed in km/h, `careful` not one fall
 const {hypot,abs,max,round,sign,ceil}=Math
 
@@ -30,7 +31,8 @@ export const missions={
     {id:'table',last:true,name:'The long table',who:'Liv, Oda’s sister',from:[2,440],to:[11,3480],
       ask:'Everyone you helped is meeting at Larkfield tonight. I will play if you carry the fiddle down. It should be you',
       along:[[.2,'Ivo, on the radio: All lifts. Leave the lights on tonight'],[.45,'You can smell it from here. Ansel has made forty litres of soup'],[.7,'The nursery bell is ringing. Somebody has seen you coming']],
-      thanks:'Soup, pancakes, a swan and a fiddle. And an empty chair, with your name on it',after:'Liv: Ansel says the chair stays. It is yours'}
+      thanks:'Soup, pancakes, a swan and a fiddle. And an empty chair, with your name on it',after:'Liv: Ansel says the chair stays. It is yours',
+      home:['mum','Somebody called Liv rang the shop to ask what you like to eat, love. I said everything. Your father says have a second helping for him.']}
   ],
   firnhallow:[
     {id:'bread',name:'Fresh bread',who:'Lotte, baker',from:[2,160],to:[9,2900],limit:320,ask:'Bread for the Timber Chair hut. It should get there warm',thanks:'Warm all the way through. Thank you',
@@ -41,7 +43,7 @@ export const missions={
       after:'Lotte’s brother: They danced in ski boots'},
     {id:'rope',name:'A dry rope',who:'Guide Sunniva',from:[13,3520],to:[4,720],ask:'My group is waiting above the icefall on Blackthaw and our rope is wet. Take them this one',thanks:'Just in time. We can go on',
       after:'Sunniva: All seven came home. The rope is drying'},
-    {id:'ski',name:'Gone in the woods',who:'Emil',from:[8,1960],to:{at:[2276,602]},clue:'Trapper’s hut, on the Back Side',ask:'My ski ran away into the trees, near the old trapper’s hut',thanks:'There it is! Emil owes you a cocoa',
+    {id:'ski',name:'Gone in the woods',who:'Emil',from:[8,1960],to:{at:[2279,602]},clue:'Trapper’s hut, on the Back Side',ask:'My ski ran away into the trees, near the old trapper’s hut',thanks:'There it is! Emil owes you a cocoa',
       after:'Emil: I still owe you that cocoa'},
     {id:'keys',name:'Church keys',who:'Old Henrik',from:[10,1720],to:[13,4480],limit:360,ask:'I still have the church keys and the choir is standing outside in the cold',thanks:'The door is open. Listen to them sing',
       after:'Henrik: I have hung them on a nail. By the door this time'},
@@ -56,7 +58,8 @@ export const missions={
     {id:'winter',last:true,name:'The last reel',who:'Tilde, film cutter',from:[3,440],to:[13,4400],
       ask:'Rasmus filmed all winter and this is the last reel. The village is waiting in the church. Will you take it down?',
       along:[[.2,'Far below, the church windows light up one by one'],[.45,'Lotte has closed the bakery. She has never closed the bakery'],[.7,'The choir has stopped singing. They are listening for skis']],
-      thanks:'Bread, a rope, a cake in the woods. And in every picture, somebody skiing through: you',after:'Tilde: They asked to see it again. Then once more'}
+      thanks:'Bread, a rope, a cake in the woods. And in every picture, somebody skiing through: you',after:'Tilde: They asked to see it again. Then once more',
+      home:['dad','A woman called Tilde rang. She’s sending us a copy of the film. Your mother’s already hung a bed sheet over the ski rack.']}
   ],
   merrowfell:[
     {id:'post',name:'The mail boat',who:'Una, postmistress',from:[1,270],to:[8,2720],limit:350,ask:'This bag has to catch the mail boat. Hand it over by the Fell Chair',thanks:'It made the boat. Well skied',
@@ -82,7 +85,8 @@ export const missions={
     {id:'flame',last:true,name:'The mail boat is late',who:'Nel, at the summit lamp',from:[2,420],to:[16,4080],
       ask:'There is fog out at sea and the mail boat is not home. Take this flame down and light the lamp on the quay',
       along:[[.2,'Jonna has fired both flares. No answer yet'],[.45,'A horn, far out. Captain Wessel says that is her'],[.7,'The whole harbour is on the quay, looking up at your light']],
-      thanks:'She saw it. The mail boat is turning for home, and everybody on the quay is shouting your name',after:'Nel: Una has put your picture up in the post office'}
+      thanks:'She saw it. The mail boat is turning for home, and everybody on the quay is shouting your name',after:'Nel: Una has put your picture up in the post office',
+      home:['mum','It was on the radio here, love. A light on the quay, and a boat coming home. Your father’s had to go and look for something out the back.']}
   ]
 }
 // What is called out by somebody who wants you to stop.
@@ -135,7 +139,7 @@ export function createMissions(storage,map){
       if(!c||r.crash)return
       if(r!==rider){rider=r;falls=r.falls}
       const fell=r.falls>falls;falls=r.falls
-      if(news&&(news.wait-=dt)<=0){emit('work',{text:news.text,level:'good',seconds:6});news=null}
+      if(news&&(news.wait-=dt)<=0){if(news.home)emit('call',{key:'open:'+map.id,id:news.home[0],text:news.home[1]});else emit('work',{text:news.text,level:'good',seconds:6});news=null}
       if(active){
         const {m,from,to}=active,gap=hypot(r.x-to.x,r.d-to.d)
         active.time+=dt;active.top=max(active.top,r.speed*3.6)
@@ -149,6 +153,7 @@ export function createMissions(storage,map){
           try{storage.setItem(key,JSON.stringify(done))}catch{}
           over(emit,m.thanks+(first&&!m.last?' · '+api.count+' of '+jobs.length:''),true,m.last?9:4.5,m.clue?undefined:['the one who waits for '+m.name,m.thanks])
           if(last&&!open&&api.waits(last))news={wait:5,text:'That is everybody. Now '+last.who+', is asking for you'}
+          if(first&&m.home)news={wait:11,home:m.home}
         }
         return
       }

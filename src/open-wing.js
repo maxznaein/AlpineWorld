@@ -59,7 +59,7 @@ export function createWing(storage,map){
         jump:0,air:0,tuck:0,brake:0,length:r.length+w.speed*dt,top:max(r.top,w.speed),time:r.time+dt,switch:false})
       c.follow?.(r)
       // Into a tree, a lift tower or a roof: the wing is gone, and the ordinary ride takes the hit and the fall from here.
-      if(w.up&&c.solids?.some(o=>o.kind!=='pole'&&abs(o.d-d)<o.R+1&&y<=o.top&&contact(o,x,d,o.kind==='tree'?1:.5))){
+      if(w.up&&c.solids?.some(o=>o.kind!=='pole'&&o.kind!=='log'&&abs(o.d-d)<o.R+1&&y<=o.top&&contact(o,x,d,o.kind==='tree'?1:.5))){
         w.stop();Object.assign(r,{sit:0,bank:0,contact:false,vy:-2})
         say('The wing is caught · Keep clear of the trees','bad',4)
         return true

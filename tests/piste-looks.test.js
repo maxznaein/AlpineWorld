@@ -1,10 +1,7 @@
 // What each piste looks like (piste-looks.js) and what stands beside it (beside.js).
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import {Scene,Texture} from 'three'
-import {Atmosphere} from '../src/alpine.js'
 import {makeCourse,mountains} from '../src/trails.js'
-import {openMountains} from '../src/open-firnhallow.js'
 import {soloLine} from '../src/identity.js'
 import {looks} from '../src/piste-looks.js'
 import {things,crags,fenceTop,drawBeside} from '../src/beside.js'
@@ -75,13 +72,5 @@ test('a fence of its own follows the snow, stops nobody above its top, and is no
     const nets=propsOf(c,plan,[]).filter(o=>o.kind==='net')
     assert.ok(nets.length&&nets.every(o=>[c.look.fence,...c.identity.marks.map(m=>m.kind)].some(k=>o.h===fenceTop[k])),`${c.name}: ${nets[0]?.h}`)
     c.solids=colliders(c,nets);assert.equal(new SideJob(c,'net').at??null,null)
-  }
-})
-
-test('the far ridges come down with the rider, and a snowstorm hides them',()=>{
-  for(const [c,storm] of [[makeCourse(9,11,{},'free'),false],[makeCourse(10,11,{},'free'),true],...openMountains.map(m=>[m.openCourse(),false])]){
-    const sky=new Atmosphere(new Scene(),c,{noise:new Texture(),range:new Texture()},'ultra');sky.setDecorDetail(2)
-    const over=d=>{const y=c.middle(d);sky.update(0,{x:c.center(d),y,d},true);return sky.ranges.position.y-y}
-    assert.equal(!!sky.storm,storm);assert.ok(Math.abs(over(0)-over(c.length))<1e-6);assert.ok(storm?over(0)<-c.middle(0)-800:over(0)===-c.middle(0));sky.dispose()
   }
 })

@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import * as T from 'three'
 import {makeCourse,mountains} from '../src/trails.js'
 import {cable,Chairlift} from '../src/chairlift.js'
-import {chairRide,leaveChair,glide,legs,touchdown,settle,deckLength,deckWidth,fall,contact} from '../src/chair-ride.js'
+import {chairRide,glide,legs,touchdown,settle,contact} from '../src/chair-ride.js'
 
 const none={update(){}}
 function world(board=false,n=0){
@@ -40,27 +40,24 @@ test('off the chair without a jump, at any frame rate, on skis and on a board',(
   }
   for(const e of ends)for(let i=0;i<3;i++)assert.ok(Math.abs(e[i]-ends[0][i])<.02,'the same place every time')
 })
-test('the ride leaves nothing behind when it ends or is skipped',()=>{
+test('the ride puts nothing up on the mountain: the skis come down on its own snow',()=>{
   const w=world(),before=w.scene.children.length
   chairRide(w,1/60)
-  assert.ok(w.liftDeck.parent)
-  leaveChair(w)
-  assert.equal(w.liftDeck,null)
   assert.equal(w.scene.children.filter(o=>o!==w.liftLegs).length,before)
 })
-test('the skis are on the deck from touchdown to standing, the head clear of the crossarm',()=>{
+test('the skis are on level snow from touchdown to standing, the head clear of the crossarm',()=>{
   assert.equal(glide(0).up,0)
   assert.ok(glide(settle).done&&glide(settle).v===0&&glide(settle).up===1)
-  assert.ok(glide(settle).gone<deckLength-1.8,'ends with deck in front of the tips')
   assert.ok(legs(1).drop>legs(0).drop+.3,'stands up')
   // The crossarm hangs .75 m under the rope at the wheel (chairlift.js).
   for(let m=0;m<mountains.length;m++)for(let r=0;r<mountains[m].runs.length;r++){
     const c=makeCourse(m,r,{},'free'),t=cable(c),k=touchdown(t),at=`${m}/${r}`,node=t.nodes[0].y
     for(let s=0;s<=settle;s+=.1){
-      const g=glide(s),head=k.deck-fall*g.gone+legs(g.up).drop+.12
+      const g=glide(s),head=k.deck+legs(g.up).drop+.12
       if(Math.abs(g.gone-contact)<.4)assert.ok(head<node-.75,`${at}: head at ${(node-head).toFixed(2)} under the rope`)
     }
-    for(let u=0;u<=deckLength-.5;u+=.5)for(const s of [-1,1])
-      assert.ok(k.deck-fall*u-.35>c.heightAt(k.x+s*deckWidth/2,-(k.z+u))+.3,`${at}: deck in the snow ${u} m along`)
+    // From a little before the touchdown to past the tips where the glide ends.
+    for(let u=-2;u<=glide(settle).gone+1.4;u+=.5)for(const s of [-1,0,1])
+      assert.ok(Math.abs(c.heightAt(k.x+s*.6,-(k.z+u))-k.deck)<.06,`${at}: the snow is ${(c.heightAt(k.x+s*.6,-(k.z+u))-k.deck).toFixed(2)} m off ${u} m along`)
   }
 })

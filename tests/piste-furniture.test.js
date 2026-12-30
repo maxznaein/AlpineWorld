@@ -34,6 +34,8 @@ test('High and Ultra get round poles, mats and hung nets in the meshes that are 
   for(let i=0;i<v.count;i++)assert.ok(uv.getY(i)<=netHeight+1e-6&&v.getY(i)>s.ground(v.getX(i),v.getZ(i))-.01,'no net under the snow')
   s.setDecorDetail(0)
   assert.ok(s.netMesh.geometry===net,'plain net back')
+  // A phone's net is measured in metres too: the cords of the mesh are.
+  const {position:P0,uv:U0}=net.attributes;for(let i=0;i<U0.count;i+=6){assert.ok(Math.abs(U0.getX(i+2)-U0.getX(i)-Math.hypot(P0.getX(i+2)-P0.getX(i),P0.getZ(i+2)-P0.getZ(i)))<.01);assert.ok(Math.abs(U0.getY(i+3)-netHeight)<1e-6)}
   s.sections.forEach((q,i)=>{assert.ok(q.mesh.geometry===plain[i]&&!q.fine,'plain section back');assert.ok(q.mesh.geometry.index.array.every((v,j)=>v===index[i][j]))})
   assert.equal(meshes(),before)
   s.dispose?.()

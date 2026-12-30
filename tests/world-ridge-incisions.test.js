@@ -26,12 +26,6 @@ test('premium ridge incisions stay in old bounds and out of the SnowField join',
         assert.equal(g.ridge,undefined)
         assert.doesNotMatch(compiled(field.material),/float exposedFog=/)
         sky.setDecorDetail(2)
-        assert.equal(sky.ranges.children.length,2)
-        for(const r of sky.ranges.children){
-          assert.equal(r.material.uniforms.rangeRidgeMid.value,.53*course.length)
-          assert.equal(r.geometry.attributes.position.count,288*11)
-          assert.equal(r.geometry.index.count,288*10*6)
-        }
         field.update(300)
         const ridge=g.ridge,geo=ridge.geometry,pos=geo.attributes.position,uv=geo.attributes.uv,stockBound=geo.boundingSphere
         assert.ok(ridge&&geo.index.count>9000)

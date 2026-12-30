@@ -8,20 +8,23 @@ import {gondolaLine,gauge,hang} from './gondola.js'
 import {cable,operatorHut,dragLine} from './chairlift.js'
 import {drawnGround,flues,lamps} from './homestead.js'
 const {abs,cos,sin,min,max}=Math
-const POOL=0,GLOW=1,SMOKE=2
+// How far a floodlight's beam leans over the piste for each metre down.
+const POOL=0,GLOW=1,SMOKE=2,BEAM=3,LEAN=.62
 const vertexShader=`attribute vec4 lit;
 uniform float time;uniform vec2 drift;
 varying vec4 vLit;varying vec2 vAt;varying float vAge;
 void main(){
   vLit=lit;vAt=uv;vAge=0.;vec3 p=position;
   float size=lit.y;
-  if(lit.x>1.5){
+  if(lit.x>1.5&&lit.x<2.5){
     vAge=fract(time*.045+lit.z);
     p+=vec3(drift.x*vAge*vAge*7.+.35*sin(vAge*9.+lit.z*40.)*vAge,vAge*5.5,drift.y*vAge*vAge*7.+.35*cos(vAge*8.+lit.z*30.)*vAge);
     size=.34+1.9*vAge;
   }
   vec4 m=modelViewMatrix*vec4(p,1.);
-  if(lit.x>.5)m.xy+=uv*size;
+  // A beam turns its breadth to the eye, whichever way that looks at it.
+  if(lit.x>2.5){vec3 side=cross((modelViewMatrix*vec4(-lit.z*${LEAN},-1.,0.,0.)).xyz,m.xyz);m.xyz+=side/max(length(side),.001)*uv.x*size;vAge=time;}
+  else if(lit.x>.5)m.xy+=uv*size;
   float away=length(m.xyz);
   vLit.w*=1.-smoothstep(140.,310.,away);
   // Nearer to the eye along its own ray: the snow banked against a wall takes the light too.
@@ -33,6 +36,12 @@ varying vec4 vLit;varying vec2 vAt;varying float vAge;
 void main(){
   vec3 warm=vec3(1.,.57,.20);
   if(vLit.x<1.5&&vLit.z>1.5)warm=vec3(.70,.85,1.); // floodlights: white, as alpine.js lights the piste
+  if(vLit.x>2.5){
+    // Fine snow in the air shows the light on its way down.
+    float x=vAt.x*vAt.x,t=vAt.y,k=(1.-x)*(1.-x)*(1.-t)*(1.-t)/(1.+2.4*t)*smoothstep(0.,.03,t);
+    k*=.82+.18*sin(vAt.x*5.+t*13.-vAge*1.3)*sin(vAt.x*3.-t*21.+vAge*.9);
+    gl_FragColor=vec4(vec3(.62,.78,1.)*k*vLit.w*bright,0.);return;
+  }
   if(vLit.x>1.5){
     float r=length(vAt),a=smoothstep(1.,.15,r)*smoothstep(0.,.08,vAge)*(1.-vAge)*(1.-vAge)*.62*vLit.w;
     gl_FragColor=vec4((smoke+warm*.22*exp(-vAge*9.))*a,a);return;
@@ -52,7 +61,7 @@ function painter(c,ground,away){
     for(let i=0;i<=nu;i++)for(let j=0;j<=nv;j++){
       const [x,y,z,u,v,near=1]=at(i/nu,j/nv);pos.push(x,y,z);uv.push(u,v)
       const off=kind===POOL?away(x,z):1
-      lit.push(kind,size,seed,power*off*near)
+      lit.push(kind,size.call?size(j/nv):size,seed,power*off*near)
       if(i<nu&&j<nv){const a=o+i*(nv+1)+j;idx.push(a,a+1,a+nv+1,a+1,a+nv+2,a+nv+1)}
     }
   }
@@ -135,6 +144,7 @@ export function evening(c,homes,floods,lifts=[c]){
   }
   for(const {x,d,s} of floods){
     card(x-s*1.68,c.heightAt(x,d)+7.72,.35-d,GLOW,1,2.4,2)
+    const top=c.heightAt(x,d)+7.7,fall=7.6;sheet(2,8,(i,j)=>[x-s*(1.68+LEAN*fall*j),top-fall*j,.35-d,i*2-1,j],BEAM,1,j=>.5+2.7*j,s)
     // From the piste's edge outward: a round pool would run in over it between its corners.
     const r=7;sheet(5,8,(i,j)=>{const v=j*2-1,D=d+v*r,X=c.center(D)+s*(c.half(D)+.01+i*r);return [X,ground(X,-D)+.03,-D,i,v]},POOL,.4,0,2)
   }

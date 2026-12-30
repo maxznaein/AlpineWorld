@@ -19,7 +19,7 @@ export function offpisteSound(c,r){
   const bare=unit(1.25-c.m.snow/26)*(c.m.weather===5?.5:1)
   const wind=.5+.25*Math.sin(.19*x+.061*d)+.25*Math.sin(.37*x-.12*d)
   const glaze=Math.max(s.ice||0,smooth(.10,.76,(s.crust||0)*1.5+bare*.95-(s.soft||0)*.10)*smooth(.25,.7,wind))*(1-wet)
-  const loose=(1-glaze)*(1-wet)*(.6+.4*(s.soft||0))
+  const loose=(1-glaze)*(1-wet)*(.6+.4*(s.soft||0))*(1-(r.rock||0))
   // A view of this rider for MountainSound only. The prototype keeps every
   // other live field (including board/fall/landing) without copying the rider.
   let heard=views.get(r)
