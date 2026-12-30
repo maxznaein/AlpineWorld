@@ -13,12 +13,15 @@ import {OpenLifts} from '../src/open-lifts.js'
 import {OpenScenery} from '../src/open-view.js'
 import {Atmosphere} from '../src/alpine.js'
 import {mid} from './open-checks.js'
+import {place} from '../src/folk.js'
 const {abs,min,max,hypot,atan2,sin,cos}=Math
 
 // The station signs are painted on a canvas.
 const paint=new Proxy({},{get:(_,n)=>n.startsWith('create')?()=>({addColorStop(){}}):n==='measureText'?()=>({width:50}):n==='getImageData'?()=>({data:new Uint8ClampedArray(4)}):()=>{},set:()=>true})
 globalThis.document??={createElement:()=>({getContext:()=>paint,width:0,height:0})}
 globalThis.addEventListener??=()=>{}
+// Whoever is on the way from the gate up the lane of lift l now.
+const lane=(plan,l,c)=>plan.list.flatMap(a=>{const o=place(plan,a,l.time-l.ahead,c,{});return o.show&&a.on.l.kind==='gone'&&a.on.l.lift===l.id?[[o.x,o.d,a]]:[]})
 for(const map of openMountains){
   const c=map.openCourse(null,shape),{lines,length}=c,scene=new T.Scene(),none={update(){}}
   scene.userData.drawHooks=new Set()
@@ -130,6 +133,35 @@ for(const map of openMountains){
       const skipped=[1,20,40,60,80].map(nearest),say=[whole,...skipped].map(v=>v.toFixed(2)).join(' ')
       assert.ok(min(...skipped)>whole-.15,l.id+': '+say)
     }
+  })
+
+  test(map.name+': whoever queues goes up the lane to the chair or bar that takes them, and that one carries them; none is left empty for it',()=>{
+    for(const l of lifts.all.filter(l=>l.every)){
+      // Somebody stands off to the side of the station, and looks on.
+      const {plan}=lifts.folk.chairs.crowd,wheel=l.view.track?.nodes.at(-1);let was=new Map(),n=0
+      c.follow({x:l.at.x+30,d:l.at.d+20});c.at.x=l.at.x+30;c.at.d=l.at.d+20
+      w.time=700;w.mode='ride';lifts.now=w.time;lifts.update(w.time,c.at.d)
+      for(;w.time<1500&&n<6;w.time+=.25){
+        lifts.update(w.time,c.at.d)
+        const here=new Map()
+        for(const [x,d,a] of lane(plan,l,c))here.set(a,[x,d])
+        for(const [a,p] of was)if(!here.has(a)){
+          assert.ok(hypot(p[0]-l.at.x,p[1]-l.at.d)<1.2+(l.per>1?.8:1.4)*(a.m||0),`${l.name}: gone ${hypot(p[0]-l.at.x,p[1]-l.at.d).toFixed(1)} m from it`)
+          // The one that has just come by has them on it.
+          const t=l.first+Math.round((l.time-.125-l.first)/l.every)*l.every
+          assert.ok(abs(l.time-.125-t)<.3,`${l.name}: gone with nothing there`)
+          assert.ok(lifts.aboard(l,t),`${l.name}: it goes up empty`)
+          if(wheel){
+            const v=l.view,ch=v.chairs.reduce((a,b)=>hypot(a.point.x-l.at.x,a.point.z+l.at.d)<hypot(b.point.x-l.at.x,b.point.z+l.at.d)?a:b)
+            w.time+=1.5;lifts.update(w.time,c.at.d);v.party(ch,v.chairs.indexOf(ch),l.time);assert.ok(ch.mask,`${l.name}: nobody drawn on it`);here.clear()
+          }
+          n++;break
+        }
+        was=here
+      }
+      assert.ok(n>=3,`${l.name}: ${n} seen getting on`)
+    }
+    w.time=3
   })
 
   test(map.name+': chairs, cabins and towers keep clear of whoever skis',()=>{

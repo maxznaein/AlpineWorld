@@ -225,7 +225,8 @@ export function dragStep(c,line){
 }
 export const taken=k=>((k%3)+3)%3!==2
 // How far behind the grip a rider is `s` metres after the bottom wheel: the cord pays out first. All of it from HOOKED on.
-export const HOOKED=5,lags=s=>towBar.back*(1-(1-Math.min(1,s/HOOKED))**4)
+// TAKEN: where a rider waiting at the line of a laid tow is taken along.
+export const HOOKED=5,TAKEN=3.4+towBar.back,lags=s=>towBar.back*(1-(1-Math.min(1,s/HOOKED))**4)
 // The queue maze below the bottom wheel, on the far side from the piste:
 // three lanes in a zigzag to a pair of wicket gates. `path` runs from the
 // gate back to the entry; fences are [x0,d0,x1,d1] lines of posts and tape.
@@ -349,6 +350,11 @@ export class DragLift{
   clock(time){return time+(this.plan?.shift||0)}
   // Distance up the line of bar i, as update() draws it.
   along(time,i){return (this.clock(time)*towSpeed+i*2*this.length/this.count)%(2*this.length)}
+  // Whether hanger k has somebody on it s metres up. On an open mountain those that left while the rider was near took only whoever stood there.
+  carries(k,s,from){
+    const t=k*2*this.length/this.count/towSpeed
+    return this.line.quiet?.(t)?s>=TAKEN&&this.line.aboard(t+TAKEN/towSpeed):s>=from&&taken(k)
+  }
   // People being towed up: those who left the queue (folk.js) on a taken
   // hanger. Not the one under the player (`me`, a distance up the run) or the one being reached for, nor
   // those who were just on the run: they and both ends of the way up are folk.js's.
@@ -359,8 +365,8 @@ export class DragLift{
       const s=this.along(time,i),k=Math.round((this.clock(time)*towSpeed-s)/gap)
       if(this.sharedPulls?.has(i))continue // real players already occupy these two open-map buttons
       if(this.pull?.i===i){if(tow)tow.mine=k;continue}
-      if(s<from||s>L-3)continue
-      if(!taken(k)||this.line.quiet?.(k*gap/towSpeed))continue
+      const on=s<=L-3&&this.carries(k,s,from)
+      if(!on)continue
       const d=d1-s,u=d+towBar.back
       if(Math.abs(u-me)<.4)continue
       // Behind the grip, the bar's pole leaning up to its cord: a T-bar takes two side by side.
@@ -370,6 +376,7 @@ export class DragLift{
         // One object all the way up: the crowd keeps notes on it from one picture to the next.
         let q=this.towed[id&511]
         if(q?.id!==id)q=this.towed[id&511]=dressedAs(id,{id,pose:'ski',x,d:u,y:0,yaw:0,pitch:0,roll:0,s:1,look:null,off:2})
+        if(on[0])q.look=on[0].look
         q.x=x;q.d=u;q.y=this.ground(u);q.pitch=-Math.atan((this.ground(d-.6)-this.ground(d+.6))/1.2)
         out.push(q)
       }
@@ -402,7 +409,7 @@ export class DragLift{
         f.updateWorldMatrix(true,false)
         o.position.lerp(top.set(pull.x||0,towBar.y,towBar.z).applyMatrix4(f.matrixWorld),pull.hold)
         o.quaternion.slerp(f.getWorldQuaternion(lean).multiply(forward),pull.hold)
-      }else if(crew&&up&&!mine&&s>=(this.stands||this.line.laid?7:0)&&s<=L-1.8&&taken(Math.round((time*2.4-s)/gap))&&!this.line.quiet?.(Math.round((time*2.4-s)/gap)*gap/2.4)){
+      }else if(crew&&up&&!mine&&s<=L-1.8&&this.carries(Math.round((time*2.4-s)/gap),s,this.stands||this.line.laid?7:0)){
         // Someone on it (riders()): facing up the line, the pole leaning up the hill. Taken hold of as it comes, let go at the top.
         const u=d+lags(s),w=smooth(0,1.5,s)*smooth(L-1.8,L-3,s)
         o.position.lerp(top.set(at(d)+sheave,this.ground(u)+towBar.y,-(u+towBar.z)),w)
@@ -800,7 +807,17 @@ export class Chairlift{
   party(ch,i,time){
     ch.mask=0
     const {total,length}=this.track
-    if(!loaded(this.track,ch.s)||this.course.m.dark||this.course.chair?.quiet(time-(ch.s-length-arc-load.d)/this.speed))return
+    if(!loaded(this.track,ch.s)||this.course.m.dark)return
+    // On an open mountain a chair that left while the rider was near took only whoever stood there (open-lifts.js).
+    const {chair}=this.course,t=time-(ch.s-length-arc-load.d)/this.speed
+    if(chair?.quiet(t)){
+      const k=Math.round(t*this.speed*this.count/total)
+      if(ch.pass!==k){ch.pass=k;ch.own=chair.aboard(t)}
+      // From afar only the first one's jacket is theirs (each place adds three to its colour).
+      if(ch.own){ch.mask=[0,2,3,7][ch.own.length];ch.look[0]=(ch.own[0].look[0]+(ch.mask===2?7:0))%10;ch.look[1]=k%10;ch.look[2]=12+k%4;ch.look[3]=ch.mask}
+      return
+    }
+    ch.own=null
     const lap=Math.floor((time*this.speed+i*total/this.count-length-arc*.85)/total),h=hash(i,lap)
     ch.mask=[0,1,2,4,3,6,5,7,7,3,6,2,7,5,1,4][Math.floor(h*16)]
     ch.look[0]=jackets[Math.floor(hash(lap,i)*10)];ch.look[1]=Math.floor(hash(i+lap,7)*10);ch.look[2]=12+Math.floor(h*37)%4;ch.look[3]=ch.mask
@@ -835,6 +852,8 @@ export class Chairlift{
         if(near)budget--
         const id=i*3+j,l=this.seatLook
         l[0]=(ch.look[0]+j*3)%10;l[1]=(ch.look[1]+id)%10;l[2]=12+(id%4)
+        const who=ch.own?.[ch.mask===2?0:j]
+        if(who)for(let q=0;q<4;q++)l[q]=who.look[q]
         const m=this.seatMatrix.makeTranslation([-.72,.06,.77][j],-2.45,0).premultiply(ch.frame)
         const act=near?this.sitters[id]??={chair:true}:null
         if(near){const e=m.elements;crew.push({id:id+1e3*(10*ch.look[0]+ch.look[1]),x:e[12],d:-e[14],y:e[13]-.5,yaw:Math.atan2(e[8],e[10]),size:1,look:[...l],act})}

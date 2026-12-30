@@ -3,8 +3,9 @@
 // Each piste is a straight `way`, one after the other along one long line: there people keep the rules of every other run
 // (folk.js), and where() says what place on the mountain that is. All of it is read from the list of the mountain (course.map). Pure and three-free.
 import {clamp,mix,random} from './trails.js'
+import {wait} from './lift-plan.js'
 const {hypot,min,max,floor,ceil,abs}=Math
-const STEP=2,APART=250
+const STEP=2,APART=250,GATE=40 // so long is the queue before a lift's gate
 
 // A line of points [x,d] as a way: a point every STEP metres along it and the way it runs there; `half` its half width at either end.
 function way(points,half,more){
@@ -32,7 +33,7 @@ function blocked(w){
   }
   return all.size
 }
-const wide=(w,s)=>mix(w.half[0],w.half[1],clamp(s/w.len))
+const wide=(w,s)=>w.line?mix(...w.half,clamp((s-GATE)/6)):mix(w.half[0],w.half[1],clamp(s/w.len))
 // From one place to another in one curve that leaves and arrives the way each of them runs.
 function bend(a,b,half){
   const L=.4*hypot(b.x-a.x,b.d-a.d),p=[[a.x,a.d],[a.x+L*a.u,a.d+L*a.v],[b.x-L*b.u,b.d-L*b.v],[b.x,b.d]]
@@ -65,9 +66,11 @@ function read(list,lines){
   const lifts=list.lifts.map(l=>{
     const base={x:l.board[1],d:l.board[0]},top={x:l.leave[1],d:l.leave[0]},ends=ways.filter(w=>w.q.lift===l.id).map(w=>on(w,w.len))
     const from={x:ends.reduce((s,p)=>s+p.x,0)/ends.length,d:ends.reduce((s,p)=>s+p.d,0)/ends.length},{u,v}=toward(from,base)
-    const line=way([[base.x-40*u,base.d-40*v],[base.x,base.d]],[3,3],{line:true})
+    // From the gate along the lane, as a rider goes (open-lifts.js trip()), to where the next chair or bar is taken; for a cabin to the foot of the steps.
+    const [d1,x1]=l.from,[d0,x0]=l.to,lane=l.kind==='gondola'?[[base.x-15.2,base.d]]:l.kind==='chair'?[[x1+17.5,d1-wait.d-.2],[x1+wait.x,d1-wait.d]]:[[x1+7,d1-2.9],[x1+(x1-x0)*3.4/(d0-d1)+1.42,d1-3.4]]
+    const line=way([[base.x-GATE*u,base.d-GATE*v],[base.x,base.d],...lane],[3,1.2],{line:true})
     const starts=ways.map(b=>({b,sb:along(b,max(b.q.from,top.d))})).filter(({b,sb})=>{const p=on(b,sb);return b.len-sb>150&&hypot(p.x-top.x,p.d-top.d)<100})
-    return {id:l.id,top,line,starts,ride:hypot(base.x-top.x,base.d-top.d)/({gondola:8,chair:6}[l.kind]||4)}
+    return {id:l.id,kind:l.kind,top,line,starts,ride:hypot(base.x-top.x,base.d-top.d)/({gondola:8,chair:6}[l.kind]||4)}
   })
   const out={ways,turns,lifts,along};maps.set(list,out);return out
 }
@@ -123,13 +126,15 @@ const ranks=['green','blue','red','black'],taste={green:[8,1,0,0],blue:[2,6,1,0]
 const home={green:['drag','drag','larch'],blue:['gondola','larch','crest','drag'],red:['crest','larch','gondola'],black:['larch','crest','gondola']}
 // How many seconds after the last group the next goes through the gate with so many people waiting: there is mostly a queue, and never a very long one.
 // shortcut: by their own clock, not by the chairs; when those stand (part G2) their times go here.
-const pace=waiting=>max(4,25-waiting)
+// Never two groups for one chair: those come every six seconds.
+const pace=waiting=>max(7,25-waiting)
+export const LANE=9 // seconds from the gate to where a chair or bar is taken
 // `groups` in the order of the plan, each with its `level`; takes(a, leg) is how long somebody needs for it, unseen(s, side) whether nobody
 // should stand there. Worked out as far as somebody asks (more), in the order in which it happens: the same on every device.
 const off={kind:'gone',edge:.32,ride:0,last:0,cycle:9,file:true} // as they come off a lift
 export function dayOut(groups,flat,{takes,unseen,seed}){
   map=flat.map
-  const {ways,turns}=map,lifts=map.lifts.map(l=>({...l,free:0,last:-1e9,queue:[]})),rng=random(seed),busy=new Map(),skied=new Map(ways.map(w=>[w,1])),events=[],scratch={}
+  const {ways,turns}=map,lifts=map.lifts.map(l=>({...l,free:0,last:-1e9,queue:[],loads:[]})),rng=random(seed),busy=new Map(),skied=new Map(ways.map(w=>[w,1])),events=[],scratch={}
   const like=(g,w)=>(taste[g.level][ranks.indexOf(w.q.level)]+1e-3)*(w.len*min(1,w.len/600)/skied.get(w))**4 // and where few have been, for its length: a short link is not a run of its own
   const pick=(list,weigh)=>{let r=rng()*list.reduce((s,o)=>s+weigh(o),0);return list.find(o=>(r-=weigh(o))<=0)||list.at(-1)}
   // Nobody stands where somebody else does then. A place is a stretch of one side of a way in one of its rows.
@@ -206,7 +211,7 @@ export function dayOut(groups,flat,{takes,unseen,seed}){
   function queue(g,lift,trip,w,s,at){
     // One group after the other, not side by side.
     const hold=max(0,lift.last+5-trip.start-at);trip.legs.at(-1).cycle+=hold;at+=hold;lift.last=trip.start+at
-    const a=g[0],slowest=g.at(-1),{line}=lift,end=line.s0+line.len,long=max(...g.map(b=>b.back))+2.2,slow=a.v/1.1
+    const a=g[0],slowest=g.at(-1),{line}=lift,end=line.s0+GATE,long=max(...g.map(b=>b.back))+2.2,slow=a.v/1.1
     const link=bend(w.bar?away(w,s,on(line,6)):on(w,s),on(line,6),[wide(w,s),3]),add=(from,ride,until,more)=>{
       const leg={from,ride,at,wait:0,edge,way:line,kind:'line',file:true,link,join:line.s0+6,...more};leg.last=takes(slowest,leg);leg.cycle=max(leg.last+.1,until-trip.start-at);at+=leg.cycle;trip.legs.push(leg)
     }
@@ -220,7 +225,10 @@ export function dayOut(groups,flat,{takes,unseen,seed}){
     let now=max(from+1,to)
     add(from,now-from,(mine[0]?.t??go-1)+1,{slow:max(a.v/4,8*a.v/(now-from))}) // 8 s at least, to get in line
     mine.forEach((q,i)=>{to+=q.long;const ride=max(.1,to-now);add(now,ride,(mine[i+1]?.t??go-1)+1,{slow,step:true});now+=ride})
-    add(now,4,go+6+lift.ride,{kind:'gone',slow,step:true})
+    // Through the gate and up the lane, in the same time for everyone; there they wait for the next chair (open-lifts.js), and are gone with it.
+    const lane=end+line.len-GATE-now
+    add(now,lane,go+20+lift.ride,{kind:'gone',slow:LANE*a.v/lane,lift:lift.id,abreast:lift.kind==='chair',uphill:lift.kind!=='gondola'})
+    const up=trip.legs.at(-1);lift.loads.push({t:trip.start+up.at+up.last,g})
     events.push({t:trip.start+at,g,run:()=>descend(g,lift,trip.start+at)})
   }
   groups.forEach((g,i)=>{
@@ -230,7 +238,7 @@ export function dayOut(groups,flat,{takes,unseen,seed}){
     events.push({t,g,run:()=>descend(g,lift,t)})
   })
   let known=-Infinity
-  return {more(T){
+  return {loads:Object.fromEntries(lifts.map(l=>[l.id,l.loads])),more(T){
     map=flat.map
     while(T+2>known){
       let k=0;for(let i=1;i<events.length;i++)if(events[i].t<events[k].t)k=i

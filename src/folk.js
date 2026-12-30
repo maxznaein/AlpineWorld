@@ -252,6 +252,10 @@ function mountainPlan(c){
   }
   return {...all,waiting:[],here:{x:0,d:0}}
 }
+// Whoever has come up the lane to a lift of an open mountain waits there for its next chair (open-lifts.js `lane`); all others are gone at the end of the way.
+const standing=(plan,a,g,u,T)=>g.l.kind!=='gone'||(plan.flat?.lane&&g.l.lift?plan.flat.lane(g,a,u,T):u<1)
+// How far they have closed up on the first of their group there: shoulder to shoulder for a chair, one behind the other for a bar.
+const closed=(a,l,u)=>l.lift?(a.back-(l.abreast?.8:1.4)*(a.m||0))*smooth(.4,1,u):0
 // Where everybody is on the mountain at time T, as {x,d}, the way {u,v} they go and how far from the viewer (plan.here), counted down the hill:
 // their own track, without the room they make for each other. Beyond 350 m four pictures in a row share the work.
 function around(plan,T,old=0){
@@ -264,9 +268,9 @@ function around(plan,T,old=0){
       const {i}=a
       if(!all&&Math.abs(r.off[i]-here.d)>350&&(i&3)!==turn)continue
       const {d,k,u,side,edge,g}=leg(a,clockOf(flat,a,T),own,s[i])
-      if(u===1&&g.l.kind==='gone'){r.x[i]=1e6;continue}
+      if(!standing(plan,a,g,u,T)){r.x[i]=1e6;continue}
       flat.on=g.l
-      const y=flat.half(d),p=where(g.l,d,onto),x=a.side*y*across(a,d,k,y,side,edge)
+      const y=flat.half(d),p=where(g.l,d+closed(a,g.l,u),onto),x=a.side*y*across(a,d,k,y,side,edge)
       r.x[i]=p.x+x*p.v;r.d[i]=p.d-x*p.u;r.u[i]=p.u;r.v[i]=p.v
     }
   }
@@ -279,9 +283,10 @@ function settle(plan,a,t,c,o){
   const {flat}=plan,g=stage(a,clockOf(flat,a,t+(plan.shift||0))),{l,was}=g
   flat.on=l
   place(plan,a,t,flat,o)
-  const p=where(l,o.d,onto),x=o.x,s=o.d-l.from+a.back
+  const u=Math.min(1,(clockOf(flat,a,t+(plan.shift||0))-g.t0)/g.time),p=where(l,o.d+closed(a,l,u),onto),x=o.x,s=o.d-l.from+a.back
   o.across=x;o.u=p.u;o.v=p.v
   o.x=p.x+x*p.v;o.d=p.d-x*p.u;o.yaw-=Math.atan2(p.u,p.v)
+  if(l.uphill)o.yaw-=wrap(o.yaw)*smooth(.75,1,u) // the way the chair or bar will take them
   if(was?.kind==='hut'&&s<14){
     // From where they stood at the hut, which they looked at, round to the way back.
     flat.on=was
@@ -1235,7 +1240,7 @@ export function place(plan,a,t,c,o={}){
       }
       if(tipped(a,l,r)>0)o.fell=1
     }
-    o.show=u<1||l.kind!=='gone'
+    o.show=l.kind!=='gone'||standing(plan,a,on,u,T)
     // In front of the small ones their teacher skis backwards for part of the way, with both hands out to them.
     if(a.tutor&&u>.25&&u<.6){const w=smooth(.25,.25+4/on.l.ride,u)*smooth(.6,.6-4/on.l.ride,u);o.yaw+=a.side*PI*w;o.roll*=1-2*w;o.skid=0;o.drill=.75*w}
     if(a.sled&&!a.m){o.bed=a.bed??=[0,0,-1.8];o.prop=9;o.haul=1}
