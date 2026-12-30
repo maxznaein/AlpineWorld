@@ -291,6 +291,8 @@ export class SnowFlow{
           v.size=(.21+.61*rand())*(.73+.89*loose)*(.72+.64*cutting)*(bow?.66:1)*(.85+.15*fill)
           // A sideways blade throws a low, dense wall rather than a thin haze.
           v.alpha=(.29+.4*rand())*(.74+.36*loose)*(1+.3*a.slide)*(high?1:1.25)*fill
+          // Gliding straight on packed snow only a breath comes off the edge, not a round white ball.
+          const whole=clamp(cutting*1.6+loose*1.2+impact);v.alpha*=.2+.8*whole;v.size*=.5+.5*whole
           v.ttl=(.39+rand()*.37+loose*(.5+this.cold*.5)+impact*.15)*(1-.45*wet)
         }else if(clod){
           // Wet snow sticks together into bigger lumps; ice breaks small.
