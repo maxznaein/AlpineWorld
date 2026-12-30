@@ -2298,7 +2298,7 @@ function snowMaterial(assets,c,plume){
     shader.uniforms.nightLights={value:m.weather===5?1:0}
     // The day's wear on the piste. With no day chosen these are neutral.
     const day=c.day
-    shader.uniforms.cordK={value:day?clamp(1.3-1.15*day.traffic,.12,1.3):1}
+    shader.uniforms.cordK={value:day?clamp(1.3-1.15*day.traffic,.55,1.3):1}
     shader.uniforms.wetLook={value:day?1:0}
     shader.uniforms.fall={value:clamp(m.snow/61)}
     shader.uniforms.groomed={value:c.look?.by?c.look.cord:c.wild?.22:c.mode==='bumps'?.34:c.mode==='free'?.7:c.mode==='glade'?.4:c.mode==='park'||c.mode==='cross'?.72:1}
@@ -2435,15 +2435,17 @@ function snowMaterial(assets,c,plume){
       float crags=smoothstep(.205,.39,slope+(detail.r-.5)*.28+(macrograin.g-.5)*.17)*smoothstep(2.3,8.,border)*(1.-towLane);
       float stripe=vTrail.x+.16*sin(vCoord.z*.037)+.031*(detail.g-.5);
       float footprint=fwidth(stripe);
+      // The groomer's work shows on any piste, unless it is really snowing, churned up or was never groomed.
+      float combed=(1.-powder)*(1.-.35*soft)*(1.-.9*smoothstep(.45,.95,fall))*smoothstep(.3,.5,groomed);
       float cordFreq=stripe*143.+.52*surface.r;
-      float grooves=(1.-smoothstep(.010,.042,footprint))*(1.-fresh*.86)*(1.-ice)*(1.-.7*crust);
-      float cord=(sin(cordFreq)*.044+sin(2.*cordFreq)*.011)*grooves*cordK;
+      float grooves=(1.-smoothstep(.008,.019,footprint))*combed*(1.-ice)*(1.-.7*crust);
+      float cord=(sin(cordFreq)*.105+sin(2.*cordFreq)*.028)*grooves*cordK;
       #if SNOW_DETAIL > 0
         // Further off the corduroy still reads, as fine streaks down the fall line.
         // The fine grooves are lost a few metres out; these carry the pattern on.
-        float bands=(1.-smoothstep(.028,.11,footprint))*smoothstep(.004,.016,footprint)*(1.-smoothstep(.3,.85,fresh))*(1.-ice)*(1.-.7*crust)*min(1.,cordK);
+        float bands=(1.-smoothstep(.028,.11,footprint))*smoothstep(.004,.016,footprint)*combed*(1.-ice)*(1.-.7*crust)*min(1.,cordK);
         float bandPhase=stripe*35.75+.5*detail.g;
-        float bandCord=sin(bandPhase)*.05*bands;
+        float bandCord=sin(bandPhase)*.062*bands;
       #endif
       float marks=pow(abs(cos(stripe*.927)),164.);
       #if SNOW_DETAIL > 0
@@ -2452,9 +2454,9 @@ function snowMaterial(assets,c,plume){
         float seam=0.;
       #endif
       #if SNOW_DETAIL > 0
-        float grooming=(cord-.117*marks+.058*seam+.023*step(.50,fract(stripe*.14753)))*(1.-fresh)+bandCord;
+        float grooming=cord+(.023*step(.50,fract(stripe*.14753))-.07*marks+.035*seam)*combed+bandCord;
       #else
-        float grooming=(cord-.117*marks+.058*seam+.023*step(.50,fract(stripe*.14753)))*(1.-fresh);
+        float grooming=cord+(.023*step(.50,fract(stripe*.14753))-.07*marks+.035*seam)*combed;
       #endif
       // Older lines from previous skiers, irregularly buried by spindrift.
       float old=0.;
@@ -2509,24 +2511,24 @@ function snowMaterial(assets,c,plume){
         vec3 scuffs=vec3(0.);
         if(cutK>.004)scuffs=cutSurface(at,vTrail.x,macrograin,detail)*cutK*.6;
         // A ski that crosses corduroy rubs the ribs out.
-        float rubbed=1.-min(.8,5.*abs(scuffs.b));
+        float rubbed=1.-min(.7,3.*abs(scuffs.b));
         grooming*=rubbed;
       #endif
       // Sharpest by your feet: the grain stands up there and is gone before it could shimmer.
       vec2 crumbTilt=vec2(0.);
-      float granules=(surface.r-.5)*.108+(surface.g-.5)*.071+(surface.b-.5)*.18;
+      float granules=mix(.5,1.,powder)*((surface.r-.5)*.108+(surface.g-.5)*.071+(surface.b-.5)*.18);
       #if SNOW_DETAIL > 0
         float closeBy=(1.-smoothstep(.010,.055,groundAA))*(1.-crags)*(1.-.75*ice)*(1.-.6*pressed);
         if(closeBy>.01){
           vec3 crumbs=texture2D(snowNoise,st*2.3+.37).rgb-.5;
           crumbTilt=crumbs.rg*closeBy;
-          granules+=closeBy*(.27*crumbs.b+.16*crumbs.g);
+          granules+=closeBy*(.34*crumbs.b+.20*crumbs.g);
         }
       #endif
       // On the piste the snow is one even tone; the big soft patches belong beside it.
       float even=mix(.35,1.,powder);
       float frost=even*(detail.g-.5)*(.085+.096*fresh)+even*(macrograin.r-.5)*(.067+.133*fresh);
-      float relief=even*(hollows.b-.5)*(.102+.225*fresh)+(bumps.b-.5)*(.061+.112*fresh);
+      float relief=even*(hollows.b-.5)*(.102+.225*fresh)+even*(bumps.b-.5)*(.061+.112*fresh);
       // Scoured wind ribs run obliquely across exposed powder.
       // Sastrugi lie across the wind: a long ramp on the windward side and
       // a sharp shadowed drop in the lee. Off the piste and on wind crust.
@@ -2669,11 +2671,11 @@ function snowMaterial(assets,c,plume){
       float fresnel=1.-clamp(dot(normalize(vViewPosition),normalize(vNormal)),0.,1.);
     `).replace('#include <normal_fragment_maps>',`
       #include <normal_fragment_maps>
-      vec2 wrinkle=mix(.55,1.,powder)*(hollows.rg-.50)*(.084+.47*fresh)+(bumps.rg-.50)*(.099+.25*fresh);
+      vec2 wrinkle=mix(.4,1.,powder)*(hollows.rg-.50)*(.084+.47*fresh)+mix(.25,1.,powder)*(bumps.rg-.50)*(.099+.25*fresh);
       #if SNOW_DETAIL > 0
-        wrinkle.x+=(cos(cordFreq)*grooves*.062*cordK+cos(bandPhase)*bands*.15)*rubbed;
+        wrinkle.x+=(cos(cordFreq)*grooves*.15*cordK+cos(bandPhase)*bands*.17)*rubbed;
       #else
-        wrinkle.x+=cos(cordFreq)*grooves*.062*cordK;
+        wrinkle.x+=cos(cordFreq)*grooves*.15*cordK;
       #endif
       wrinkle+=blow*.15*windMask*ribSlope;
       wrinkle+=crumbTilt*.5;
