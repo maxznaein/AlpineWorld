@@ -1755,7 +1755,8 @@ float outcropField(vec3 p,vec3 n,float scale){
 function calderaFrame(c){
   const span=c.length
   // Keep the broken lip beyond the finish on the longer traverses as well.
-  return vec(78,c.middle(span)-116,-Math.max(span*.71+1370,span+675))
+  // and far enough off that the whole of it, rim and all, stands under the sky.
+  return vec(190,c.middle(span)-190,-(span+3300))
 }
 const calderaVS=`
 varying vec3 lavaP;
@@ -1804,7 +1805,7 @@ void main(){
   rock*=mix(vec3(.92,.950,.99),calderaSun,light*.54);
   rock=mix(rock,rock*vec3(.44,.59,.81),max(calderaNight,.13*liveRange.y)*.72);
   rock=livingRangeLight(rock,lavaP);
-  float dustAir=(1.-exp(-travel*.00027))*(.45+.69*(1.-smoothstep(20.,330.,local.y)));
+  float dustAir=(1.-exp(-travel*.00015))*(.45+.69*(1.-smoothstep(20.,330.,local.y)));
   vec3 color=mix(rock,basinAir,dustAir);
   color=fumarole(color,aim,travel);
   gl_FragColor=vec4(color,seen);
