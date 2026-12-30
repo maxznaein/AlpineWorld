@@ -12,7 +12,7 @@ import {Forest,species,bare,SNAG,dressCrown,placeWells} from './forest.js'
 import {FallenTrunks,BareTrees} from './forest-floor.js'
 import {Scenery,bake,bench,chalet,fencing,huts,netVeil} from './scenery.js'
 import {boulder} from './open-rocks.js'
-import {netForm,netMaterial} from './piste-furniture.js'
+import {netForm} from './piste-furniture.js'
 import {habit,leaderHeight} from './tree-forms.js'
 import {evening,villageEvening} from './evening.js'
 import {lamps,drawVillageHome,villagePathGeometry} from './homestead.js'
@@ -384,7 +384,7 @@ export class OpenScenery{
     this.villageHomes=this.sections.flatMap(q=>q.homes.filter(h=>h.kind==='village'))
     if(plan.paths.length)this.villagePaths=put(this.root,villagePathGeometry(c,plan.paths),new T.MeshLambertMaterial({vertexColors:true,transparent:true,depthWrite:false,polygonOffset:true,polygonOffsetFactor:-2,polygonOffsetUnits:-2}))
     if(this.villagePaths)this.villagePaths.castShadow=false
-    this.netMesh=netVeil(this.root,net);this.net=this.netMesh.geometry;this.netPlain=this.netMesh.material
+    this.netMesh=netVeil(this.root,net);this.net=this.netMesh.geometry
     this.signs=new OpenSigns(this.root,c)
     this.marks=marks(this.root,plan.blocks,ground,plan.sea,c)
     this.sea=plan.sea
@@ -403,14 +403,13 @@ export class OpenScenery{
     churchTier(this.church,this.course,this.ground,tier)
     if(this.sea)harbourTier(this,tier)
     if(tier){
-      this.netMesh.material=this.netDetail??=netMaterial(this.netPlain)
       this.netMesh.geometry=(this.netFine??=netForm(this.sections.map(q=>q.plan),this.course,this.ground)).g
       for(const q of this.sections)if(this.range(q)<60)this.showFractures(q,true)
       return
     }
     if(this.netFine){
-      this.netMesh.material=this.netPlain;this.netMesh.geometry=this.net
-      this.netFine.g.dispose();this.netDetail.dispose();this.netFine=this.netDetail=null
+      this.netMesh.geometry=this.net
+      this.netFine.g.dispose();this.netFine=null
     }
     for(const q of this.sections)this.dropFractures(q)
     for(const k of ['roughMaterial','shadeMaterial','trimMaterial','homeMaterial','skirtDepth']){this[k]?.dispose();this[k]=null}

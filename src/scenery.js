@@ -23,7 +23,7 @@ import {expansionLiveries} from './expansion-details.js'
 import {hutDesigns,drawLandmark,landmarkGeometry} from './expansion-huts.js'
 import {evening} from './evening.js'
 import {shadowList,thriftyShadow} from './chairlift-finish.js'
-import {pisteForm,netForm,netMaterial,boardForm,tapeForm,finishForm,finishWord,gateForm} from './piste-furniture.js'
+import {pisteForm,netForm,netMaterial,netHeight,boardForm,tapeForm,finishForm,finishWord,gateForm} from './piste-furniture.js'
 import {homesteads,homeMaterial,lamps,drawnGround,settle,Crafted,drawVillageHome} from './homestead.js'
 import {finishVillage,villageSolid} from './village.js'
 import {SeasonDecor,seasonSites} from './season.js'
@@ -147,9 +147,9 @@ export function netRun(b,net,run){
       coat(b,propFinish.fabric)
     }
     if(!q)return
-    const u=Math.hypot(q.x-p.x,q.z-p.z)/.42,v=net.u,i0=net.pos.length/3,mx=(p.x+q.x)/2,my=(p.y+q.y)/2,mz=(p.z+q.z)/2
+    const u=Math.hypot(q.x-p.x,q.z-p.z),v=net.u,h=netHeight,i0=net.pos.length/3,mx=(p.x+q.x)/2,my=(p.y+q.y)/2,mz=(p.z+q.z)/2
     net.pos.push(p.x,p.y+.1,p.z,mx,my+.1,mz,q.x,q.y+.1,q.z,q.x,q.y+1.86,q.z,mx,my+1.7,mz,p.x,p.y+1.86,p.z)
-    net.uv.push(v,0,v+u/2,0,v+u,0,v+u,1,v+u/2,.91,v,1)
+    net.uv.push(v,0,v+u/2,0,v+u,0,v+u,h,v+u/2,h,v,h)
     net.idx.push(i0,i0+1,i0+4,i0,i0+4,i0+5,i0+1,i0+2,i0+3,i0+1,i0+3,i0+4)
     net.u=v+u
   })
@@ -185,14 +185,7 @@ export function netVeil(root,net){
   g.setAttribute('position',new T.Float32BufferAttribute(net.pos,3))
   g.setAttribute('uv',new T.Float32BufferAttribute(net.uv,2))
   g.computeVertexNormals()
-  const map=canvasTexture(64,64,(ctx,w,h)=>{
-    ctx.fillStyle='rgba(227,38,28,.46)';ctx.fillRect(0,0,w,h)
-    ctx.strokeStyle=netRed;ctx.lineWidth=4.5
-    for(let k=0;k<=w;k+=16){ctx.beginPath();ctx.moveTo(k,0);ctx.lineTo(k,h);ctx.moveTo(0,k);ctx.lineTo(w,k);ctx.stroke()}
-  })
-  map.wrapS=map.wrapT=T.RepeatWrapping
-  map.repeat.set(1,4.4)
-  const mesh=put(root,g,new T.MeshLambertMaterial({map,transparent:true,alphaTest:.08,depthWrite:false,side:T.DoubleSide}))
+  const mesh=put(root,g,netMaterial())
   mesh.castShadow=false
   mesh.renderOrder=2
   return mesh
@@ -866,7 +859,6 @@ export class Scenery{
     if(net.idx.length){
       this.netMesh=netVeil(this.root,net)
       this.net=this.netMesh.geometry
-      this.netPlain=this.netMesh.material
     }
     this.flags=[]
     for(const red of [false,true]){
@@ -930,9 +922,7 @@ export class Scenery{
         for(const {g,gate} of this.flags)for(const p of g.children){p.userData.plain=[p.geometry,p.material];p.geometry=this.gateFine.forms[+gate.red];p.material=this.gateFine.mat}
       }
       if(this.netMesh){
-        this.netDetail??=netMaterial(this.netPlain)
         this.netFine??=netForm(this.sections.map(q=>q.plan),this.course,this.ground)
-        this.netMesh.material=this.netDetail
         this.netMesh.geometry=this.netFine.g
       }
     }else{
@@ -944,10 +934,9 @@ export class Scenery{
         this.wordFine=this.gateFine=null
       }
       if(this.signDetail){this.signDetail.map.dispose();this.signDetail.dispose();this.signDetail=null}
-      if(this.netDetail){
-        this.netMesh.material=this.netPlain
+      if(this.netFine){
         this.netMesh.geometry=this.net
-        this.netFine.g.dispose();this.netDetail.dispose();this.netFine=this.netDetail=null
+        this.netFine.g.dispose();this.netFine=null
       }
     }
     for(const q of this.sections){
