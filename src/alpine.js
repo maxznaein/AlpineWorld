@@ -184,7 +184,7 @@ export const resortCharacter={
   arolla:look([335,5,2.66,.86],['#4c5158','#aaa099'],[.65,.68,1.06,.17],'#fbdab5','#9bb2d2',[.95,1.05,.96,.20]),
   kestrel:look([294,6,1.26,1.23],['#625446','#bca38a'],[.31,.79,.76,.07],'#f7bc83','#a1afc7',[1.08,1.07,.88,-.28]),
   asahi:look([241,4,.83,.48],['#393c47','#88858a'],[.72,.12,.84,.28],'#e5e9f1','#acbac9',[.88,1.00,1.12,.54]),
-  lumiere:look([320,9,3.18,.69],['#634339','#c79075'],[.63,.58,1.22,.12],'#f5aa87','#b2aecb',[1.15,1.07,.84,-.14]),
+  lumiere:look([320,9,3.18,.69],['#57504a','#b3a08f'],[.63,.58,1.22,.12],'#f5aa87','#b2aecb',[1.15,1.07,.84,-.14]),
   boreal:look([258,5,1.91,.92],['#283745','#7e98ac'],[.47,.96,1.16,.22],'#a4c5e5','#344b71',[.85,1.03,1.17,.16]),
   tasman:look([328,8,2.48,1.48],['#424e50','#a8afb0'],[.77,1.09,1.29,.15],'#fcd7c1','#9fb8cd',[.91,1.10,1.03,.04]),
   cairn:look([209,4,.91,.34],['#665655','#a39388'],[.27,.25,.69,.26],'#f4e2cd','#b2b9c6',[1.08,1.04,.96,-.37]),
@@ -3308,7 +3308,7 @@ export class Atmosphere{
 }
 // Two tones of bedrock for each range, dark bed and light bed (linear).
 // Vento is pale dolomite, Lumière rusty granite, Boreal and Asahi dark.
-export const rocks={ildervale:['#3d4d57','#a6afac'],sereclast:['#6e3829','#d58852'],vento:['#6e5a43','#c9b190'],arolla:['#544c45','#a39582'],kestrel:['#5c5143','#b3a288'],asahi:['#3a3837','#77706a'],lumiere:['#6b4f3a','#c29f7c'],
+export const rocks={ildervale:['#3d4d57','#a6afac'],sereclast:['#6e3829','#d58852'],vento:['#6e5a43','#c9b190'],arolla:['#544c45','#a39582'],kestrel:['#5c5143','#b3a288'],asahi:['#3a3837','#77706a'],lumiere:['#554e47','#b3a290'],
   boreal:['#343a44','#77818e'],tasman:['#4b4c4d','#989a98'],cairn:['#5d4c48','#a8928a'],condor:['#6a4636','#b98a68'],
   vambril:['#454854','#9ca3b2'],thimbrake:['#394745','#83948a'],purliven:['#675565','#bd9a94'],
   isvel:['#194c6d','#73bcd0'],karnvoss:['#2b262c','#806762']}
