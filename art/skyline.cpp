@@ -1,8 +1,8 @@
 // A mountain range grown the way ranges grow: rock pushed up in a ring round the skier and worn down by the water that
 // runs off it (stream power, solved from the sea upwards, after Braun and Willett 2013), with slopes that slip when too steep.
-//   g++ -O3 -march=native art/skyline.cpp -o skyline && ./skyline <seed> <height, km> <file> [how far right of straight ahead one great mountain stands, km]
+//   g++ -O3 -march=native art/skyline.cpp -o skyline && ./skyline <seed> <height, km> <file> [how far right of straight ahead one great mountain stands, km] [how far up it a table of hard rock lies, of 1]
 // Which way the water goes has some chance in it, or every gully would run along one of eight lines.
-// In the game: merrowfell 7 2.1, firnhallow 5 2.7, tarnholt 12 2.4, isvel 3 2.3 with its mountain at -.2, ildervale 8 2.5 at -.65; each rendered at 2048 wide with 24 samples.
+// In the game: merrowfell 7 2.1, firnhallow 5 2.7, tarnholt 12 2.4, isvel 3 2.3 with its mountain at -.2, ildervale 8 2.5 at -.65, purliven 4 2.05 at -.2 with its table at .42; each rendered at 2048 wide with 24 samples.
 // The file: n*n floats, metres above the sea, on a square `span` km wide with the skier in the middle. art/skyline.py renders it.
 #include <cmath>
 #include <cstdio>
@@ -58,6 +58,13 @@ int main(int c,char**v){
     for(int p=n;p<N-n;p++)if(up[p]>0)h[p]+=.05f*(was[p-1]+was[p+1]+was[p-n]+was[p+n]-4*was[p]);
   }
   float top=0;for(float q:h)top=max(top,q);
+  // Or a table mountain: a bed of hard rock lies level through it at this part of its height, with a cliff under it and a ledge half way down.
+  if(c>5)for(int p=0;p<N;p++){
+    const double x=(p%n+.5)/n*span-span/2,y=(p/n+.5)/n*span-span/2,near=1-step(3.4,5.2,hypot(x-atof(v[4]),y-10)),bed=atof(v[5]),q=h[p]/top,w=.012*(fbm(x*2.6,y*2.6,140,4)-.47);
+    const double cap=.70*min(q,bed-.16)+.20*step(bed-.16+w,bed-.125+w,q)+.05*max(0.,min(q,bed)-bed+.125)+.26*step(bed-.03+w,bed+w,q)+.10*max(0.,q-bed);
+    h[p]=top*(q+(cap-q)*near);
+  }
+  top=0;for(float q:h)top=max(top,q);
   for(float&q:h)q*=tall/top;
   FILE*f=fopen(v[3],"wb");fwrite(h.data(),4,N,f);fclose(f);printf("top %.0f m before scaling\n",top);
 }
