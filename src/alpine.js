@@ -849,7 +849,7 @@ vec2 summitCloudPath(vec3 ray,float travel,vec3 centre,vec3 radius){
   // Bulges and cut-outs share a 3-D domain and have different scales.
   vec3 detail=(cameraPosition+mid*ray)*.0104+vec3(summitCloud.w*7.);
   float ragged=.69*cloudNoise(detail)+.31*cloudNoise(detail*2.67+vec3(1.3,7.2,4.7));
-  float shell=.75+.49*ragged;
+  float shell=.24+1.11*ragged;
   if(edge>=shell)return vec2(0.);
   float halfPath=sqrt((shell-edge)/scale);
   float arrive=max(425.,mid-halfPath),leave=min(travel,mid+halfPath);
@@ -1773,14 +1773,16 @@ void main(){
   float light=smoothstep(-.12,.86,dot(n,sunDir));
   // The rock's own grain frays the edge of the snow, finer than the picture can.
   float fray=plate+.6*(outcropGrain(lavaP.zyx,px.zyx,py.zyx,n.zyx,.0093)-.5);
-  float snow=smoothstep(.45,.55,baked.b+.85*fray);
+  float snow=smoothstep(.43,.60,baked.b+1.25*fray);
+  // Wind-blown snow lies in every crack of the bare ribs: grey and broken from afar, never black stripes.
+  snow=max(snow,.46+.50*smoothstep(-.18,.20,fray+.35*(n.y-.72)));
   vec3 ash=mix(vec3(.135,.125,.130),vec3(.55,.47,.43),clamp(baked.b*2.5+.45*plate,0.,1.))*(.50+.72*light);
-  vec3 chalk=mix(vec3(.47,.56,.70),vec3(.955,.94,.905),light)*(.62+.38*smoothstep(.6,1.,baked.b)+.10*plate);
+  vec3 chalk=mix(vec3(.60,.645,.72),vec3(.955,.94,.905),light)*(.62+.38*smoothstep(.6,1.,baked.b)+.10*plate);
   vec3 rock=mix(ash,chalk,snow);
   rock*=mix(vec3(.92,.950,.99),calderaSun,light*.54);
   rock=mix(rock,rock*vec3(.44,.59,.81),max(calderaNight,.13*liveRange.y)*.72);
   rock=livingRangeLight(rock,lavaP);
-  float dustAir=(1.-exp(-travel*.000109))*(.45+.69*(1.-smoothstep(20.,330.,local.y)));
+  float dustAir=(1.-exp(-travel*.00027))*(.45+.69*(1.-smoothstep(20.,330.,local.y)));
   vec3 color=mix(rock,basinAir,dustAir);
   color=summitCloudWash(color,aim,travel);
   color=fumarole(color,aim,travel);
