@@ -50,7 +50,7 @@ function* groundTile(c,x0,d0,size){
     const wall=max(0,abs(x)-c.map.wide+40,-d-40,d-c.length-260)
     uv[2*k]=(half?max(0,min(24,edge)+half):24)+wall;uv[2*k+1]=half
     canopy[2*k]=c.canopy(x,d)||-(c.lake?.(x,d)||0);canopy[2*k+1]=yard?1:1-smooth(.5,7,next)
-    c.surface(x,d,s,near)
+    c.surface(x,d,s,near,true)
     cond[4*k]=s.ice;cond[4*k+1]=s.soft;cond[4*k+2]=s.crust;cond[4*k+3]=s.wet||0
   }
   for(let j=0;j<n;j++,yield)for(let i=0;i<n;i++){

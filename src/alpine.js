@@ -3750,7 +3750,7 @@ function* snowChunk(parent,course,d0,material,all,interleave){
       const [offset,y]=row[i],x=c+offset
       pos[p++]=x;pos[p++]=y;pos[p++]=-d
       uv[t++]=offset;uv[t++]=w
-      const s=course.surface(x,d,snow0,c,w)
+      const s=course.surface(x,d,snow0,c,w,true)
       cond[a++]=s.ice;cond[a++]=s.soft;cond[a++]=s.crust;cond[a++]=s.wet||0
     }
     if(interleave && (j&15)===15)yield d

@@ -14,14 +14,22 @@ test('an open shutter sees the same smear at any frame rate, and a still none',(
 })
 test('High is drawn through the film, phones and headsets straight, and it leaves nothing behind',()=>{
   const renderer=stage(),scene=new T.Scene(),cam=new T.PerspectiveCamera(50,16/9,.1,500)
-  const w={renderer,scene,rung:rungOf.high,rider:null},draw=(...a)=>World.prototype.draw.call(w,...a)
+  const w={renderer,scene,rung:rungOf.high,rider:{root:new T.Group()}},draw=(...a)=>World.prototype.draw.call(w,...a)
   draw(cam,1/60)
   assert.equal(renderer.drawn.length,3);assert.equal(renderer.drawn[0][0],scene);assert.ok(renderer.drawn[0][1]);assert.equal(renderer.drawn[2][1],null,'the last of them is the screen')
   const {film}=w,{open}=film.last
   assert.equal(film.full.width,801);assert.equal(film.half.width,401);assert.equal(open.value,0,'nothing to smear from yet')
   cam.position.z=-.4;draw(cam,1/60);assert.ok(open.value>.5)
   cam.position.z=-40;draw(cam,1/60);assert.equal(open.value,0,'a cut is not speed')
-  cam.position.z=-40.4;draw(cam);assert.equal(open.value,0,'a photograph is sharp')
+  const moves=(how,smear)=>{cam.position.z-=.4;how();draw(cam,1/60);assert.equal(open.value>.5,smear,String(how))}
+  moves(()=>{},true)
+  moves(()=>{cam.rotation.y=.05},true);moves(()=>{cam.rotation.y=1},false);moves(()=>{},true)
+  moves(()=>{cam.fov=30;cam.updateProjectionMatrix()},false);moves(()=>{},true)
+  moves(()=>{w.rider.eyes=true},true);assert.equal(film.last.still.value.z,0,'sharp round their own eyes');w.rider.eyes=false
+  moves(()=>{w.calm=true},false);w.calm=false;moves(()=>{w.cut={}},false);w.cut=null
+  moves(()=>{w.rider.root.visible=false},false);w.rider.root.visible=true;moves(()=>{},false);moves(()=>{},true)
+  const photo=new T.WebGLRenderTarget(4,4);renderer.drawn.length=0;draw(cam,0,photo);assert.equal(renderer.drawn[2][1],photo);assert.equal(film.last.linear.value,1)
+  cam.position.z-=.4;draw(cam);assert.equal(open.value,0,'a photograph is sharp')
   let gone=0;film.full.addEventListener('dispose',()=>gone++)
   renderer.xr.isPresenting=true;renderer.drawn.length=0;draw(cam,1/60)
   assert.deepEqual([renderer.drawn.length,renderer.drawn[0][1],w.film,gone],[1,null,null,1])

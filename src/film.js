@@ -21,7 +21,7 @@ export class Film{
     this.half=new T.WebGLRenderTarget(1,1,{depthBuffer:false,generateMipmaps:false})
     const depth={value:full.depthTexture},pixel={value:new T.Vector2()},nf={value:new T.Vector2()}
     this.near={depth,pixel,nf,lens:{value:1}}
-    this.last={tex:{value:full.texture},shade:{value:this.half.texture},depth,pixel,nf,open:{value:0},back:{value:new T.Matrix4()},still:{value:new T.Vector4()}}
+    this.last={tex:{value:full.texture},shade:{value:this.half.texture},depth,pixel,nf,open:{value:0},back:{value:new T.Matrix4()},still:{value:new T.Vector4()},reach:{value:1},linear:{value:0}}
     // Depth in the buffer runs as one over the distance, and on a plane that is a straight line across the
     // screen: two points either side of a third are together as near as it is, unless the ground is hollow there.
     this.shading=quad(this.near,`varying vec2 v;uniform sampler2D depth;uniform vec2 pixel,nf;uniform float lens;
@@ -34,6 +34,8 @@ export class Film{
           for(int i=0;i<6;i++){
             float k=(float(i)+fract(turn*7.+.5))/6.,a=(float(i)+turn)*2.39996;
             vec2 o=vec2(cos(a),sin(a))*max(min(.62*lens*w0*(.12+.88*k),.11),1.6*pixel.y)*vec2(pixel.x/pixel.y,1.);o=floor(o/pixel+.5)*pixel;
+            // Past the border there is nothing to read.
+            vec2 e=abs(c-.5)+abs(o);if(max(e.x,e.y)>.5)continue;
             float p=(w(c+o)/w0-1.)*z,q=(w(c-o)/w0-1.)*z,near=max(p,q);
             // Something far in front is not a wall beside it.
             dark+=clamp((p+q)*2.2-.03-.003*z,0.,1.)*(1.-smoothstep(.5,1.5,near));
@@ -41,7 +43,7 @@ export class Film{
         }
         gl_FragColor=vec4(vec3(1.-dark/6.*(1.-smoothstep(35.,90.,z))),1.);
       }`)
-    this.finishing=quad(this.last,`varying vec2 v;uniform sampler2D tex,shade,depth;uniform vec2 pixel,nf;uniform float open;uniform mat4 back;uniform vec4 still;
+    this.finishing=quad(this.last,`varying vec2 v;uniform sampler2D tex,shade,depth;uniform vec2 pixel,nf;uniform float open,reach,linear;uniform mat4 back;uniform vec4 still;
       float w(float d){return (nf.y-d*(nf.y-nf.x))/(nf.x*nf.y);}
       void main(){
         float d=texture2D(depth,v).r,grain=fract(52.9829189*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583715))));
@@ -51,7 +53,7 @@ export class Film{
           vec4 was=back*vec4(vec3(v,d)*2.-1.,1.);
           vec2 way=((was.xy/was.w)*.5+.5-v)*open;
           float z=1./w(d),far=length(way*vec2(pixel.y/pixel.x,1.));
-          way*=min(1.,.03/max(far,1e-5))*smoothstep(1.,1.5,length(vec3((v-still.xy)*vec2(pixel.y/pixel.x,1.)*z*still.w,z-still.z)));
+          way*=min(1.,.03/max(far,1e-5))*smoothstep(reach,reach*1.5,length(vec3((v-still.xy)*vec2(pixel.y/pixel.x,1.)*z*still.w,z-still.z)));
           if(far>pixel.y){
             float sum=1.;
             for(int i=0;i<7;i++){
@@ -72,11 +74,13 @@ export class Film{
         col*=mix(vec3(.965,.99,1.035),vec3(1.012,1.,.982),smoothstep(.1,.85,lum));
         col*=1.-.30*pow(length((v-.5)*vec2(1.,.9)),2.6)*1.6;
         gl_FragColor=vec4(col+(grain-.5)/255.,1.);
+        if(linear>.5)gl_FragColor=sRGBTransferEOTF(gl_FragColor);
       }`)
-    this.was=new T.Matrix4();this.now=new T.Matrix4();this.at=new T.Vector3();this.spot=new T.Vector3();this.had=false
+    this.was=new T.Matrix4();this.now=new T.Matrix4();this.at=new T.Vector3();this.spot=new T.Vector3();this.had=false;this.way=new T.Quaternion();this.turn=new T.Quaternion();this.zoom=0
   }
-  // `dt` is the time since the last picture, 0 for a photograph; `rider` where the skier is, if in view.
-  render(scene,cam,dt=0,rider=null){
+  // `dt` is the time since the last picture, 0 for a photograph; `rider` where the skier is, `eyes` if this is
+  // what they see. `target`: a picture to draw on, of its own colour space, in place of the screen.
+  render(scene,cam,dt=0,rider=null,eyes=false,target=null){
     const r=this.renderer,{near,last,size,now}=this
     r.getDrawingBufferSize(size)
     if(this.full.width!==size.x||this.full.height!==size.y){this.full.setSize(size.x,size.y);this.half.setSize(Math.ceil(size.x/2),Math.ceil(size.y/2))}
@@ -84,17 +88,21 @@ export class Film{
     try{
       r.setRenderTarget(this.full);r.render(scene,cam)
       cam.updateMatrixWorld();now.multiplyMatrices(cam.projectionMatrix,cam.matrixWorldInverse)
-      // A cut to another view is not speed.
+      // A cut to another view is not speed: too far, too sharp a turn or another lens for one frame.
+      const turned=this.way.angleTo(cam.getWorldQuaternion(this.turn)),lens=near.lens.value,cut=turned>.25||Math.abs(lens/(this.zoom||lens)-1)>.08
+      this.way.copy(this.turn);this.zoom=lens
       const jump=this.spot.setFromMatrixPosition(cam.matrixWorld).distanceTo(this.at);this.at.copy(this.spot)
-      last.open.value=this.had&&dt>0&&jump<4?shutter(dt):0
+      last.open.value=this.had&&dt>0&&jump<4&&!cut?shutter(dt):0
       last.back.value.copy(now).invert().premultiply(this.was);this.was.copy(now);this.had=dt>0
-      if(rider){
+      last.reach.value=eyes?2.2:1.35;last.linear.value=target?1:0
+      if(eyes)last.still.value.set(.5,.5,0,1/lens)
+      else if(rider){
         const p=this.spot.copy(rider);p.y+=.9;const z=-p.applyMatrix4(cam.matrixWorldInverse).z;p.applyMatrix4(cam.projectionMatrix)
         last.still.value.set(p.x*.5+.5,p.y*.5+.5,z,1/near.lens.value)
       }else last.still.value.set(.5,.5,-1e4,1)
       r.setRenderTarget(this.half);r.render(this.shading,this.flat)
+      r.setRenderTarget(target);r.render(this.finishing,this.flat)
     }finally{r.setRenderTarget(null)}
-    r.render(this.finishing,this.flat)
   }
   dispose(){
     this.full.depthTexture.dispose();this.full.dispose();this.half.dispose()

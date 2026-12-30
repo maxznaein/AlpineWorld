@@ -522,9 +522,9 @@ export function layMountain(map,land){
     // What the snow is like: packed on the pistes, scraped hard on the steep ones
     // later in the day, deep and soft beside them, wind crust high up.
     const fresh=cond?clamp(cond.fresh/45)*(1-.4*cond.traffic):0,local={}
-    function surface(x,d,out={},near=null){
+    function surface(x,d,out={},near=null,ragged=false){
       const {edge,hard}=near??nearest(x,d),on=1-smooth(-1.3,.5,edge)
-      const n=sin(.047*d+1.9)*sin(.19*x+.023*d+.7)+.55*sin(.083*d-.27*x)+fray(x,d)
+      const n=sin(.047*d+1.9)*sin(.19*x+.023*d+.7)+.55*sin(.083*d-.27*x)+(ragged?fray(x,d):0)
       const t=cond?cond.at(clamp(d/length),local):null,wetness=t?t.wet:0,frozen=t?t.refrozen:0
       let ice=on*smooth(1.26-hard*.92,1.5-hard*.92,.6*n+.4)*(cond?.4+1.2*cond.traffic:1)
       if(land.ice)ice=max(ice,land.ice(x,d))

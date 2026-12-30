@@ -60,7 +60,7 @@ function makeLens(){
   return {render(w,c,focus,amount){
     const r=w.renderer,prior=r.getRenderTarget();r.getDrawingBufferSize(size);target.setSize(size.x,size.y)
     u.pixel.value.set(1/size.x,1/size.y);u.nf.value.set(c.near,c.far);u.amount.value=amount;u.focus.value=focus
-    try{r.setRenderTarget(target);r.render(w.scene,c);r.setRenderTarget(prior);r.render(scene,cam)}finally{r.setRenderTarget(prior)}
+    try{w.draw(c,0,target);u.depth.value=w.film?.full.depthTexture??target.depthTexture;r.setRenderTarget(prior);r.render(scene,cam)}finally{r.setRenderTarget(prior)}
   },dispose(){target.dispose();mat.dispose();geo.dispose()}}
 }
 // Relight only for the shutter. The genuine run clock, weather and snowpack are never changed.

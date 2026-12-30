@@ -248,3 +248,8 @@ test('snow particles keep to their budget at every level of detail',async()=>{
     assert.equal(live,0)
   }finally{globalThis.document=had}
 })
+test('ice is ragged in the picture alone: the ice that is ridden, and every time won on it, stays',()=>{
+  const c=makeCourse(8,1,{},'free'),a={},b={};let moved=0
+  for(let d=60;d<c.length-60;d+=2)for(let k=-.8;k<=.8;k+=.2){const x=c.center(d)+k*c.half(d);c.surface(x,d,a);c.surface(x,d,b,undefined,undefined,true);moved+=Math.abs(a.ice-b.ice)>.3}
+  assert.ok(moved>20)
+})
