@@ -79,6 +79,8 @@ export function chase(s,r,c,aspect,dt){
     const turns=round((aim-m.followAngle)/(2*PI))*2*PI
     if(turns){m.followAngle+=turns;s.followAngle+=turns}
   }
+  // (Put down somewhere else while on foot, having turned more than once round: the view comes round the short way.)
+  else if(fp&&s.followAngle!=null)s.followAngle+=round((aim-s.followAngle)/(2*PI))*2*PI
   const a=glide(s,m,'followAngle',aim,fp?7.2:5.2,dt)
   const tilt=glide(s,m,'followPitch',atan((c.middle(r.d+3)-c.middle(r.d+23))/20),4.3,dt)
   glide(s,m,'extraY',r.jump,6.5,dt)

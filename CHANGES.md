@@ -1,5 +1,60 @@
 # Real motion: changes
 
+## Merged into main (branch `liam/real-motion-2`)
+
+Everything below this section was written on `liam/real-motion` (171b494) against the main of that day (8e2cca1) and
+is kept as it was. Main has moved a long way since: a new crowd, a boned crowd rig, a "tuned" rider, the open
+mountains, a new powder ribbon. Where the merge differs from the text below, this section is right.
+
+**Part 1, pose.** The skier is built from both sides (`src/rider.js`, `src/moves.js`; the snowboard is main's,
+unchanged). From the branch: the narrow stance, the legs from the boots up, the single pole plant, the hockey stop,
+the plough, the jump and setting off. From main: standing taller at rest, the chest squaring up at high lean, and the
+rise between two turns, a little sink in a held carve and the inside hand floating up from the `moves.js` overlay.
+Each job is done once: bumps are soaked by `rider.js` only, the hips cross once, and `moves.js` adds no second pole
+lift. Differences from Part 1 below:
+- the plant swing is slower and gentler at the tip and ends at 0.46 s as the branch's does; it touches 0.13 to 0.18 s after the edge change in
+  short turns (branch 0.10) and 0.17 to 0.20 s in 1.2 s turns at 50 to 55 km/h;
+- a plant needs about a third of a second on one side first, so a wobble of the stick throws none (the branch threw
+  7 to 8 in 4 s); carves of 1.2 s or longer throw none at 60 km/h and above;
+- carried poles lie flat between 9 and 12 m/s; the tuck is the branch's shape at nearer main's depth.
+- `tests/ski-pose.test.js` passes unedited (25 of 25), three of its limits with little room: basket swing coming in
+  0.813 m (limit 0.82), tip in the snow 0.100 s (limit 0.1), landing 0.54 m to the side (limit 0.55).
+  `tests/rider-tuned.test.js` (main's, tick for tick against the tuned rig) cannot pass with any combined pose and
+  is left failing.
+
+**Part 2, falls and lost skis.** The fall model is the branch's (`src/crash.js`: grab, fall, slide, rest, up, turn;
+a ski lies in one place and is walked to; `gear[i].at` is a time). From main: the open world's bounds in `shift()`
+and `inside()`, the eased walk stance, the switch mirror under Quick recovery, the fall sound. Differences from
+Part 2 below:
+- a loose ski runs on behind the sliding rider (`trail()`), stops by itself before the rider does and is not moved
+  again; by hand it rests a median 5.5 to 6.2 m off (main: always 6 m), a struck ski further (worst seen 50.3 m);
+- the walk is at main's pace (1.5 m/s across, 0.95 up, 1.45 times that hurried) and click-in is 2.8 s (2.0 s with a
+  control held): about 15 s on foot left alone where the branch took 30 to 90 s;
+- Quick recovery holds the two skis 2.2 to 3.4 m behind and brings them to the boot;
+- a ski nobody can walk to is slid out after 4 tries once the rider stands within 4 m;
+- the helmet view on foot follows the slope the rider faces (`src/camera.js`).
+- Three tests below that pin the long walk, and one that reads the branch's kept-track buffers (main's ribbon in
+  `src/powder.js` replaced them; `Tracks.groove()` is rewritten onto the ribbon and has no passing test), fail and
+  are left unedited. Main's own loose-ski test in `tests/crash.test.js` fails for the same reason from the other side.
+
+**Part 3, other skiers.** Both crowds are kept (`src/folk.js`, `src/solids.js`, `src/crowd-pose.js`). A skier the
+rider runs into falls the branch's way; main's knock, give-way, mind-the-rider and day plan stay for everyone else.
+`knock()` dispatches on its arguments. The two move-over rules (`heed` and `giveWay`) take the same side in a pass.
+Differences from Part 3 below:
+- on the three open mountains (Tarnholt, Firnhallow, Merrowfell) only main's rules run: no `heed`, no physical knock,
+  no ski lines; touch distance there is main's 0.7 m, on single runs the branch's 0.6 m;
+- the crowd figure is main's boned rig; lying down is `sprawled()` in `src/crowd-pose.js`;
+- 16 of the tests below stage their scenes on the old crowd (a ski school of exactly six, who is where at a given
+  second) and stop there; one ("never toward the rider") fails because main's give-way is also on. They are left
+  unedited, so those behaviours are untested on main's crowd.
+
+**New tests:** `tests/pose-hybrid.test.js` (12) and `tests/skis-hybrid.test.js` (11) pin what the combined pose and
+the combined lost-ski behaviour add.
+
+**For the Unreal port:** the port notes below describe the branch's values. For the plant timing, the loose-ski
+`trail()`, the walk pace and click-in times, read `src/rider.js`, `src/moves.js` and `src/crash.js` (`values`) as
+they are now.
+
 ## Part 1: legs and skiing pose (skis; the snowboard is untouched)
 
 Three rounds; this text describes the result of all three. Round 1 rebuilt the legs from the boots up. Round 2 fixed
