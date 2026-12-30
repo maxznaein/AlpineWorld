@@ -44,6 +44,14 @@ function level(kind){
   const metres=a=>Float32Array.from(a,x=>x*OUTFIT.step)
   const position=metres(read(Int16Array,3,n,true)),lean=metres(read(Int16Array,3,n,true)),uv=read(Uint16Array,2,n,true),index=read(Uint16Array,1,L.corners,true)
   const normal=read(Int8Array,3),paint=read(Uint8Array,1),skinIndex=read(Uint8Array,4),skinWeight=read(Uint8Array,4)
+  // Below the belt the draped jacket stood a hand's width off the seat, like a skirt: drawn in, by the cord of a hem.
+  const coat=new Set(['coat','bare'].flatMap(k=>[...index.subarray(L.ranges[k][0],L.ranges[k][0]+L.ranges[k][1])]))
+  for(const i of coat){
+    const k=min(1,max(0,(.02-position[3*i+1])/.16)),z=position[3*i+2]>0?1-.27*k:1
+    for(const a of [position,lean]){a[3*i]*=1-.05*k;a[3*i+2]*=z}
+    // and cut nearly level, without the long round tail.
+    if(position[3*i+1]<-.12)position[3*i+1]=-.12+.45*(position[3*i+1]+.12)
+  }
   return levels[kind]={ranges:L.ranges,position,lean,index,attributes:{
     normal:new T.BufferAttribute(normal,3,true),sheet:new T.BufferAttribute(uv,2,true),paint:new T.BufferAttribute(paint,1),
     skinIndex:new T.BufferAttribute(skinIndex,4),skinWeight:new T.BufferAttribute(skinWeight,4,true)}}
