@@ -4,27 +4,22 @@ import * as T from 'three'
 import {deepest} from './offpiste.js'
 import {underLift} from './scenery.js'
 import {gondolaClear} from './gondola.js'
+import {siteOf,inSite} from './shore-sites.js'
 const {abs,sin,cos,max,min,hypot,PI}=Math,clamp=t=>max(0,min(1,t))
-const sites={
- 'Loch Path':['lake',1618,1,53,9,4],
- 'Ladder Burn':['fall',148,1,20,3,4],
- Burnside:['stream',1294,1,45,3.5,12],
- 'Braided River':['stream',1834,-1,53,3.5,12]
-}
 // Keep the surveyed clearing honest if a route, planting, machine or building
 // changes in a future game. Never move an object to make room for the water.
 export function shoreSite(w){
- const c=w.c,a=sites[c.name];if(!a||c.open||c.mode!=='free')return null
- const [kind,d,s,gap,rx,rd]=a,x=c.center(d)+s*(c.half(d)+gap),pad=max(rx,rd)
+ const c=w.c,site=siteOf(c);if(!site)return null
+ const {x,d,rx,rd}=site,pad=max(rx,rd)
  if(underLift(c,x,d,pad)||gondolaClear(c,x,d,5,pad))return null
  for(let t=-rd;t<=rd;t+=.5)if(abs(x-c.center(d+t))-rx-c.half(d+t)<=deepest+1)return null
- const hit=(o,r)=>hypot(max(0,abs(o.x-x)-rx),max(0,abs(o.d-d)-rd))<r+.8
+ const hit=(o,r)=>inSite(site,o.x,o.d,r)
  if(c.solids?.some(o=>hit(o,o.R))||c.trees?.some(o=>hit(o,o.r||.7))||
     w.lift?.chairs?.crowd?.plan?.list?.some(o=>hit(o,1.4)))return null
  for(const q of w.scenery.sections){const a=q.plan;if(!a||a.d>d+rd+30||a.d+120<d-rd)continue
    if(a.rocks.some(o=>hit(o,o.r*1.8))||a.chalets.some(o=>hit(o,(o.landmark?8:5.3)*o.scale))||a.beside?.some(o=>hit(o,4*(o.size||1))))return null}
  for(const q of w.scenery.forest.sections)if(q.trees?.some(o=>abs(o.d-d)<rd+15&&hit(o,o.h*.23*(o.width||1))))return null
- return {kind,x,d,s,rx,rd}
+ return site
 }
 // One local-space indexed mesh per location. stream/lake, snow rim, dark
 // flowing water, fluted curtain, schist ledge all share one material and draw.
@@ -107,7 +102,7 @@ function material(time){
 }
 export function clearShore(w){const mesh=w.shoreWater?.mesh;if(mesh){mesh.removeFromParent();mesh.geometry.dispose();mesh.material.dispose()}w.shoreWater=null}
 export function updateShore(w,freeze){
- if(w.rung>1||!w.localAmbience||w.cut||w.vrView||w.renderer?.xr?.isPresenting||w.c?.open||!sites[w.c?.name]){if(w.shoreWater)clearShore(w);return}
+ if(w.rung>1||!w.localAmbience||w.cut||w.vrView||w.renderer?.xr?.isPresenting||w.c?.open||!siteOf(w.c)){if(w.shoreWater)clearShore(w);return}
  const h=w.shoreWater??=( {site:shoreSite(w),clock:{value:0},heard:-100} ),s=h.site;if(!s)return
  const eye=w.camera.position,dist=hypot(eye.x-s.x,eye.z+s.d),show=dist<145
  if(!show){if(h.mesh)h.mesh.visible=false;return}

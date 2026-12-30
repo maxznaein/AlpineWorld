@@ -1433,7 +1433,7 @@ test('hit in the middle of a flip, the body keeps going round until it lands',()
 })
 test('lying by a trunk is not being stuck: the body stays where it came to rest and is not moved as it gets up',()=>{
   const c=makeCourse(1,0,{},'free');c.solids=colliders(c,propsOf(c),solidsOf(c))
-  const r=spawn(c),u=still();Object.assign(r,{time:5,x:22.61,d:288,yaw:.204,speed:14});r.y=r.ground=c.heightAt(r.x,r.d)
+  const r=spawn(c),u=still();Object.assign(r,{time:5,x:16.4,d:316.35,yaw:.2,speed:14});r.y=r.ground=c.heightAt(r.x,r.d)
   let at=null,moved=0,put=0
   for(let i=0;i<120*20;i++){
     tick(r,c,u,step,false,n=>{if(n==='reposition')put++},{gentle:false})
@@ -1462,7 +1462,7 @@ test('a skier who fell riding switch does not lurch as they turn to walk',()=>{
 })
 test('a fall against a tree is known as one, whichever way the tree was met: the message on the screen goes by it',()=>{
   const c=makeCourse(1,0,{},'free');c.solids=colliders(c,propsOf(c),solidsOf(c))
-  const r=spawn(c),said=[];Object.assign(r,{time:5,x:22.61,d:288,yaw:.204,speed:14});r.y=r.ground=c.heightAt(r.x,r.d)
+  const r=spawn(c),said=[];Object.assign(r,{time:5,x:16.4,d:316.35,yaw:.2,speed:14});r.y=r.ground=c.heightAt(r.x,r.d)
   for(let i=0;i<1200&&!said.includes('down');i++)tick(r,c,still(),step,false,n=>said.push(n),{gentle:false})
   assert.ok(said.includes('tree')&&said.includes('down'))
   assert.equal(r.crash.what,'tree')

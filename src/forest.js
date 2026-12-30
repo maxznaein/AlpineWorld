@@ -9,6 +9,7 @@ import {windGLSL,shelter} from './wind.js'
 import {cable,dragLine} from './chairlift.js'
 import {keepClear,kept} from './folk.js'
 import {contact} from './solids.js'
+import {siteOf,inSite} from './shore-sites.js'
 import {drawnGround} from './homestead.js'
 import {gondolaClear} from './gondola.js'
 import {cloudLightGLSL} from './living-light.js'
@@ -374,7 +375,7 @@ export function species(c,r,q,row,e){
 function scatter(c,d0,line,keep,ground=drawnGround(c)){
   const density=c.m.forest*(c.tuning.trees/100)
   const rng=random(Math.floor(c.seed*620+d0*53))
-  const result=[],drag=dragLine(c),nodes=line?.nodes,side=line?.side,top=nodes?-nodes[0].z:0,foot=nodes?-nodes.at(-1).z:0
+  const shore=siteOf(c),result=[],drag=dragLine(c),nodes=line?.nodes,side=line?.side,top=nodes?-nodes[0].z:0,foot=nodes?-nodes.at(-1).z:0
   // How far out from the piste edge the cable runs at d, from tower to tower.
   const out=d=>{
     let i=1
@@ -419,6 +420,7 @@ function scatter(c,d0,line,keep,ground=drawnGround(c)){
     // Nor through a chalet, a cannon or a rock the scenery stands here (scenery.js clearOf).
     if(keep.solids?.some(o=>abs(o.d-d)<o.R+3&&contact(o,x,d,clamp(.2*h*width,.4,2.5))))return
     if(gondolaClear(c,x,d,h,min(3,.2*h*width)))return
+    if(shore&&inSite(shore,x,d,h*.23*width))return
     const y0=ground(x,-d),y=y0-max(h*.044,.17)
     // Nor on a rock wall, where nothing holds a root.
     const steep=near?0:hypot(ground(x+1.5,-d)-y0,ground(x,-d-1.5)-y0)/1.5
