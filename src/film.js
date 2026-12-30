@@ -64,8 +64,9 @@ export class Film{
             col/=sum;
           }
         }
-        // The shade is worked out in a pattern of four by four: these four reads even it out.
-        float dim=.25*(texture2D(shade,v+pixel*vec2(2.,2.)).r+texture2D(shade,v+pixel*vec2(-2.,2.)).r+texture2D(shade,v+pixel*vec2(2.,-2.)).r+texture2D(shade,v-pixel*2.).r);
+        // The shade is worked out at half the size in a pattern of four by four: four reads between its dots weigh all sixteen the same.
+        vec2 mid=floor(v/pixel*.5+.5)*2.*pixel;
+        float dim=.25*(texture2D(shade,mid+pixel*2.).r+texture2D(shade,mid+pixel*vec2(-2.,2.)).r+texture2D(shade,mid+pixel*vec2(2.,-2.)).r+texture2D(shade,mid-pixel*2.).r);
         col*=mix(vec3(.40,.47,.60),vec3(1.),dim);
         // Film: a little more bite in the middle tones, cool shadows, warm lights, corners a touch darker.
         float lum=dot(col,vec3(.299,.587,.114));

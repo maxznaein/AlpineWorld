@@ -2480,7 +2480,7 @@ function snowMaterial(assets,c,plume){
           float rim=(1.-smoothstep(w,w*2.6+carveAA,abs(dist-w*1.6)))*keep;
           carveGroove=max(carveGroove,g);
           carveLip=max(carveLip,rim*(1.-g));
-          carveTilt+=g*sign(u);
+          carveTilt+=g*clamp(1.6*u*period/(w+carveAA),-1.,1.);
         }
       }
       carveGroove*=carveFade;carveLip*=carveFade;carveTilt*=carveFade;
@@ -2496,7 +2496,7 @@ function snowMaterial(assets,c,plume){
         float cutK=scuff*(1.-smoothstep(.035,.186,groundAA))*(1.-powder)*(1.-ice)*(1.-.5*crust)*(1.-towLane)*(1.-.83*pressed)
           *mix(.5,1.1,smoothstep(.26,.76,detail.r*.33+.67*macrograin.g));
         vec3 scuffs=vec3(0.);
-        if(cutK>.004)scuffs=cutSurface(at,vTrail.x,macrograin,detail)*cutK;
+        if(cutK>.004)scuffs=cutSurface(at,vTrail.x,macrograin,detail)*cutK*.6;
         // A ski that crosses corduroy rubs the ribs out.
         float rubbed=1.-min(.8,5.*abs(scuffs.b));
         grooming*=rubbed;
