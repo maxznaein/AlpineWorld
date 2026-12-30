@@ -1,0 +1,60 @@
+// A mountain range grown the way ranges grow: rock pushed up in a ring round the skier and worn down by the water that
+// runs off it (stream power, solved from the sea upwards, after Braun and Willett 2013), with slopes that slip when too steep.
+//   g++ -O3 -march=native art/skyline.cpp -o skyline && ./skyline <seed> <height, km> <file>
+// Which way the water goes has some chance in it, or every gully would run along one of eight lines.
+// In the game: merrowfell 7 2.1, firnhallow 5 2.7, tarnholt 12 2.4; each rendered at 2048 wide with 24 samples.
+// The file: n*n floats, metres above the sea, on a square `span` km wide with the skier in the middle. art/skyline.py renders it.
+#include <cmath>
+#include <cstdio>
+#include <cstdlib>
+#include <vector>
+#include <algorithm>
+using namespace std;
+const int n=2000;const double span=44,cell=span*1000/n;
+unsigned seed;
+double rnd(int x,int y,int k){unsigned h=x*374761393u+y*668265263u+(seed+k)*2246822519u;h=(h^(h>>13))*1274126177u;h^=h>>16;return h/4294967295.;}
+double noise(double x,double y,int k){int i=floor(x),j=floor(y);double a=x-i,b=y-j;a=a*a*a*(a*(a*6-15)+10);b=b*b*b*(b*(b*6-15)+10);
+  return (rnd(i,j,k)*(1-a)+rnd(i+1,j,k)*a)*(1-b)+(rnd(i,j+1,k)*(1-a)+rnd(i+1,j+1,k)*a)*b;}
+double fbm(double x,double y,int k,int o){double s=0,a=.5;for(;o--;a*=.5,x=x*2.03+7.1,y=y*2.03+3.7,k++)s+=a*noise(x,y,k);return s;}
+double step(double a,double b,double x){x=min(1.,max(0.,(x-a)/(b-a)));return x*x*(3-2*x);}
+int main(int c,char**v){
+  seed=atoi(v[1]);const double tall=atof(v[2])*1000;const int N=n*n;
+  vector<float> h(N),up(N),hard(N),area(N);vector<int> to(N),order(N),first(N+1),kids(N);
+  for(int j=0;j<n;j++)for(int i=0;i<n;i++){
+    const double x=(i+.5)/n*span-span/2,y=(j+.5)/n*span-span/2,r=hypot(x,y)+3.2*(fbm(x*.16,y*.16,1,4)-.47);
+    // Separate massifs with sounds between them, not one wall.
+    const double mass=step(.32,.58,fbm(x*.105+4,y*.105,20,3)),ring=step(6.4,12.5,r)*(1-step(14.5,18.5,r)),
+      peaks=step(.30,.70,fbm(x*.30+9,y*.30,80,3));
+    const double u=ring*mass*(.22+1.5*peaks*peaks);up[j*n+i]=u<.05?0:u;
+    hard[j*n+i]=.55+.9*fbm(x*.5,y*.5,40,5);
+    h[j*n+i]=up[j*n+i]*30*fbm(x*1.7,y*1.7,60,6);
+  }
+  const int dx[8]={1,-1,0,0,1,1,-1,-1},dy[8]={0,0,1,-1,1,-1,1,-1};
+  for(int t=0;t<100;t++){
+    #pragma omp parallel for
+    for(int p=0;p<N;p++){
+      const int i=p%n,j=p/n;to[p]=p;if(up[p]<=0||!i||!j||i==n-1||j==n-1)continue;
+      double best=0;for(int k=0;k<8;k++){const int q=p+dy[k]*n+dx[k];const double s=(h[p]-h[q])/(k<4?1:M_SQRT2)*(.55+.9*rnd(p,k,t*8+99));if(s>best){best=s;to[p]=q;}}
+    }
+    // From the outlets upwards: each cell after the one it drains to.
+    fill(first.begin(),first.end(),0);for(int p=0;p<N;p++)if(to[p]!=p)first[to[p]+1]++;
+    for(int p=0;p<N;p++)first[p+1]+=first[p];
+    {vector<int> at(first.begin(),first.end()-1);for(int p=0;p<N;p++)if(to[p]!=p)kids[at[to[p]]++]=p;}
+    int m=0;for(int p=0;p<N;p++)if(to[p]==p)order[m++]=p;
+    for(int k=0;k<m;k++)for(int q=first[order[k]];q<first[order[k]+1];q++)order[m++]=kids[q];
+    fill(area.begin(),area.end(),1.f);for(int k=m-1;k>=0;k--){const int p=order[k];if(to[p]!=p)area[to[p]]+=area[p];}
+    for(int k=0;k<m;k++){
+      const int p=order[k],q=to[p];h[p]+=up[p]*tall*.03;if(q==p)continue;
+      const double f=.30*pow(area[p],.44)/hard[p];h[p]=(h[p]+f*h[q])/(1+f);
+      const double far=cell*(abs(p-q)==1||abs(p-q)==n?1:M_SQRT2),lean=1.15+1.3*(hard[p]-.55);
+      if(h[p]>h[q]+far*lean)h[p]=h[q]+far*lean;
+    }
+    // Frost and creep round what water leaves sharp, and hide that it only ran eight ways.
+    vector<float> was=h;
+    #pragma omp parallel for
+    for(int p=n;p<N-n;p++)if(up[p]>0)h[p]+=.05f*(was[p-1]+was[p+1]+was[p-n]+was[p+n]-4*was[p]);
+  }
+  float top=0;for(float q:h)top=max(top,q);
+  for(float&q:h)q*=tall/top;
+  FILE*f=fopen(v[3],"wb");fwrite(h.data(),4,N,f);fclose(f);printf("top %.0f m before scaling\n",top);
+}

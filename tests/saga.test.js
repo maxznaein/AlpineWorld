@@ -1,6 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import {script,people,book,parts,selection,sagaKey,createSaga,cut,stageAt} from '../src/saga.js'
+import {script,people,book,parts,selection,sagaKey,createSaga,cut,stageAt,phoneAfter} from '../src/saga.js'
+import {contacts} from '../src/phone.js'
 import {judge,hint,createCareer} from '../src/career.js'
 import {makeCourse,mountains} from '../src/trails.js'
 import {parseDay} from '../src/day.js'
@@ -51,6 +52,13 @@ function play(result,picks,store=memory(),each=()=>{}){
 }
 const every=fn=>{for(let a=0;a<2;a++)for(let b=0;b<2;b++)for(let c=0;c<3;c++)for(let d=0;d<2;d++)fn([a,b,c,d])}
 
+test('every call after a job belongs to a real job, comes from a contact and can be read out',()=>{
+  assert.equal(Object.keys(phoneAfter).length,33)
+  for(const [id,[who,text]] of Object.entries(phoneAfter)){
+    assert.equal(script.find(i=>i.id===id)?.type,'job',id)
+    assert.ok(contacts.some(c=>c.id===who),id);assert.ok(text.length<140&&!/\d/.test(text),id)
+  }
+})
 test('the script is well formed: seven parts, nine mountains, known speakers, a scene for every outcome',()=>{
   assert.ok(races.length>=24&&races.length<=30,races.length+' jobs')
   assert.ok(jobs.length-races.length>=12,'lessons')

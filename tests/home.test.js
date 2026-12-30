@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import {freeSkiOpen,openFreeSki,played,lessonKey,openKey,slideKey,slideNames,savedSlide,keepSlide,stepSlide,bests,bestText,bestNote,recordsBody,lockLine} from '../src/home.js'
+import {freeSkiOpen,openFreeSki,played,lessonKey,openKey,slideKey,homeKey,slideNames,savedSlide,keepSlide,stepSlide,bests,bestText,bestNote,recordsBody,lockLine} from '../src/home.js'
 import {home,header,settings,help} from '../src/ui.js'
 import {makeCourse,mountains,atlasPeaks} from '../src/trails.js'
 import {recordKey} from '../src/save.js'
@@ -183,4 +183,20 @@ test('passing the first story lesson opens free ski',()=>{
   const at=(stage,tiers={})=>memory({[sagaKey]:JSON.stringify({step,stage,tiers,at:firstLesson})})
   assert.equal(freeSkiOpen(at('brief')),false)
   assert.equal(freeSkiOpen(at('debrief',{[firstLesson]:'good'})),true)
+})
+
+test('4 opens the open world, and Home and End go to the first and the last tab',()=>{
+  const row={clientWidth:100,scrollLeft:0,scrollTo({left}){this.scrollLeft=left}},s=memory({}),had=globalThis.document
+  globalThis.document={activeElement:null,querySelector:q=>q==='.home .slides'?row:null,querySelectorAll:()=>[]}
+  const press=(code,role)=>homeKey({code,target:{getAttribute:()=>role},preventDefault(){}},s)
+  try{
+    assert.ok(press('Digit4'));assert.equal(savedSlide(s),3)
+    assert.ok(press('Home','tab'));assert.equal(savedSlide(s),0)
+    assert.ok(press('End','tab'));assert.equal(savedSlide(s),3)
+  }finally{globalThis.document=had}
+})
+
+test('each open mountain says which big thrill it has',()=>{
+  const page=home(makeCourse(0,4),true,prefs,'',-1,views(memory({[lessonKey]:'1'}),{slide:3}))
+  for(const [name,thrill] of [['Tarnholt','Paraglider'],['Firnhallow','Avalanche'],['Merrowfell','Zipline']])assert.match(page,new RegExp('<strong>'+name+'</strong><small>[^<]* · '+thrill+'</small>'))
 })

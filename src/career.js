@@ -42,7 +42,7 @@ export const script=Object.freeze([
      ['margit','There is a course. It’s that bundle of poles on the sledge.'],
      ['margit','Set it down Falcon Ridge, then ski it yourself. If you can’t get through it, neither will a fourteen-year-old who had three hot chocolates for breakfast.'],
      ['lena','Two gates out is my limit. After that I reset it myself, and I charge for my time.']],
-    {fail:[['lena','That’s three. I’m not sending children down something the person who set it can’t ski.'],
+    {fail:[['lena','That’s more than two. I’m not sending children down something the person who set it can’t ski.'],
       ['margit','Move eleven and twelve half a metre and go again.']],
      ok:[['lena','It runs. Gate eleven is tight for the little ones, but they need to learn that life has a gate eleven.'],
       ['ilaria','She paid for the week. In advance. I’ve framed the transfer.']],
@@ -228,6 +228,23 @@ export const script=Object.freeze([
     [['ilaria','That’s the season. I’m reading these numbers out at four, exactly as they are.']]),
   {type:'vote',id:'vote',title:'The assembly',when:'30 March · Village hall'}
 ])
+// Who rings after a job, and what they say. Nothing in the story hangs on having answered.
+export const phoneAfter=Object.freeze({
+  first:['ilaria','The webcam’s had eleven visitors today. Nine of them were me. Wave next time anyway.'],
+  poles:['margit','Bring the poles back when they’ve finished. There were thirty. I counted them before I gave them to you.'],
+  sweep:['davide','Everybody’s down. I counted them in the bar. It’s the only place they stand still.'],
+  exchange:['ilaria','Is it true they drive four hours for bumps? I’ve got people here who won’t walk from the car park.'],
+  forerun:['davide','I watched from the patrol hut. My coffee went cold. Don’t let that go to your head.'],
+  snake:['margit','One of the children asked if you live on the mountain. I said more or less.'],
+  wind:['davide','The wind’s had the sign off the patrol hut. If it lands in Scotland, bring it home.'],
+  zonale:['lena','I saw your race from the car park. I wasn’t watching. I just happened to have a stopwatch.'],
+  park:['margit','Hannes would like to know if his jumps are all right. He won’t ask. So I’m asking.'],
+  trees:['ilaria','Don’t tell me what the tea cost. Put the receipt in the box with the others.'],
+  offer:['davide','I saw you go past with her. I haven’t told a soul. Four people have told me, though.'],
+  cross:['margit','I was in the office all morning, pretending not to watch. You ran it well. I didn’t see a thing.'],
+  closing:['margit','They’re down, then. I’ve been at this window since three. Go home. Get warm.'],
+  coppa:['ilaria','I’ve kept you a chair at the front. Don’t sit by Davide. He’ll tell you about his wrist.']
+})
 export const roles=['Piste hand','Patroller','Race office','Acting operations manager']
 // What a run has to show for each tier. Limits are "no more than" except
 // landings, points and the speed trap, which are "at least".
@@ -294,6 +311,8 @@ export const vento=Object.freeze({id:'vento',title:'One winter at Vento',key:'al
   },
   close(s){s.cash+=month(s.guests).net},
   view(out,s,item){
+    const call=s.stage==='debrief'&&phoneAfter[item.id]
+    if(call)out.phoneCall={key:'vento:'+item.id,id:call[0],text:call[1]}
     if(item.type==='close')out.statement=month(s.guests)
     if(item.type==='vote'){out.result=tally(s);out.lines=finale(out.result,s.cash)}
   }})
@@ -302,7 +321,7 @@ const last=item=>item.type==='vote'||item.type==='end'
 export function createCareer(storage,key=vento.key,book=vento){
   const {script,range}=book,names=Object.keys(book.start)
   const fresh=()=>({step:0,stage:'brief',tier:'',pick:-1,...book.start,picks:{},tiers:{}})
-  let s=fresh(),saved=true,active=null
+  let s=fresh(),saved=true,active=null,stood=false
   try{
     const raw=storage.getItem(key)
     if(raw!=null){
@@ -350,6 +369,8 @@ export function createCareer(storage,key=vento.key,book=vento){
     for(const k of names)out[k]=s[k]
     if(item.type==='job'){
       if(s.stage==='debrief')out.gain=item.gain[s.tier]||null
+      // The last try failed, and the result from before it still counts: what a run needs.
+      if(stood&&s.stage==='debrief')out.stood=hint(item)||'Finish the run'
       out.lines=said(s.stage==='debrief'?item.after[s.tier]:s.stage==='fail'&&item.after.fail?item.after.fail:item.brief)
     }else if(item.type==='choice'){
       const o=item.options[s.pick]
@@ -365,7 +386,7 @@ export function createCareer(storage,key=vento.key,book=vento){
   // Call only from the story's own start action and keep the handle with
   // that run, so an ordinary ride can never move the story on.
   function begin({n,r,mode}){
-    active=null
+    active=null;stood=false
     const item=script[s.step]
     if(item.type!=='job'||item.n!==n||item.r!==r||item.mode!==mode)return null
     return active=Object.freeze({id:item.id})
@@ -376,7 +397,8 @@ export function createCareer(storage,key=vento.key,book=vento){
     const item=script[s.step],tier=judge(item,result)
     if(tier==='fail'){
       // A worse second attempt never takes away a result already earned.
-      if(s.stage!=='debrief'){s.stage='fail';save()}
+      if(s.stage==='debrief')stood=true
+      else{s.stage='fail';save()}
       return {status:'retry',tier}
     }
     if(s.stage!=='debrief'||tier==='good'){s.stage='debrief';s.tier=tier;save()}
@@ -395,6 +417,7 @@ export function createCareer(storage,key=vento.key,book=vento){
   function advance(){
     const item=script[s.step]
     if(last(item))return false
+    stood=false
     if(item.type==='job'){
       if(s.stage!=='debrief')return false
       s.tiers[item.id]=s.tier
@@ -411,7 +434,7 @@ export function createCareer(storage,key=vento.key,book=vento){
   }
   function reset(){
     s=fresh()
-    active=null
+    active=null;stood=false
     save()
   }
   // How much of their strength the rider has on a job: 1, unless the book keeps a form.

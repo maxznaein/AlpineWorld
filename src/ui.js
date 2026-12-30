@@ -56,7 +56,7 @@ function storySlide(v){
     <p class="kicker">Story</p><small class="edition">Claude edition · 18 Dec 2026</small>
     <h1>Fall Line</h1>
     <p class="lead">${fresh?'Grow up on skis in Vento, from a first run behind Dad to the start gate at the Games. You learn to ski on the way.':won?'Told to the end. Free roam is open on every mountain.':s.role}</p>
-    ${won?'':`<div class="s-next"><small>${fresh?'First lesson':it.type==='job'?'Next run':'Next'}</small><b>${it.title}</b>
+    ${won?'':`<div class="s-next"><small>${fresh?'First lesson':it.type!=='job'?'Next':s.stage==='debrief'?'Finished · see how it went':'Next run'}</small><b>${it.title}</b>
       <div class="s-bar" role="progressbar" aria-label="${s.done} of ${s.jobs} runs done" aria-valuemin="0" aria-valuemax="${s.jobs}" aria-valuenow="${s.done}"><i style="width:${Math.round(s.done/s.jobs*100)}%"></i></div></div>`}
     ${button(v.book==='saga'?'career':'book:saga','play',won?'Open the story':fresh?'Start the story':'Continue','primary start','data-main')}`,
     tile('book:vento','jobs','One winter at Vento',older))
@@ -105,6 +105,7 @@ function freeSlide(v,c,b,best,medal){
     ${v.online?'':tile('studio','adjust','Studio','Tune this piste')}`)
 }
 // Open world: the big mountains with nothing between the summit and the village but the way the rider picks.
+const thrills={tarnholt:'Paraglider',firnhallow:'Avalanche',merrowfell:'Zipline'}
 function worldSlide(v){
   if(!v.open)return slide(3,'s-world s-locked',`
     <p class="kicker">${padlock}Open world</p>
@@ -117,7 +118,7 @@ function worldSlide(v){
     <p class="kicker">Open world</p>
     <h1>Go anywhere</h1>
     <p class="lead">Ride up on gondolas and chairlifts and ski down any way you like. Look for the orange flags: somebody there needs a hand.</p>
-    ${openMountains.map((m,i)=>`<button class="pick" data-do="open:${m.id}"${i?'':' data-main'}><span><strong>${m.name}</strong><small>${m.pistes.length} pistes · ${m.lifts.length} lifts</small><small>${[v.missions?.[m.id],v.finds&&v.finds[m.id].replace('found','places found')].filter(Boolean).join(' · ')}</small></span><em>Go${icon('right',15)}</em></button>`).join('\n    ')}`,
+    ${openMountains.map((m,i)=>`<button class="pick" data-do="open:${m.id}"${i?'':' data-main'}><span><strong>${m.name}</strong><small>${m.pistes.length} pistes · ${m.lifts.length} lifts · ${thrills[m.id]}</small><small>${[v.missions?.[m.id],v.finds&&v.finds[m.id].replace('found','places found')].filter(Boolean).join(' · ')}</small></span><em>Go${icon('right',15)}</em></button>`).join('\n    ')}`,
     calendarTile())
 }
 // The home screen: four slides side by side, swiped or stepped between
@@ -465,7 +466,7 @@ function stretch(best,need={}){
   if(!best)return ''
   const parts=[]
   if(best.misses===0)parts.push('miss no gates')
-  else if(best.misses<need.misses)parts.push('miss no more than '+best.misses)
+  else if(best.misses<(need.misses??Infinity))parts.push('miss no more than '+best.misses+(best.misses===1?' gate':' gates'))
   if(best.hits!==undefined)parts.push(best.hits?'touch no more than '+best.hits:'touch nothing')
   if(best.top)parts.push('stay under '+best.top+' km/h')
   if(best.trap)parts.push(best.trap+' km/h through the speed trap')
@@ -489,7 +490,7 @@ export function career(v,ask=false){
   let body=''
   if(it.type==='job'){
     const goal=`<p class="goal">${it.goal}${v.stage==='debrief'?'':stretch(it.best,it.need)}</p>`
-    if(v.stage==='debrief')body=`${talk(v.lines)}${jobReported&&v.gain?'<small>Added to the ledger when you carry on:</small>':''}${deltas(v.gain)}
+    if(v.stage==='debrief')body=`${v.stood?`<p class="penalty">That last run did not pass. It needs: ${v.stood[0].toLowerCase()+v.stood.slice(1)}. Your earlier result still counts.</p>`:talk(v.lines)}${jobReported&&v.gain?'<small>Added to the ledger when you carry on:</small>':''}${deltas(v.gain)}
       ${carry}
       ${v.tier==='ok'&&it.best?`<p class="goal">${it.goal}${stretch(it.best,it.need)}</p>${button('job','restart','Run it again','glass')}`:''}`
     // After the opening film, put the first playable action before the transcript.

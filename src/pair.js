@@ -16,6 +16,8 @@ export function openPair(player){
   function send(e){
     if(e.altKey||e.ctrlKey||e.metaKey||e.alpine)return
     if(e.code==='Escape'){if(e.type==='keydown'&&!e.repeat)both('pause');return}
+    // Its own buttons, reached by Tab, answer to the keyboard as any button does.
+    if(['Enter','Space'].includes(e.code)&&e.target.matches?.('#pair button:focus-visible'))return
     const i=['ArrowUp','ArrowDown','ArrowLeft','ArrowRight','Enter'].includes(e.code)?1:0
     if(!i&&!['KeyA','KeyD','KeyW','KeyS','Space'].includes(e.code))return
     e.preventDefault()

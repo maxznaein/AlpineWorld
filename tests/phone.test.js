@@ -5,7 +5,7 @@ import {createPhone,contacts,texts,runInfo,weather,apps} from '../src/phone.js'
 import {controls} from '../src/input.js'
 import {snapshot} from '../src/backup.js'
 import {makeCourse} from '../src/trails.js'
-import {createSaga,sagaKey,script} from '../src/saga.js'
+import {createSaga,sagaKey,script,news,newsFrom} from '../src/saga.js'
 
 // A stand-in for the game's sound: a context that counts what is made on it.
 function fakeSound(enabled=true){
@@ -34,8 +34,9 @@ function rig({saved={},enabled=true,story=null}={}){
   const {sound,ctx,made}=fakeSound(enabled),env=fakeEnv(),kept={...saved},photos=[],added=[]
   const course=makeCourse(0,1,{},'free'),rider={d:course.length/4}
   const store={read:(k,backup)=>kept[k]??backup,write:(k,v)=>{kept[k]=JSON.parse(JSON.stringify(v));return true}}
-  const phone=createPhone({host:{append:e=>added.push(e)},sound,store,env,game:{course:()=>course,rider:()=>rider,story:()=>story,photo:()=>photos.push(1)}})
-  return {phone,sound,ctx,made,env,kept,photos,added,course,rider,store}
+  const game={course:()=>course,rider:()=>rider,story:()=>story,photo:()=>photos.push(1)}
+  const phone=createPhone({host:{append:e=>added.push(e)},sound,store,env,game})
+  return {phone,game,sound,ctx,made,env,kept,photos,added,course,rider,store}
 }
 
 test('Every track is a few minutes of sane notes and runs on into its own start',()=>{
@@ -210,7 +211,7 @@ test('Calls: a contact picks up, a story can ring in, and the camera hands over'
   assert.ok(g.sound.tones.length>0,'it rings')
   ;[...g.env.waits.values()][0]()
   assert.equal(g.phone.call.stage,'talking')
-  assert.match(g.phone.call.text,/Vento/)
+  assert.match(g.phone.call.text,/look from up there/)
   g.phone.act('hangup')
   assert.deepEqual([g.phone.app,g.phone.call],['calls',null])
   g.phone.act('close')
@@ -296,7 +297,7 @@ test('a story call rings after the job only and can be answered on the finish UI
   assert.equal(g.env.waits.size,0)
   assert.equal(g.kept.phoneStoryCalls[0].status,'Answered')
 })
-test('missed calls persist, leave a message and can be returned without voice',async()=>{
+test('missed calls persist, leave a message and can be returned',async()=>{
   const g=rig({story:finishedStory()})
   g.phone.screen('finish')
   await Promise.resolve()
@@ -481,6 +482,20 @@ test('casual check-ins vary locally for every contact with no save or story writ
   }
   assert.deepEqual(g.kept,{})
 })
+test('the first call in each part of the story knows where it stands, then the small talk goes on',()=>{
+  const g=rig();let step=script.findIndex(i=>i.part===5)
+  g.game.news=id=>newsFrom(id,{item:script[step]})
+  const ring=id=>{g.phone.act('call',id);[...g.env.waits.values()][0]();const c=g.phone.call,said=[c.stage,c.text,c.next];g.phone.act('hangup');return said}
+  assert.deepEqual(ring('dad'),['talking',...news[5].dad])
+  for(let n=0;n<3;n++)assert.ok(!news[5].dad.includes(ring('dad')[1]))
+  assert.equal(ring('dad')[0],'ended','nobody answers every time')
+  step=script.length-1
+  assert.deepEqual(ring('dad'),['talking',...news[8].dad],'after the end')
+  assert.match(ring('patrol')[1],/Patrol desk/,'those outside the story keep to small talk')
+  assert.equal(newsFrom('dad',{item:script[0]}),null,'he is standing next to you')
+  for(const item of script)for(const id of ['mum','dad','lena'])if(item.part>1)assert.equal(newsFrom(id,{item}).lines.length,2)
+  assert.deepEqual(g.kept,{})
+})
 test('cancelling while dialling has no late answer or side effects',()=>{
   const g=rig();g.phone.act('call','mum')
   const late=[...g.env.waits.values()][0]
@@ -488,7 +503,7 @@ test('cancelling while dialling has no late answer or side effects',()=>{
   assert.equal(g.phone.call,null);assert.equal(g.phone.open,false)
   assert.equal(g.env.waits.size,0);assert.deepEqual(g.kept,{})
   g.phone.act('call','mum');[...g.env.waits.values()][0]()
-  assert.match(g.phone.call.text,/Vento/)
+  assert.match(g.phone.call.text,/look from up there/)
 })
 test('The player can add song files: they play through the game sound, pause, and are never sent to a room',()=>{
   const {sound,ctx}=fakeSound(),env=fakeEnv(),tape={heard:{},currentTime:0,duration:180,plays:0,addEventListener(k,f){tape.heard[k]=f},play(){tape.plays++;return Promise.resolve()},pause(){tape.paused=true}}
@@ -510,4 +525,64 @@ test('The player can add song files: they play through the game sound, pause, an
   const g=rig();g.phone.music.add([{name:'a.mp3',type:'audio/mpeg'}]);g.phone.music.track=tracks.length
   g.phone.music.playing=true;g.phone.music.speaker=true
   assert.equal(g.phone.shared(),null)
+})
+
+test('Ski stats left open follow a finished run into the next one',()=>{
+  const {phone,rider,added,env}=rig()
+  rider.ended=true;phone.act('app','stats');assert.match(added[0].innerHTML,/Finished run/)
+  const run={textContent:'Skis · Finished run'};added[0].querySelector=q=>q==='#ph-run'?run:null
+  rider.ended=false;[...env.timers.values()][0]()
+  assert.equal(run.textContent,'Skis · Current run')
+})
+test('The live trail map is given the units chosen in Handset settings',()=>{
+  const said=[],{phone,game}=rig()
+  game.rideMap=(root,length)=>{said.push(length(100));return '<div data-ride-nav></div>'}
+  phone.act('app','map');phone.act('units','imperial');phone.act('app','map')
+  assert.deepEqual([said[0],said.at(-1)],['100 m','328 ft'])
+})
+
+test('whoever is on the line speaks: one line after the other, and hanging up stops them',()=>{
+  const g=rig(),said=[]
+  g.sound.say=(who,text)=>{said.push(who&&[who,text]);g.sound.speech=who?{}:null}
+  g.phone.act('call','mum');assert.deepEqual(said,[],'not while it rings')
+  ;[...g.env.waits.values()][0]()
+  const [first,next]=[g.phone.call.text,g.phone.call.next]
+  assert.deepEqual(said,[['mum',first]])
+  g.sound.speech.over=true;for(const tick of g.env.timers.values())tick()
+  assert.deepEqual(said.at(-1),['mum',next]);assert.equal(g.phone.call.text,next)
+  g.phone.act('hangup');assert.equal(said.at(-1),undefined);assert.equal(g.sound.speech,null)
+  g.sound.say('lena','In a film');g.phone.act('call','dad');g.phone.act('hangup');assert.ok(g.sound.speech,'a call nobody answered cuts nobody off')
+})
+
+test('in a story job the phone shows the time of the story, and on any other day the time of day',()=>{
+  const clock=g=>/ph-bar"><b>([^<]*)/.exec(g.added[0].innerHTML)[1],at=when=>{const g=rig({story:{view:()=>({item:{when}})}});g.phone.act('open');return clock(g)}
+  assert.equal(at('27 December · 11:30'),'11:30')
+  const g=rig();g.phone.act('open');assert.equal(at('28 November · Kestrel, Canada'),clock(g))
+})
+
+test('someone of the lift company rings, and is in the list only until a missed call is returned',async()=>{
+  const call={key:'vento:poles',id:'margit',text:'Bring the poles back.'},g=rig({story:{view:()=>({phoneCall:call})}})
+  assert.equal(g.phone.act('call','margit'),undefined);assert.equal(g.phone.call,null,'nobody to ring without a missed call')
+  g.phone.screen('finish');await Promise.resolve()
+  assert.equal(g.phone.call.name,'Margit Kofler')
+  ;[...g.env.waits.values()][0]()
+  g.phone.act('app','calls');assert.match(g.added[0].innerHTML,/phone:call:margit/);assert.doesNotMatch(g.added[0].innerHTML,/phone:call:ilaria/)
+  g.phone.act('call','margit');[...g.env.waits.values()][0]()
+  assert.equal(g.phone.call.stage,'talking');assert.match(g.added[0].innerHTML,/Bring the poles back/)
+  g.phone.act('hangup');assert.doesNotMatch(g.added[0].innerHTML,/phone:call:margit/)
+})
+test('a window over the ride holds a call, a finish or the menu ends it, and another voice takes its place',()=>{
+  const g=rig(),said=[]
+  g.sound.say=(who,text)=>{said.push(who&&[who,text]);g.sound.speech=who?{}:null}
+  const ring=()=>{g.phone.screen('ride');g.phone.act('call','mum');[...g.env.waits.values()].at(-1)()}
+  ring();const text=g.phone.call.text
+  g.phone.close();g.phone.hold();g.phone.hold()
+  assert.equal(g.sound.speech,null,'quiet while paused');assert.ok(g.phone.call)
+  g.phone.unhold();assert.deepEqual(said.at(-1),['mum',text],'the line is said again');const n=said.length
+  g.phone.unhold();assert.equal(said.length,n,'and only once')
+  g.phone.hangup();assert.equal(g.phone.call,null);assert.equal(g.sound.speech,null)
+  ring();g.sound.say('lena','Turn.');g.phone.act('toggle')
+  assert.equal(g.phone.call,null,'cut off by a coach');assert.ok(g.sound.speech,'who is still speaking')
+  ring();g.phone.screen('finish');g.phone.hold();assert.equal(g.phone.call,null)
+  ring();g.phone.screen('menu');assert.equal(g.phone.call,null);assert.equal(g.env.timers.size,0)
 })

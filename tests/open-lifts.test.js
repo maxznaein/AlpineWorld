@@ -107,6 +107,31 @@ for(const map of openMountains){
     }
   })
 
+  test(map.name+': a ride skipped to the top, at any moment, is got off as a whole one is: no chair passes through the skier',()=>{
+    const dt=1/30
+    for(const l of lifts.chairlifts){
+      const {track}=l.view,gap=track.total/l.view.count
+      // How near a chair comes to the skier in the first two seconds off it.
+      const nearest=skip=>{
+        const r=put(spawn(c,false),l.board[1]+3,l.board[0]-1,0,3),trip=lifts.trip(l,r)
+        for(;trip.phase!=='riding';){w.time+=dt;lifts.update(w.time,c.at.d);trip.lowerAt(w.time+lifts.ahead)}
+        trip.rideAt(w.time);Object.assign(w,{mode:'lift',liftSeat:null,liftDone:false,liftOff:null})
+        if(skip)for(let i=0;i<skip;i++){w.time+=dt;chairRide(w,dt)}
+        else while(!w.liftDone){w.time+=dt;chairRide(w,dt)}
+        trip.startExit();w.mode='ride'
+        let near=1e9
+        for(let i=0;i<60;i++){
+          w.time+=dt;lifts.update(w.time,c.at.d);const p=trip.upperAt(w.time)
+          for(let k=0;k<l.view.count;k++){const q=track.sample((l.time*l.view.speed+k*gap)%track.total).point;near=min(near,hypot(q.x-p.x,-q.z-p.d))}
+        }
+        return near
+      }
+      const whole=nearest(0)
+      const skipped=[1,20,40,60,80].map(nearest),say=[whole,...skipped].map(v=>v.toFixed(2)).join(' ')
+      assert.ok(min(...skipped)>whole-.15,l.id+': '+say)
+    }
+  })
+
   test(map.name+': chairs, cabins and towers keep clear of whoever skis',()=>{
     const piste=(x,d)=>c.nearest(x,d).own
     for(const l of map.lifts)for(const d of l.towers)assert.ok(piste(l.to[1]+(l.from[1]-l.to[1])*(d-l.to[0])/(l.from[0]-l.to[0]),d)>3,`${l.id}: a tower in a piste at ${d}`)

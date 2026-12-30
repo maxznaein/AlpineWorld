@@ -4,8 +4,8 @@ import {Parts,group,put,disposeTree} from './mesh.js'
 import {palette} from './folk.js'
 import {batch,flush} from './crowd-rig.js'
 import {SideView,thing} from './side-jobs-view.js'
-const {sin,hypot}=Math
-const dress=[[1,3,12,15],[3,8,14,15],[10,9,12,15],[4,6,13,14],[7,2,12,14],[5,9,14,15]],reach=170,most=4
+const {sin,cos,hypot}=Math
+const dress=[[1,3,12,15],[3,8,14,15],[10,9,12,15],[4,6,13,14],[7,2,12,14],[5,9,14,15]],reach=170,most=10
 
 export class MissionView{
   constructor(world,c,missions){
@@ -13,7 +13,7 @@ export class MissionView{
     this.root=group(world.scene);this.root.name='side missions';this.o=new T.Object3D()
     this.mat=new T.MeshLambertMaterial({vertexColors:true})
     this.flags=missions.spots.map(({from})=>this.flag(from,'#f26a1b',1.75));this.goal=null
-    this.folk=batch(this.root,most,true,1,palette)
+    this.folk=batch(this.root,2,true,most,palette)
   }
   // Bamboo and a pennant, as the resort marks things.
   flag(p,color,tall){
@@ -32,12 +32,15 @@ export class MissionView{
     }
     this.folk.count=0
     const wave=[[-.27,.93,.17],[.36+.10*sin(this.clock*7),1.84,.14]],gap=p=>hypot(p.x-r.x,p.d-r.d)
-    const people=missions.spots.flatMap((s,i)=>!on||s.m===on.m?[[s.from,i]]:[]),last=this.met
+    const people=missions.spots.flatMap((s,i)=>missions.waits(s.m)&&(!on||s.m===on.m)?[[s.from,i]]:[]),last=this.met
     if(last&&!last.m.clue)people.push([last.to,missions.list.indexOf(last.m)+3])
+    // Everybody has come to the last one: a half ring below the flag, open to whoever skis in.
+    const party=(on||last)?.m.last&&(on||last).to
+    if(party)for(let i=0;i<8;i++){const a=.35+i*.35;people.push([{x:party.x+6*cos(a),d:party.d+2+4.5*sin(a),cheer:true},i])}
     people.filter(([p])=>gap(p)<reach).sort((a,b)=>gap(a[0])-gap(b[0])).slice(0,most)
-      .forEach(([p,i])=>SideView.prototype.stand.call(this,p,dress[i%dress.length],r,gap(p)>9&&(!on||p===on.to)?wave:null))
+      .forEach(([p,i])=>SideView.prototype.stand.call(this,p,dress[i%dress.length],r,p.cheer||gap(p)>9&&(!on||p===on.to)?wave:null))
     flush([this.folk])
-    this.flags.forEach((f,i)=>{f.visible=!on&&gap(missions.spots[i].from)<400})
+    this.flags.forEach((f,i)=>{f.visible=!on&&missions.waits(missions.list[i])&&gap(missions.spots[i].from)<400})
   }
   dispose(){disposeTree(this.root)}
 }

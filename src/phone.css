@@ -69,9 +69,14 @@
 /* The boarding control is fixed at the bottom: leave both it and the phone nav tappable. */
 body[data-screen=lift] #phone{--ph-top:max(14px,env(safe-area-inset-top));--ph-bottom:calc(max(18px,env(safe-area-inset-bottom)) + 148px);
   bottom:var(--ph-bottom);height:min(calc(100% - var(--ph-top) - var(--ph-bottom)),calc(var(--pw)*1.95))}
+/* The pass has been read by then: its notice would lie over the phone. */
+body:has(#phone.open) .gate{visibility:hidden}
+@media (min-aspect-ratio:89/100){body[data-screen=lift]:has(#phone.open) .board-say{translate:min(-94px,calc(50vw - 402px)) 0}}
 /* A phone held upright: the phone stands in the middle, above the pads. */
 @media (max-aspect-ratio:89/100){
   #phone{--pw:min(66vw,250px);left:50%;margin-left:calc(var(--pw)*-.5);bottom:calc(var(--bottom) + var(--pad-h,104px) + 96px);height:min(calc(100% - var(--bottom) - var(--pad-h,104px) - 190px),calc(var(--pw)*1.9))}
+  /* Held upright, the boarding strip and what it says are as wide as the phone. */
+  body[data-screen=lift] #phone{--ph-bottom:calc(max(18px,env(safe-area-inset-bottom)) + 255px)}
   /* A report has no driving pads. Give timed call controls the space they need. */
   body[data-screen=finish] #phone{--ph-top:max(18px,env(safe-area-inset-top));--ph-bottom:max(10px,env(safe-area-inset-bottom));
     bottom:var(--ph-bottom);height:min(calc(100% - var(--ph-top) - var(--ph-bottom)),calc(var(--pw)*1.9))}
@@ -81,6 +86,8 @@ body[data-screen=lift] #phone{--ph-top:max(14px,env(safe-area-inset-top));--ph-b
 @media (min-aspect-ratio:89/100) and (max-height:565px){
   #phone{--pw:clamp(176px,24vw,214px);height:calc(100% - 16px);bottom:6px;left:calc(50% + 46px);font-size:11.5px}
   .ph-grid{gap:6px}
+  /* Beside its own key, clear of what the lift asks for. */
+  body[data-screen=lift] #phone{left:auto;right:calc(max(18px,env(safe-area-inset-right)) + 54px)}
   .ph-app svg{padding:7px}
 }
 @media (prefers-reduced-motion:reduce){#phone,#phone.open{transition:none}.ph-call.ringing>i{animation:none}}
@@ -109,7 +116,11 @@ body[data-screen=finish] #phone.open{z-index:7}
 .ph-threads em{font-style:normal;font-size:10px}.ph-thread-head{display:flex;align-items:center;gap:6px}.ph-thread-head button{width:40px;height:40px}
 .ph-texts p{margin:0;background:#274b41;border:1px solid #52776a;border-radius:13px 13px 13px 3px;overflow-wrap:anywhere}
 .ph-call{width:100%;padding:4px;box-sizing:border-box}.ph-call>i{padding:0;width:46px;height:46px;font-size:19px}.ph-call>small{color:#bed5c6}
-.ph-call .ph-subtitle{background:#254b40;border-left:2px solid #cbdc9e}.ph-nav{background:#0c1d1b}
+.ph-call .ph-subtitle{background:#254b40;border-left:2px solid #cbdc9e}
+/* However long the words are, the call can be ended without scrolling. */
+.ph-call .ph-keys{position:sticky;bottom:0;margin-top:6px}
+@media (max-height:430px){.ph-call{gap:3px}.ph-call.talking>i{display:none}.ph-call.talking .ph-subtitle{margin:2px 0;font-size:12px}}
+.ph-nav{background:#0c1d1b}
 @media (prefers-reduced-motion:no-preference){.ph-at-home .ph-cover,.ph-thread-head,.ph-threads,.ph-call{animation:ph-lift-in .16s ease-out}@keyframes ph-lift-in{from{transform:translateY(4px);opacity:.55}}}
 
 .ph-cover{min-height:clamp(58px,12vh,104px);flex:none;justify-content:start}.ph-grid{align-content:start}

@@ -22,7 +22,7 @@ void main(){
   vec2 along=m>.01?speed/m:vec2(1.,0.);
   // However near, one puff never covers more than its share of the picture.
   vec2 offset=position.xy*min(centre.w,cap*max(.25,-eye.z)/focal);
-  float stretch=clamp(m*.06,0.,.9)*(1.-shape.z);
+  float stretch=clamp(m*.13,0.,1.7)*(1.-.6*shape.z);
   offset+=along*dot(offset,along)*stretch;
   eye.xy+=offset;
   // Metres over the snow at this corner: a puff melts into it and is not cut off by it.
@@ -60,8 +60,9 @@ void main(){
   #else
     vec3 fine=billow.brg;
   #endif
-  float h=1.-r2+1.2*(billow.r-.5)+.55*(fine.g-.5);
-  float density=smoothstep(.0,1.05,h)*(1.-smoothstep(.45,1.,r2))*(.9+.7*(fine.r-.5));
+  // Torn from the edge inwards, more as it ages: a puff has no outline of its own.
+  float h=.9-r2-.35*age+2.3*(billow.r-.5)+1.2*(fine.g-.5);
+  float density=smoothstep(.0,1.05,h)*(1.-smoothstep(.2,1.,r2))*(.9+1.1*(fine.r-.5));
   density*=smoothstep(0.,.16,high);
   float key=.52+sunK*(.3*dot(q,sun.xy)+.5*(billow.g-.5))+.3*q.y+.5*(fine.b-.5)+sun.w*sunK*.4;
   vec3 c=mix(dim,lit,clamp(key,0.,1.)*(1.-.9*life.w));
@@ -189,7 +190,7 @@ function points(root,uniforms){
   root.add(mesh)
   return {mesh,buffer,material}
 }
-function upload(batch,count){
+export function upload(batch,count){
   batch.mesh.visible=count>0
   if(batch.mesh.isPoints)batch.mesh.geometry.setDrawRange(0,count)
   else batch.mesh.geometry.instanceCount=count

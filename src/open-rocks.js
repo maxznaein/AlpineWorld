@@ -1,0 +1,40 @@
+// The plain boulders of the open mountains: every rock on Medium and Eco, and those further off on High and Ultra, where
+// rock-forms.js breaks the near ones up. Four stones from art/open-rocks.py, turned, stretched and snowed on in turn.
+import * as T from 'three'
+import {clamp,smooth} from './trails.js'
+import {ROCKS} from './open-rocks-mesh.js'
+const snow='#edf3ff'
+const read=(k,Kind)=>new Kind(Uint8Array.from(atob(ROCKS[k]),q=>q.charCodeAt(0)).buffer)
+let stock=null
+// `i` picks one of the four; the small ones have fewer faces.
+function stone(i,small){
+  stock??={position:Float32Array.from(read('position',Int16Array),v=>v*ROCKS.step),normal:Float32Array.from(read('normal',Int8Array),v=>v/127),shade:read('shade',Uint8Array)}
+  const [from,n]=ROCKS.parts[2*(i%4)+small],g=new T.BufferGeometry()
+  for(const k of ['position','normal'])g.setAttribute(k,new T.BufferAttribute(stock[k].slice(3*from,3*(from+n)),3))
+  return {g,shade:stock.shade.subarray(from,from+n)}
+}
+// The same place, size and marks as scenery.js boulder(), so that collisions and the broken rocks fit it. `ground` is the snow.
+export function boulder(b,x,y,z,r,{shape,axis,tone},beds,ground){
+  const h=.53+.48*shape,w=.79+.38*tone,l=1.03+.51*(1-shape),white=new T.Color(snow),c=new T.Color()
+  const lay=(i,at,size,scale,turn,tilt)=>{
+    const {g,shade}=stone(i,+(size<1.6)),stoneColor=new T.Color(beds[0]).lerp(new T.Color(beds[1]),.25+.5*tone).lerp(new T.Color('#6b727b'),.55)
+    g.scale(size*scale[0],size*scale[1],size*scale[2]).rotateX(tilt).rotateY(turn)
+    const home=ground(at[0],at[2])-at[1],p=g.attributes.position,n=g.attributes.normal,col=new Float32Array(3*p.count)
+    for(let v=0;v<p.count;v++){
+      const up=n.getY(v),snowAt=ground(at[0]+p.getX(v),at[2]+p.getZ(v))-at[1],dim=shade[v]/255
+      // On a steep slope the downhill side would hang in the air: the lower the stone, the more it leans with the ground, and its foot goes into the snow.
+      p.setY(v,p.getY(v)+Math.min(0,snowAt-home)*(1-smooth(-.35*size,.6*size,p.getY(v))))
+      const deep=p.getY(v)<-.12*size&&p.getY(v)>snowAt-.15,above=p.getY(v)-snowAt
+      if(deep)p.setY(v,snowAt-.15)
+      // Snow lies where the stone looks up, and is blown against its foot.
+      const cover=Math.max(smooth(.5,.82,up)*clamp(dim*1.5),.85*(1-smooth(.02,.3,above))*(deep?0:1))
+      c.copy(stoneColor).multiplyScalar(.36+.6*dim).lerp(white,cover).toArray(col,3*v)
+    }
+    g.setAttribute('color',new T.BufferAttribute(col,3))
+    g.userData.stone={x:at[0],y:at[1],z:at[2],r:size,scale,tilt,axis:turn}
+    b.add(g,null,...at)
+  }
+  const kind=Math.floor(shape*97)
+  lay(kind,[x,y,z],r,[w,h,l],axis,.19*(shape-.5))
+  if(tone>.54)lay(kind+1,[x-.52*r,y+.07*r,z+.87*r],.5*r,[1,.86,1.32],axis+.75,0)
+}

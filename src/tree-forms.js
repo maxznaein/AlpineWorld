@@ -233,6 +233,33 @@ export function crownForm(type){
 // bare ones: which crown stands in for each (Forest uses the same table).
 export const habit=[0,3,1,0,2,1,2,3]
 const CW=384,CH=768
+// A few pixels wide, single boughs fall between the pixels and leave a stick. From far off a fir is
+// one dark cone to its tip, so the small pictures fill each crown out to the line of its bough ends.
+function distantFirs(art){
+  const fine=art.mipmaps[2],cw=fine.width/3,ch=fine.height/2
+  for(let k=0;k<6;k++){
+    const ox=k%3,oy=k/3|0,reach=[]
+    for(let y=0;y<ch;y++){
+      let far=0
+      for(let x=0;x<cw;x++)if(fine.data[4*((oy*ch+y)*fine.width+ox*cw+x)+3]>79)far=max(far,abs(x+.5-cw/2)/cw)
+      reach.push(far)
+    }
+    const top=1+reach.findLastIndex(q=>q>0),wide=max(...reach),low=reach.findIndex(q=>q>wide*.5)
+    for(let l=4;l<7;l++){
+      const m=art.mipmaps[l],w=m.width/3,h=m.height/2
+      for(let y=0;y<h;y++){
+        const f=((y+.5)/h*ch-low)/(top-low);if(f<0||f>1)continue
+        // Whorls still show at the nearer size; the lowest boughs lift off the snow.
+        const half=wide*(1-f)*w*(l>4?.92:.42+.42*(y&1))*min(1,.45+f*7)
+        for(let x=0;x<w;x++){
+          const cover=clamp(half+.5-abs(x+.5-w/2)),i=4*((oy*h+y)*m.width+ox*w+x)+3
+          m.data[i]=max(m.data[i],round(235*cover))
+        }
+      }
+    }
+  }
+  return art
+}
 export function cardArt(){
   if(cards)return cards
   const art=boughArt().mipmaps[1],W=CW*3,data=new Uint8Array(W*2*CH*4),forms=[0,1,2,3].map(crownForm)
@@ -276,5 +303,5 @@ export function cardArt(){
     }
   }
   for(const g of forms)g.dispose()
-  return cards=picture(data,W,2*CH,.31)
+  return cards=distantFirs(picture(data,W,2*CH,.31))
 }

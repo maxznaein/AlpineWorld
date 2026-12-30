@@ -7,8 +7,10 @@ import {group,put,disposeTree,Parts} from './mesh.js'
 import {clamp,smooth} from './trails.js'
 import {SnowField,rocks} from './alpine.js'
 import {treeCards} from './tree-cards.js'
-import {Forest,species,bare,dressCrown,placeWells} from './forest.js'
-import {Scenery,bake,bench,boulder,chalet,fencing,huts,netVeil} from './scenery.js'
+import {Forest,species,bare,SNAG,dressCrown,placeWells} from './forest.js'
+import {FallenTrunks,BareTrees} from './forest-floor.js'
+import {Scenery,bake,bench,chalet,fencing,huts,netVeil} from './scenery.js'
+import {boulder} from './open-rocks.js'
 import {netForm,netMaterial} from './piste-furniture.js'
 import {habit,leaderHeight} from './tree-forms.js'
 import {evening,villageEvening} from './evening.js'
@@ -46,7 +48,7 @@ function* groundTile(c,x0,d0,size){
     pos[3*k]=x;pos[3*k+1]=y[h];pos[3*k+2]=-d
     const wall=max(0,abs(x)-c.map.wide+40,-d-40,d-c.length-260)
     uv[2*k]=(half?max(0,min(24,edge)+half):24)+wall;uv[2*k+1]=half
-    canopy[2*k]=c.canopy(x,d);canopy[2*k+1]=yard?1:1-smooth(.5,7,next)
+    canopy[2*k]=c.canopy(x,d)||-(c.lake?.(x,d)||0);canopy[2*k+1]=yard?1:1-smooth(.5,7,next)
     c.surface(x,d,s,near)
     cond[4*k]=s.ice;cond[4*k+1]=s.soft;cond[4*k+2]=s.crust;cond[4*k+3]=s.wet||0
   }
@@ -65,6 +67,16 @@ function* groundTile(c,x0,d0,size){
   for(const [name,a,z] of [['position',pos,3],['normal',normal,3],['uv',uv,2],['cond',cond,4],['canopy',canopy,2]])g.setAttribute(name,new T.BufferAttribute(a,z))
   return g
 }
+// The lines between the plates of lake ice: 1 on a crack, and fading where they would be finer than a pixel.
+const lakeCracks=`vec2 lakeHash(vec2 p){return fract(sin(vec2(dot(p,vec2(127.1,311.7)),dot(p,vec2(269.5,183.3))))*43758.5);}
+float lakeCrack(vec2 at,vec2 fw,float s,float wide){
+  vec2 p=at*s+s*97.;
+  vec2 cell=floor(p),f=p-cell;float best=9.,next=9.;
+  for(int j=-1;j<=1;j++)for(int i=-1;i<=1;i++){vec2 g=vec2(i,j),r=g+lakeHash(cell+g)-f;float l=dot(r,r);if(l<best){next=best;best=l;}else next=min(next,l);}
+  float line=.5*(sqrt(next)-sqrt(best));
+  float w=max(length(fw)*s,.0001);return (1.-smoothstep(.3*wide*s,wide*s+w,line))*clamp(.035/w,0.,1.);
+}
+`
 export class OpenGround extends SnowField{
   constructor(scene,course,assets,defer=false){
     super(scene,course,assets)
@@ -76,21 +88,56 @@ export class OpenGround extends SnowField{
       snow(s)
       s.vertexShader='attribute vec2 canopy; varying vec2 vCanopy;\n'+s.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\nvCanopy=canopy;')
       // The rock of the narrow pistes is drawn for a bank 40 m off. A whole valley side takes its beds, stains and snow from hundreds of metres.
-      s.fragmentShader='varying vec2 vCanopy;\n'+s.fragmentShader.replace('float border=abs(vTrail.x)-vTrail.y;',`float border=abs(vTrail.x)-vTrail.y;
+      s.fragmentShader='varying vec2 vCanopy;\n'+lakeCracks+s.fragmentShader.replace('float border=abs(vTrail.x)-vTrail.y;',`float border=abs(vTrail.x)-vTrail.y;
         float afar=smoothstep(50.,190.,length(vViewPosition))*smoothstep(9.,24.,border);`)
       .replace('wrinkle+=crags*.42*(surface.rg-.5);','wrinkle+=crags*.42*(surface.rg-.5)*(1.-afar);')
       .replace('float fresnel=1.-clamp(dot(normalize(vViewPosition),normalize(vNormal)),0.,1.);',`float fresnel=1.-clamp(dot(normalize(vViewPosition),normalize(vNormal)),0.,1.);
+      // Steep ground close by: beds and cracks across the face, colder than the bare stone, and snow that holds in patches between.
+      if(rockMask>.001){
+        // Which way the face runs: measured along x-z alone, stone on faces that run the other way was drawn out into streaks.
+        vec3 faces=inverseTransformDirection(normalize(vNormal),viewMatrix);
+        vec2 wall=vec2(faces.x*faces.z+.12*(texture2D(snowNoise,at*.09+.43).r-.5)>=0.?vCoord.x-vCoord.z:vCoord.x+vCoord.z+61.,1.7*vCoord.y);
+        vec3 slab=texture2D(snowNoise,wall*.021).rgb,crack=texture2D(snowNoise,wall*vec2(.05,.16)+.37).rgb,hold=texture2D(snowNoise,at*.037+.19).rgb,grit=texture2D(snowNoise,wall*.43+.71).rgb;
+        float layer=(vCoord.y+.2*vCoord.x+7.*(slab.r-.5))*2.1;
+        float tone=clamp(.5+.22*sin(layer)*exp(-fwidth(layer))+1.5*(slab.g-.5)+1.3*(crack.r-.5),0.,1.);
+        rock=mix(rock,mix(bedDark*.62,bedLight*.82,tone),.75);
+        rock=mix(vec3(dot(rock,vec3(.3,.59,.11))),rock,.4)*vec3(.84,.9,1.)*(1.-.5*smoothstep(.54,.66,crack.g))*(.62+.76*grit.r)*(1.-.45*smoothstep(.55,.67,grit.g));
+        rockMask*=smoothstep(.42,.58,hold.r+.55*(crack.b-.5)+.35*(grit.b-.5)+.36*(rockMask-.5));
+        diffuseColor.rgb=mix(snow,rock,rockMask);
+      }
+      // A frozen lake (canopy below nought): dark clear ice with old cracks through it, and what snow the wind has left lying.
+      if(vCanopy.x<-.02){
+        vec3 wide=texture2D(snowNoise,at*vec2(.013,.0075)+.27).rgb,mid=texture2D(snowNoise,at*.047+.63).rgb;
+        float bare=smoothstep(.3,.62,-vCanopy.x+.5*(mid.r-.5))*smoothstep(.40,.56,wide.r+.5*(wide.g-.5)+.35*(mid.g-.5)+.06);
+        vec2 crackAt=at+1.6*sin(at.yx*.12+vec2(0.,2.))+.3*sin(at.yx*.61)+.06*sin(at.yx*2.7),fine=fwidth(crackAt);
+        if(bare>.02){
+          float lines=max(lakeCrack(crackAt,fine,.055,.07),.8*lakeCrack(crackAt,fine,.021,.16));
+          if(length(vViewPosition)<45.)lines=max(lines,.45*lakeCrack(crackAt,fine,.19,.03));
+          vec3 deep=mix(vec3(.055,.15,.20),vec3(.20,.37,.44),clamp(.5+1.7*(mid.b-.5)+1.2*(wide.b-.5),0.,1.));
+          diffuseColor.rgb=mix(diffuseColor.rgb,mix(deep,vec3(.74,.85,.90),lines),bare*.93);
+        }
+      }
       if(afar>0.){
-        vec2 face=vec2(vCoord.x-vCoord.z,1.7*vCoord.y);
+        vec3 toward=inverseTransformDirection(normalize(vNormal),viewMatrix);
+        vec2 face=vec2(toward.x*toward.z+.12*(texture2D(snowNoise,at*.011+.43).r-.5)>=0.?vCoord.x-vCoord.z:vCoord.x+vCoord.z+61.,1.7*vCoord.y);
         vec3 broad=texture2D(snowNoise,face*.0031).rgb,mid=texture2D(snowNoise,face*.0113+.37).rgb,flat3=texture2D(snowNoise,at*.0067+.61).rgb;
-        float bedding=(vCoord.y+.12*vCoord.x+46.*(broad.r-.5)+9.*(mid.g-.5))*.31;
-        float beds=.5+.5*sin(bedding)*exp(-fwidth(bedding));
-        float shows=smoothstep(.15,.36,1.-inverseTransformDirection(normalize(vNormal),viewMatrix).y+.42*(mid.b-.5)+.34*(broad.g-.5)-.10*beds);
-        vec3 cliff=mix(bedDark,bedLight,clamp(.12+.45*beds+1.3*(mid.r-.5)+.7*(broad.b-.5),0.,1.))*(.62+.62*flat3.g);
-        // Gullies hold snow, and a dusting greys what is left of the stone.
-        cliff=mix(cliff,vec3(.80,.86,.94),.24+.2*smoothstep(.5,.62,flat3.r));
+        // Clefts and gullies run down the face, and the beds do not meet across them.
+        vec2 lean=vec2(face.x+.22*face.y+34.*(broad.b-.5)+9.*(mid.r-.5),face.y);
+        vec3 cleft=mix(texture2D(snowNoise,lean*vec2(.0047,.0011)+.15).rgb,texture2D(snowNoise,lean*vec2(.0131,.0034)+.55).rgb,.42),chip=texture2D(snowNoise,face*vec2(.034,.021)+.81).rgb;
+        float bedding=(vCoord.y+.12*vCoord.x+46.*(broad.r-.5)+9.*(mid.g-.5)+34.*(cleft.b-.5))*.31;
+        float whole=smoothstep(.34,.62,chip.b+.5*(mid.r-.5));
+        float beds=.5+.5*sin(bedding)*exp(-fwidth(bedding))*whole;
+        float gully=smoothstep(.50,.66,cleft.g+.16*(chip.r-.5)+.30*(broad.r-.5));
+        float shows=smoothstep(.15,.36,1.-toward.y+.42*(mid.b-.5)+.34*(broad.g-.5)-.10*beds)*(1.-.75*gully);
+        vec3 cliff=mix(bedDark,bedLight,clamp(.12+.38*beds+1.2*(mid.r-.5)+.7*(broad.b-.5)+.8*(chip.g-.5),0.,1.))*(.62+.62*flat3.g);
+        cliff*=1.-.45*smoothstep(.50,.66,cleft.r+.2*(chip.r-.5));
+        // Gullies hold snow, and a dusting greys what is left of the stone: it lies along the beds, thin on the faces between them.
+        float ledge=.5+.5*sin(bedding*2.3+7.*mid.b)*exp(-fwidth(bedding*2.3))*whole;
+        cliff=mix(cliff*mix(.86,1.,ledge),vec3(.80,.86,.94),.10+.36*ledge*smoothstep(.36,.74,flat3.r+.4*(chip.b-.5)));
         diffuseColor.rgb=mix(diffuseColor.rgb,mix(mix(vec3(.90,.93,.97),snow,.35),cliff,shows*.93),afar);
       }`)
+      // How steep the ground is on the whole, not each flat triangle of it: at the brink of a cliff those showed as white squares.
+      .replace('float slope=1.-abs(normalize(cross(dFdx(vCoord),dFdy(vCoord))).y);','float slope=1.-abs(inverseTransformDirection(normalize(vNormal),viewMatrix).y);')
       // Wind ribs lie in patches above the trees, stones and dry grass on steep ground, not all over a sheltered meadow.
       .replace('*bankPowderStyle.z;',`*bankPowderStyle.z*.7*smoothstep(.3,.95,breakInRibs)*(1.-smoothstep(${course.bare[0]-150}.,${course.bare[1]-170}.,at.y));`)
       .replace('steep+.55*scoured+.32*rockNearby','(steep+.32*rockNearby)*(.7+.6*scoured)')
@@ -108,7 +155,8 @@ export class OpenGround extends SnowField{
         to=vec2(ey.y*to.x-ex.y*to.y,ex.x*to.y-ey.x*to.x);
         wrinkle-=normalize(to*sign(ex.x*ey.y-ex.y*ey.x)+vec2(1e-9))*windrow*.32*clamp(4.*(border+.55),-1.,1.);
       }`)
-      .replace('#include <opaque_fragment>','outgoingLight*=mix(vec3(1.),vec3(.34,.42,.52),vCanopy.x*smoothstep(30.,230.,length(vViewPosition)));\n#include <opaque_fragment>')
+      // Snow square on to the sun was more light than a screen can show, and lay there as a blank white sheet: ease off below white.
+      .replace('#include <opaque_fragment>','outgoingLight*=mix(vec3(1.),vec3(.34,.42,.52),max(0.,vCanopy.x)*smoothstep(30.,230.,length(vViewPosition)));\nfloat glare=max(outgoingLight.r,max(outgoingLight.g,outgoingLight.b));if(glare>.8)outgoingLight*=(1.-.2*exp((.8-glare)/.2))/glare;\n#include <opaque_fragment>')
     }
     this.tiles=new Map()
     const columns=ceil((2*course.map.wide+1344)/base),rowsDown=ceil((course.length+2300)/base)
@@ -195,6 +243,8 @@ class OpenForest extends Forest{
     super(parent,c,assets,{})
     this.camera=camera
     this.pivot=new T.Object3D()
+    this.trunks=new FallenTrunks(this.root)
+    this.dry=new BareTrees(this.root,this.barkMaterial)
   }
   *plant(c){
     const hash=(a,b)=>{const v=sin(a*12.9898+b*78.233)*43758.5453;return v-floor(v)}
@@ -205,7 +255,7 @@ class OpenForest extends Forest{
         const {x,d,h,e}=t,r=n=>hash(x+n*7.3,d-n*3.1),tx=species(c,r(1),r(2),5,e)
         const width=(.9+r(3)*.38)*(tx===5?.95:1)*(1-.16*e)
         const tree={x,y:c.heightAt(x,d,null,t.terrainY)-max(h*.044,.17),d,h:h*(tx===3?1.08:1),width,rot:(r(4)-.5)*PI,sway:h*(r(5)-.5)*.047+c.wind.dx*h*.085*e,
-          lean:c.wind.dz*h*.085*e,facing:r(6)<.52?-1:1,near:h>2.6&&!bare(tx),tx,glow:(.68+r(7)*.55)*(tx===7?.86:1),e}
+          lean:c.wind.dz*h*.085*e,facing:r(6)<.52?-1:1,near:h>2.6&&!bare(tx),dry:h>2.6&&bare(tx),tx,glow:(.68+r(7)*.55)*(tx===7?.86:1),e}
         if(tree.near){tree.loaded=tx===4||tx===6;tree.shape=habit[tx]}
         trees.push(tree)
         if((trees.length&127)===0)yield
@@ -228,7 +278,8 @@ class OpenForest extends Forest{
     this.quality=quality;this.lastD=d;this.lastX=x;this.lookX=lx;this.lookZ=lz
     const eco=quality==='eco',ahead=eco?0:quality==='ultra'?50:46,behind=layered?-17:-9
     foliageReach.value=ahead
-    this.stem.count=0
+    this.stem.count=this.trunks.mesh.count=0
+    this.dry.clear()
     for(const o of this.boughs)o.count=0
     const sets=(o,name,...v)=>o.geometry.attributes[name].setXYZW?.(o.count,...v)
     for(const q of this.sections){
@@ -239,8 +290,11 @@ class OpenForest extends Forest{
       if(eco||far>ahead)continue
       for(const tree of q.trees){
         const u=tree.x-x,v=tree.d-d,gap=hypot(u,v)
-        if(!tree.near||gap>ahead||u*lx-v*lz<behind)continue
+        if(gap>ahead||u*lx-v*lz<behind)continue
+        if(layered&&tree.dry)this.dry.add(tree,tree.tx===SNAG)
+        if(!tree.near)continue
         q.near.push(tree)
+        this.trunks.add(tree,this.course,gap,ahead)
         const o=this.boughs[tree.shape]
         if(o.count>=o.instanceMatrix.count||this.stem.count>=this.stem.instanceMatrix.count)continue
         o.geometry.attributes.open.setX(o.count,tree.e)
@@ -258,6 +312,7 @@ class OpenForest extends Forest{
         this.stem.setMatrixAt(this.stem.count++,matrix)
       }
     }
+    this.trunks.done();this.dry.done()
     for(const o of [this.stem,...this.boughs]){
       o.visible=o.count>0
       if(!o.visible)continue
@@ -287,7 +342,7 @@ export class OpenScenery{
       const poles=of('pole').map(p=>({...p,on:on[p.level]??=Object.create(c,{level:{value:p.level}})}))
       q.plan={poles,lamps:[],net:q.net??null,bends:[]}
       fencing(b,net,c,q.plan)
-      for(const k of of('rock')){boulder(b,k.x,ground(k.x,-k.d)-.39-.12*k.r,-k.d,k.r,k,beds,c.wind);yield}
+      for(const k of of('rock')){boulder(b,k.x,ground(k.x,-k.d)-.39-.12*k.r,-k.d,k.r,k,beds,ground);yield}
       for(const h of of('hut')){
         h.tag?drawVillageHome(b,h):chalet(b,h.x,h.y,-h.d,ground,h.scale,h.paint||huts[c.m.id])
         if(c.map.id==='firnhallow'&&h.d>=4200&&!h.tag){const home=b.parts.at(-1).userData.home;home.closeVillage=true;home.geometry=()=>firnHome(home,ground)}
@@ -300,7 +355,7 @@ export class OpenScenery{
     }
     this.rocks=plan.rocks
     this.villageHomes=this.sections.flatMap(q=>q.homes.filter(h=>h.kind==='village'))
-    if(plan.paths.length)this.villagePaths=put(this.root,villagePathGeometry(c,plan.paths),this.batchMaterial)
+    if(plan.paths.length)this.villagePaths=put(this.root,villagePathGeometry(c,plan.paths),new T.MeshLambertMaterial({vertexColors:true,transparent:true,depthWrite:false,polygonOffset:true,polygonOffsetFactor:-2,polygonOffsetUnits:-2}))
     if(this.villagePaths)this.villagePaths.castShadow=false
     this.netMesh=netVeil(this.root,net);this.net=this.netMesh.geometry;this.netPlain=this.netMesh.material
     this.signs=new OpenSigns(this.root,c)

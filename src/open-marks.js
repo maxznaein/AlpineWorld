@@ -74,9 +74,16 @@ function church(b,{x,d,a},ground){
 function cross(b,{x,d,a,h},ground){
   const e=new Parts(),wood='#5b4a3d',y=ground(x,-d)
   e.block(wood,0,h/2-.3,0,.3,h+.6,.3).block(wood,0,h*.72,0,2.5,.28,.26)
-  e.block(snow,-.2,h/2+.3,0,.16,h*.8,.34,.06).block(snow,0,h*.72+.19,0,2.5,.12,.3,.05).block(snow,0,h+.06,0,.36,.14,.36,.05)
+  // Rime grows into the wind in feathers, longest up where most of it blows.
+  const feather=(x,y,z,l,u,v,w)=>e.bar(snow,.075,[x,y,z],[x-l*u,y+l*w,z-l*v],.012,5)
+  for(let k=0;k<90;k++){const t=k/89;feather(-.1,.55+(h-.6)*t,.26*(hash(k,5)-.5),(.12+.26*t)*(.5+hash(k,3)),1,.7*(hash(k,7)-.5),.45*(hash(k,9)-.35))}
+  for(let k=0;k<60;k++){const t=k/59*2-1;if(Math.abs(t)>.1)feather(1.2*t,h*.72+.24*(hash(k,15)-.5),-.08,.12+.22*hash(k,13),.35+.5*hash(k,17),1,.4*(hash(k,19)-.35))}
+  e.block(snow,0,h*.72+.19,0,2.5,.12,.3,.05).block(snow,0,h+.06,0,.36,.14,.36,.05)
   for(const [u,v] of [[2.6,1.6],[-2.6,1.6],[0,-2.9]])e.bar('#39424b',.012,[0,h*.8,0],[u,-.3,v],.012,4)
-  for(let k=0;k<9;k++){const t=k/9*2*PI;e.oval(k%2?'#6b655f':'#87807a',.75*cos(t),.12,.75*sin(t),.62,.5,.56,0,t,0,6)}
+  for(let k=0;k<16;k++){
+    const t=k*2.4,far=k<9?.78:.4,w=.24+.16*hash(k,21),u=far*cos(t),v=far*sin(t),up=(k<9?.08:.4)+.1*hash(k,23)
+    e.oval(['#6b655f','#87807a','#77726c'][k%3],u,up,v,w,w*.72,w*.86,hash(k,25),t,hash(k,27),0).oval(snow,u,up+w*.5,v,w*.8,w*.34,w*.7,0,t,0,6)
+  }
   b.add(e.geo(),null,x,y,-d,0,a)
 }
 // A hole worn through a fin of rock: a bent pillar with both feet in the slope, the one much stouter than the other, in the
@@ -96,6 +103,23 @@ function arch({x,d,a,span,tall},ground){
   const g=new T.BufferGeometry();for(const [name,v,z] of [['position',P,3],['color',C,3],['stoneAt',A,4],['stoneEdge',E,2]])g.setAttribute(name,new T.Float32BufferAttribute(v,z))
   g.setIndex(I);g.computeVertexNormals();return g
 }
+// Snow the wind has packed against both feet of the arch, along the line where the drawn rock leaves the snow.
+function footing(o,{x,d,a,span},rock,ground){
+  const n=26,p=rock.attributes.position,m=22,edge=[-1,1].map(s=>({X:x+s*span*cos(a),Z:-d-s*span*sin(a),r:Array(n).fill(0)}))
+  for(let i=0;i+m<p.count;i++){
+    const h=k=>p.getY(k)-ground(p.getX(k),p.getZ(k)),h0=h(i),h1=h(i+m);if((h0>.2)===(h1>.2))continue
+    const t=(.2-h0)/(h1-h0),X=p.getX(i)+t*(p.getX(i+m)-p.getX(i)),Z=p.getZ(i)+t*(p.getZ(i+m)-p.getZ(i))
+    for(const e of edge){const l=Math.hypot(X-e.X,Z-e.Z),k=round((Math.atan2(Z-e.Z,X-e.X)/(2*PI)+1)*n)%n;if(l<span)e.r[k]=max(e.r[k],l)}
+  }
+  for(const [q,{X,Z,r}] of edge.entries()){
+    const full=r.map((v,k)=>{for(let j=1;!v&&j<n;j++)v=r[(k+j)%n]||r[(k-j+n)%n];return v}),first=o.P.length/3,rows=[[-.9,1.5],[-.1,.95],[.4,.5],[1.1,.16],[2,-.2]]
+    for(const [out,up] of rows)for(let k=0;k<n;k++){
+      const t=k/n*2*PI,l=(full[(k+n-1)%n]+2*full[k]+full[(k+1)%n])/4+out*(1+.5*sin(3*t+q)),u=X+l*cos(t),v=Z+l*sin(t)
+      o.P.push(u,ground(u,v)+up*(up<0?1:.55+.4*sin(2*t+1+q)+.25*hash(k,q)),v);o.A.push(0,0)
+    }
+    for(let i=0;i+1<rows.length;i++)for(let k=0;k<n;k++){const A=first+i*n+k,B=first+i*n+(k+1)%n;o.I.push(A,B,A+n,B,B+n,A+n)}
+  }
+}
 // Banded red and white, with the keeper's store against it.
 function lighthouse(b,{x,d,a},ground){
   const e=new Parts(),white='#e9e7e1',red='#a3322a',stone='#6f716f',iron='#2c3238',up=(c,r0,r1,h,y,n=20)=>e.add(new T.CylinderGeometry(r1,r0,h,n),c,0,y+h/2,0)
@@ -111,11 +135,18 @@ function lighthouse(b,{x,d,a},ground){
   b.add(e.geo(),null,x,ground(x,-d),-d,0,a)
 }
 // Timber on piles, out into deep water, with a crane, crates and bollards.
-function jetty(b,{x,d,a,hz},_,sea){
+function jetty(b,{x,d,a,hz},ground,sea){
   const e=new Parts(),wood='#6d5a49',grey='#7d7266',tar='#2a2724'
   for(let k=0;k<hz*2/.5;k++)e.block(k%3?wood:grey,0,0,-hz+.25+.5*k,4.6,.12,.44)
   for(let z=-hz+1;z<=hz;z+=4)for(const s of [-1,1])e.bar(tar,.17,[2.1*s,-6,z],[2.1*s,.75,z],.15,7).oval(snow,2.1*s,.76,z,.36,.14,.36,0,0,0,6)
   for(const s of [-1,1])e.block(tar,2.1*s,-.22,0,.24,.3,hz*2).block(snow,1.9*s,.09,0,.7,.1,hz*2-.6,.04)
+  // The way ashore: the same deck, down over the ice until it lies on the beach. No rider gets that far, so it stops nobody.
+  const land=19.5,end=ground(x,hz+land-d)-sea-1.35+.12,down=v=>end*v/land
+  for(let k=0;k<land*2;k++)e.block(k%3?wood:grey,0,down(.5*k+.25),hz+.25+.5*k,4.6,.12,.44)
+  for(const s of [-1,1]){
+    e.bar(tar,.14,[2.1*s,-.22,hz],[2.1*s,end-.22,hz+land],.14,4).bar(snow,.11,[2*s,.07,hz],[2*s,end+.07,hz+land],.11,5)
+    for(let v=3;v<land;v+=4)e.bar(tar,.17,[2.1*s,-4,hz+v],[2.1*s,down(v)+.75,hz+v],.15,7).oval(snow,2.1*s,down(v)+.76,hz+v,.36,.14,.36,0,0,0,6)
+  }
   e.bar('#b8862c',.12,[-1.4,0,-hz+3],[-1.4,3.6,-hz+3],.1).bar('#b8862c',.09,[-1.4,3.5,-hz+3],[-4.4,4.5,-hz+3],.07).bar(tar,.015,[-4.3,4.4,-hz+3],[-4.3,1.4,-hz+3],.015,4)
   for(const [u,z,c] of [[1.3,hz-6,'#8a6a42'],[1.2,hz-7.3,'#4a6478'],[1.4,-hz+6,'#8a6a42'],[-1.4,2,'#a5462f']])e.block(c,u,.42,z,1,.75,1.1).block(snow,u,.84,z,1,.12,1.1,.05)
   b.add(e.geo(),null,x,sea+1.35,-d,0,a)
@@ -178,19 +209,46 @@ function iceMaterial(){
         vec3 c=mix(vec3(.55,.69,.77),vec3(.10,.36,.54),deep);
         c=mix(c,vec3(.70,.79,.85),smoothstep(.5,.78,.55*band+.45*fine)*(1.-.6*deep));
         c=mix(c,vec3(.44,.49,.51),.42*smoothstep(.74,.86,band));
+        // Blown snow in the colour of the slope it lies on.
+        diffuseColor.rgb*=mix(vec3(.84,.96,1.13)*(.88+.17*iceNoise(vAt*vec3(1.3,2.,1.3))+.1*fine),vec3(1.),vIce.x);
         diffuseColor.rgb=mix(diffuseColor.rgb,c,vIce.x);
       }`)
       .replace('#include <normal_fragment_maps>',`#include <normal_fragment_maps>
-      normal=normalize(mix(normal,normalize(cross(dFdx(vViewPosition),dFdy(vViewPosition))),.72*vIce.x));`)
+      normal=normalize(mix(normal,normalize(cross(dFdx(vViewPosition),dFdy(vViewPosition))),.45*vIce.x));
+      // Close by the sun has dimpled it, in hollows a hand and an arm wide.
+      float close=vIce.x*(1.-smoothstep(18.,60.,length(vViewPosition)));
+      if(close>0.){
+        vec3 big=vec3(iceNoise(vAt*1.1),iceNoise(vAt*1.1+31.),iceNoise(vAt*1.1+67.))-.5,small=vec3(iceNoise(vAt*4.3+9.),iceNoise(vAt*4.3+43.),iceNoise(vAt*4.3+83.))-.5;
+        normal=normalize(normal+close*(viewMatrix*vec4(1.1*big+.6*small,0.)).xyz);
+      }`)
       .replace('#include <specularmap_fragment>','#include <specularmap_fragment>\nspecularStrength*=vIce.x;')
   }
   return m
 }
+// Paint and timber that have stood in the weather: blotched, streaked down the walls, dirty by the ground. Snow stays clean.
+function weathered(){
+  const m=new T.MeshLambertMaterial({vertexColors:true})
+  m.onBeforeCompile=s=>{
+    s.vertexShader='varying vec3 vAt,vUp;\n'+s.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\nvAt=position;vUp=normal;')
+    s.fragmentShader='varying vec3 vAt,vUp;\n'+noise+s.fragmentShader.replace('#include <color_fragment>',`#include <color_fragment>
+      {
+        float clean=smoothstep(.84,.9,min(diffuseColor.r,diffuseColor.g)),wall=1.-smoothstep(.3,.7,abs(normalize(vUp).y));
+        float near=1.-smoothstep(25.,90.,length(vViewPosition)),blotch=iceNoise(vAt*vec3(.9,.7,.9)),run=iceNoise(vec3(vAt.x*3.7,vAt.y*.28,vAt.z*3.7)),grit=iceNoise(vAt*11.);
+        vec3 worn=diffuseColor.rgb*(.8+.3*blotch)*(1.-.34*wall*smoothstep(.52,.82,run))*(1.-near*.2*(grit-.5));
+        worn=mix(worn,vec3(.30,.29,.27),wall*near*.4*smoothstep(.68,.8,.6*blotch+.4*grit));
+        diffuseColor.rgb=mix(worn,diffuseColor.rgb,clean);
+      }`)
+  }
+  return m
+}
 export function marks(parent,blocks,ground,sea,course){
-  const root=group(parent),forms={church,cross,lighthouse,jetty,boat},heaps=new Map(),mat=iceMaterial(),plain=new T.MeshLambertMaterial({vertexColors:true})
+  const root=group(parent),forms={church,cross,lighthouse,jetty,boat},heaps=new Map(),mat=iceMaterial(),plain=weathered()
   const show=m=>{m.castShadow=m.receiveShadow=true;m.geometry.computeBoundingSphere();root.add(m)}
   for(const q of blocks)if(forms[q.form]){const b=new Parts();forms[q.form](b,q,ground,sea?.level);const m=b.mesh(root,plain);if(q.form==='church')m.userData.church=q;show(m)}
-    else if(q.form==='arch')show(new T.Mesh(arch(q,ground),rockMaterial(course,snow)))
+    else if(q.form==='arch'){
+      const rock=arch(q,ground),drift={P:[],A:[],I:[]};show(new T.Mesh(rock,rockMaterial(course,snow)))
+      footing(drift,q,rock,ground);heaps.set('arch'+q.d,drift)
+    }
     else if(q.form){
       // By neighbourhoods, so only those in view are drawn.
       const k=q.form+round(q.d/90)+(q.x>0);if(!heaps.has(k))heaps.set(k,{P:[],A:[],I:[]});(q.form==='pipes'?pipes:serac)(heaps.get(k),q,ground)

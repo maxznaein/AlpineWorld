@@ -526,7 +526,7 @@ export function layMountain(map,land){
       distance:round(hypot(length,936)),line:2,itinerary:false,sections:[],gates:[],rolls:[],waves:[],trees:[],moguls:null,lane:null,trap:null,wild:false,
       // Its lip throws whoever crosses it (physics.js), whichever piste they came from.
       kicker:{d:lipD,on:()=>abs(c.at.x-lipX)<lip+1.5},layout:null,tow:null,lift:null,
-      day:cond,dayKey:cond?cond.key??'':'',exposure,wind,surface,heightAt,border,nearest,plan:standing,identity:{shape:'',level:'blue',itinerary:false,from:0,to:length},
+      day:cond,dayKey:cond?cond.key??'':'',exposure,wind,surface,lake:land.ice,heightAt,border,nearest,plan:standing,identity:{shape:'',level:'blue',itinerary:false,from:0,to:length},
       // Its height without the small ripples, for what is drawn from afar and what is built on it.
       terrain:ground,canopy,
       get route(){return on.n-1},get name(){return on.name},get level(){return on.level},get piste(){return wild?null:on},

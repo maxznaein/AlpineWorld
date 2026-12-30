@@ -9,7 +9,7 @@ const {abs,max,min,sin,cos,hypot,floor}=Math
 
 const length=5000,wide=720
 export const firnhallow={
-  length,wide,id:'firnhallow',name:'Firnhallow',area:'Ebberin Range',country:'Open mountain',summit:3240,range:'arolla',
+  length,wide,id:'firnhallow',name:'Firnhallow',area:'Ebberin Range',country:'Open mountain',summit:3240,range:'arolla',skyline:'firnhallow-range',
   temp:-11,sky:'Sunny',type:'sun',snow:28,weather:0,forest:1,open:.3,pitch:.25,seed:6151,wind:[5.2,4.4,1.3],
   pistes:[
     {n:1,name:'Homelight',level:'blue',half:14,lift:'gondola',line:[[0,0],[65,5],[235,-215],[275,-215],[440,50],[660,30],[900,100],[1150,60],[1300,-90],[1440,30],[1560,45],[1700,30],[1838,-120],[1858,-120],[2045,140],[2065,140],[2235,-100],[2255,-100],[2425,140],[2445,140],[2625,-112],[2645,-112],[2840,135],[2865,132],[2975,60],[3080,120],[3290,90],[3450,20],[3650,-90],[3850,20],[4050,-60],[4250,-85],[4440,95],[4640,130],[4820,75],[4985,76]]},
@@ -70,7 +70,8 @@ const front=profile(steps([[-900,.05,1],[60,.34,30],[440,.2,80],[640,.11,60],[11
 const back=profile(steps([[-900,.05,1],[125,.4,40],[900,.2,120],[1450,.31,100],[2900,.16,100],[3250,.105,60],[4850,.05,60],[5000,.015,30]]),length)
 const level=front(3400)-back(3400)
 // The middle of the ridge, of the gully behind it and of the valley floor.
-const ridge=d=>345+34*sin(d/420+.5)+15*sin(d/170),gully=d=>560+34*sin(d/300+2)-190*smooth(2500,3150,d),floorAt=d=>25+75*sin(d/235-.4)*smooth(3050,3500,d)*(1-smooth(4500,4850,d))
+export const gully=d=>560+34*sin(d/300+2)-190*smooth(2500,3150,d)
+const ridge=d=>345+34*sin(d/420+.5)+15*sin(d/170),floorAt=d=>25+75*sin(d/235-.4)*smooth(3050,3500,d)*(1-smooth(4500,4850,d))
 const pipes={kind:'rock',form:'pipes',x:630,d:1890,hx:32,hz:.8,a:1.9,h:4,seed:77}
 // A terrain mesh asks for many heights on exactly the same d. Reuse just
 // the current row's exact factors, not interpolated heights or a growing cache.

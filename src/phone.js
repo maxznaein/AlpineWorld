@@ -2,6 +2,7 @@ import {takeFrame,photoAlbum,photoLimit} from './selfie.js'
 import {icon} from './icons.js'
 import {levelOn,sectionAt} from './identity.js'
 import {tracks,seconds,Music} from './phone-music.js'
+import {cast} from './career.js'
 // The rider's phone: a panel of our own design that slides up over the game
 // from the HUD button, the T key or a controller's View button, and goes the
 // same way. It sits outside the play surface, so the thumbs keep steering
@@ -17,7 +18,7 @@ import {tracks,seconds,Music} from './phone-music.js'
 // {track,at,volume} (track id, seconds in, 0..1) on speaker. A room sends only
 // the song's number with the rider's position; friend-music.js plays it there.
 //
-// Calls are a list and a screen, no voices: `phone.ring(id)` makes the phone
+// Calls are spoken, with the words on the screen: `phone.ring(id)` makes the phone
 // ring from a contact, so a story can call the rider.
 export const contacts=[
   {id:'mum',name:'Mum',role:'Home'},
@@ -26,36 +27,38 @@ export const contacts=[
   {id:'patrol',name:'Piste patrol',role:'On the mountain'},
   {id:'lena',name:'Lena Brandt',role:'Coach'}
 ]
+// The people of the lift company only ring after their jobs. They are in the list while a call of theirs is waiting to be returned.
+const callers=[...contacts,...Object.entries(cast).filter(([id])=>!contacts.some(c=>c.id===id)).map(([id,[name,role]])=>({id,name,role}))]
 // Short check-ins, not story events. The only speaker is the contact.
 // All variation stays on this handset in memory; don't consume the game's RNG.
-function checkIn(id,turn,course,screen){
-  const place=course?.m?.name||'the mountain',run=course?.name||'your run'
+// Every line has a recording (art/voices.py), so none can hold the name of a run.
+export function checkIn(id,turn,course,screen){
   const air=course?.day?.air??course?.m?.temp
   const snow=course?.day?.snowing??(course?.m?.type==='snow')
   const bank={
     mum:[
-      [`Oh, hello love! How does ${place} look from up there?`, 'I put your blue mug out this morning out of habit. I’ll leave it there for you.'],
-      [screen==='lift'?'On the lift, love? I’ll keep you company for a minute.':`Is that ${place} behind you? I’ve got the little map out on the table.`, 'I found your old lift pass in the coat cupboard. Such a serious face in that photo!'],
+      ['Oh, hello love! How does it all look from up there?', 'I put your blue mug out this morning out of habit. I’ll leave it there for you.'],
+      [screen==='lift'?'On the lift, love? I’ll keep you company for a minute.':'Is that the wind behind you? I’ve got the little map out on the table.', 'I found your old lift pass in the coat cupboard. Such a serious face in that photo!'],
       [Number.isFinite(air)&&air<0?'Cold up there today, love? Tuck your fingers into your sleeves for a minute.':'I had a spare minute and there you are. Lovely timing, love.', 'The kettle’s just clicked off. I’ll have a second cup for you.']
     ],
     dad:[
-      [`You’re up at ${place}? I’m tracing the runs on the back of an envelope.`, 'My drawing looks more like a plate of spaghetti. You can put me right when you’re home.'],
-      [snow?'Snow falling there? I bet the tracks fill in as fast as you make them.':`How’s ${run} looking today?`, 'I miss that little hiss when the edges bite. Have a turn for me.'],
+      ['You’re up there now? I’m tracing the runs on the back of an envelope.', 'My drawing looks more like a plate of spaghetti. You can put me right when you’re home.'],
+      [snow?'Snow falling there? I bet the tracks fill in as fast as you make them.':'How’s the snow looking today?', 'I miss that little hiss when the edges bite. Have a turn for me.'],
       [screen==='finish'?'At the bottom already? Nice to catch you between runs.':'Hello there. I’ve put the spanner down. You’ve got my undivided attention.', 'I found my old woolly hat under the bench. You’d laugh at the colour.']
     ],
     school:[
-      [`Ski school here! Is that ${place} today?`, 'We’ve just finished drawing turn shapes in the snow. One of them turned into a very fine snail.'],
-      [`Hello from the meeting point. How did you get on with ${run}?`, 'The beginners have given our practice cones names. Apparently the wobbly one is mine.'],
+      ['Ski school here! How is it up there today?', 'We’ve just finished drawing turn shapes in the snow. One of them turned into a very fine snail.'],
+      ['Hello from the meeting point. How did you get on with that last run?', 'The beginners have given our practice cones names. Apparently the wobbly one is mine.'],
       [snow?'Quite the snow globe out there today, isn’t it?':'Good to hear from you! It’s our tea break down here.', 'I’ll keep this short. Enjoy the rest of your time out there.']
     ],
     patrol:[
-      [`Patrol desk. Just checking in from ${place}? Good to hear from you.`, 'We’re between rounds. The spare mittens are finally dry.'],
-      [snow?'Snow coming down where you are too? It makes everything so quiet.':`Calling from ${run}? That name looks good on the trail map.`, 'We’ve got hot soup in a flask today. Much better than yesterday’s cold sandwiches.'],
+      ['Patrol desk. Just checking in? Good to hear from you.', 'We’re between rounds. The spare mittens are finally dry.'],
+      [snow?'Snow coming down where you are too? It makes everything so quiet.':'Calling from the piste? You’re coming through nice and clear.', 'We’ve got hot soup in a flask today. Much better than yesterday’s cold sandwiches.'],
       [screen==='lift'?'Got a moment on the lift? We’re taking a breather here too.':'Hello from the patrol hut. The radio’s quiet for a moment.', 'Thanks for ringing. It’s nice to get a hello with no paperwork attached.']
     ],
     lena:[
-      [`There you are. Pick out one turn on ${run} that felt good.`, 'Keep that one in your pocket. You don’t need to fix everything on the next run.'],
-      [screen==='finish'?'Finished your run? Take a breath before you pick the next one.':`I’ve been thinking about the lines on ${place}.`, 'Sometimes the wider line gives you time to notice the view. That counts too.'],
+      ['There you are. Pick out one turn from that run that felt good.', 'Keep that one in your pocket. You don’t need to fix everything on the next run.'],
+      [screen==='finish'?'Finished your run? Take a breath before you pick the next one.':'I’ve been thinking about your lines on this mountain.', 'Sometimes the wider line gives you time to notice the view. That counts too.'],
       [snow?'Fresh snow can make the same turn feel completely different.':'Good timing. I’ve got a moment before my next lesson.', 'Let your shoulders drop for a second. There, that was the whole coaching session.']
     ]
   }
@@ -95,15 +98,16 @@ export function weather(c){
 }
 const btn=(act,ic,label,cls='',text='')=>`<button type="button" data-do="phone${act?':'+act:''}" class="${cls}" aria-label="${label}" title="${label}">${ic?icon(ic,20):''}${text}</button>`
 // `game` is how the phone sees the game: course(), rider(), story() (the
-// story being played, or null) and photo(). `store` is save.js's read and write.
+// story being played, or null), news(id) (what a contact says first in this part of it) and photo(). `store` is save.js's read and write.
 export function createPhone({host,sound,store,game,env=globalThis}){
   const music=new Music(sound,env),doc=env.document
   const s={open:false,app:'home',call:null,note:'',cursor:-1,thread:null}
   let root=null,timer=null,ringing=null,pendingStory=null,screenName='menu'
   const kept=store.read('phone',{})||{}
   const savedCalls=store.read('phoneStoryCalls',[])
-  const history=Array.isArray(savedCalls)?savedCalls.filter(c=>c&&typeof c.key==='string'&&contacts.some(p=>p.id===c.id)&&typeof c.text==='string').slice(-32):[]
+  const history=Array.isArray(savedCalls)?savedCalls.filter(c=>c&&typeof c.key==='string'&&callers.some(p=>p.id===c.id)&&typeof c.text==='string').slice(-32):[]
   const dials=new Map() // completed ordinary dials per contact; never persisted
+  const heard=new Set() // what the story had them say on a first call in each part; the same
   function remember(c,status){
     if(!c?.key)return
     const i=history.findIndex(h=>h.key===c.key)
@@ -123,6 +127,7 @@ export function createPhone({host,sound,store,game,env=globalThis}){
     const speed=v=>Math.round(nonneg(v)*(imperial?2.236936:3.6))+(imperial?' mph':' km/h')
     return [speed(r.speed),speed(r.top),distanceText(nonneg(r.length),imperial),clock(nonneg(r.time)),String(nonneg(r.falls))]
   }
+  const length=m=>heightText(m,imperial),runLabel=r=>(r.board?'Snowboard':'Skis')+' · '+(r.ended?'Finished run':'Current run')
   const measure=(mode,title)=>btn('units:'+mode,'',title,((mode==='imperial')===imperial?'on':''),title).replace('<button','<button aria-pressed="'+((mode==='imperial')===imperial)+'"')
   const mapPoint=f=>{
     const a=mapLine,x=f*(a.length-1),i=Math.floor(x)
@@ -180,7 +185,7 @@ export function createPhone({host,sound,store,game,env=globalThis}){
       </div>
       <div class="ph-list"><label class="ph-own">Add your own songs<input id="ph-own" type="file" accept="audio/*" multiple></label>${music.list.map((t,i)=>`<button type="button" data-do="phone:track:${i}" class="${i===music.track?'on':''}"><b>${esc(t.name)}</b><small>${t.mood}${seconds(t)?' · '+clock(seconds(t)):''}</small></button>`).join('')}</div>`,
     map(){
-      const live=game.rideMap?.()
+      const live=game.rideMap?.(undefined,length)
       if(live)return live
       const v=runInfo(game.course(),game.rider())
       if(!v)return '<p class="ph-empty">No run yet.</p>'
@@ -204,7 +209,7 @@ export function createPhone({host,sound,store,game,env=globalThis}){
       const r=game.rider(),c=game.course()
       if(!r||!c)return '<p class="ph-empty">Start a run to see your stats.</p>'
       const labels=['Speed','Peak speed','Travelled','Run time','Falls'],values=statValues(r)
-      return `<div class="ph-song"><small>${r.board?'Snowboard':'Skis'} · ${r.ended?'Finished run':'Current run'}</small><b>${esc(c.name)}</b></div>
+      return `<div class="ph-song"><small id="ph-run">${runLabel(r)}</small><b>${esc(c.name)}</b></div>
         <dl class="ph-readings">${labels.map((label,i)=>'<div><dt>'+label+'</dt><dd id="ph-stat-'+i+'">'+values[i]+'</dd></div>').join('')}</dl>`
     },
     settings(){
@@ -235,7 +240,7 @@ export function createPhone({host,sound,store,game,env=globalThis}){
       if(active)return `<div class="ph-thread-head">${btn('inbox','left','All conversations')}<b>${esc(active[0])}</b></div><div class="ph-texts">${active[1].map(text=>`<p>${esc(text)}</p>`).join('')}</div>`
       return list.length?`<h3 class="ph-heading">Conversations</h3><div class="ph-list ph-threads">${list.map(([name,entries],i)=>`<button type="button" data-do="phone:thread:${i}"><i>${initials(name)}</i><span><b>${esc(name)}</b><small>${esc(entries.at(-1))}</small></span><em>${entries.length}</em></button>`).join('')}</div>`:'<p class="ph-empty">No messages.</p>'
     },
-    calls:()=>`${history.length?`<section class="ph-history"><b>Recent calls</b>${history.slice().reverse().map(h=>`<div>${esc(h.name)} <small>${esc(h.status)}</small></div>`).join('')}</section>`:''}<div class="ph-list ph-people">${contacts.map(c=>`<button type="button" data-do="phone:call:${c.id}" aria-label="Call ${esc(c.name)}">${icon('user',18)}<span><b>${esc(c.name)}</b><small>${esc(c.role)}</small></span>${icon('call',18)}</button>`).join('')}</div>`,
+    calls:()=>`${history.length?`<section class="ph-history"><b>Recent calls</b>${history.slice().reverse().map(h=>`<div>${esc(h.name)} <small>${esc(h.status)}</small></div>`).join('')}</section>`:''}<div class="ph-list ph-people">${callers.filter(c=>contacts.includes(c)||missed(c.id)).map(c=>`<button type="button" data-do="phone:call:${c.id}" aria-label="Call ${esc(c.name)}">${icon('user',18)}<span><b>${esc(c.name)}</b><small>${esc(c.role)}</small></span>${icon('call',18)}</button>`).join('')}</div>`,
     call(){
       const c=s.call
       if(!c)return screens.calls()
@@ -249,20 +254,21 @@ export function createPhone({host,sound,store,game,env=globalThis}){
     if(!root)return
     const c=game.course(),title=s.app==='home'?'':s.app==='call'?'Calls':apps.find(a=>a[0]===s.app)?.[2]||''
     root.innerHTML=`<div class="ph-loop" aria-hidden="true"></div><div class="ph-body">
-      <div class="ph-bar"><b>${c?.day?.clock||new Date().toLocaleTimeString('en-GB',{hour:'2-digit',minute:'2-digit'})}</b><span>${title||esc(c?.m?.name||'')}</span><span class="ph-signal" aria-label="In-game signal">▂▄▆</span><i aria-label="In-game battery"></i></div>
+      <div class="ph-bar"><b>${storyClock()||c?.day?.clock||new Date().toLocaleTimeString('en-GB',{hour:'2-digit',minute:'2-digit'})}</b><span>${title||esc(c?.m?.name||'')}</span><span class="ph-signal" aria-label="In-game signal">▂▄▆</span><i aria-label="In-game battery"></i></div>
       <div class="ph-screen ph-at-${s.app}">${screens[s.app]()}</div>
       <div class="ph-nav">${btn('home','home','Phone home screen')}${btn('close','down',screenName==='finish'?'Put the phone away':'Put the phone away (T)')}</div></div>`
     s.cursor=-1
   }
   // Only what moves is touched while the phone is up: a time, a bar, a dot.
   function tick(){
+    if(s.call){dropCut();if(!s.call){refresh();return}}
     if(s.app==='music'&&music.playing){
       const p=music.position(),time=$('#ph-time'),fill=$('#ph-fill')
       if(time)time.textContent=clock(p)
       if(fill)fill.style.width=(p/(seconds(music.song)||1)*100).toFixed(1)+'%'
     }
     if(s.app==='map'){
-      if($('[data-ride-nav]')){game.rideMap?.(root);return}
+      if($('[data-ride-nav]')){game.rideMap?.(root,length);return}
       const c=game.course(),r=game.rider(),p=c&&r?clamp(r.d/c.length):0,dot=$('#ph-dot'),pct=$('#ph-pct')
       if(dot&&mapLine){const [x,y]=mapPoint(p);dot.setAttribute('cx',x);dot.setAttribute('cy',y)}
       const hint=$('#ph-nextmark')
@@ -270,11 +276,15 @@ export function createPhone({host,sound,store,game,env=globalThis}){
       if(pct)pct.textContent=Math.round(p*100)+'%'
     }
     if(s.app==='stats'){
-      const r=game.rider()
+      const r=game.rider(),run=$('#ph-run')
+      if(run&&r&&run.textContent!==runLabel(r))run.textContent=runLabel(r)
       if(r)statValues(r).forEach((v,i)=>{const e=$('#ph-stat-'+i);if(e&&e.textContent!==v)e.textContent=v})
     }
+    if(s.call?.stage==='talking'&&s.call.next&&s.call.speech?.over){act('nextLine');return}
     if(s.app==='call'&&s.call?.stage==='talking'){const e=$('#ph-secs');if(e)e.textContent=clock((Date.now()-s.call.since)/1000)}
   }
+  // In a story job it is the time the story says it is.
+  const storyClock=()=>/\b\d\d:\d\d\b/.exec(game.story?.()?.view()?.item?.when)?.[0]
   function sync(){
     const want=s.open&&(s.app==='map'||s.app==='stats'||(s.app==='music'&&music.playing)||s.call?.stage==='talking')
     if(want&&!timer)timer=env.setInterval(tick,500)
@@ -322,6 +332,7 @@ export function createPhone({host,sound,store,game,env=globalThis}){
   }
   const refresh=()=>{if(s.open)draw();sync();chip()}
   music.changed=note=>{if(note)s.note=note;refresh()}
+  const missed=id=>history.findLast(c=>c.id===id&&c.status==='Missed')
   const ringTones=new Set()
   function stopRinging(){
     env.clearTimeout(ringing);ringing=null
@@ -331,31 +342,56 @@ export function createPhone({host,sound,store,game,env=globalThis}){
   function endCall(status='Missed'){
     stopRinging()
     if(s.call?.stage==='ringing')remember(s.call,status)
-    if(s.call){s.call=null;music.duck(1,0)}
+    if(s.call){if(s.call.speech&&s.call.speech===sound.speech)sound.say();s.call=null;music.duck(1,0)}
+  }
+  // Whoever is on the line says what stands on the screen.
+  function talk(call){sound.say?.(call.id,call.text,'phone');call.speech=sound.speech}
+  // A dialogue window over the ride stops the voice in mid-line; back on the snow that line is said again. On the finish screen it ends the call.
+  function hold(){
+    const c=s.call
+    if(c?.stage!=='talking')return
+    if(screenName==='finish'){endCall();return}
+    if(c.speech&&c.speech===sound.speech)sound.say()
+    c.speech=null;c.held=true
+  }
+  function unhold(){
+    const c=s.call
+    if(!c?.held)return
+    c.held=false
+    if(c.text)talk(c)
+  }
+  // Somebody else has started to speak: whoever was on the phone has gone.
+  function dropCut(){
+    const c=s.call
+    if(c?.stage!=='talking'||!c.speech||c.speech===sound.speech)return
+    s.call=null;music.duck(1,0)
+    if(s.app==='call')s.app='calls'
   }
   function startCall(id,stage,script=null){
-    const c=contacts.find(c=>c.id===id)
-    if(!c)return false
+    const c=callers.find(c=>c.id===id)
+    if(!c||!script&&!contacts.includes(c))return false
     endCall()
     const call=s.call={id:c.id,name:c.name,stage,key:script?.key,text:script?.text}
     const casual=stage==='calling'&&!script
-    const count=dials.get(id)||0,answers=casual&&count%4!==3
+    const fresh=casual?game.news?.(id):null,news=fresh&&!heard.has(fresh.key)?fresh:null
+    const count=dials.get(id)||0,answers=casual&&(news||count%4!==3)
     music.duck(.15,600)
     ringing=env.setTimeout(()=>{
       if(s.call!==call)return
       stopRinging()
-      if(casual)dials.set(id,count+1)
+      if(news)heard.add(news.key)
+      else if(casual)dials.set(id,count+1)
       if(stage==='ringing'){remember(call,'Missed');call.note='Missed call'}
       else if(script){
-        call.stage='talking';call.since=Date.now();remember(call,'Returned');refresh();return
+        call.stage='talking';call.since=Date.now();remember(call,'Returned');talk(call);refresh();return
       }else if(answers){
-        const [first,second]=checkIn(id,count%4,game.course(),screenName)
-        call.stage='talking';call.since=Date.now();call.text=first;call.next=second;refresh();return
+        const [first,second]=news?.lines||checkIn(id,count%4,game.course(),screenName)
+        call.stage='talking';call.since=Date.now();call.text=first;call.next=second;talk(call);refresh();return
       }else call.note='No answer'
       call.stage='ended';music.duck(1,0);refresh()
     },stage==='calling'&&(script||answers)?1600:8000)
     // Schedule cues, not future audio nodes: answering, declining or
-    // disconnecting cancels the rest of the ring. Calls are subtitles only.
+    // disconnecting cancels the rest of the ring.
     const cue=(f,d,v,delay)=>{
       if(!delay){sound.tone?.(f,d,v);return}
       const timer=env.setTimeout(()=>{
@@ -373,6 +409,7 @@ export function createPhone({host,sound,store,game,env=globalThis}){
   }
   function act(a,b){
     s.note=''
+    dropCut()
     switch(a){
       case undefined:case '':case 'toggle':s.open?close():show(s.call?.stage==='talking'?'call':'home');return
       case 'open':show(b||'home');return
@@ -392,11 +429,11 @@ export function createPhone({host,sound,store,game,env=globalThis}){
       case 'units':if(b==='metric'||b==='imperial'){imperial=b==='imperial';keep()}break
       case 'out':music.setSpeaker(b==='1');keep();break
       case 'photo':close();game.photo?.();return
-      case 'call':startCall(b,'calling',history.findLast(c=>c.id===b&&c.status==='Missed'));return
-      case 'nextLine':if(s.call?.stage==='talking'&&s.call.next){s.call.text=s.call.next;s.call.next=null}break
+      case 'call':startCall(b,'calling',missed(b));return
+      case 'nextLine':if(s.call?.stage==='talking'&&s.call.next){s.call.text=s.call.next;s.call.next=null;talk(s.call)}break
       case 'answer':if(s.call?.stage==='ringing'){
         stopRinging()
-        s.call.stage='talking';s.call.since=Date.now();remember(s.call,'Answered')
+        s.call.stage='talking';s.call.since=Date.now();remember(s.call,'Answered');if(s.call.text)talk(s.call)
       }break
       case 'hangup':endCall('Declined');s.app='calls';break
       default:return
@@ -422,7 +459,7 @@ export function createPhone({host,sound,store,game,env=globalThis}){
     return false
   }
   return {
-    act,key,close,refresh,chip,contacts,music,
+    act,key,close,refresh,chip,contacts,music,hold,unhold,hangup:()=>endCall(),
     get open(){return s.open},get app(){return s.app},get call(){return s.call},get busy(){return !!timer||music.playing},
     // The phone belongs to the mountain: it goes away on any other screen, and the music stops at the menu, where nothing could stop it.
     screen(name){
@@ -430,6 +467,7 @@ export function createPhone({host,sound,store,game,env=globalThis}){
       screenName=name
       if(name!=='finish')pendingStory=null
       if(name!=='ride'&&name!=='lift')close()
+      if(name!=='ride'&&name!=='lift'&&name!=='finish')endCall()
       if(name!=='ride'&&name!=='lift'&&name!=='finish'&&music.playing){music.pause();chip()}
       // The game reaches Finish after the story has recorded the job result.
       // Never ring mid-run or for ordinary free skiing.

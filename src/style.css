@@ -26,7 +26,7 @@ button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-vis
 #game{touch-action:none;display:block;background:#78aad4;pointer-events:none}
 #pop:empty{display:none}
 #pop{z-index:5}
-#toast{position:absolute;top:calc(18px + env(safe-area-inset-top));left:50%;transform:translate(-50%,-12px);z-index:20;transition:.21s ease;opacity:0;max-width:86%;padding:12px 21px;border-radius:13px;background:rgba(8,25,44,.93);box-shadow:0 4px 18px #07172728;font-weight:800;font-size:14px;pointer-events:none;text-align:center}
+#toast{position:absolute;width:max-content;top:calc(18px + env(safe-area-inset-top));left:50%;transform:translate(-50%,-12px);z-index:20;transition:.21s ease;opacity:0;max-width:min(86%,26em);padding:12px 21px;border-radius:13px;background:rgba(8,25,44,.93);box-shadow:0 4px 18px #07172728;font-weight:800;font-size:14px;pointer-events:none;text-align:center}
 #toast.visible{opacity:1;transform:translate(-50%,0)}
 #loading{background:#0a2037;display:flex;align-items:center;justify-content:center;z-index:30;flex-direction:column;gap:25px;transition:opacity .32s ease;pointer-events:auto}
 #loading.faded{opacity:0;pointer-events:none}
@@ -148,7 +148,7 @@ nav .studio-link .icon{width:1.47em}
 .course .icon{color:var(--accent)}
 .modes .switch{font-size:.867em;gap:2px;height:calc(var(--btn) * .84)}
 .modes .switch button{padding:0 .26em}
-.contour{position:absolute;left:calc(var(--left) + var(--rail) + 8px);right:var(--right);bottom:calc(var(--bottom) + 72px);top:calc(var(--top) + 38px)}
+.contour{position:absolute;left:calc(var(--left) + var(--rail) + 8px);right:var(--right);bottom:calc(var(--bottom) + 72px);top:calc(var(--top) + 54px)}
 .on-map{position:absolute;top:0;left:0;white-space:nowrap;background:#0a2038ea;font-size:.89em;border-radius:11px;padding:.65em .95em;box-shadow:0 5px 14px #07213630;transition:none;border:1px solid #ffffff45}
 .on-map.active{color:#132035;background:var(--accent);border-color:#e5fe8b}
 .on-map:after{position:absolute;content:"";width:0;height:0;bottom:-7px;left:calc(50% - 7px);border:7px solid transparent;border-bottom:none;border-top-color:#0a2038ea}
@@ -304,7 +304,7 @@ kbd{font:700 .81em Manrope,sans-serif;padding:.4em .65em;border:1px solid var(--
  .arrows .round{width:32px;height:32px}
  .mountains{left:calc(var(--left) + var(--rail) + 14px);transform:none;right:var(--right);min-height:39px;padding:4px;gap:3px;border-radius:12px}
  .base{padding:8px 11px;font-size:11px;border-radius:8px}
- .contour{bottom:calc(var(--bottom) + 39px);top:calc(var(--top) + 32px)}
+ .contour{bottom:calc(var(--bottom) + 39px);top:calc(var(--top) + 50px)}
  .on-map{font-size:10px;padding:6px 4px}
  .palettes{grid-template-columns:1fr;gap:8px;max-height:100%;align-content:start}
  .palette{display:flex;align-items:center;gap:2px;min-height:21px}
@@ -481,6 +481,13 @@ kbd{font:700 .81em Manrope,sans-serif;padding:.4em .65em;border:1px solid var(--
 .grade-3{border-radius:2px;transform:rotate(45deg);width:.71em;height:.71em;border-style:dashed}
 .flag-tasman{background:radial-gradient(circle at 72% 30%,#d4212f 9%,transparent 10%),radial-gradient(circle at 60% 52%,#d4212f 9%,transparent 10%),radial-gradient(circle at 84% 50%,#d4212f 9%,transparent 10%),radial-gradient(circle at 72% 76%,#d4212f 10%,transparent 11%),linear-gradient(#fff,#fff) 0 0/46% 8% no-repeat,linear-gradient(#fff,#fff) 0 0/8% 50% no-repeat,linear-gradient(#cf2231,#cf2231) 21% 0/5% 50% no-repeat,linear-gradient(#cf2231,#cf2231) 0 21%/50% 9% no-repeat,#0c2a73}
 .flag-cairn{background:linear-gradient(to top right,transparent 44%,#fff 44% 56%,transparent 56%),linear-gradient(to bottom right,transparent 44%,#fff 44% 56%,transparent 56%),#0b5eb8}
+.flag-vambril{background:linear-gradient(135deg,#e9eef2 50%,#2b3440 50%)}
+.flag-thimbrake{background:linear-gradient(to right,transparent 42%,#e8f0ea 42% 58%,transparent 58%),#1f5a48}
+.flag-purliven{background:linear-gradient(#f3b53f 33.33%,#fff4d8 33.33% 66.66%,#c8553d 66.66%)}
+.flag-isvel{background:linear-gradient(#fff,#fff) center/100% 22% no-repeat,#4fa9cf}
+.flag-karnvoss{background:radial-gradient(circle,#ff8a3c 30%,transparent 32%),#3a1a1f}
+.flag-ildervale{background:linear-gradient(to right,#5d8f4e 50%,#e6dcb4 50%)}
+.flag-sereclast{background:linear-gradient(to top right,#c4472f 50%,#f0d9a8 50%)}
 .flag-condor{background:radial-gradient(circle at 17% 25%,#fff 9%,transparent 10%),linear-gradient(#0d3a9e,#0d3a9e) 0 0/34% 50% no-repeat,linear-gradient(#fff 50%,#d72b32 50%)}
 .modes .switch{flex-wrap:wrap;height:auto;gap:3px}
 .modes .switch button{flex:1 1 23%;height:calc(var(--btn) * .66);font-size:.9em}
@@ -505,6 +512,7 @@ kbd{font:700 .81em Manrope,sans-serif;padding:.4em .65em;border:1px solid var(--
 .say b{font-weight:800;font-size:.92em}
 .say small{font-size:.76em;margin-top:-1px}
 .say span{margin-top:2px}
+.say.aloud .face{outline:3px solid #c6f135;outline-offset:2px}
 .face{width:34px;height:34px;border-radius:50%;display:grid;place-items:center;font:800 1.02em/1 Condensed,system-ui;font-style:normal;color:#071522;background:#c6d5e4}
 .f-margit{background:#f2b36b}.f-ilaria{background:#8fe4cd}.f-davide{background:#ff9d8a}.f-hannes{background:#b9c4d0}.f-lena{background:#b7a6ff}
 .f-dana{background:#ffd76b}.f-morag{background:#9fd0ff}.f-kenji{background:#f6a6c8}.f-corinne{background:#e8edf2}
@@ -609,6 +617,7 @@ body[data-screen="lift"] .lift-skip{pointer-events:auto}
 .career .ledger.two{grid-template-columns:1fr 1fr}
 .f-dad{background:#ffcf8a}.f-mum{background:#a8dcc0}.f-gamper{background:#ffb0a0}.f-gerard{background:#c9d6ff}.f-marta{background:#f3c1dd}.f-pip{background:#d7e89a}
 #view.blackout::after{content:'';position:absolute;inset:0;background:#03070d;pointer-events:none;animation:blackout 1.9s ease-in forwards}
+#view.whiteout::after{content:'';position:absolute;inset:0;background:#eef4fa;pointer-events:none;animation:blackout .4s ease-out forwards}
 @keyframes blackout{from{opacity:0}to{opacity:1}}
 
 /* Home: four slides side by side, Story, Co-op, Free ski and Open world (ui.home, src/home.js). One row that scrolls sideways and snaps, so a finger swipes it natively and a slide still scrolls up and down. One tone per slide; the live mountain stays behind. */
@@ -666,6 +675,7 @@ body[data-screen="lift"] .lift-skip{pointer-events:auto}
 .records .rec-row strong{font-family:Stats;font-size:1.05em}
 .records .rec-row em{display:flex;min-width:1.1em}
 .records .rec-line{display:flex;align-items:center;gap:.6em;margin:.2em 0 .5em;color:#fff}
+.records .rec-line b{overflow-wrap:normal}
 .records .rec-line .icon{color:var(--accent);flex:none}
 .records .rec-line span{color:var(--pale);margin-left:auto;text-align:right}
 .records .metric b{font-size:1.45em}
@@ -726,7 +736,9 @@ body[data-screen="lift"] .lift-skip{pointer-events:auto}
  .home .brand>span{display:none}
  .home nav{gap:4px}
  .home nav .round{width:44px;height:44px}
- .home [role=tab]{padding:0 .9em}
+ .home [role=tab]{padding:0 .8em}
+ .home .tabs .step{display:none}
+ .home [role=tablist]{flex-wrap:wrap;justify-content:center;border-radius:27px}
 }
 @media (prefers-reduced-motion:reduce){.slides{scroll-behavior:auto}}
 
@@ -905,6 +917,8 @@ p.say.sms{max-width:330px;border:2px solid #2c3b49;border-radius:18px 18px 18px 
 .score{display:grid;gap:.45em;padding:.9em 1.15em 1em;border-radius:var(--radius);background:rgba(255,255,255,.05);border:1px solid var(--hair)}
 .score .total{gap:.3em 1em}
 .results .score h1{font-size:clamp(50px,5.4vw,84px)}
+.results .score,.results .score .total,.results .score h1{min-width:0}
+.results .score h1.words{font-size:clamp(30px,4vw,46px);white-space:normal;line-height:1.05}
 .score .total small{color:var(--pale);font-size:.95em}
 .score .medal-line{margin:0;display:flex;align-items:center;flex-wrap:wrap;color:#e6eef6;opacity:1}
 .score .penalty,.r-main>.penalty{margin:0;color:var(--pale)}
@@ -1040,8 +1054,9 @@ kbd{white-space:nowrap}
  .run-card strong{font-size:clamp(18px,6.4vw,26px);overflow-wrap:anywhere}
  .run-card small{font-size:11.5px}
 }
-@media (min-aspect-ratio:89/100) and (max-height:392px){
+@media (min-aspect-ratio:89/100) and (max-height:440px){
  .run-card{top:calc(var(--top) + 6.4em);max-width:calc(50vw - var(--left) - 130px)}
+ .run-card small+small{display:none}
 }
 /* Leaderboards (boards-view.js): the board, sport and piste choosers, the ranked rows, the name box (also on the results card and from Settings). Solid like the other dialogs; every control at least 44 px. */
 .boards{width:min(100%,560px);height:min(100%,780px);gap:calc(var(--space) * .7)}
@@ -1075,7 +1090,7 @@ kbd{white-space:nowrap}
 .bd-earlier+.bd-note+.bd-list .bd-rank{background:transparent;box-shadow:inset 0 0 0 1.5px var(--hair);color:var(--pale)}
 .bd-foot{display:flex;align-items:center;justify-content:space-between;gap:10px;padding-top:.6em;border-top:1px solid var(--hair)}
 .bd-foot p{display:flex;align-items:center;gap:.5em;min-width:0}
-.bd-foot p span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.bd-foot p span{min-width:0;overflow-wrap:anywhere}
 .bd-foot p .icon{color:var(--accent);flex:none}
 .bd-foot .text-btn{padding:0 .8em;border-radius:12px;background:var(--soft)}
 .bd-foot.editing{display:grid;justify-content:stretch}
@@ -1123,9 +1138,17 @@ html.plain .shade:has(.roam-base),html.plain .shade:has(.roam-board){background:
 
 /* Layout of the three home slides: give the header a real row, not an overlay.
    On a short screen an overflowing slide scrolls from its title to its last tile. */
-.home{display:grid;grid-template-rows:auto minmax(0,1fr);align-items:stretch;padding:0}
+.home{display:grid;grid-template:auto minmax(0,1fr)/minmax(0,1fr);align-items:stretch;padding:0}
 .home header{position:relative;inset:auto;margin:var(--top) var(--right) 0 var(--left)}
 .home .slides{position:relative;inset:auto;min-width:0;min-height:0}
+.maps .region{white-space:normal;flex-wrap:wrap;row-gap:0}
+/* No room for the name and the arrows beside the tabs; a row of its own before anything leaves the screen. */
+@media (max-width:1040px) and (min-aspect-ratio:89/100){
+ .home header{flex-wrap:wrap;row-gap:4px}
+ .home nav{margin-left:auto}
+ .home .brand>span,.home .tabs .step{display:none}
+ .home [role=tab]{padding-inline:.7em}
+}
 .home .slide{align-items:flex-start;padding-top:clamp(8px,1.6vh,20px)}
 .home .s-col{min-width:0;border-radius:var(--radius);padding:clamp(12px,1.8vmin,22px);background:#081d30e8}
 .home .slide .lead{display:block;overflow:visible}
@@ -1179,6 +1202,14 @@ html.plain .shade:has(.roam-base),html.plain .shade:has(.roam-board){background:
  .maps .deck{max-height:54%}
  .maps .course-list{min-height:48px}
  .maps .contour{bottom:calc(54% + var(--bottom) + 4px)}
+ /* The list below already names the mountain: the paper is for the pistes. */
+ .maps:not(.map-folio-open) .pano-mast{display:none}
+}
+/* The smallest phones: the list repeats the grade, and Expand has the zoom keys. */
+@media (max-width:340px) and (max-aspect-ratio:89/100){
+ .maps:not(.map-folio-open) :is(.pano-detail small,[data-map-zoom]){display:none}
+ .maps .map-nav{gap:4px}
+ .maps .map-nav button{padding-inline:9px}
 }
 
 /* Job 45 · a piste directory over the current map/board, not a new scene. */
@@ -1223,7 +1254,7 @@ html.plain .shade:has(.roam-base),html.plain .shade:has(.roam-board){background:
 .pano-departs button{padding:4px 8px;line-height:1.07;font-size:12px}
 .pano-departs button:first-child{background:#224b4b;color:#fff8e3}
 @media(pointer:coarse){.pano-zooms button,.pano-departs button{min-height:44px;min-width:44px}}
-@media(max-width:680px),(max-height:500px){.pano{border-radius:10px}.pano-mast,.pano-detail{padding:4px 7px}.pano-mast b{font-size:17px}.pano-mast small,.pano-mast>span,.pano-detail small{font-size:8px}.pano-detail strong{font-size:15px}.pano-detail span,.pano-departs button{font-size:10px}.pano-departs{max-width:48%;flex-wrap:nowrap}.pano-zooms{right:3px;top:3px}}
+@media(max-width:680px),(max-height:500px){.pano{border-radius:10px}.pano-mast,.pano-detail{padding:4px 7px}.pano-mast b{font-size:17px}.pano-mast small,.pano-mast>span,.pano-detail small{font-size:8px}.pano-detail strong{font-size:15px}.pano-detail span,.pano-departs button{font-size:10px}.pano-departs{flex:none;flex-wrap:nowrap}.pano-zooms{right:3px;top:3px}}
 .pano-mast{position:static}
 .pano-mast small{color:#647a72}
 .pano-sheet{background:linear-gradient(#c4dfe2 0%,#e2e7d9 48%,#ede6d5 100%)}
@@ -1276,6 +1307,11 @@ html.plain .shade:has(.roam-base),html.plain .shade:has(.roam-board){background:
 @media(max-width:760px),(max-height:520px){.friend-game-panel{left:max(6px,var(--left));top:calc(var(--top) + 112px)}.friend-game-drawer{max-height:38vh;overflow-y:auto}.friend-game-choices button,.friend-game-panel summary{min-height:40px}}
 /* The start sign names the piste; its card would sit under the friend panel. */
 .play:has(.friend-game-panel)>.run-card{display:none}
+/* One thing to read at a time: the tip waits for the countdown. */
+.play:has(.launch:not(:empty)) .ski-tip{visibility:hidden}
+/* A phone on its side has a ball where the card would be; the clock names the run. */
+@media (min-aspect-ratio:89/100) and (max-height:500px){.play.skis>.run-card{display:none}}
+@media (min-aspect-ratio:89/100) and (max-height:340px){.play>.run-card,.maps:not(.map-folio-open) .pano-mast{display:none}}
 .friend-round-picker label{display:flex;align-items:center;justify-content:space-between;gap:12px;margin:8px 0}
 .friend-round-picker select{flex:0 1 62%;min-width:0;min-height:44px;font:inherit}
 #opponents [data-sign]::before{content:attr(data-sign);display:block;color:#ffe8a5;font-weight:850;line-height:1.25}

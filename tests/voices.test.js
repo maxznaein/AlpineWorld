@@ -1,14 +1,12 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {readdirSync} from 'node:fs'
-import {script} from '../src/saga.js'
-import {MountainSound,voiceId} from '../src/audio.js'
+import {lines} from '../tools/voice-lines.mjs'
+import {MountainSound} from '../src/audio.js'
 
-test('every spoken line of the story has its recording, and no recording is left over',()=>{
-  const said=script.flatMap(i=>[i.brief,...Object.values(i.after||{}),...(i.options||[]).map(o=>o.reply)]).flatMap(l=>l||[])
-  const want=new Set(said.filter(([who])=>who!=='note'&&who!=='text').map(([who,text])=>voiceId(who,text)+'.mp3'))
-  assert.ok(want.size>400)
-  assert.deepEqual(readdirSync(new URL('../public/assets/voices/',import.meta.url)).sort(),[...want].sort())
+test('everything that is said out loud has its recording, and no recording is left over',()=>{
+  assert.ok(lines.length>1000)
+  assert.deepEqual(readdirSync(new URL('../public/assets/voices/',import.meta.url)).sort(),lines.map(([name])=>name+'.mp3').sort())
 })
 test('a new line cuts off the last one, and a muted game says nothing',async()=>{
   const log=[],node=()=>({connect(){},gain:{},frequency:{},Q:{},start(){log.push('start')},stop(){log.push('stop')}})

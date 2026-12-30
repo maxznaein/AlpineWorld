@@ -147,3 +147,8 @@ test('the screens style block sits above the blur removal and never blurs',()=>{
   assert.ok(!/:has\(/.test(block),'no :has(): older Safari ignores the whole rule')
   assert.ok(!/100vh/.test(block),'no 100vh: Safari toolbars')
 })
+
+test('every mountain has a flag of its own',()=>{
+  const css=readFileSync(new URL('../src/style.css',import.meta.url),'utf8')
+  for(const m of mountains)assert.match(css,new RegExp('\\.flag-'+m.id+'\\{background:'),m.name)
+})

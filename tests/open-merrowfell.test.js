@@ -65,3 +65,14 @@ test('the headland has its own chair, and its pistes meet the others only below 
   const y=c.terrain(top[1],top[0]);for(const [x,d] of [[-190,0],[190,0],[0,200]])assert.ok(c.terrain(top[1]+x,top[0]+d)<y-20)
   assert.ok(max(...cape.map(q=>mid(q,q.to)))<420)
 })
+
+test('the jetty reaches the land, past where any rider can go',()=>{
+  const q=plan.blocks.find(b=>b.form==='jetty'),root=new T.Group();marks(root,[q],(x,z)=>c.heightAt(x,-z),plan.sea,c)
+  const g=root.children[0].children[0].geometry;g.computeBoundingBox();const d=-g.boundingBox.max.z
+  assert.ok(c.heightAt(q.x,d)>sea+.7,'it ends on the ice');assert.ok(d>c.length+baseRunout+2,'a rider would ride into it')
+})
+
+test('the tarn is drawn as ice where it rides as ice, and nothing else is',()=>{
+  const [x,d]=[180,1085],s={};c.surface(x,d,s);assert.ok(c.lake(x,d)>.9);assert.ok(s.ice>.9)
+  for(const [x,d] of [[-20,300],[180,980],[32,4400]])assert.ok(c.lake(x,d)<.01,`a lake at ${x}, ${d}`)
+})

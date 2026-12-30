@@ -21,6 +21,7 @@ test('Tarnholt retains a bound local snow-ripple mask when High or Ultra uses th
     const fragment=shader(),spec=fragment.indexOf('float breakInRibs=')
     const patch=fragment.indexOf('smoothstep(.3,.95,breakInRibs)')
     assert.ok(spec>=0&&patch>spec,'OpenGround uses the defined bank scope mask')
+    assert.match(fragment,/float slope=1\.-abs\(inverseTransformDirection\(/,'a cliff is not coloured triangle by triangle')
     assert.match(fragment,/float sastrugi=[^;]*breakInRibs[^;]*;/)
   }finally{
     ground.dispose()

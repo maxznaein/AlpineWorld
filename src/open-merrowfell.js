@@ -7,7 +7,7 @@ const {abs,max,min,sin,cos,hypot,floor}=Math
 
 const length=4300,wide=690
 export const merrowfell={
-  length,wide,id:'merrowfell',name:'Merrowfell',area:'Hesper Sound',country:'Open mountain',summit:936,range:'vambril',
+  length,wide,id:'merrowfell',name:'Merrowfell',area:'Hesper Sound',country:'Open mountain',summit:936,range:'vambril',skyline:'merrowfell-range',
   temp:-5,sky:'Sunny',type:'sun',snow:22,weather:0,forest:1,open:.3,pitch:.25,seed:7717,wind:[6.4,4.2,-2.1],
   pistes:[
     {n:1,name:'Landfall',level:'blue',half:14,lift:'gondola',line:[[0,0],[60,-10],[230,-300],[400,-500],[600,-590],[800,-480],[1000,-600],[1200,-480],[1400,-600],[1600,-480],[1800,-600],[2000,-470],[2200,-590],[2400,-440],[2600,-540],[2800,-360],[3000,-430],[3200,-250],[3400,-290],[3600,-120],[3800,-170],[4000,-60],[4070,-58],[4190,18],[4285,10]]},

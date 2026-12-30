@@ -282,6 +282,8 @@ export function controls(surface,active,tap,signal,prefs={},env={}){
   surface.addEventListener('contextmenu',e=>e.preventDefault())
   window.addEventListener('keydown',e=>{
     if(e.metaKey||e.ctrlKey||e.altKey||/^(INPUT|SELECT|TEXTAREA)$/.test(e.target.tagName)||e.target.isContentEditable)return
+    // A phone button reached by Tab is pressed, not jumped over.
+    if(e.code==='Space'&&e.target.matches?.('#phone button:focus-visible'))return
     const role=bindings[e.code]
     if(active()&&Object.hasOwn(bindings,e.code)){
       e.preventDefault()

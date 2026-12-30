@@ -71,3 +71,8 @@ test('a side-by-side seat keeps nothing on the device, the Highest Jump board in
  const main=readFileSync(new URL('../src/main.js',import.meta.url),'utf8')
  assert.match(main,/leap=(?:ghost\|\|)?(roam\.on\|\|)?seat\|\|session\|\|/)
 })
+test('a save takes everything won on the open mountains with it',()=>{
+  const keys=['missions.tarnholt','missions.merrowfell','tarnholt.fieldmarks','firnhallow.fieldmarks','sidejobs','mountain-calendar','avalanche','zipline'].map(k=>'alpineworld.'+k+'.v1')
+  const map=new Map([...keys,'alpineworld.friend-ghost.v1'].map(k=>[k,'1'])),store={get length(){return map.size},key:i=>[...map.keys()][i],getItem:k=>map.get(k)??null}
+  const save=snapshot(store);assert.deepEqual(Object.keys(save.data).sort(),[...keys].sort());assert.ok(decode(JSON.stringify(save)))
+})

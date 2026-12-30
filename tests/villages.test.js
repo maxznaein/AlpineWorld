@@ -51,7 +51,13 @@ test('Tarnholt roofs and solids, lanterns, groomer and paths clear every station
       assert.ok(!sites.some(h=>contact(shape(villageSolid(h,open.terrain)),x,d,0)),'path intersects a wall')
     }
   }
-  const g=villagePathGeometry(open,p.paths);assert.equal(g.index.count/3,p.paths.length*10);g.dispose()
+  const g=villagePathGeometry(open,p.paths),{position:at,color}=g.attributes
+  assert.ok(g.index.count/3<p.paths.length*80,'path budget')
+  for(let i=0;i<at.count;i++){
+    assert.ok(Math.abs(at.getY(i)-open.heightAt(at.getX(i),-at.getZ(i))-.07)<1e-3,'a road lies on the snow')
+    if(i%8===0||i%8===7)assert.equal(color.getW(i),0,'and fades out at its edges')
+  }
+  g.dispose()
 })
 
 test('every village solid fits both visual tiers and is a real blocking collision',()=>{

@@ -27,7 +27,7 @@ export function* treeCards(parent,items,material,silver,bare,split=false){
         bend[p*4]=x;bend[p*4+1]=z;bend[p*4+2]=h;bend[p*4+3]=t.e
       }
     }
-    crowned[k]=+t.near
+    crowned[k]=+(t.near||!!t.dry)
     if((++k&127)===0)yield
   }
   const g=new T.BufferGeometry();g.setIndex(new T.BufferAttribute(idx,1))
