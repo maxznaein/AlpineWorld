@@ -4,7 +4,7 @@
 import * as T from 'three'
 import {loft} from './mesh.js'
 import {propFinish} from './furniture-form.js'
-const {sin,cos,atan2,hypot,min,max,PI}=Math
+const {sin,cos,atan2,hypot,min,max,floor,round,PI}=Math
 const snow='#edf3ff',wood='#6b4a33',old='#8b7a68',pale='#d9d4c8',iron='#3c4650',straw='#b9964f',bark='#5e4a42'
 const grey=['#7d8288','#6a7078','#8f9396','#5c636b']
 
@@ -78,9 +78,27 @@ export const fenceTop={rail:1.3,dyke:1.15,slats:1.86,rope:1.35}
 const fences={
   rail(o,l){for(const y of [.5,.92])o.bar(old,.05,[0,y,0],[l,y+o.rise,0]);o.bar(wood,.075,[0,-.3,0],[0,1.22,0]).box(snow,0,1.26,0,.17,.08,.17)},
   dyke(o,l,h){
-    const L=hypot(l,o.rise),t=atan2(o.rise,l),n=max(2,L/.66|0)
-    for(let j=0;j<n;j++)for(let k=0;k<3;k++){const u=(j+.5*(k%2)+.25)/n;o.box(grey[(j*3+k+(h(k)*4|0))%4],u*l,.12+.3*k+u*o.rise,.08*(h(j+k)-.5),L/n*(.86+.3*h(j+k+5)),.33,.5-.07*k,0,0,t+.1*(h(j*3+k)-.5),.2*(h(j*5+k)-.5))}
-    o.box(snow,l/2,1.02+o.rise/2,0,L,.16,.44,.07,0,t)},
+    // Stones of every length in uneven courses, each cut to its neighbours: a face that stands proud, and a dark joint round it.
+    const at=[],ink=[],c=new T.Color(),tops=[-.35,.2,.45,.68,.87,1.02],half=y=>.27-.09*max(0,y)
+    const row=(k,u)=>{const q=u*2.6+k*7,i=floor(q),f=q-i;return tops[k]+(k&&k<5?.075*(h(i)*(1-f)+h(i+1)*f-.5):0)+u/l*o.rise}
+    const tri=(...p)=>{for(const [x,y,z,v] of p){at.push(x,y,z);ink.push(c.r*v,c.g*v,c.b*v)}}
+    for(const side of [1,-1])for(let k=0;k<5;k++)for(let u=0,n=k*13+side*41;u<l-.01;n++){
+      const long=.34+.62*h(n),e=l-u-long<.28?l:u+long,out=.05*h(n+3)
+      c.set(grey[h(n+5)*4|0]).multiplyScalar(.85+.4*h(n+9))
+      const ring=[[u,row(k,u)],[e,row(k,e)],[e,row(k+1,e)],[u,row(k+1,u)]],m=[(u+e)/2,(ring[0][1]+ring[1][1]+ring[2][1]+ring[3][1])/4]
+      const back=ring.map(([x,y])=>[x,y,side*(half(y-x/l*o.rise)-.03),.3]),face=ring.map(([x,y],i)=>{const a=.035+.05*h(n+i+17);return [x+(x<m[0]?a:-a),y+(y<m[1]?a*.6:-a*.6),side*(half(y-x/l*o.rise)+out),i>1?1.1:.8]})
+      const quad=(a,b,c,d)=>side>0?tri(a,b,c,a,c,d):tri(a,c,b,a,d,c)
+      for(let i=0;i<4;i++)quad(back[i],back[(i+1)%4],face[(i+1)%4],face[i])
+      quad(...face);u=e
+    }
+    const g=new T.BufferGeometry();g.setAttribute('position',new T.Float32BufferAttribute(at,3));g.setAttribute('color',new T.Float32BufferAttribute(ink,3))
+    o.add(g,null);o.finish(propFinish.stone)
+    const t=atan2(o.rise,l);o.box('#3d4247',l/2,.33+o.rise/2,0,hypot(l,o.rise),1.36*cos(t),.3,0,0,t)
+    // What has settled along the top, deeper here and thinner there.
+    const lie=[],n=max(2,round(l/.35)),idx=[]
+    for(let i=0;i<=n;i++){const u=l*i/n,d=i%n?.07+.09*h(i*3+1):.11,w=.23+.05*(i%n?h(i*5+2):.5);for(const [z,y] of [[-w,-.05],[-w*.8,d*.75],[0,d],[w*.8,d*.75],[w,-.05]])lie.push(u,1.02+y+u/l*o.rise,z)}
+    for(let i=0;i<n;i++)for(let j=0;j<4;j++){const a=i*5+j;idx.push(a,a+1,a+5,a+1,a+6,a+5)}
+    const cap=new T.BufferGeometry();cap.setAttribute('position',new T.Float32BufferAttribute(lie,3));cap.setIndex(idx);o.add(cap,snow)},
   slats(o,l){for(let k=0;k<6;k++)o.box(k%2?old:'#9a8a77',l/2,.38+.24*k+o.rise/2,.09*k,hypot(l,o.rise),.13,.03,0,0,atan2(o.rise,l));o.bar(wood,.06,[0,-.3,-.1],[0,1.85,.55])},
   rope(o,l,h){o.bar('#c9b06a',.03,[0,-.3,0],[0,1.35,0],.022,5).wire('#d8542a',.012,[0,1.2,0],[l,1.2+o.rise,0],.14);for(let j=1;j<4;j++)o.box(['#f3b61f','#e4572e','#f2f2f2'][(j+(h(1)*3|0))%3],l*j/4,1.0+o.rise*j/4,0,.2,.24,.012,0,0,PI/4)}
 }
@@ -95,6 +113,7 @@ function corner(b,x,y,z,a,size=1){
       if(f)b.parts.at(-1).userData.propFinish=f
       return o
     },
+    finish(f){b.parts.at(-1).userData.propFinish=f},
     // One colour where a face looks up, the other where it does not: snow on ice, hay or itself in the shade.
     form(g,top,side,...place){
       g.computeVertexNormals()
