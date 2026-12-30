@@ -834,10 +834,21 @@ const motionQuery=window.matchMedia?.('(prefers-reduced-motion: reduce)')
 const ready=()=>screen==='ride'&&!dialogs.length&&!busy&&!rider?.ended
 const look=()=>sideJobs.dress(player.looks[+player.board],player.board)
 const resetClock=()=>{last=performance.now();accumulator=0}
+// The ride's short label stands clear of the corner box and of a message on the screen.
+function placeNotify(){
+  const label=$('#notify');if(!label)return
+  label.style.top=''
+  for(const other of [$('.timing'),notice.classList.contains('visible')&&notice]){
+    const at=label.getBoundingClientRect(),box=other&&other.getBoundingClientRect()
+    // A message is still sliding down 12 px when it is measured.
+    if(box&&at.left<box.right+6&&at.right>box.left&&at.top<box.bottom+12&&at.bottom>box.top)label.style.top=box.bottom+(other===notice?20:8)+'px'
+  }
+}
 function toast(text,ms=2200){
   clearTimeout(noticeTime)
   notice.textContent=text;notice.classList.add('visible')
   delete notice.dataset.greeting
+  placeNotify()
   noticeTime=setTimeout(()=>notice.classList.remove('visible'),ms)
 }
 function fail(message,error){
@@ -1198,9 +1209,7 @@ function message(text,level='',seconds=1.3){
   notify.textContent=text
   notify.className='live '+level
   // Where it would lie over the corner box (large text, a narrow screen), it goes under it.
-  notify.style.top=''
-  const at=notify.getBoundingClientRect(),box=$('.timing')?.getBoundingClientRect()
-  if(box&&at.left<box.right+6&&at.right>box.left&&at.top<box.bottom&&at.bottom>box.top)notify.style.top=box.bottom+8+'px'
+  placeNotify()
   alertUntil=rider.time+seconds
 }
 function event(name,value){
