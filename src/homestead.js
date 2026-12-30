@@ -7,6 +7,8 @@ import {snowRow,seams,chunkRows,chunkSeams} from './alpine.js'
 import {groomerForm,cannonForm} from './parked-machines.js'
 import {quilting} from './quilting.js'
 import {GROOMER} from './groomer-mesh.js'
+import {CHALETS} from './chalet-mesh.js'
+import {villageModels} from './village.js'
 import {sleeveShader,sleeveCase} from './lift-pad-finish.js'
 // Huts as they look from a few metres off, on High and Ultra only and only
 // near the skier (scenery.js showFractures). Each stands exactly where and as
@@ -1007,10 +1009,11 @@ function plaqueLetters(b,name,y,z){
   if(idx.length)b.add(mesh(p,idx),'#eee4d0')
 }
 // Somebody lives here: split logs along a wall, skis by the door, a lamp and icicles. All of it under the eaves, inside the solid box.
-function lived(b,{hx,hz,wallH},tag,seed){
+// `eave`: where the roof of a house drips, if not where villageWalls() has it.
+function lived(b,{hx,hz,wallH,eave=[hx+.44,wallH+.05],pile=7},tag,seed){
   const rng=random(seed^0x51f3),side=rng()<.5?1:-1,front=hz+.02,z0=-hz*.9,z1=min(-.85,z0+2.6)
   if(tag!=='church'){
-    const rows=tag==='hotel'?0:7+floor(4*rng())
+    const rows=tag==='hotel'?0:pile+floor(4*rng())
     for(let row=0;row<rows;row++)for(let z=z0+(row%2)*.075;z<z1-.03*row;z+=.15){
       const out=hx+.36+.09*rng(),y=.44+.115*row
       b.bar(['#7c5b3c','#8a6847','#654b36'][floor(3*rng())],.058+.014*rng(),[side*(hx+.04),y,z],[side*out,y,z],.064,7)
@@ -1024,10 +1027,43 @@ function lived(b,{hx,hz,wallH},tag,seed){
     if(tag!=='farm')for(let i=0,n=1+floor(3*rng());i<n;i++)skis(b,-side*(.98+.24*i),.02,front+.3,cloth[floor(cloth.length*rng())],.13,0,1.5+.2*rng())
     lantern(b,side*.86,2.12,front+.1)
   }
-  for(const s of [-1,1])icicles(b,s*(hx+.44),wallH+.05,-hz*.95,hz*.95,rng,.42)
+  if(eave)for(const s of [-1,1])icicles(b,s*eave[0],eave[1],-hz*.95,hz*.95,rng,.42)
+}
+// ---- The houses of the open villages, modelled in Blender (art/chalets.py) ----
+const unpack=(text,Kind)=>new Kind(Uint8Array.from(atob(text),q=>q.charCodeAt(0)).buffer)
+const modelOf={home:'chalet',cottage:'chalet',farmhouse:'chalet',bakery:'shop',shop:'shop',farm:'barn',yard:'barn',hotel:'hotel'}
+const models={}
+// One of them in the colours of profile p and stretched to its size; every part keeps its finish, and is darker where little sky reaches it.
+function modelled(p,kind,seed,detail){
+  const m=CHALETS[kind],[X,Z,Y,lift]=m.size,k=[p.hx/X,(p.wallH+p.lift)/(Y+lift),p.hz/Z],b=new Crafted(),c=new T.Color()
+  const {parts,sides,at,shade}=models[kind]??={parts:unpack(m.parts,Uint8Array),sides:unpack(m.sides,Uint8Array),at:unpack(m.position,Int16Array),shade:unpack(m.shade,Uint8Array)}
+  for(let i=0,f=0,v=0;i<parts.length;i+=5){
+    const end=f+parts[i]+256*parts[i+1],paint=CHALETS.paint[parts[i+3]],when=parts[i+4]&3,skip=when===(detail?2:1),pos=[],color=[]
+    c.set(p[paint.replace(/[+-]$/,'')]??paint)
+    if(paint[0]!=='#')c.multiplyScalar({'-':.8,'+':1.15}[paint.at(-1)]??1)
+    for(;f<end;v+=sides[f++])if(!skip)for(let j=1;j<sides[f]-1;j++)for(const q of [v,v+j,v+j+1]){
+      const l=.4+.6*shade[q]/255
+      pos.push(at[3*q]*CHALETS.step,at[3*q+1]*CHALETS.step,at[3*q+2]*CHALETS.step);color.push(c.r*l,c.g*l,c.b*l)
+    }
+    if(skip)continue
+    const g=new T.BufferGeometry().setAttribute('position',new T.Float32BufferAttribute(pos,3));g.computeVertexNormals()
+    if(parts[i+4]&4){
+      const h=new T.BufferGeometry().setAttribute('position',g.attributes.position.clone()),round=mergeVertices(h);round.computeVertexNormals()
+      const n=round.attributes.normal;for(let q=0;q<round.index.count;q++){const w=round.index.getX(q);g.attributes.normal.setXYZ(q,n.getX(w),n.getY(w),n.getZ(w))}
+    }
+    g.setAttribute('color',new T.Float32BufferAttribute(color,3))
+    b.made=parts[i+2];b.add(g,null)
+  }
+  b.made=0
+  // From afar there is no glass to see into: dark, and here and there a lamp behind it.
+  for(const [i,[x,y,z,w,h,a]] of m.panes.entries())detail?pane(b,x,y,z,w,h,a):b.add(new T.PlaneGeometry(w,h),(i*7+abs(seed))%5?'#4f5458':'#c9965c',x,y,z,0,a)
+  const front=m.front*k[2],side=m.side*k[0],hotel=kind==='hotel'
+  return {g:b.geo().scale(...k),front,side,flue:m.flue.map((v,i)=>v*k[i]),window:[0,1.6*k[1],front+.1],
+    // The name hangs on the balcony over the door.
+    plaque:[3.17*k[1],front+.89*k[2]],lived:{hx:side,hz:front,wallH:p.wallH,pile:2,eave:hotel?null:[(X+.49)*k[0],(Y+.03-lift*.5/X)*k[1]]}}
 }
 function plainGroomer(){
-  const read=(k,Kind)=>new Kind(Uint8Array.from(atob(GROOMER[k]),q=>q.charCodeAt(0)).buffer),g=new T.BufferGeometry()
+  const read=(k,Kind)=>unpack(GROOMER[k],Kind),g=new T.BufferGeometry()
   const shade=read('shade',Uint8Array),tone=read('tone',Uint8Array),n=read('normal',Int8Array),normal=new Float32Array(3*shade.length),color=normal.slice()
   const paint=GROOMER.paint.map(c=>new T.Color(c)),c=new T.Color()
   shade.forEach((v,i)=>{
@@ -1048,14 +1084,17 @@ function villageGeometry(h,detail){
     b.as(LAMP,'#e4b976',0,3.23,0,.21,.24,.22)
     return {g:b.geo(),window:[0,3.23,0]}
   }
-  const s=h.scale,p=h.form,{hx,hz,signature}=p
-  b.as(STONE,p.stone,0,(h.base/s+.72)/2,0,2*hx+.15,.72-h.base/s,2*hz+.15)
-  const accents=villageWalls(b,p,h.tag,seed,detail)
-  if(detail)lived(b,p,h.tag,seed)
+  const s=h.scale,p=h.form,{hx,hz,signature}=p,kind=villageModels[h.tag]===p&&modelOf[h.tag],own=kind&&modelled(p,kind,seed,detail)
+  if(own){
+    b.as(STONE,p.stone,0,(h.base/s+.1)/2,0,2*own.side+.1,.1-h.base/s,2*own.front+.1);b.made=1;b.add(own.g,null);b.made=0
+    if(detail)lived(b,own.lived,h.tag,seed)
+  }else b.as(STONE,p.stone,0,(h.base/s+.72)/2,0,2*hx+.15,.72-h.base/s,2*hz+.15)
+  const accents=own?{flue:own.flue,window:own.window}:villageWalls(b,p,h.tag,seed,detail)
+  if(detail&&!own)lived(b,p,h.tag,seed)
   if(h.name){
     // Raised, original trade plaque without a font download or world-space
     // text draw. Hotel, bakery and shop have different enamel markings.
-    const z=hz+.21,y=h.tag==='hotel'?2.89:2.43,col=h.tag==='hotel'?'#273f48':h.tag==='bakery'?'#813f39':'#55756b'
+    const [y,z]=own?.plaque??[2.43,hz+.21],col=h.tag==='hotel'?'#273f48':h.tag==='bakery'?'#813f39':'#55756b'
     b.as(WOOD,'#444a47',0,y,z+.02,2.30,.53,.095).as(PAINT,col,0,y,z+.078,2.15,.44,.028)
     plaqueLetters(b,h.tag==='church'?'BELL':h.tag==='hotel'?'RIME HOTEL':h.tag==='bakery'?'BAKERY':'MARKET',y,z+.105)
   }

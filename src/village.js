@@ -22,13 +22,13 @@ export const finishArchitecture={
 }
 const town={
   church:profile('stone','gable','#ada99a','#675847','#7b7d74','#515f58',5.8,9.3,5.9,3.0,'bell'),
-  hotel:profile('stucco','mansard','#cbb698','#54716d','#787e7b','#455a61',11.3,7.9,8.45,2.4,'hotel'),
+  hotel:profile('stucco','mansard','#8a6243','#54716d','#787e7b','#455a61',11.3,7.9,8.45,2.4,'hotel'),
   bakery:profile('boards','gable','#9b5948','#e8d8b7','#817b71','#594754',5.2,4.45,4.0,2.2,'shops'),
   shop:profile('timber','hip','#867057','#739085','#797970','#526864',6.2,4.7,4.8,1.75,'shops'),
   farm:profile('timber','gambr','#705442','#a36b50','#737d72','#5e625a',6.7,4.9,3.8,2.6,'barn'),
   farmhouse:profile('boards','swept','#b78364','#ded1b1','#7d7d72','#666762',4.7,4.8,4.1,2.05,'porch'),
   home:profile('timber','cross','#926a51','#6d7f71','#857e73','#68615d',4.9,4.4,4.7,1.7,'timberFrame'),
-  cottage:profile('stucco','gable','#b7af97','#779580','#7b847b','#4c5b59',4.3,4.05,3.8,1.95,'balcony'),
+  cottage:profile('stucco','gable','#7d6754','#779580','#7b847b','#4c5b59',4.3,4.05,3.8,1.95,'balcony'),
   yard:profile('boards','shed','#696b5a','#a07560','#69716e','#47574e',5.95,4.3,3.25,1.30,'veranda')
 }
 export const villageModels=town
