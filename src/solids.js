@@ -84,7 +84,7 @@ export function contact(o,x,d,b=body){
 // (prefs.gentle) are about the bank and ice: a chalet hit hard is a fall.
 export function hitSolids(r,c,dt,emit,tumble){
   const all=c.solids
-  let touch=-1
+  let touch=-1,held=false
   r.touchT=max(0,(r.touchT||0)-dt)
   const hint=sign(c.center(r.d)-r.x)||1
   if(r.sx==null){r.sx=r.x;r.sd=r.d}
@@ -104,7 +104,7 @@ export function hitSolids(r,c,dt,emit,tumble){
       if((o.kind==='log'?r.jump>o.h:r.y>o.top)||o.kind==='net'&&r.crash?.phase==='walk')continue
       let k=contact(o,r.x,r.d,o.kind==='person'||o.kind==='log'?shoulder:body)
       if(k&&beyond(c,r,r.x+k.nx*k.pen,r.d+k.nd*k.pen))k=within(c,r,o)||k
-      if(k&&meet(r,c,o,k,j,emit,tumble))touch=j
+      if(k&&meet(r,c,o,k,j,emit,tumble)){touch=j;held||=o.kind!=='log'}
     }
   }
   // People on the hill (folk.js folkAt through scenery.js Lift), by the run clock.
@@ -117,12 +117,12 @@ export function hitSolids(r,c,dt,emit,tumble){
     // Hit hard enough, they go down too (folk.js knock): the rider's speed into them.
     const vx=sin(r.yaw)*r.speed,vd=cos(r.yaw)*r.speed
     folk.knock?.(p.i,-(vx*k.nx+vd*k.nd),vx,vd)
-    if(meet(r,c,{kind:'person'},k,-2-p.i,emit,tumble))touch=-2-p.i
+    if(meet(r,c,{kind:'person'},k,-2-p.i,emit,tumble)){touch=-2-p.i;held=true}
   }
   r.touch=touch
   // A genuinely stuck rider is returned to a clear, uphill point on the run.
   // (Nobody is held by a fallen trunk, so standing on one is not being stuck.)
-  r.touched=touch!==-1&&all?.[touch]?.kind!=='log'?.5:max(0,(r.touched||0)-dt)
+  r.touched=held?.5:max(0,(r.touched||0)-dt)
   if((r.sT=(r.sT||0)+dt)>=.5){
     r.pinned=!r.crash&&r.touched>0&&r.contact&&hypot(r.x-r.sx,r.d-r.sd)<.25
     r.sx=r.x;r.sd=r.d;r.sT=0
@@ -188,7 +188,8 @@ function meet(r,c,o,{nx,nd,pen},id,emit,tumble){
       const kept=1-.5*clamp(hit/5)
       r.speed*=kept
       r.wobble=max(r.wobble,.3+.06*hit)
-      if(r.contact){r.contact=false;r.vy=r.vy*kept+2.3}
+      // No jump, so nothing of the last one carries on into it (tricks.js).
+      if(r.contact){r.contact=r.hopped=r.picked=false;r.grabTime=0;r.dropped=true;r.vy=r.vy*kept+2.3}
     }
     return true
   }
