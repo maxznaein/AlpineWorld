@@ -2264,7 +2264,7 @@ export class Atmosphere{
 export const rocks={ildervale:['#3d4d57','#a6afac'],sereclast:['#6e3829','#d58852'],vento:['#6e5a43','#c9b190'],arolla:['#544c45','#a39582'],kestrel:['#5c5143','#b3a288'],asahi:['#3a3837','#77706a'],lumiere:['#554e47','#b3a290'],
   boreal:['#343a44','#77818e'],tasman:['#4b4c4d','#989a98'],cairn:['#5d4c48','#a8928a'],condor:['#6a4636','#b98a68'],
   vambril:['#454854','#9ca3b2'],thimbrake:['#394745','#83948a'],purliven:['#675565','#bd9a94'],
-  isvel:['#3d5c71','#aecad3'],karnvoss:['#2b262c','#806762']}
+  isvel:['#485a69','#a9b7bf'],karnvoss:['#2b262c','#806762']}
 // What the snow shader spends at each level of detail. Lite reads three
 // textures, draws fewer old carves and leaves out glitter, litter, grass,
 // buried tracks, the day's scuffs and the plume's shade. Standard reads
@@ -2436,16 +2436,16 @@ function snowMaterial(assets,c,plume){
       float stripe=vTrail.x+.16*sin(vCoord.z*.037)+.031*(detail.g-.5);
       float footprint=fwidth(stripe);
       // The groomer's work shows on any piste, unless it is really snowing, churned up or was never groomed.
-      float combed=(1.-powder)*(1.-.35*soft)*(1.-.9*smoothstep(.45,.95,fall))*smoothstep(.3,.5,groomed);
+      float combed=(1.-powder)*(1.-.35*soft)*(1.-.9*smoothstep(.45,.95,fall))*smoothstep(.29,.44,groomed);
       float cordFreq=stripe*143.+.52*surface.r;
       float grooves=(1.-smoothstep(.008,.019,footprint))*combed*(1.-ice)*(1.-.7*crust);
-      float cord=(sin(cordFreq)*.105+sin(2.*cordFreq)*.028)*grooves*cordK;
+      float cord=(sin(cordFreq)*.066+sin(2.*cordFreq)*.016)*grooves*cordK;
       #if SNOW_DETAIL > 0
         // Further off the corduroy still reads, as fine streaks down the fall line.
         // The fine grooves are lost a few metres out; these carry the pattern on.
         float bands=(1.-smoothstep(.028,.11,footprint))*smoothstep(.004,.016,footprint)*combed*(1.-ice)*(1.-.7*crust)*min(1.,cordK);
         float bandPhase=stripe*35.75+.5*detail.g;
-        float bandCord=sin(bandPhase)*.062*bands;
+        float bandCord=sin(bandPhase)*.030*bands;
       #endif
       float marks=pow(abs(cos(stripe*.927)),164.);
       #if SNOW_DETAIL > 0
@@ -2673,9 +2673,9 @@ function snowMaterial(assets,c,plume){
       #include <normal_fragment_maps>
       vec2 wrinkle=mix(.4,1.,powder)*(hollows.rg-.50)*(.084+.47*fresh)+mix(.25,1.,powder)*(bumps.rg-.50)*(.099+.25*fresh);
       #if SNOW_DETAIL > 0
-        wrinkle.x+=(cos(cordFreq)*grooves*.15*cordK+cos(bandPhase)*bands*.17)*rubbed;
+        wrinkle.x+=(cos(cordFreq)*grooves*.08*cordK+cos(bandPhase)*bands*.07)*rubbed;
       #else
-        wrinkle.x+=cos(cordFreq)*grooves*.15*cordK;
+        wrinkle.x+=cos(cordFreq)*grooves*.08*cordK;
       #endif
       wrinkle+=blow*.15*windMask*ribSlope;
       wrinkle+=crumbTilt*.5;
@@ -2782,10 +2782,11 @@ function snowMaterial(assets,c,plume){
           outgoingLight+=glaze*(shine*.83+polished*.65)*vec3(.84,.94,1.)*reflectedLight.directDiffuse;
         }
       #endif
-      outgoingLight+=ice*(1.-crags)*vec3(.05,.085,.14)*pow(fresnel,3.)*2.2;
+      // It gives back the sky there is: in the evening a dull shine, not a lamp.
+      outgoingLight+=ice*(1.-crags)*reflectedLight.indirectDiffuse*vec3(.12,.18,.24)*pow(fresnel,3.);
       ${mat.defines.NEAR_PEAKS?bankPowderSparkles:''}
       // Shaded snow still reads as white: no more than a pale blue.
-      float dyed=smoothstep(.22,.75,1.-outgoingLight.r/max(outgoingLight.b,.001))*day*(1.-.6*ice);
+      float dyed=smoothstep(.22,.75,1.-outgoingLight.r/max(outgoingLight.b,.001))*day*(1.-.2*ice);
       outgoingLight=mix(outgoingLight,dot(outgoingLight,vec3(.3,.5,.2))*vec3(1.04,1.12,1.34),.55*dyed);
       if(nightLights>0.){
         float along=abs(fract((at.y+16.)/45.+.5)-.5)*45.;
@@ -3566,7 +3567,7 @@ function ridgeForm(c,side,d,dist){
   // *side* ranges: a castle has neighbors, a tor has empty space around
   // it, and a tilted cuesta holds its crest over a much longer distance.
   switch(shape){
-    case 'castle':
+    case 'castle':case 'cleft':case 'seracs':
       rim=crest();break
     case 'horn':
       rim=Math.max(.43*two,.52*spur,rock(-3,width*.93,14+7*hash(2),width*.74,rise*1.07,.51))*(1-.13*Math.min(1,Math.abs(z/32)));break
@@ -3584,14 +3585,8 @@ function ridgeForm(c,side,d,dist){
       rim=Math.max(.47*spur,rock(0,width*.98,spacing*.29,width*.24,rise,1.85),.54*two);break
     case 'tors':
       rim=Math.max(.32*one,rock(6,width*1.11,14+9*hash(1),width*.39,rise*.74,.08),.36*spur);break
-    case 'cleft':
-      rim=Math.max(rock(-12,width*.89,13,width*.53,rise,.59),rock(9,width*1.08,9,width*.34,rise*.92,-.38),.44*spur);break
     case 'crooked':
       rim=Math.max(.29*one,.28*two,rock(4,width*.99,6+3*hash(2),width*.33,rise*1.04,-1.22));break
-    case 'seracs':
-      rim=Math.max(rock(-16,width*.69,7+3*hash(3),width*.45,rise*.84,-.62),
-        rock(-2,width*1.17,11,width*.44,rise*1.03,.14),
-        rock(18,width*.97,6+4*hash(12),width*.35,rise*.92,-.69),.53*two);break
     case 'lava':
       rim=Math.max(rock(-9,width*.96,spacing*.23,width*.35,rise,.76),
         rock(20,width*1.26,spacing*.29,width*.34,rise*.74,1.44),.32*spur)

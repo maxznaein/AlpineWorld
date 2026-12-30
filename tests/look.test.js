@@ -51,7 +51,7 @@ test('at the ends of a clear day the shade is blue, the sun warm and the zenith 
 test('safety netting sags between its poles and is padded at both ends',()=>{
   const b=new Parts(),net={pos:[],uv:[],idx:[],u:0},run=Array.from({length:6},(_,i)=>({x:20+.3*i,y:-i,z:-3*i}))
   netRun(b,net,run)
-  assert.equal(b.parts.length,run.length+2,'a pole each and two pads')
+  assert.equal(b.parts.length,run.length+2*4,'a pole each, and two pads of cushion, skirt, strap and snow')
   assert.equal(net.pos.length/3,(run.length-1)*6)
   assert.equal(Math.max(...net.idx),net.pos.length/3-1)
   for(let i=0;i<run.length-1;i++){
