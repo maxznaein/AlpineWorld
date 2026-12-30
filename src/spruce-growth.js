@@ -41,7 +41,7 @@ export const spruceProfileGLSL=`
 vec2 spruceProfile(vec2 offset, float height, float t, float exposure, vec2 dir){
   float young=1.-smoothstep(3.,9.,height);
   float side=min(0.,dot(offset,dir));
-  return offset*(1.-.13*young)+dir*(.057*height*t*exposure-.30*side*exposure);
+  return offset*(1.-.13*young)+dir*(.025*height*t*exposure-.30*side*exposure);
 }`
 
 // The existing twig phase and individual tree seed also set the growth angle:

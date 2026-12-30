@@ -2521,11 +2521,12 @@ function snowMaterial(assets,c,plume){
       float crest=.3*smoothstep(0.,.8,rib)*(1.-smoothstep(.8,.92,rib))-.15-drop*.9;
       float ribSlope=(1.-smoothstep(.76,.82,rib))*.7-drop*2.4;
       // The groomer leaves a low windrow where corduroy meets untouched snow.
-      float windrow=exp(-pow((border+.55+.35*(detail.b-.5))/.42,2.))*groomed*(1.-crags);
+      float ridge=border+.55+1.5*(detail.b-.5)+.9*(macrograin.r-.5);
+      float windrow=exp(-pow(ridge/.42,2.))*(.35+1.1*smoothstep(.36,.62,surface.g))*groomed*(1.-crags);
       // Sugar scraped off an ice patch collects in a coarse bright rim below it.
       float sugar=smoothstep(.1,.3,vCond.x+.3*(detail.b-.5))*(1.-ice);
       float value=.874+grooming*(1.-ice)*(1.-.6*carveFade)+granules*(1.-.6*ice)+frost+relief*(1.+.5*soft)+old*(1.-ice)
-        +windMask*crest*(.06+.05*crust)+windrow*.045-carveGroove*.038+carveLip*.026+sugar*(.026+.11*(surface.b-.5));
+        +windMask*crest*(.06+.05*crust)+windrow*(.03+.3*(surface.b-.5))-carveGroove*.038+carveLip*.026+sugar*(.026+.11*(surface.b-.5));
       // Long shallow ruts where skis have run up under the cable.
       float towAA=fwidth(towX);
       if(towLane>.001){
@@ -2648,7 +2649,8 @@ function snowMaterial(assets,c,plume){
       wrinkle+=crags*.42*(surface.rg-.5);
       ${mat.defines.NEAR_PEAKS?'':'wrinkle*=1.-crags;'}
       ${mat.defines.NEAR_PEAKS?'if(sideBankWeight>0.)wrinkle-=crags*.42*(surface.rg-.5)*sideBankWeight;':''}
-      wrinkle.x+=sign(vTrail.x)*windrow*.32*((border+.55)<0.?1.:-1.);
+      wrinkle.x+=sign(vTrail.x)*windrow*.5*clamp(-3.*ridge,-1.,1.);
+      wrinkle+=windrow*1.5*(surface.rg-.5);
       wrinkle.x+=carveTilt*.26*(1.-crags);
       #if SNOW_DETAIL > 0
         wrinkle=wrinkle*(1.-.58*pressed)+scuffs.rg*.9;

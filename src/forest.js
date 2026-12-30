@@ -195,7 +195,7 @@ float litSide(vec3 v){return smoothstep(-.75,.8,dot(normalize(v.xz+.0001),sunSid
         float g=gustAt(root);
         float f=6.2832*(.095+5.1/max(h,2.5));
         float n=root.x*.72+root.y*.13+position.x*41.+position.z*23.;
-        ${volume?`mvPosition.xz=root+spruceProfile(mvPosition.xz-root,h,position.y,open,windDir)+windDir*(.085*h*open*position.y);`:''}
+        ${volume?`mvPosition.xz=root+spruceProfile(mvPosition.xz-root,h,position.y,open,windDir)+windDir*(.035*h*open*position.y);`:''}
         mvPosition.xz+=treeBend(root,h,position.y,open);
         mvPosition.xz+=windDir*reach*sp*(.0042+.0052*g)*(.62+.38*sin(f*2.6*windTime+n));
         mvPosition.y+=reach*(.011+.0047*sp+.026*g)*sin(f*3.1*windTime+n+position.y*16.);
@@ -402,8 +402,8 @@ function scatter(c,d0,line,keep,ground=drawnGround(c)){
       if(hash(d,dx)<e*.66)return
       h*=1-.5*e*(.7+.6*hash(dx,d))
       width*=1-.16*e
-      sway+=c.wind.dx*h*.085*e
-      lean=c.wind.dz*h*.085*e
+      sway+=c.wind.dx*h*.035*e
+      lean=c.wind.dz*h*.035*e
     }
     // The carriers hang from straight spans between towers, so on a tight
     // bend the cable cuts the corner. Measure each crown against the real
@@ -524,9 +524,9 @@ export class Forest{
     this.count=0
     const color=(c.m.light||lightSets[c.m.weather])[12]
     const wind=this.wind=c.wind.uniforms(),shade=sunShade(c),low=shade.low
-    Object.assign(wind,{sunEdge:shade.uniforms.sunEdge,cloudLight:shade.uniforms.cloudLight,liveRange:shade.uniforms.liveRange,deepen:{value:.85*low},needleDetail:{value:0},
+    Object.assign(wind,{sunEdge:shade.uniforms.sunEdge,cloudLight:shade.uniforms.cloudLight,liveRange:shade.uniforms.liveRange,deepen:{value:.4*low},needleDetail:{value:0},
       foliageRider:{value:0},foliageReach:{value:50},...(c.open&&{foliageView:{value:vec()}}),sunSide:{value:vec()},snowSun:{value:new T.Vector2(shade.clear?1:.25,0)},bareMap:{value:assets.spruce},forestCharacter:{value:new T.Vector4(...(resortCharacter[c.m.id]?.forest||[1,1,1,0]))},
-      treeShade:{value:new T.Color().setRGB(mix(1,.4,low),mix(1,.5,low),mix(1,.78,low))},treeSun:{value:new T.Color().setRGB(1+.16*low,1,1-.2*low)}})
+      treeShade:{value:new T.Color().setRGB(mix(1,.66,low),mix(1,.78,low),mix(1,.96,low))},treeSun:{value:new T.Color().setRGB(1+.16*low,1,1-.2*low)}})
     const sun=sunVector(c);wind.sunSide.value.set(sun.x,0,sun.z).normalize()
     const tree=sway(new T.MeshBasicMaterial({map:assets.spruce,color,alphaTest:.31,side:T.DoubleSide,vertexColors:true}),wind,false)
     const branches=sway(new T.MeshBasicMaterial({map:assets.boughs,color,alphaTest:.38,side:T.DoubleSide,vertexColors:true}),wind,true)
