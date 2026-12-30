@@ -13,7 +13,7 @@ export const missions={
       after:'Oda: She played until the lamps went out'},
     {id:'battery',name:'Flat battery',who:'Patroller Ivo',from:[6,1660],to:[5,330],ask:'The radio above Ravenfall is dead. Take this battery up on the Crest Chair',thanks:'We hear them again. Good work',
       after:'Ivo: The radio works. Now they never stop talking'},
-    {id:'eggs',name:'Two dozen eggs',who:'Berta',from:[8,1960],to:[11,3120],gentle:45,ask:'Eggs for the nursery kitchen. Over 45 km/h they are an omelette',thanks:'All twenty-four. Pancakes for everybody',
+    {id:'eggs',name:'Two dozen eggs',who:'Berta',from:[8,1960],to:[11,3120],gentle:45,oops:'Omelette',ask:'Eggs for the nursery kitchen. Over 45 km/h they are an omelette',thanks:'All twenty-four. Pancakes for everybody',
       after:'Berta: Two hens want to meet you'},
     {id:'ski',name:'One ski short',who:'Milo',from:[9,2620],to:{at:[3218,404]},clue:'By the hut hidden in the trees',ask:'I lost a ski by a little hut in the woods and walked out. Can you find it?',thanks:'Found it! Milo will fetch it from the station',
       after:'Milo: I tie them together now. Every time'},
@@ -21,9 +21,9 @@ export const missions={
       after:'Greta: Papa keeps it in his helmet'},
     {id:'bell',name:'The lunch bell',who:'Marta',from:[2,1500],to:[8,3500],limit:310,ask:'The nursery bell came up here by mistake. Thirty children do not know it is lunchtime',thanks:'Ding ding! You have never seen skis come off so fast',
       after:'Marta: Now they ring it when they are hungry. All day'},
-    {id:'kitten',name:'Fast asleep',who:'Runa, vet',from:[1,900],to:[1,3700],gentle:40,ask:'This kitten has a new home down by the gondola. Over 40 km/h she wakes up',thanks:'Still snoring. She has already chosen her chair',
+    {id:'kitten',name:'Fast asleep',who:'Runa, vet',from:[1,900],to:[1,3700],gentle:40,oops:'She is awake, and she is cross',ask:'This kitten has a new home down by the gondola. Over 40 km/h she wakes up',thanks:'Still snoring. She has already chosen her chair',
       after:'Runa: She sleeps on the ticket machine'},
-    {id:'swan',name:'The ice swan',who:'Teodor',from:[4,1500],to:[11,3560],careful:true,ask:'I carved a swan for the party at Larkfield. If you fall, it is a duck',thanks:'Two wings and a beak. It is the star of the party',
+    {id:'swan',name:'The ice swan',who:'Teodor',from:[4,1500],to:[11,3560],careful:true,oops:'It is a duck now',ask:'I carved a swan for the party at Larkfield. If you fall, it is a duck',thanks:'Two wings and a beak. It is the star of the party',
       after:'Teodor: Nobody dares to put a drink near it'},
     {id:'view',name:'One for the view',who:'Nils',from:[4,1700],to:{at:[1016,-180]},clue:'At The Eyrie, beside The Spine',ask:'I took off my skis at The Eyrie to look at the view, and walked down with one',thanks:'There it is! Nils says the view was worth it',
       after:'Nils: Go and look. But keep your skis on'},
@@ -47,9 +47,9 @@ export const missions={
       after:'Henrik: I have hung them on a nail. By the door this time'},
     {id:'reel',name:'Reel two',who:'Karl',from:[9,1600],to:[12,4830],limit:400,ask:'The film has started down in the village, and I still have reel two',thanks:'Just in time for the chase. They kept you a seat',
       after:'Karl: They clapped at the chase. Twice'},
-    {id:'bees',name:'Sleeping bees',who:'Alma, beekeeper',from:[1,700],to:[13,4000],gentle:40,ask:'My bees are asleep in this box. Over 40 km/h they will not be',thanks:'Not one buzz. There is honey for you in the spring',
+    {id:'bees',name:'Sleeping bees',who:'Alma, beekeeper',from:[1,700],to:[13,4000],gentle:40,oops:'Bzzz. They are up',ask:'My bees are asleep in this box. Over 40 km/h they will not be',thanks:'Not one buzz. There is honey for you in the spring',
       after:'Alma: Shh. Still asleep'},
-    {id:'cuckoo',name:'The cuckoo clock',who:'Vidar',from:[12,3900],to:[6,900],careful:true,ask:'A clock for my aunt up on Halfmoon. If you fall, it will cuckoo all night',thanks:'Cuckoo! Right on the hour',
+    {id:'cuckoo',name:'The cuckoo clock',who:'Vidar',from:[12,3900],to:[6,900],careful:true,oops:'Cuckoo! Cuckoo! Cuckoo!',ask:'A clock for my aunt up on Halfmoon. If you fall, it will cuckoo all night',thanks:'Cuckoo! Right on the hour',
       after:'Vidar: My aunt says it is four minutes fast. She likes it'},
     {id:'gust',name:'One big gust',who:'Tove',from:[2,1300],to:{at:[136,262]},clue:'By the Wind Cross, near the summit',ask:'The wind took my ski at the summit. I think it stopped by the cross',thanks:'You found it! Tove is tying it on this time',
       after:'Tove: One knot for each ski, and one for my hat'},
@@ -73,7 +73,7 @@ export const missions={
       after:'Joost: We are getting married on the quay. You are coming'},
     {id:'hammer',name:'Going, going',who:'Bram, auctioneer',from:[9,1700],to:[12,4180],limit:320,ask:'The fish auction is about to begin in the harbour, and my hammer is up here',thanks:'Sold! To the lady with the bucket',
       after:'Bram: I sold a bucket to the lady with the fish'},
-    {id:'lobster',name:'Mister Pinch',who:'Maud',from:[1,2000],to:[1,4120],gentle:40,ask:'This lobster is retiring to the harbour aquarium. Over 40 km/h he gets seasick',thanks:'He waved a claw. That means thank you',
+    {id:'lobster',name:'Mister Pinch',who:'Maud',from:[1,2000],to:[1,4120],gentle:40,oops:'Mister Pinch feels sick',ask:'This lobster is retiring to the harbour aquarium. Over 40 km/h he gets seasick',thanks:'He waved a claw. That means thank you',
       after:'Maud: He has a rock of his own now. He pinches the other one'},
     {id:'bottle',name:'Ship in a bottle',who:'Captain Wessel',from:[14,3900],to:[4,1200],careful:true,ask:'For my old crew up on Spindrift. It took me thirty years, so please do not fall',thanks:'Not one mast broken. The whole crew is crying',
       after:'Wessel: They have asked me to build them another'},
@@ -139,8 +139,8 @@ export function createMissions(storage,map){
       if(active){
         const {m,from,to}=active,gap=hypot(r.x-to.x,r.d-to.d)
         active.time+=dt;active.top=max(active.top,r.speed*3.6)
-        if(m.careful&&fell)return over(emit,m.name+' · You fell. Go back to '+m.who+' to try again')
-        if(m.gentle&&r.speed*3.6>m.gentle+1)return over(emit,m.name+' · Too fast. Go back to '+m.who+' to try again')
+        if(m.careful&&fell)return over(emit,m.name+' · '+(m.oops||'You fell')+(m.oops?.endsWith('!')?' ':'. ')+'Go back to '+m.who+' to try again')
+        if(m.gentle&&r.speed*3.6>m.gentle+1)return over(emit,m.name+' · '+(m.oops||'Too fast')+'. Go back to '+m.who+' to try again')
         if(m.limit&&active.time>m.limit)return over(emit,m.name+' · Too late. Go back to '+m.who+' to try again')
         const told=m.along?.[active.told]
         if(told&&r.d>from.d+(to.d-from.d)*told[0]){active.told++;emit('work',{text:told[1],voice:spoken(m.who,told[1]),level:'',seconds:4.5})}
@@ -156,7 +156,8 @@ export function createMissions(storage,map){
       for(const s of spots){if(!api.waits(s.m))continue;const v=hypot(r.x-s.from.x,r.d-s.from.d);if(v<gap){best=s;gap=v}}
       if(best&&gap<near.give&&r.speed<near.slow&&r.contact){
         active={...best,time:0,top:0,told:0};called=news=null
-        emit('work',{text:best.m.ask,voice:[best.m.who,best.m.ask],level:'good',seconds:6})
+        // Somebody already helped has said all that: it is only for the fun of it.
+        emit('work',done[best.m.id]?{text:best.m.name+' · Once more',level:'good',seconds:3}:{text:best.m.ask,voice:[best.m.who,best.m.ask],level:'good',seconds:6})
       }else if(best&&best!==called&&best.from.d>r.d&&!done[best.m.id]){
         called=best;emit('work',{text:best.m.who+' is waving. Stop beside them',voice:[best.m.who,hails[list.indexOf(best.m)%3]],level:'',seconds:3})
       }else if(best&&gap<near.greet&&done[best.m.id]&&!greeted.has(best.m.id)){

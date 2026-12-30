@@ -53,6 +53,8 @@ test('results show the score, medal and best first, then details, then the way o
   assert.match(html,/data-do="restart" class="primary start" ?><svg[\s\S]*?<span>Ride again<\/span>/)
   assert.ok(html.includes('Best 1:30.00'))
   labelled(html)
+  const story=stats(c,rider,null,false,{targets:[60,70,80],medal:1,time:true},null)
+  assert.match(story,/class="medal-line">Silver time · Gold at/,'a time to beat in a story race: the place is read out later')
   const park=stats(makeCourse(0,1,{},'park'),{...rider,points:1234,grabs:2},null,true,null,null)
   assert.ok(park.includes('1,234')&&park.includes('Personal best')&&!park.includes('medal-line'))
 })

@@ -332,7 +332,8 @@ export function createPhone({host,sound,store,game,env=globalThis}){
   }
   const refresh=()=>{if(s.open)draw();sync();chip()}
   music.changed=note=>{if(note)s.note=note;refresh()}
-  const missed=id=>history.findLast(c=>c.id===id&&c.status==='Missed')
+  // Only the newest call can be rung back: the older ones are about days long gone, and stay to be read in Messages.
+  const missed=id=>{const c=history.at(-1);return c?.id===id&&c.status==='Missed'?c:undefined}
   const ringTones=new Set()
   function stopRinging(){
     env.clearTimeout(ringing);ringing=null
@@ -459,6 +460,11 @@ export function createPhone({host,sound,store,game,env=globalThis}){
     return false
   }
   return {
+    // A story begun again (its keys start with `prefix`) may ring with the same calls.
+    forget(prefix){
+      for(let i=history.length;i--;)if(history[i].key.startsWith(prefix))history.splice(i,1)
+      try{store.write('phoneStoryCalls',history)}catch{}
+    },
     act,key,close,refresh,chip,contacts,music,hold,unhold,hangup:()=>endCall(),
     get open(){return s.open},get app(){return s.app},get call(){return s.call},get busy(){return !!timer||music.playing},
     // The phone belongs to the mountain: it goes away on any other screen, and the music stops at the menu, where nothing could stop it.

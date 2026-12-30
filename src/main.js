@@ -112,6 +112,8 @@ const rideMap=createRideMap(()=>(!session||session.transport)&&(screen==='ride'|
   summit:screen==='ride'&&roamSummit&&!roamTrip&&roamStations&&rider&&summitNear(rider,roamStations.upper),
   courses:()=>course.m.all.flatMap((_,r)=>session&&!friendPiste(course.mountain,r,true)?[]:r===course.route?course:makeCourse(course.mountain,r,project.get(course.mountain,r),'free',course.day?.day))
 }:null)
+// A story started again: its calls can come again too.
+const startOver=()=>{phone.forget(career.view().book+':');career.reset()}
 const phone=createPhone({host:view.parentNode,sound,store:{read,write},game:{rideMap,course:()=>course,rider:()=>rider,story:()=>working?career:null,news:id=>newsFrom(id,books.saga.view()),photoWorld:()=>world,photo:()=>{if(screen==='ride')pause();takePhoto()}}})
 // A friend's speaker, heard nearby in a room (friend-music.js).
 const friends=new FriendMusic(sound)
@@ -1266,7 +1268,8 @@ function end(){
     write(recordKey(course,mode,player),value)
     if(mode!=='park'&&mode!=='free')keepGhost(recordKey(course,mode,player),rider.trace)
   }
-  const goal={targets:targets(course,player.board),medal:medal(course,player.board,value)}
+  // In a story race the medals are times to beat: the places are read out afterwards. (The Olympic downhill gives real ones.)
+  const goal={targets:targets(course,player.board),medal:medal(course,player.board,value),time:!!verdict&&career.view().item.id!=='games'}
   // Every finished run on a plain piste can make this device's top ten (boards.js).
   const placed=!shift&&value>0?addRun(boardStore,{c:course,mode,board:player.board,assist:prefs.assist,trick:prefs.trickassist,value,medal:goal.medal}):0
   // Practice counts on skis or a board, not in the cab or behind the sled.
@@ -1624,8 +1627,8 @@ function action(str){
     case 'lesson-lift':liftDone(career,world.boarding?.m);office();break
     case 'decide':if(career.choose(+a))office();break
     case 'carry':if(career.advance())office();break
-    case 'new-winter':career.reset();office();break
-    case 'restart-career':if(a==='yes'){career.reset();office()}else office(true);break
+    case 'new-winter':startOver();office();break
+    case 'restart-career':if(a==='yes'){startOver();office()}else office(true);break
     case 'book':if(!session&&books[a]){career.cancel();leaveCareer();career=books[a];office()}break
     case 'chapter':chapterRun(+a);break
     case 'pole-summit':if(session?.transport&&course.open&&pop.querySelector('.roam-base')){relocateOpen(startOffset(session.room),0);updateHUD()}break

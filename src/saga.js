@@ -203,7 +203,7 @@ export const script=Object.freeze([
      ['dad','I’ve got customers.'],
      ['mum','It’s the sixth of January. You’ve got one customer and he’s asleep on the boot bench.']],
     {ok:[['ilaria','You finished. Eleven didn’t. Here’s your sock.'],
-      ['dad','You went round the outside of some of those. The clock doesn’t care how polite you are.'],
+      ['dad','You let half the mountain go first. The clock doesn’t care how polite you are.'],
       ['mum','He saw the last four gates. He says those were the good ones.']],
      good:[['ilaria','Fastest of the eights. There’s a cup. It’s plastic, don’t squeeze it.'],
       ['dad','You were late on the third one.'],
@@ -326,7 +326,8 @@ export const script=Object.freeze([
      ['davide','Man from Verona, wrist, top of La Rocca. He’s fine. He’s also ninety kilos.'],
      ['davide','I’m on the handles. You’re the brake on the tail rope. Every bump you don’t slow for, he gets twice. Once going up and once coming down.'],
      ['davide','Your father could tell you about that. He won’t, so I am.']],
-    {fail:[['davide','He counted them. Out loud. In dialect.'],
+    {fail:[['davide','You fell. He didn’t. He’s very proud of that.','run:fell'],
+      ['davide','He counted them. Out loud. In dialect.','!run:fell'],
       ['davide','There’s a dummy in the patrol hut that weighs the same. You, me and the dummy, La Rocca, until it’s smooth.']],
      ok:[['davide','He’ll live. He says the last one was “unnecessary”.'],
       ['davide','Slower into the rolls. Nobody in a sled is in a hurry.'],
@@ -413,8 +414,9 @@ export const script=Object.freeze([
      ['dad','I’m at the compression. Left side, the fence post with the paint on.'],
      ['dad','Hannes did it at three. It’s hard. Good. Lumière’s harder.'],
      ['dad','Don’t stand up before the timing line. I’ll see.']],
-    {ok:[['dad','You stood up.'],
-      ['dad','Everybody stands up there. Go again if you want. I’m here till the lifts open.']],
+    {ok:[['dad','You fell. I stopped the watch. I don’t know why, you were still going.','run:fell'],
+      ['dad','You stood up.','!run:fell'],
+      ['dad','Go again if you want. I’ll stay where I am.']],
      good:[['dad','Fast enough. I had to check the watch.'],
       ['dad','It’s an old watch.'],
       ['mum','He came in and ate two breakfasts. That’s all I’m going to say about it.']]})]),
@@ -505,7 +507,10 @@ export const script=Object.freeze([
   job('barn',21,'The hay barn','27 December · 15:10',0,4,'free','3-0',
     'Follow Dad down Strada del Bosco as far as the hay barn. Stay under 35 km/h.',{top:35},{top:28},
     {ok:{form:5},good:{form:8}},
-    [['marta','One green run. To the barn, not past it. If it’s swollen tonight you’re back on the bike for a week.'],
+    [['marta','It’s stiff in the mornings. We knew it would be. Warm it up first.','knee:0'],
+     ['marta','You waited, and it’s a good knee. Don’t waste it today.','knee:1'],
+     ['marta','Brace on? Good. If it squeaks, I know you’re wearing it.','knee:2'],
+     ['marta','One green run. To the barn, not past it. If it’s swollen tonight you’re back on the bike for a week.'],
      ['mum','He’s waxed everything in the house. Yours and his. His haven’t seen wax since the lira.'],
      ['dad','Shop’s quiet till four.'],
      ['dad','I go first. You stay in my tracks. I’m not fast, so that’s your limit.'],
@@ -677,14 +682,15 @@ export const script=Object.freeze([
     [['gerard','You came back. Good. I shaved the lip myself. Twice.'],
      ['gerard','Sun’s on it till one. You’ll see everything. Some say that’s worse.'],
      ['lena','Nobody’s counting today. Get to the bottom and tell me what the Verrou is at a hundred and ten.']],
-    {ok:[['gerard','You stood up before the lip. Everybody saw. Nobody minds.'],
+    {ok:[['gerard','You fell. I had one leg over the fence. Then you got up and skied down. That is new, for your family.','run:fell'],
+      ['gerard','You stood up before the lip. Everybody saw. Nobody minds.','!run:fell'],
       ['lena','Twenty-fourth. Twenty points. And you’ve been through it.']],
      good:[['lena','Eighth. Fifty points.'],
       ['gerard','You went over it like it was a Tuesday.'],
       ['gamper','Sixth.'],
       ['gamper','It’s a left. I told you.']]},{only:'test:0'}),
   job('pick',22,'The fourth name','25 January · Arolla, Switzerland',1,2,'downhill','1-1',
-    'Race the downhill on La Face for the last place. A bronze-medal time or better.',{medal:true},null,
+    'Race the downhill on La Face for the last place. He wants the top thirty: beat the bronze time.',{medal:true},null,
     {good:{points:40,form:2}},
     [['lena','You’re short on the list. So the fourth name is a coaches’ pick, and the head coach says he’ll pick off one race. Arolla, Saturday.'],
      ['lena','He wants a “competitive” time. I’ve worked for him six years. It means top thirty.'],
@@ -735,7 +741,9 @@ export const script=Object.freeze([
      ['lena','I’ve nothing to tell you. I’ve told you everything since you were thirteen. Some of it twice.'],
      ['note','88. I was wrong, it’s minus four, your mother checked. I had the green on. I took it off. It’s the right one now. I.'],
      ['gerard','Your father is beside me at the fence. He’s brought his own stopwatch. I told him there’s a television. He says the television is late.']],
-    {fail:[['lena','They’ve stopped it. Fog on the top section. Your run doesn’t count, and from the split down you wouldn’t want it to.'],
+    {fail:[['lena','You went down, and then the fog did. They’ve stopped the race. Nobody gets a second go at this. You do.','run:fell'],
+      ['lena','That was a medal. Then the fog came in and they stopped the race. So go and get the right one.','run:medal'],
+      ['lena','They’ve stopped it. Fog on the top section. Your run doesn’t count, and from the split down you wouldn’t want it to.','run:'],
       ['lena','Restart at half past. Stay in your tuck from the split to the trap. That’s where the time is.']],
      good:[['lena','Green. Green at every split. Four tenths at the second.'],
       ['lena','There’s nobody left up there who can do that. I’m going to sit down.'],
@@ -752,21 +760,21 @@ export const script=Object.freeze([
      ['dad','Bosco, as far as the barn. You go first. I want to look at your hands.']]}])
 ])
 const clamp=(x,a=0,b=1)=>Math.min(b,Math.max(a,x))
-// Text-only calls after selected jobs. They make no changes to the
+// Calls after selected jobs ("arcs:good": only when it went well). They make no changes to the
 // chapter, dialogue choices, rewards or story save.
 export const phoneAfter=Object.freeze({
   button:['mum','Your father’s telling the whole shop about the button. He was four when he started. He’s three now.'],
   cones:['mum','Margit’s here for the cones. Your father’s gone out the back.'],
   road:['dad','Take the road easy on your way back. I’ll leave the shop door open.'],
-  snake:['mum','Your father’s back is fine. He’s only asking where the heat pad is for a friend.'],
+  'snake:good':['mum','Your father’s back is fine. He’s only asking where the heat pad is for a friend.'],
   poles:['dad','Put the poles behind the shed, not in it. Margit looks in it.'],
   together:['mum','There are two pairs of wet gloves on my radiator. One of them belongs to a grown man.'],
   roller:['mum','The trough’s still standing. I went and looked before your father did.'],
   befana:['dad','Take the mandarin out of the sock before you put it in your boot. I spent all last January getting the bits out.'],
-  arcs:['mum','Margit says she’ll keep off your lines until tomorrow. She has never kept off anything.'],
+  'arcs:good':['mum','Margit says she’ll keep off your lines until tomorrow. She has never kept off anything.'],
   club:['mum','The form’s signed. I told your father the dates. He asked for the number, so I told him the dates again.'],
   corridor:['dad','Did Lena clap for you? She used to put me half a turn behind.'],
-  pitch:['dad','I’ve put the speed gun away. If the patrol asks, it was never out.'],
+  'pitch:good':['dad','I’ve put the speed gun away. If the patrol asks, it was never out.'],
   groom:['dad','The steep bit looks good from the shop. Hannes says he did it. Hannes can’t do a corner like that.'],
   cairn:['dad','I looked for Scotland on the computer. It was all white. I watched it anyway.'],
   sled:['patrol','The sled is back in the bay. Thank you for staying with it all the way down.'],
@@ -778,16 +786,19 @@ export const phoneAfter=Object.freeze({
   inspect:['lena','Draw me the Verrou on the back of the hotel bill. Leave the total where I can read it.'],
   barn:['mum','He’s talked more this week than he did all winter. Don’t mention it. He’ll stop.'],
   same:['mum','Marta’s notes are on the fridge. Your father put them up. He’s underlined some of it himself.'],
-  stopagain:['lena','My boots are drying by the door. Same place next week. I’ll stand closer.'],
+  'stopagain:good':['lena','My boots are drying by the door. Same place next week. I’ll stand closer.'],
   sled2:['patrol','The girl from Falcon Ridge wants to know the score. I was making it up as we went.'],
   rocca:['dad','I told you I’d put the speed gun away. I’ve put it away again.'],
   coppa:['lena','You finished the downhill. We can talk about the clock tomorrow.'],
+  'coppa:good':['lena','You won, so there’s a salami. Don’t let your father slice it. He uses an edge file.'],
+  'again:good':['dad','You went past the place. I counted. Then I breathed out.'],
   tasman:['dad','It’s the middle of the night here. I’m not up. Your mother isn’t up either. She says hello.'],
   condor:['mum','Drink some water. Your father’s been reading about the height and now none of us can breathe.'],
   kestrel:['mum','Warm the tape before you peel it off. Your father came home from Canada with one eyebrow.'],
   pick:['dad','In pen, Lena says. I asked her what colour. She hung up.'],
   trap:['dad','I’ve taken the flags in off the schuss. There’s one missing. Don’t look in my coat.'],
-  training:['lena','I said the training times meant nothing. Who’s got the sheet?']
+  training:['lena','I said the training times meant nothing. Who’s got the sheet?'],
+  games:['margit','Fifty-two seats on that bus, and I counted sixty-one getting off. Nobody can talk now. That noise at the finish was us.']
 })
 // Rung from the mountain, the family and Lena know how far the story is: two lines each for the first call
 // of every part from the second on, and for after the end. True wherever in the part the call comes.
@@ -814,7 +825,10 @@ export const news=Object.freeze({
     dad:['Shop’s quiet till four. Come by, if you’re near.','I’ve put your boots in the window. The first ones. Somebody asked the price. I said they were being repaired.'],
     lena:['I’ve nineteen new thirteens on Tuesday. One of them skis like somebody taught them on a road.','I haven’t said anything. I’ve only told them to look further ahead.']}
 })
-export function newsFrom(id,{item}){
+// Not where their two lines would be untrue: before you have met her, off the snow, or in the hour after a crash.
+const hush=['arcs','club','ward','knee','games']
+export function newsFrom(id,{item,stage}){
+  if(hush.includes(item.id)||stage==='debrief'&&['lumiere','training'].includes(item.id))return null
   const part=item.type==='end'?parts.length+1:item.part,lines=news[part]?.[id]
   return lines?{key:id+part,lines}:null
 }
@@ -825,7 +839,7 @@ export const book=Object.freeze({id:'saga',title:'Fall Line',key:sagaKey,script,
   fitness:s=>clamp((s.form-20)/60),
   view(out,s){
     if(s.stage==='debrief'){
-      const id=script[s.step].id,call=phoneAfter[id]
+      const id=script[s.step].id,call=phoneAfter[id+':'+s.tier]??phoneAfter[id]
       if(call)out.phoneCall={key:'saga:'+id,id:call[0],text:call[1]}
     }
     out.selection=selection

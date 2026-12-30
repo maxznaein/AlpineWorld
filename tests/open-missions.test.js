@@ -130,3 +130,12 @@ test('the whole village is there when the last chapter ends, and stands on the s
     view.dispose()
   }
 })
+
+test('somebody already helped does not ask all over again, and a mission lost says how in its own words',()=>{
+  const map=openMountains[0],store=memory({'alpineworld.missions.tarnholt.v1':'{"swan":1}'}),jobs=createMissions(store,map),out=[];jobs.begin(courses.get(map.id))
+  const go=(id,after)=>{const s=jobs.spots.find(s=>s.m.id===id),r=rider(s.from);out.length=0;jobs.step(r,.1,(k,v)=>out.push(v));const asked=out.at(-1);Object.assign(r,after);jobs.step(r,.1,(k,v)=>out.push(v));return [asked,out.at(-1).text]}
+  const [asked,lost]=go('swan',{falls:1})
+  assert.match(asked.text,/Once more$/);assert.equal(asked.voice,undefined)
+  assert.match(lost,/It is a duck now\. Go back to Teodor/)
+  const [first,egg]=go('eggs',{speed:20});assert.ok(first.voice);assert.match(egg,/Omelette\. Go back to Berta/)
+})

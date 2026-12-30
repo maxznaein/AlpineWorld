@@ -257,7 +257,7 @@ export function stats(c,r,best,record,goal=null,learned=null,calendar=''){
   const show=v=>park?num(Math.round(v))+' pts':elapsedText(v)
   // The medal this run earned, and what the next one up would take.
   const earned=goal?goal.medal:-1,next=goal?.targets?.[earned<0?2:earned-1]
-  const medalLine=goal?.targets?`<p class="medal-line">${earned>=0?medalTag(earned,medalNames[earned]+' medal'):'No medal yet'}${earned!==0&&next?` · ${medalNames[earned<0?2:earned-1]} at ${show(next)}`:''}</p>`:''
+  const medalLine=goal?.targets?`<p class="medal-line">${goal.time?earned>=0?medalNames[earned]+' time':'Finished':earned>=0?medalTag(earned,medalNames[earned]+' medal'):'No medal yet'}${earned!==0&&next?` · ${medalNames[earned<0?2:earned-1]} at ${show(next)}`:''}</p>`:''
   // The score card first: time or points, then the medal and the best.
   // Then the details, then the way on. Side by side on a wide screen.
   return modal('Run complete',`

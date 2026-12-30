@@ -320,7 +320,7 @@ export const vento=Object.freeze({id:'vento',title:'One winter at Vento',key:'al
 const last=item=>item.type==='vote'||item.type==='end'
 export function createCareer(storage,key=vento.key,book=vento){
   const {script,range}=book,names=Object.keys(book.start)
-  const fresh=()=>({step:0,stage:'brief',tier:'',pick:-1,...book.start,picks:{},tiers:{}})
+  const fresh=()=>({step:0,stage:'brief',tier:'',run:'',pick:-1,...book.start,picks:{},tiers:{}})
   let s=fresh(),saved=true,active=null,stood=false
   try{
     const raw=storage.getItem(key)
@@ -331,7 +331,7 @@ export function createCareer(storage,key=vento.key,book=vento){
         typeof v.picks!=='object'||!v.picks||typeof v.tiers!=='object'||!v.tiers)throw Error()
       const item=script[v.step]
       if(v.stage==='debrief'&&(item.type==='job'?!item.after[v.tier]:item.type==='choice'?!item.options[v.pick]:true))throw Error()
-      s={step:v.step,stage:v.stage,tier:v.tier,pick:v.pick,picks:{},tiers:{}}
+      s={step:v.step,stage:v.stage,tier:v.tier,run:['fell','medal'].includes(v.run)?v.run:'',pick:v.pick,picks:{},tiers:{}}
       for(const k of names)s[k]=v[k]
       for(const it of script){
         if(it.type==='choice'&&whole(v.picks[it.id])&&it.options[v.picks[it.id]])s.picks[it.id]=v.picks[it.id]
@@ -352,11 +352,12 @@ export function createCareer(storage,key=vento.key,book=vento){
     }
   }
   // "knee:2" is true when that decision went that way, "last:good" when
-  // that job ended on that tier, and "!" turns either round. A line or a
+  // that job ended on that tier, "run:fell" and "run:medal" how the run they
+  // are talking about went ("run:" neither), and "!" turns any of them round. A line or a
   // whole job can depend on one.
   const met=rule=>{
     const not=rule[0]==='!',[id,value]=rule.slice(+not).split(':')
-    return (String(s.picks[id]??s.tiers[id]??'')===value)!==not
+    return (String(id==='run'?s.run:s.picks[id]??s.tiers[id]??'')===value)!==not
   }
   const said=lines=>lines.filter(l=>!l[2]||met(l[2])).map(([who,text])=>[who,text])
   // A job that is only for one branch of a decision, or for a rider short of a number.
@@ -394,14 +395,14 @@ export function createCareer(storage,key=vento.key,book=vento){
   function finish(handle,result){
     if(!active||active!==handle)return {status:'ignored'}
     active=null
-    const item=script[s.step],tier=judge(item,result)
+    const item=script[s.step],tier=judge(item,result),run=result.falls>0?'fell':result.medal>=0?'medal':''
     if(tier==='fail'){
       // A worse second attempt never takes away a result already earned.
       if(s.stage==='debrief')stood=true
-      else{s.stage='fail';save()}
+      else{s.stage='fail';s.run=run;save()}
       return {status:'retry',tier}
     }
-    if(s.stage!=='debrief'||tier==='good'){s.stage='debrief';s.tier=tier;save()}
+    if(s.stage!=='debrief'||tier==='good'||tier===s.tier){s.stage='debrief';s.tier=tier;s.run=run;save()}
     return {status:'done',tier:s.tier}
   }
   function choose(i){
@@ -427,7 +428,7 @@ export function createCareer(storage,key=vento.key,book=vento){
     }else if(item.type==='close')book.close(s)
     else apply(item.gain)
     do s.step++;while(skipped(script[s.step]))
-    s.stage='brief';s.tier='';s.pick=-1
+    s.stage='brief';s.tier=s.run='';s.pick=-1
     save()
     unlock()
     return true

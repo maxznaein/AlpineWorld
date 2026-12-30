@@ -20,7 +20,7 @@ PITCH = dict(af_alloy=152, af_aoede=186, af_bella=206, af_heart=209, af_kore=160
 CAST = {
     'dad': ('am_echo', 99, 13.1), 'mum': ('af_nova', 157, 16.2), 'lena': ('af_aoede', 187, 15.1), 'marta': ('af_sky', 180, 17), 'margit': ('af_alloy', 158, 15.9),
     'ilaria': ('af_river', 188, 14), 'hannes': ('am_adam', 108, 13.4), 'davide': ('am_fenrir', 144, 15.9), 'patrol': ('am_fenrir', 144, 15.9), 'dana': ('af_sarah', 180, 14),
-    'morag': ('bf_emma', 192, 14.1), 'kenji': ('am_puck', 125, 13), 'corinne': ('ff_siwis', 200, 15), 'school': ('af_bella', 206, 16),
+    'gerard': ('am_puck', 96, 13.2), 'morag': ('bf_emma', 192, 14.1), 'kenji': ('am_puck', 125, 13), 'corinne': ('ff_siwis', 200, 15), 'school': ('af_bella', 206, 16),
     'Ansel, hut cook': ('bm_george', 140, 15), 'Oda': ('bf_lily', 200, 16), 'Liv, Oda’s sister': ('bf_isabella', 205, 15), 'Patroller Ivo': ('am_michael', 122, 16),
     'Ivo': ('am_michael', 122, 16), 'Berta': ('bf_emma', 172, 16), 'Milo': ('am_eric', 172, 17), 'Greta': ('bf_alice', 245, 16), 'Marta': ('af_kore', 165, 16),
     'Runa, vet': ('af_heart', 205, 15), 'Teodor': ('bm_fable', 130, 15), 'Nils': ('am_liam', 132, 16), 'Lotte, baker': ('bf_emma', 190, 16), 'Rasmus': ('am_puck', 122, 16),

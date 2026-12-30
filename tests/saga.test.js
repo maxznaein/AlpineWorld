@@ -53,10 +53,11 @@ function play(result,picks,store=memory(),each=()=>{}){
 const every=fn=>{for(let a=0;a<2;a++)for(let b=0;b<2;b++)for(let c=0;c<3;c++)for(let d=0;d<2;d++)fn([a,b,c,d])}
 
 test('every call after a job belongs to a real job, comes from a contact and can be read out',()=>{
-  assert.equal(Object.keys(phoneAfter).length,33)
+  assert.equal(Object.keys(phoneAfter).length,36)
   for(const [id,[who,text]] of Object.entries(phoneAfter)){
-    assert.equal(script.find(i=>i.id===id)?.type,'job',id)
-    assert.ok(contacts.some(c=>c.id===who),id);assert.ok(text.length<140&&!/\d/.test(text),id)
+    const [job,tier]=id.split(':'),item=script.find(i=>i.id===job)
+    assert.ok(item?.type==='job'&&(!tier||item.after[tier]),id)
+    assert.ok(contacts.some(c=>c.id===who)||people[who],id);assert.ok(text.length<140&&!/\d/.test(text),id)
   }
 })
 test('the script is well formed: seven parts, nine mountains, known speakers, a scene for every outcome',()=>{
@@ -74,7 +75,7 @@ test('the script is well formed: seven parts, nine mountains, known speakers, a 
       assert.ok(who==='note'||who==='text'||people[who],'unknown speaker '+who)
       assert.ok(typeof text==='string'&&text.length>1&&text.length<330&&!/[<>]/.test(text)&&!text.includes("'")&&!text.includes('—'),text)
       // A rule names a decision or a job that exists.
-      if(rule)assert.ok(/^!?[a-z0-9]+:(\d|ok|good)$/.test(rule)&&ids.has(rule.replace('!','').split(':')[0]),rule)
+      if(rule)assert.ok(/^!?run:(fell|medal)?$/.test(rule)||/^!?[a-z0-9]+:(\d|ok|good)$/.test(rule)&&ids.has(rule.replace('!','').split(':')[0]),rule)
       speakers.add(who)
     }
   }
@@ -315,4 +316,27 @@ test('progress round-trips, junk is rejected, and the two stories keep separate 
   broken.finish(broken.begin(first),good)
   assert.ok(broken.advance())
   assert.equal(broken.view().saved,false)
+})
+test('what people say about a run is true of it: a fall, a medal that was not enough, or neither, after a reload too',()=>{
+  const at=(id,result,more={})=>{
+    const store=memory()
+    store.setItem(sagaKey,JSON.stringify({...blank,step:script.findIndex(i=>i.id===id),at:id,...more}))
+    const s=createSaga(store),item=s.view().item;assert.equal(item.id,id)
+    s.finish(s.begin(item),{...good,...result})
+    const again=createSaga(store).view();assert.deepEqual(again.lines,s.view().lines,'the same after a reload')
+    return {s,said:again.lines.map(l=>l[1]).join(' ')}
+  }
+  const blank={step:0,stage:'brief',tier:'',pick:-1,form:50,points:0,picks:{test:0},tiers:{}}
+  const brief=(id,picks)=>{const store=memory();store.setItem(sagaKey,JSON.stringify({...blank,step:script.findIndex(i=>i.id===id),at:id,picks}));return createSaga(store).view().lines}
+  for(const [medal,falls,want] of [[1,0,/^That was a medal/],[2,1,/^You went down/],[-1,0,/^They’ve stopped it/]])assert.match(at('games',{medal,falls}).said,want)
+  assert.match(at('watch',{trap:0,falls:1}).said,/^You fell\. I stopped the watch/)
+  assert.match(at('watch',{trap:0}).said,/^You stood up/)
+  // The same result again, on your feet this time: that is the run they talk about.
+  const {s}=at('watch',{trap:0,falls:1});s.finish(s.begin(s.view().item),{...good,trap:0});assert.match(s.view().lines[0][1],/^You stood up/)
+  for(const [knee,want] of [[0,/^It’s stiff/],[1,/^You waited/],[2,/^Brace on/]])assert.match(brief('barn',{knee})[0][1],want)
+})
+test('a call after a job goes by how it went',()=>{
+  const call=(id,tier)=>{const out={};book.view(out,{stage:'debrief',tier,step:script.findIndex(i=>i.id===id)});return out.phoneCall}
+  assert.equal(call('arcs','ok'),undefined);assert.match(call('arcs','good').text,/Margit/)
+  assert.match(call('coppa','ok').text,/finished/);assert.match(call('coppa','good').text,/won/);assert.equal(call('games','good').id,'margit')
 })
