@@ -1709,6 +1709,8 @@ export class Rider {
     if(!down){for(const p of this.parts)p.lain=false;return}
     // About x for a skier going over the front, about z for a board on an edge.
     fallLay.setFromEuler(layAngles.set(fall.ax,0,fall.az,'XYZ'))
+    // Out of a flip with some spin left, over the axis the flip went about.
+    if(r?.crash?.flipped&&fall.ax)fallLay.setFromAxisAngle(layAt.set(cos(r.spin||0),0,sin(r.spin||0)),fall.ax)
     pivot.fromArray(fall.pivot)
     // g's own turn (the spin, any flip) then the lay about the pivot.
     spot.copy(pivot).sub(layAt.copy(pivot).applyQuaternion(fallLay)).applyQuaternion(g.quaternion)
@@ -1758,7 +1760,7 @@ export class Rider {
       layAt.copy(p.glove.position).sub(p.elbow).applyQuaternion(g.quaternion)
       const along=smooth(.08,.2,hypot(layAt.x,layAt.z))*smooth(.3,.8,lie)*lying
       const want=hang+along*turnTo(hang,atan2(layAt.x,-layAt.z))
-      if(!p.lain||!this.dt)p.lay=p.lain?want:hang
+      if(!p.lain||!this.dt)p.lay=p.lain?this.stalled?p.lay:want:hang
       else p.lay+=clamp(turnTo(p.lay,want),-poleSwing*this.dt,poleSwing*this.dt)
       p.lain=true
       layAt.set(sin(p.lay),0,-cos(p.lay)).applyQuaternion(spinBack)
@@ -1770,7 +1772,8 @@ export class Rider {
       const hand=layAt.copy(p.glove.position).applyQuaternion(g.quaternion).add(g.position).y
       spot.copy(poleDown).applyQuaternion(p.pole.quaternion).applyQuaternion(g.quaternion)
       const last=p.poleAt??=vec()
-      if(this.dt&&this.clock-this.poleT<1.5*this.dt)spot.lerpVectors(last,spot,1-smooth(0,.4,down)*Math.exp(-10*this.dt)).normalize()
+      if(this.stalled&&this.poleT===this.clock)spot.copy(last)
+      else if(this.dt&&this.clock-this.poleT<1.5*this.dt)spot.lerpVectors(last,spot,1-smooth(0,.4,down)*Math.exp(-10*this.dt)).normalize()
       const floor=(.02-hand)/1.18
       if(spot.y<floor){
         const flat=Math.hypot(spot.x,spot.z)

@@ -541,8 +541,8 @@ export function layMountain(map,land){
         c.at.x=x;c.at.d=d
         if(!r.time)on=lines[0]
         // Rattling about in a notch between two rocks is as stuck as standing still, which is all solids.js looks for.
-        if(hypot(x-held.x,d-held.d)>4||!(r.time>=held.t)){held.x=x;held.d=d;held.t=r.time}
-        else if(r.time-held.t>7&&r.touched>0&&!r.down){r.pinned=true;r.stuck=max(r.stuck||0,3.1);held.t=r.time}
+        if(r.down||r.crash||hypot(x-held.x,d-held.d)>4||!(r.time>=held.t)){held.x=x;held.d=d;held.t=r.time}
+        else if(r.time-held.t>7&&r.touched>0){r.pinned=true;r.stuck=max(r.stuck||0,3.1);held.t=r.time}
         const best=nearest(x,d),now=min(...on.legs.map(l=>from(l,x,d,s)?.edge??99))
         if(best.q&&best.q!==on&&(best.own<now-2.5||now>2&&best.own<0))on=best.q
         // By a lift or in the village, away from every piste: what they are called instead.

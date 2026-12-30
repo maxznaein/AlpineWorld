@@ -429,10 +429,11 @@ export function tick(r,c,u,dt,assist=true,emit=()=>{},o=null){
     // Spins, flips and corks are for the park and the park line (tricks.js).
     // Without Trick assist (o.trickassist false) the rider turns the spin
     // and the flip themselves; with it, or for a scripted rider, they finish.
-    // (A rider thrown off the snow while down is not doing a trick: the
-    // control they hold to hurry the get-up does not spin or flip them.)
-    if(!r.crash&&tricks.freestyle(c))tricks.air(r,u,dt,tap,c,!(o?.trickassist??true),c.layout?park.height(r,c):r.jump)
-    else if(!r.crash&&freeTricks)tricks.freeAir(r,u,dt,tap&&!tookOff,r.trickAir&&tookOff,!(o?.trickassist??true))
+    // A rider down in the air starts nothing (the control they hold is to
+    // hurry the get-up), but a flip or spin they were in carries on round.
+    const own=r.crash?still():u,byHand=!r.crash&&!(o?.trickassist??true)
+    if(tricks.freestyle(c))tricks.air(r,own,dt,tap&&!r.crash,c,byHand,c.layout?park.height(r,c):r.jump)
+    else if(freeTricks)tricks.freeAir(r,own,dt,tap&&!tookOff&&!r.crash,r.trickAir&&tookOff&&!r.crash,byHand)
     else r.peak=max(r.peak||0,r.jump)
     r.maxAir=max(r.maxAir,r.air)
     // Hold the tuck in the air to reach down for the board or a ski. The
@@ -497,7 +498,7 @@ function settle(r,c,x,d,emit){
     emit(ok?'pass':'miss',gate)
   }
   if((!r.trace.length || r.time>=r.trace.length*.1) && r.trace.length<9000){
-    r.trace.push([r.x,r.d,r.y,r.yaw,r.edge].map(k=>Math.round(k*100)))
+    r.trace.push([r.x,r.d,r.y,atan2(sin(r.yaw),cos(r.yaw)),r.edge].map(k=>Math.round(k*100)))
   }
   if(r.d>=c.length){
     r.ended=true

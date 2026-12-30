@@ -70,9 +70,11 @@ test('tuck and steer can land a cork 720 when the terrain gives enough air',()=>
 })
 // Recorded from the unmodified uploaded source. Includes the trace used
 // for ghosts, style events, scoring, falls, race gates and finish time.
+// (Recorded again on 30 December: skiers stop harder since the hockey stop. The
+// trace is 1 cm shorter at the dab of brake; times, points and falls are the same.)
 for(const [mode,expected] of [
-  ['park','c9e1512b41e9bb8492101f6f83c968520e62f77d2c1e049f89df6314bae276b0'],
-  ['race','3bbef05b865627def08df129e816a83ecc2c267120d9cbccbd3d5c586707353a']
+  ['park','917643998e8da1b01396132aba927c4c8e4cf268586f5456cb23f5bd0e1c2c25'],
+  ['race','3e5e6b15048e323c6cc23742a095bd3c3446deea0e3ebd7c15abf1bb5ad41503']
 ])test(mode+' replay matches the original exactly',()=>{
   const c=makeCourse(0,1,{},mode),r=spawn(c),u=still(),out=[]
   let pop=false

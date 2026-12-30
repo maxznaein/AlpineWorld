@@ -10,6 +10,7 @@ import {spawn,tick,still,step,tumble} from '../src/physics.js'
 import {values,pose,skid} from '../src/crash.js'
 import {Rider,defaultSkier,defaultBoard} from '../src/rider.js'
 import {colliders,contact} from '../src/solids.js'
+import {roamRide} from '../src/roam.js'
 import {propsOf} from '../src/scenery.js'
 import {solidsOf} from '../src/signage.js'
 import {shots} from '../src/audio-mix.js'
@@ -1379,5 +1380,83 @@ test('the click-in prompt says a held control hurries it, and thrown forward the
     const [l,rt]=p.hand
     assert.ok(Math.abs(l[1]-rt[1])>.3,`${f.r.crash.kind}: one hand ${Math.abs(l[1]-rt[1]).toFixed(2)} m higher than the other`)
     assert.ok(Math.abs(l[0]-rt[0])>1.2,'and still wide')
+  }
+})
+
+test('below the finish line a loose ski stays by the rider: it is not put back up at the line',()=>{
+  const c=makeCourse(0,1,{},'free'),r=spawn(c),trip=roamRide(c)
+  r.time=5;r.d=c.length+40;r.x=c.center(r.d);r.y=r.ground=c.heightAt(r.x,r.d);r.yaw=c.direction(r.d);r.speed=20
+  tumble(r,1,()=>{},{kind:'solid',speed:20})
+  let far=0,off=0
+  for(let i=0;i<120&&r.crash;i++){
+    trip.step(r,still(),step,true,{})
+    r.crash?.gear.forEach(g=>{if(!g.on&&!g.held){off++;far=Math.max(far,Math.abs(g.d-r.d))}})
+  }
+  assert.ok(off>50,'a ski came off')
+  assert.ok(far<15,`a second after the fall it lay ${far.toFixed(0)} m away`)
+})
+test('coming down upside down, or with some spin left, the figure goes into the snow from where it was in the air',()=>{
+  for(const flip of [2.2,3.1,4.2])for(const spin of [0,1.2,-1.2])for(const axis of [2,3]){
+    const {c,r,u,emit}=bailed(axis,flip),{a}=figure();r.spin=spin
+    let was=null,most=0,landed=0
+    for(let i=0;i<120*3;i++){
+      if(!r.crash&&!r.contact){r.flip=flip;r.spin=spin}
+      tick(r,c,u,step,true,emit,{trickassist:false})
+      if(r.crash)landed||=r.time
+      if(i%2)continue
+      a.pose(r.time,r,'ride')
+      const g=a.spinGroup,at=a.parts.map(p=>g.localToWorld(p.ankle.clone()).sub(a.root.position))
+      if(was&&landed&&r.time-landed<.3)most=Math.max(most,...at.map((p,i)=>p.distanceTo(was[i])))
+      was=at
+    }
+    assert.ok(landed,'a fall')
+    assert.ok(most<.4,`axis ${axis}, ${flip} rad over, ${spin} round: a boot moved ${most.toFixed(2)} m in one frame`)
+    a.dispose()
+  }
+})
+test('drawing the same moment of a fall again leaves the poles where they were',()=>{
+  const {run}=fall({kind:'ice',speed:16}),{a,tips}=figure();let n=0,most=0
+  run(12,null,()=>false,r=>{
+    if(++n%2)return
+    a.pose(r.time,r,'ride');const was=tips();a.pose(r.time,r,'ride')
+    tips().forEach((t,i)=>{most=Math.max(most,t.distanceTo(was[i]))})
+  })
+  assert.ok(most<.01,`a tip moved ${most.toFixed(2)} m with no time gone by`)
+})
+test('hit in the middle of a flip, the body keeps going round until it lands',()=>{
+  const c=makeCourse(0,1,{},'free'),r=spawn(c);r.time=5;r.d=300;r.x=c.center(300);r.ground=c.heightAt(r.x,300)
+  Object.assign(r,{y:r.ground+6,jump:6,contact:false,vy:1,air:.4,airAt:4.6,speed:12,hopped:true,picked:true,axis:3,flip:3,flipVelocity:9,flipGoal:2*Math.PI,flipDir:1})
+  tumble(r,1,()=>{},{kind:'tree',speed:12})
+  for(let i=0;i<36;i++)tick(r,c,{...still(),tuck:true},step,true)
+  assert.ok(!r.contact&&r.flip>5,`it got to ${r.flip.toFixed(1)} rad`)
+  assert.ok(r.flip<=2*Math.PI+1e-6,'and the held control asks for no more turns')
+})
+test('lying by a trunk is not being stuck: the body stays where it came to rest and is not moved as it gets up',()=>{
+  const c=makeCourse(1,0,{},'free');c.solids=colliders(c,propsOf(c),solidsOf(c))
+  const r=spawn(c),u=still();Object.assign(r,{time:5,x:22.61,d:288,yaw:.204,speed:14});r.y=r.ground=c.heightAt(r.x,r.d)
+  let at=null,moved=0,put=0
+  for(let i=0;i<120*20;i++){
+    tick(r,c,u,step,false,n=>{if(n==='reposition')put++},{gentle:false})
+    if(r.crash?.phase==='rest'){at??=[r.x,r.d];moved=Math.max(moved,Math.hypot(r.x-at[0],r.d-at[1]))}
+  }
+  assert.ok(at,'came to rest')
+  assert.ok(moved<.1&&!put,`it crept ${moved.toFixed(2)} m in 20 s`)
+})
+test('a skier who fell riding switch does not lurch as they turn to walk',()=>{
+  for(const [m,q] of [[0,1],[2,3]]){
+    const c=makeCourse(m,q,{},'free'),r=spawn(c),{a}=figure();Object.assign(r,{time:5,d:150,x:c.center(150),yaw:c.direction(150),speed:26,switch:true});r.y=r.ground=c.heightAt(r.x,r.d)
+    tumble(r,1,()=>{},{kind:'land',speed:26})
+    let was=null,most=0,walk=0
+    for(let i=0;i<120*60&&r.crash&&walk<30;i++){
+      const last=r.crash.phase
+      tick(r,c,{...still(),tuck:true},step,true)
+      a.pose(r.time,r,'ride');a.root.rotation.set(r.pitch,-r.yaw,r.bank,'YXZ');a.root.updateMatrixWorld(true)
+      const at=a.head.getWorldPosition(new T.Vector3()).sub(a.root.position)
+      if(r.crash?.phase==='walk'){walk++;if(last==='up'||last==='walk')most=Math.max(most,at.distanceTo(was))}
+      was=at
+    }
+    assert.equal(walk,30)
+    assert.ok(most<.15,`the head moved ${most.toFixed(2)} m in one tick`)
+    a.dispose()
   }
 })

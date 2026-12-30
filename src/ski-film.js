@@ -1,6 +1,7 @@
 // Real session samples only. The edit indexes *screen seconds*, so a long slow-motion
 // landing does not turn a twenty-second film into thirty seconds of playback.
 import {clearBoom} from './film-clearance.js'
+import {moving} from './crash.js'
 const clamp=(v,a,b)=>Math.max(a,Math.min(b,v)),mix=(a,b,t)=>a+(b-a)*t
 export const lenses=['Follow drone','Piste-side long lens','Low pass-by','Helicopter']
 function locate(list,t,key){let lo=0,hi=list.length-1;while(lo<hi){const m=lo+hi+1>>1;if(list[m][key]<=t)lo=m;else hi=m-1}return lo}
@@ -14,7 +15,7 @@ export function skiEdit(tape){
   if(step<=0)return null
   const frames=[],pose={};let oldAir=false,oldCrash=false,oldBrake=false,oldEdge=0
   for(let i=0;i<=n;i++){
-    const src=first+step*i,p=tape.pose(src,pose),air=!p.contact,crash=!!(p.crash&&!['walk','wait','rest'].includes(p.crash.phase)),brake=p.brake>.7&&p.speed>4
+    const src=first+step*i,p=tape.pose(src,pose),air=!p.contact,crash=!!(p.crash&&moving(p.crash)),brake=p.brake>.7&&p.speed>4
     const impact=(oldAir&&!air?7:0)+(!oldAir&&air&&i?4:0)+(crash&&!oldCrash?4:0)+(brake&&!oldBrake?2:0)
     const score=impact+clamp(p.speed/28,0,1)*.48+Math.abs(p.edge||0)*.5+
       (air?1.45:0)+Math.min(3,Math.abs(p.spinVelocity||0)+Math.abs(p.flipVelocity||0))*.45+Math.abs(oldEdge-(p.edge||0))*.8+(p.grind?2:0)

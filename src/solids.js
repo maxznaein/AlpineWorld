@@ -89,6 +89,8 @@ export function hitSolids(r,c,dt,emit,tumble){
   const hint=sign(c.center(r.d)-r.x)||1
   if(r.sx==null){r.sx=r.x;r.sd=r.d}
   // Side-step before solving contacts so even the escape obeys every obstacle.
+  // Lying by a trunk or getting up beside it is not being stuck there.
+  if(r.crash){r.stuck=0;r.pinned=false}
   if(r.stuck>1.5)nudge(r,hint*.22*dt,-.22*dt)
   if(all?.length){
     const lo=r.d-all.reach-body,hi=r.d+all.reach+body
@@ -121,7 +123,7 @@ export function hitSolids(r,c,dt,emit,tumble){
   // A genuinely stuck rider is returned to a clear, uphill point on the run.
   r.touched=touch!==-1?.5:max(0,(r.touched||0)-dt)
   if((r.sT=(r.sT||0)+dt)>=.5){
-    r.pinned=r.touched>0&&r.contact&&hypot(r.x-r.sx,r.d-r.sd)<.25
+    r.pinned=!r.crash&&r.touched>0&&r.contact&&hypot(r.x-r.sx,r.d-r.sd)<.25
     r.sx=r.x;r.sd=r.d;r.sT=0
   }
   if(r.pinned&&r.touched>0){

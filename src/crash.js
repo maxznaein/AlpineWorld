@@ -201,7 +201,7 @@ export function begin(r,side=1,how={}){
   return s
 }
 
-const moving=s=>s.phase==='grab'||s.phase==='fall'||s.phase==='roll'||s.phase==='slide'
+export const moving=s=>s.phase==='grab'||s.phase==='fall'||s.phase==='roll'||s.phase==='slide'
 // How many skis are off the boots.
 const loose=s=>{let n=0;for(const g of s.gear)if(!g.on)n++;return n}
 // On foot the figure stands on the flat physics.js lays under the rider
@@ -255,7 +255,7 @@ const firm=o=>o.kind!=='pole'&&o.kind!=='person'
 // short of the rider's own bound (offpiste.js), where they can still get to it. One let go
 // further out than that is drawn back in as it slides, never jumped.
 function shift(g,r,c,x,d){
-  d=clamp(d,1,c.length-4)
+  d=clamp(d,1,max(c.length-4,g.d,r.d))
   const mid=c.center(d),w=max(bound(c,r,x,d)-1.05,abs(g.x-c.center(g.d))-.3*hypot(x-g.x,d-g.d))
   g.x=clamp(x,mid-w,mid+w);g.d=d
 }
@@ -490,7 +490,7 @@ function next(r,s,emit,c){
     // figure is drawn facing back along r.yaw) faces the way they walk
     // from here on, and sets off forwards. Half a turn on the heading and
     // the switch off together: the figure does not move.
-    if(r.switch&&!r.board){r.switch=false;s.yaw+=PI;r.yaw=s.yaw}
+    if(r.switch&&!r.board){r.switch=false;s.yaw+=PI;r.yaw=s.yaw;r.pitch=-r.pitch;r.bank=-r.bank}
     go(s,'walk')
     say(s,emit,off>1?'Walk to your skis: hold any control':'Walk to your ski: hold any control')
   }else{
@@ -957,15 +957,6 @@ export function pose(r,out={}){
     }
     case 'roll':
       out.on=1;copy(k.roll,out);laid(out,board,s.roll,s.fore)
-      if(s.flipped){
-        // Down from a flip part of the way over: the figure is as it was
-        // in the air, about the same middle, and folds into the roll.
-        // (It drops the last of the way to the snow in a tenth of a second:
-        // lying back in the air its boots' height was still that of its feet.)
-        const v=smooth(0,.25,s.age)
-        out.on=max(.02,v);out.settle=smooth(0,.12,s.age)
-        for(let i=0;i<3;i++)out.pivot[i]=mix(flipMiddle[i],k.roll.pivot[i],v)
-      }
       break
     default:{
       out.on=1
@@ -1066,6 +1057,15 @@ export function pose(r,out={}){
         }
       }
     }
+  }
+  // Down from a flip part of the way over: the figure is as it was in the air,
+  // about the same middle, and folds into the roll, or into the slide if the
+  // roll is over first. (It drops the last of the way to the snow in a tenth
+  // of a second: lying back in the air its boots' height was still that of its feet.)
+  if(s.flipped&&s.age<.25){
+    const v=smooth(0,.25,s.age)
+    out.on=max(.02,v);out.settle=smooth(0,.12,s.age)
+    for(let i=0;i<3;i++)out.pivot[i]=mix(flipMiddle[i],out.pivot[i],v)
   }
   if(out.settle<0)out.settle=out.on
   return out

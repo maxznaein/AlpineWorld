@@ -4,6 +4,7 @@
 // runs thin every other old sample instead of growing indefinitely or losing the start.
 import {skiEdit,filmShot,lenses} from './ski-film.js'
 import {liftVolumes} from './film-clearance.js'
+import {moving} from './crash.js'
 const poseFields='time x d y ground yaw pitch bank speed edge turn lean tuck brake wedge vy air jump land bump gaze wobble down skid spin flip flipVelocity spinVelocity edgeRate press terrainLoad launch takeoff pumping grab sink slip ice soft wet rough load off carve slide length'.split(' ')
 const tags='board contact switch ended axis flipDir grabKind downSide'.split(' ')
 const width=poseFields.length+tags.length
@@ -34,6 +35,10 @@ export function replayTape(limit=8192){
     const j=Math.min(lo+1,count-1),a=row(lo),b=row(j),ka=at(lo),kb=at(j),dt=b[kb]-a[ka],u=dt>0?cut((t-a[ka])/dt,0,1):0
     for(let k=0;k<poseFields.length;k++)o[poseFields[k]]=mix(a[ka+k],b[kb+k],u)
     for(let k=0;k<tags.length;k++)o[tags[k]]=a[ka+poseFields.length+k]
+    // The short way round: a heading may be a whole turn on from one sample to
+    // the next. The half turn out of riding switch comes with its own tag.
+    const ky=poseFields.indexOf('yaw'),turn=Math.atan2(Math.sin(b[kb+ky]-a[ka+ky]),Math.cos(b[kb+ky]-a[ka+ky])),ks=poseFields.length+tags.indexOf('switch')
+    o.yaw=a[ka+ky]+(Math.abs(turn)>2&&a[ka+ks]!==b[kb+ks]?0:turn*u)
     // Rotations reset at contact. Interpolating from a full flip/spin down to zero
     // makes the athlete run it backwards in mid-air in the last frame.
     const land=!o.contact&&b[kb+poseFields.length+1]
@@ -52,7 +57,8 @@ export function replayTape(limit=8192){
     get ready(){return sealed},get length(){return count},get duration(){return count?stamp(count-1):0},get bytes(){return chunks.length*block*width*4}}
 }
 const views=['Piste side','Aerial','Finish camera']
-export const replaySpeed=r=>!r.contact||r.crash&&['fall','roll','slide'].includes(r.crash.phase)||r.down>.7&&!r.crash?.phase?.match(/walk|wait|rest/)?0.45:1
+// Getting up and walking to the skis is watched at its own pace.
+export const replaySpeed=r=>!r.contact||(r.crash?moving(r.crash):r.down>.7)?0.45:1
 export function replayShot(c,r,selected,aspect,endD=c.length){
   // The open mountain answers for the piste under the rider of the film.
   c.follow?.(r)

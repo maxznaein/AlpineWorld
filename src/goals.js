@@ -1,6 +1,6 @@
 import {spawn,tick,step} from './physics.js'
 import {clamp} from './trails.js'
-const {atan2,max,hypot,atan,floor}=Math
+const {atan2,max,hypot,atan,floor,sin,cos}=Math
 // The reference rider every medal is measured against. It aims at the
 // next gate or along the open lane of a tree run, never tucks and never
 // brakes, so a rider who does both well can beat it. It rides the 2.8
@@ -105,7 +105,7 @@ export function ghostState(trace,time,c,out={}){
   if(i<0||i+1>=trace.length)return null
   const a=trace[i],b=trace[i+1],t=f-i,at=k=>(a[k]+(b[k]-a[k])*t)/100
   const x=at(0),d=at(1),y=at(2),ground=c.heightAt(x,d)
-  out.x=x;out.d=d;out.y=max(y,ground);out.yaw=at(3);out.edge=out.lean=at(4)
+  out.x=x;out.d=d;out.y=max(y,ground);out.yaw=a[3]/100+atan2(sin((b[3]-a[3])/100),cos((b[3]-a[3])/100))*t;out.edge=out.lean=at(4)
   out.speed=hypot(b[0]-a[0],b[1]-a[1])/10
   out.jump=max(0,y-ground);out.contact=out.jump<.05
   out.pitch=-atan((c.heightAt(x,d-.45)-c.heightAt(x,d+.45))/.9)

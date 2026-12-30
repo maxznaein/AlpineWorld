@@ -5,6 +5,7 @@ import {makeCourse} from '../src/trails.js'
 import {openCourse,lines} from '../src/open-mountain.js'
 import {spawn,tick,step,still,tumble} from '../src/physics.js'
 import {pose as fallPose} from '../src/crash.js'
+import {ghostState} from '../src/goals.js'
 
 const c=makeCourse(0,1,{},'free'),r0=()=>spawn(c)
 test('session tape starts empty and snapshots genuine physics, never the save/ghost data',()=>{
@@ -93,4 +94,13 @@ test('on the open mountain the cameras stand by the piste under the rider, which
     const i=Math.round(q.count*u),d=q.from+(q.to-q.from)*i/(q.count-1),r={x:q.cx[i],d,y:open.heightAt(q.cx[i],d),time:1+d,contact:true}
     for(const which of [0,1,2]){const s=replayShot(open,r,which,1.6);assert.ok(Math.hypot(s.x-r.x,-s.z-d)<110,`${q.name} ${which}: ${s.x-r.x}`)}
   }
+})
+test('a heading a whole turn on is not a spin on the tape; getting up is watched at its own pace',()=>{
+  const t=replayTape(),r={...r0(),time:1,yaw:6.2,contact:true}
+  t.sample(r,true);t.sample({...r,time:1.1,yaw:-.1},true);t.seal({...r,time:1.2,yaw:-.1})
+  assert.ok(Math.abs(Math.sin(t.pose(1.05).yaw))<.15&&Math.cos(t.pose(1.05).yaw)>.9)
+  const c=makeCourse(0,1,{},'free'),s=ghostState([[0,0,0,620,0],[0,100,0,-10,0]],.05,c)
+  assert.ok(Math.cos(s.yaw)>.9,'nor for a ghost')
+  const crash=phase=>({contact:true,down:.9,crash:{phase}})
+  assert.deepEqual(['grab','slide','up','clickin','turn'].map(p=>replaySpeed(crash(p))),[.45,.45,1,1,1])
 })
