@@ -211,7 +211,7 @@ test('Calls: a contact picks up, a story can ring in, and the camera hands over'
   assert.ok(g.sound.tones.length>0,'it rings')
   ;[...g.env.waits.values()][0]()
   assert.equal(g.phone.call.stage,'talking')
-  assert.match(g.phone.call.text,/look from up there/)
+  assert.match(g.phone.call.text,/Is anything broken/)
   g.phone.act('hangup')
   assert.deepEqual([g.phone.app,g.phone.call],['calls',null])
   g.phone.act('close')
@@ -271,7 +271,7 @@ test('A controller\'s View, bumpers and Y reach the phone once a press and never
   assert.deepEqual([c.input.steer,c.input.jump,c.input.brake,c.input.tuck],[0,false,false,false])
 })
 
-function finishedStory(id='road'){
+function finishedStory(id='poles'){
   const old=JSON.stringify({step:script.findIndex(i=>i.id===id),at:id,stage:'debrief',tier:'ok',pick:-1,picks:{},tiers:{},points:0,form:50})
   return createSaga({getItem:k=>k===sagaKey?old:null,setItem(){throw new Error('phone must not write the story')}})
 }
@@ -293,7 +293,7 @@ test('a story call rings after the job only and can be answered on the finish UI
   g.added[0].heard.click({target:{closest:()=>({dataset:{do:'phone:answer'}})},stopPropagation(){stopped=true}})
   assert.equal(stopped,true)
   assert.equal(g.phone.call.stage,'talking')
-  assert.match(g.added[0].innerHTML,/leave the shop door open/)
+  assert.match(g.added[0].innerHTML,/Put the poles behind the shed/)
   assert.equal(g.env.waits.size,0)
   assert.equal(g.kept.phoneStoryCalls[0].status,'Answered')
 })
@@ -306,7 +306,7 @@ test('missed calls persist, leave a message and can be returned',async()=>{
   g.phone.act('app','calls')
   assert.match(g.added[0].innerHTML,/Missed/)
   g.phone.act('app','messages')
-  assert.match(g.added[0].innerHTML,/leave the shop door open/)
+  assert.match(g.added[0].innerHTML,/Put the poles behind the shed/)
   const reloaded=rig({saved:g.kept,story:finishedStory()})
   reloaded.phone.screen('finish')
   await Promise.resolve()
@@ -314,9 +314,9 @@ test('missed calls persist, leave a message and can be returned',async()=>{
   reloaded.phone.act('call','dad')
   ;[...reloaded.env.waits.values()][0]()
   assert.equal(reloaded.phone.call.stage,'talking')
-  assert.match(reloaded.added[0].innerHTML,/leave the shop door open/)
+  assert.match(reloaded.added[0].innerHTML,/Put the poles behind the shed/)
   reloaded.phone.act('app','messages')
-  assert.match(reloaded.added[0].innerHTML,/leave the shop door open/)
+  assert.match(reloaded.added[0].innerHTML,/Put the poles behind the shed/)
 })
 test('declining records the caller and does not replay the ring between screens',async()=>{
   const g=rig({story:finishedStory()})
@@ -372,7 +372,7 @@ test('the Calls tile and reopening the phone bring a connected call back',async(
   assert.equal(g.phone.app,'home')
   g.phone.act('app','calls')
   assert.equal(g.phone.app,'call')
-  assert.match(g.added[0].innerHTML,/leave the shop door open/)
+  assert.match(g.added[0].innerHTML,/Put the poles behind the shed/)
   g.phone.act('close')
   assert.equal(g.phone.open,false)
   g.phone.act('toggle')
@@ -505,7 +505,7 @@ test('cancelling while dialling has no late answer or side effects',()=>{
   assert.equal(g.phone.call,null);assert.equal(g.phone.open,false)
   assert.equal(g.env.waits.size,0);assert.deepEqual(g.kept,{})
   g.phone.act('call','mum');[...g.env.waits.values()][0]()
-  assert.match(g.phone.call.text,/look from up there/)
+  assert.match(g.phone.call.text,/Is anything broken/)
 })
 test('The player can add song files: they play through the game sound, pause, and are never sent to a room',()=>{
   const {sound,ctx}=fakeSound(),env=fakeEnv(),tape={heard:{},currentTime:0,duration:180,plays:0,addEventListener(k,f){tape.heard[k]=f},play(){tape.plays++;return Promise.resolve()},pause(){tape.paused=true}}
@@ -591,8 +591,8 @@ test('a window over the ride holds a call, a finish or the menu ends it, and ano
 
 test('only the newest missed call is rung back, and a story begun again may ring as before',()=>{
   const call=(key,id)=>({key,id,name:id,text:key,status:'Missed',message:true})
-  const g=rig({saved:{phoneStoryCalls:[call('saga:cones','mum'),call('vento:x','mum'),call('saga:road','dad')]}})
+  const g=rig({saved:{phoneStoryCalls:[call('saga:cones','mum'),call('vento:x','mum'),call('saga:poles','dad')]}})
   const ring=id=>{g.phone.act('call',id);[...g.env.waits.values()][0]();const text=g.phone.call.text;g.phone.act('hangup');return text}
-  assert.notEqual(ring('mum'),'saga:cones');assert.equal(ring('dad'),'saga:road')
+  assert.notEqual(ring('mum'),'saga:cones');assert.equal(ring('dad'),'saga:poles')
   g.phone.forget('saga:');assert.deepEqual(g.kept.phoneStoryCalls.map(c=>c.key),['vento:x'])
 })

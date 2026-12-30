@@ -37,13 +37,13 @@ export function checkIn(id,turn,course,screen){
   const snow=course?.day?.snowing??(course?.m?.type==='snow')
   const bank={
     mum:[
-      ['Oh, hello love! How does it all look from up there?', 'I put your blue mug out this morning out of habit. I’ll leave it there for you.'],
-      [screen==='lift'?'On the lift, love? I’ll keep you company for a minute.':'Is that the wind behind you? I’ve got the little map out on the table.', 'I found your old lift pass in the coat cupboard. Such a serious face in that photo!'],
-      [Number.isFinite(air)&&air<0?'Cold up there today, love? Tuck your fingers into your sleeves for a minute.':'I had a spare minute and there you are. Lovely timing, love.', 'The kettle’s just clicked off. I’ll have a second cup for you.']
+      ['Is anything broken? No? Then hello. How is it up there?', 'I put your blue mug out this morning out of habit. I’ll leave it there for you.'],
+      [screen==='lift'?'On the lift? Good. You can’t fall off a phone call.':'Is that the wind behind you? I’ve got the little map out on the table.', 'I found your old lift pass in the coat cupboard. Such a serious face in that photo!'],
+      [Number.isFinite(air)&&air<0?'Cold up there today? Tuck your fingers into your sleeves for a minute.':'I had a spare minute and there you are.', 'The kettle’s just clicked off. I’ll have a second cup for you.']
     ],
     dad:[
       ['You’re up there now? I’m tracing the runs on the back of an envelope.', 'My drawing looks more like a plate of spaghetti. You can put me right when you’re home.'],
-      [snow?'Snow falling there? I bet the tracks fill in as fast as you make them.':'How’s the snow looking today?', 'I miss that little hiss when the edges bite. Have a turn for me.'],
+      [snow?'Snow falling there? I bet the tracks fill in as fast as you make them.':'How’s the snow looking today?', 'Listen to your edges for me. If they hiss, they’re right. If they scrape, bring them in.'],
       [screen==='finish'?'At the bottom already? Nice to catch you between runs.':'Hello there. I’ve put the spanner down. You’ve got my undivided attention.', 'I found my old woolly hat under the bench. You’d laugh at the colour.']
     ],
     school:[
@@ -59,7 +59,7 @@ export function checkIn(id,turn,course,screen){
     lena:[
       ['There you are. Pick out one turn from that run that felt good.', 'Keep that one in your pocket. You don’t need to fix everything on the next run.'],
       [screen==='finish'?'Finished your run? Take a breath before you pick the next one.':'I’ve been thinking about your lines on this mountain.', 'Sometimes the wider line gives you time to notice the view. That counts too.'],
-      [snow?'Fresh snow can make the same turn feel completely different.':'Good timing. I’ve got a moment before my next lesson.', 'Let your shoulders drop for a second. There, that was the whole coaching session.']
+      [snow?'Fresh snow can make the same turn feel completely different.':'Good timing. I’ve got a moment before my next lesson.', 'Shoulders down. That one’s free. The next one I charge for.']
     ]
   }
   return bank[id][turn%3]

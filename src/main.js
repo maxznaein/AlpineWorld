@@ -22,7 +22,7 @@ import {downloadTeamLog} from './resort-log.js'
 import {shiftScene,crewAction,onWake,shareInvite} from './resort-ui.js'
 import {createTour} from './tour.js'
 import {createCareer,hint} from './career.js'
-import {createSaga,cut,newsFrom} from './saga.js'
+import {createSaga,cut,chat,newsFrom} from './saga.js'
 import {Film} from './cutscene.js'
 import {World} from './world.js'
 import {createVR,immersiveSupported} from './vr.js'
@@ -1909,7 +1909,7 @@ function frame(t){
       }
       else tick(rider,course,runControls.input,step,ghostRules?.assist??prefs.assist,event,ghostRules??prefs)
       tally?.tick(rider)
-      if(brief)cut(rider,course,brief,thump)
+      if(brief){cut(rider,course,brief,thump);chat(rider,course,brief,event)}
       replay.sample(rider,work)
       accumulator-=step
     }
@@ -2043,7 +2043,7 @@ if(__TEST__)window.testGame={get trials(){return trails},replay,simulateStory(){
   for(let i=0;i<60000&&!rider.ended;i++){
     if(work)work.tick(rider,course,work.pilot(rider),step,true,event)
     else tick(rider,course,{steer:pilot(course,rider)??0,jump:course.mode==='park'&&rider.contact&&rider.launch>0,brake:!!limit&&rider.speed*3.6>limit-12,tuck:course.mode==='downhill'&&!limit},step,true,event)
-    if(brief)cut(rider,course,brief,thump)
+    if(brief){cut(rider,course,brief,thump);chat(rider,course,brief,event)}
     replay.sample(rider,work)
   }
   if(rider.ended)end()

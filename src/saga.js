@@ -10,9 +10,9 @@ export const sagaKey='alpineworld.saga.v1'
 export const selection=200
 export const parts=['Home','The club','The circuit','Lumière','The knee','The way back','The Games']
 // Where the story stands as each part opens, for its first scene.
-export const soFar=['Vento, a small ski town in the Italian mountains. You are six. Dad runs the ski rental shop, and this winter he teaches you to ski.',
+export const soFar=['Vento, a small ski town in the Italian mountains. You are six. Dad used to race downhill. He doesn’t talk about why he stopped. This winter he teaches you to ski.',
   'Dad has taught you all he can on the home runs. Next is the ski club, and a coach who wants more: Lena.',
-  'You are eighteen and in the national speed group. Lena coaches. Gamper wants the same start places as you.',
+  'You are eighteen and in the national speed group. Lena coaches. There are six of you, and all six want to go to the Olympics. Gamper wants it most.',
   'Next race: Lumière, in France. Dad’s racing ended there, in a crash he never talks about.',
   'You fell at Lumière, on the same hill as Dad. The knee is torn. You have to learn to trust it again, from the first green run.',
   'The knee holds. Four racers go to the Olympic downhill. 200 ranking points put your name forward.',
@@ -47,6 +47,8 @@ const lesson=(id,age,title,when,n,r,day,drill,coach,teach,goal,brief,after,say,b
 // What gets said whichever way a run went, after the lines about the run.
 const lift=[['margit','The chairlift also works, Ivo. You’ve had a pass for it for eight years.'],['dad','I like this lift.']]
 const seven=[['ilaria','There’s a photograph of your father behind my till. Bib seven, in France. I asked him what happened next. He bought a day ticket and left. He’s got a season pass.']]
+// What the family says to each other again at the very end (down), so nobody may miss it here.
+const third=[['dad','You were late on the third one.'],['mum','Ivo.'],['dad','And it was good. I said it was good.'],['mum','You didn’t.'],['dad','I’m saying it now.']]
 const split=[['lena','I was at Lumière the day your father went. I’d raced the day before. We were all at the finish.'],
   ['lena','He was green at the second split. Four tenths up. Then the clock kept running and nobody came round the corner.'],
   ['lena','That’s what I saw. I’m telling you now so somebody in France doesn’t tell you first.']]
@@ -206,15 +208,8 @@ export const script=Object.freeze([
      ['mum','He’s not coming up. He’ll watch from the shop door. You can see the last four gates from the shop door.'],
      ['dad','I’ve got customers.'],
      ['mum','It’s the sixth of January. You’ve got one customer and he’s asleep on the boot bench.']],
-    {ok:[['ilaria','You finished. Eleven didn’t. Here’s your sock.'],...seven,
-      ['dad','You let half the mountain go first. The clock doesn’t care how polite you are.'],
-      ['mum','He saw the last four gates. He says those were the good ones.']],
-     good:[['ilaria','Fastest of the eights. There’s a cup. It’s plastic, don’t squeeze it.'],...seven,
-      ['dad','You were late on the third one.'],
-      ['mum','Ivo.'],
-      ['dad','And it was good. I said it was good.'],
-      ['mum','You didn’t.'],
-      ['dad','I’m saying it now.']]},{small:.72})]),
+    {ok:[['ilaria','You finished. Eleven didn’t. Here’s your sock.'],...seven,...third],
+     good:[['ilaria','Fastest of the eights. There’s a cup. It’s plastic, don’t squeeze it.'],...seven,...third]},{small:.72})]),
   ...part(2,[
   lesson('arcs',12,'Railway lines','20 March · 15:00',0,0,'3-0','carve','dad',3,
     'Two clean arcs each way on Suncrest, on the edge, with almost no skid.',
@@ -481,7 +476,8 @@ export const script=Object.freeze([
      ['dad','I’ve fixed it. Zip tie.'],
      ['gamper','Fourteenth. I’m supposed to say I’d swap. I wouldn’t.'],
      ['gamper','I brought your bag from the hotel. The files are in it. All of them. Your father rang the hotel to ask.'],
-     ['lena','Your place in the group’s safe for a year. The points aren’t. Eighty of them go today. I’ve read the rule three times looking for another one.']],
+     ['lena','Your place in the group’s safe for a year. The points aren’t. Eighty of them go today. I’ve read the rule three times looking for another one.'],
+     ['lena','The Olympics are in two years. The downhill’s here. On this hill. I thought you should hear that from me.']],
     {form:-55,points:-80},{drop:2}),
   choice('knee',20,'The knee','17 January · Room 214',
     [['mum','The surgeon here has a slot on Thursday. She’s good, I’ve looked her up. It’s the quickest way back. Operate while it’s swollen, though, and it can heal stiff.'],
@@ -502,7 +498,8 @@ export const script=Object.freeze([
   job('road2',21,'Flat','2 December · 22:10',0,4,'free','4-4',
     'Groom the marked lane on Strada del Bosco with Hannes. Cover at least 70% of it.',{cover:70},{cover:90},
     {ok:{form:4},good:{form:7}},
-    [['marta','You can sit and you can push two levers. You can’t jump down from the cab or carry anything he hands you. I’ve told him. He nodded, which means nothing.'],
+    [['marta','Ten months. Bike, stairs, bike. Every day you asked me when you could go back on snow. Tonight. Sitting down.'],
+     ['marta','You can sit and you can push two levers. You can’t jump down from the cab or carry anything he hands you. I’ve told him. He nodded, which means nothing.'],
      ['hannes','The road tonight. Bosco. It’s narrow. Don’t clip the banks.'],
      ['hannes','Your father’s on it on the twenty-seventh. With you. He came out to the yard to tell me.'],
      ['hannes','So it wants to be flat.']],
@@ -598,7 +595,8 @@ export const script=Object.freeze([
     {fail:[['davide','We swapped at the mid-station. I took the handles.'],
       ['davide','There’s another call on Falcon Ridge. There’s always another call on Falcon Ridge. Go.']],
      ok:[['davide','She felt that. She says you shouted first. That’s the right way round.'],...handles],
-     good:[['davide','Not one. She asked if it’s always that smooth. I said no.'],...handles]},{work:'rescue'}),
+     good:[['davide','Not one. She asked if it’s always that smooth. I said no.'],...handles]},{work:'rescue',
+    along:[[.62,'davide','Half-time. Nil-nil. The goalkeeper’s eating an orange.']]}),
   lesson('rocca',21,'The top half','20 March · 14:45',0,2,'3-4','steep','lena',4,
     'Eight round turns down the top of La Rocca without going over 60 km/h.',
     [['lena','La Rocca, the top. Eight round turns under sixty. Same as at fifteen.'],
@@ -690,14 +688,13 @@ export const script=Object.freeze([
      {label:'Stay home and train',detail:'Three weeks on La Rocca at six. No points. A stronger leg.',gain:{form:8},
       reply:[['text','Mum: Thank you. I know it wasn’t for me. Thank you anyway.'],
        ['hannes','Three o’clock, then.'],
-       ['marta','Good. Leg press Monday. Don’t cheer.'],
-       ['text','Gamper: Sixth at Lumière. The Verrou’s fine. It’s a left.']]}]),
+       ['marta','Good. Leg press Monday. Don’t cheer.']]}]),
   job('again',22,'Bib 28','18 January · 11:48 · Lumière, France',4,2,'downhill','1-0',
     'Race the downhill on Aiguille, top to bottom.',{},{misses:1,medal:true},
     {ok:{points:20,form:2},good:{points:50,form:4}},
     [['gerard','You came back. Good. I shaved the lip myself. Twice.'],
      ['gerard','Sun’s on it till one. You’ll see everything. Some say that’s worse.'],
-     ['lena','Nobody’s counting today. Get to the bottom and tell me what the Verrou is at a hundred and ten.']],
+     ['lena','The points count today. I don’t want you thinking about them. Get to the bottom and tell me what the Verrou is at a hundred and ten.']],
     {ok:[['gerard','You fell. I had one leg over the fence. Then you got up and skied down. That is new, for your family.','run:fell'],
       ['gerard','You stood up before the lip. Everybody saw. Nobody minds.','!run:fell'],
       ['lena','Twenty-fourth. Twenty points. And you’ve been through it.'],
@@ -720,11 +717,13 @@ export const script=Object.freeze([
       ['lena','There’s a second downhill on Sunday. He’s agreed to look at that one as well. Don’t ask what I said to him.']],
      good:[['lena','Twenty-second. He’s written your name down. In pen. I watched him do it.'],
       ['gamper','Was the top grippy? I said it was grippy.'],
-      ['gamper','Good.']]},{skip:{points:selection}}),
+      ['gamper','Good.']]},{skip:{points:selection},
+    along:[[.02,'gamper','Gamper here. The top’s grippy. Lean on it. Don’t thank me.',true]]}),
   scene('named',22,'The list','27 January · Ticket office',
     [['ilaria','It’s on the federation’s page. Four names for the Olympic downhill. I’ve printed it twice. One’s for the window.'],
      ['ilaria','You’re third on it. Gamper’s fourth.','!pick:good'],
      ['ilaria','You’re the fourth name. It’s still a name.','pick:good'],
+     ['text','Gamper: I should have said. Sixth at Lumière. The Verrou’s fine. It’s a left.','test:1'],
      ['text','Gamper: Hofer’s not on it. He rang to say well done. I’d have liked it better if he’d shouted.'],
      ['margit','The whole village wants to go. I’ve hired one bus. It has fifty-two seats and I’ve ninety names. Hannes isn’t one of them. He says he’s grooming.'],
      ['mum','I’ve booked a room in Lumière. Two beds. He hasn’t said he’s coming. He hasn’t said he isn’t. He’s sharpened everything in the shop.']])]),
@@ -804,7 +803,6 @@ const clamp=(x,a=0,b=1)=>Math.min(b,Math.max(a,x))
 export const phoneAfter=Object.freeze({
   button:['mum','Your father’s telling the whole shop about the button. He was four when he started. He’s three now.'],
   cones:['mum','Margit’s here for the cones. Your father’s gone out the back.'],
-  road:['dad','Take the road easy on your way back. I’ll leave the shop door open.'],
   'snake:good':['mum','Your father’s back is fine. He’s only asking where the heat pad is for a friend.'],
   poles:['dad','Put the poles behind the shed, not in it. Margit looks in it.'],
   together:['mum','There are two pairs of wet gloves on my radiator. One of them belongs to a grown man.'],
@@ -827,11 +825,11 @@ export const phoneAfter=Object.freeze({
   same:['mum','Marta’s notes are on the fridge. Your father put them up. He’s underlined some of it himself.'],
   'stopagain:good':['lena','My boots are drying by the door. Same place next week. I’ll stand closer.'],
   edges:['gamper','I was fourth on Saturday. First question, how’s your knee. Yours, not mine. Hurry up. I’d like to be asked about my race.'],
-  sled2:['patrol','The girl from Falcon Ridge wants to know the score. I was making it up as we went.'],
+  sled2:['davide','The girl from Falcon Ridge wants to know the score. I was making it up as we went.'],
   rocca:['dad','I told you I’d put the speed gun away. I’ve put it away again.'],
   coppa:['lena','You finished the downhill. We can talk about the clock tomorrow.'],
   'coppa:good':['lena','You won, so there’s a salami. Don’t let your father slice it. He uses an edge file.'],
-  'again:good':['dad','You went past the place. I counted. Then I breathed out.'],
+  again:['dad','I didn’t watch. I had the radio on. They said you were past the Verrou, and I sat down on the boot bench.'],
   tasman:['dad','It’s the middle of the night here. I’m not up. Your mother isn’t up either. She says hello.'],
   condor:['mum','Drink some water. Your father’s been reading about the height and now none of us can breathe.'],
   kestrel:['mum','Warm the tape before you peel it off. Your father came home from Canada with one eyebrow.'],
@@ -949,6 +947,13 @@ export function createSaga(storage){
 // A run the script ends early: at the hay barn, below the Verrou, or in
 // the net. Past the mark a crash puts the rider down, lets them slide and
 // stops the clock; a marked stop simply ends there. Neither sets a time.
+// What somebody says on the way down, each line once: [share of the run, speaker, words, over the radio].
+export function chat(r,c,item,emit){
+  const told=item.along?.[r.told||0]
+  if(!told||r.ended||r.crash||r.d<c.length*told[0])return
+  r.told=(r.told||0)+1
+  emit('work',{text:people[told[1]][0]+': '+told[2],voice:told.slice(1),level:'',seconds:4.5})
+}
 export function cut(r,c,item,emit=()=>{}){
   const at=item.crash||item.until
   if(!at||r.ended||r.d<c.length*at)return

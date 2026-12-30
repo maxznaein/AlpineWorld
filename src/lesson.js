@@ -337,9 +337,11 @@ export class LessonRun{
   }
   speak(key,level,emit,n=0){
     const text=this.line(key,n)
-    if(!text)return
+    if(!text)return 0
+    const seconds=clamp(1.6+text.length*.055,2.4,5.2)
     this.last=text
-    emit('work',{text:(this.who?this.who+': ':'')+text,voice:this.item.coach&&[this.item.coach,text],level,seconds:clamp(1.6+text.length*.055,2.4,5.2)})
+    emit('work',{text:(this.who?this.who+': ':'')+text,voice:this.item.coach&&[this.item.coach,text],level,seconds})
+    return seconds
   }
   get passed(){return this.drill.state==='pass'}
   // `misses` is the tries it took: a lesson is done properly on any of the three.
@@ -358,11 +360,11 @@ export class LessonRun{
     // The first instruction waits for the start to clear.
     if(!this.opened&&r.time>2.7){this.opened=true;this.speak('open','',emit)}
     const d=this.drill,was=d.fails,out=d.feed(r,u,dt)
-    if(out.say)this.speak(out.say.key,out.say.level,emit,out.say.miss?was:d.k)
+    const said=out.say&&this.speak(out.say.key,out.say.level,emit,out.say.miss?was:d.k)
     if(out.state!=='run'){
       this.over=out.state==='pass'?1.5:2.4
       if(out.state==='fail')this.failed=this.line(d.fault,was)||plain.again
-    }else if(out.say?.miss)this.again=1.9
+    }else if(out.say?.miss)this.again=said
     // After a miss, a word about the next one once the first has been heard.
     if(this.again>0&&(this.again-=dt)<=0&&d.state==='run')this.speak('again','',emit,d.fails-1)
   }

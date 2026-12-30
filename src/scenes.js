@@ -108,7 +108,7 @@ export const overrides=Object.freeze({
   // In the net below the Verrou. Gérard down beside you, Lena and the sled.
   'lumiere:good':{spot:'net',at:.62,boots:true,props:['sled'],cast:{you:{pose:'down'},gerard:{pose:'crouch',near:true}},
     shots:{'Don’t move':'down','in the net':'up','a metre right':'close','on the blue':'close','It’s the knee':'two'}},
-  ward:{cast:{you:{pose:'sit'}},shots:{'I’ve seen the scan':'wide','wheel on this bed':'two','Zip tie':'two','Fourteenth':'ots','your bag from the hotel':'two','Eighty of them':'close'}},
+  ward:{cast:{you:{pose:'sit'},lena:{voice:'off'}},shots:{'I’ve seen the scan':'wide','wheel on this bed':'two','Zip tie':'two','Fourteenth':'ots','your bag from the hotel':'two','Eighty of them':'close'}},
   knee:{cast:{you:{pose:'sit'}}},
   kitchen:{cast:{you:{pose:'sit'},mum:{pose:'sit'}}},
   school:{cast:{you:{pose:'sit'},mum:{pose:'sit'}}},

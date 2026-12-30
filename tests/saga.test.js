@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import {script,people,book,parts,selection,sagaKey,createSaga,cut,stageAt,phoneAfter} from '../src/saga.js'
+import {script,people,book,parts,selection,sagaKey,createSaga,cut,chat,stageAt,phoneAfter} from '../src/saga.js'
 import {contacts} from '../src/phone.js'
 import {judge,hint,createCareer} from '../src/career.js'
 import {makeCourse,mountains} from '../src/trails.js'
@@ -53,7 +53,7 @@ function play(result,picks,store=memory(),each=()=>{}){
 const every=fn=>{for(let a=0;a<2;a++)for(let b=0;b<2;b++)for(let c=0;c<3;c++)for(let d=0;d<2;d++)fn([a,b,c,d])}
 
 test('every call after a job belongs to a real job, comes from a contact and can be read out',()=>{
-  assert.equal(Object.keys(phoneAfter).length,37)
+  assert.equal(Object.keys(phoneAfter).length,36)
   for(const [id,[who,text]] of Object.entries(phoneAfter)){
     const [job,tier]=id.split(':'),item=script.find(i=>i.id===job)
     assert.ok(item?.type==='job'&&(!tier||item.after[tier]),id)
@@ -345,4 +345,14 @@ test('a call after a job goes by how it went',()=>{
   const call=(id,tier)=>{const out={};book.view(out,{stage:'debrief',tier,step:script.findIndex(i=>i.id===id)});return out.phoneCall}
   assert.equal(call('arcs','ok'),undefined);assert.match(call('arcs','good').text,/Margit/)
   assert.match(call('coppa','ok').text,/finished/);assert.match(call('coppa','good').text,/won/);assert.equal(call('games','good').id,'margit')
+})
+
+test('what is said on the way down comes once, in order, in the voice of the one who says it',()=>{
+  const along=script.filter(i=>i.along);assert.deepEqual(along.map(i=>i.id),['sled2','pick'])
+  for(const item of along){
+    const r={d:0},heard=[]
+    for(;r.d<1000;r.d+=5)chat(r,{length:1000},item,(name,v)=>{assert.equal(name,'work');heard.push(v)})
+    assert.deepEqual(heard.map(v=>v.voice),item.along.map(a=>a.slice(1)))
+    assert.ok(heard.every(v=>v.text.startsWith(people[v.voice[0]][0]+': ')))
+  }
 })

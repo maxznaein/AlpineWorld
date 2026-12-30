@@ -7,7 +7,7 @@ import {checkIn,contacts} from '../src/phone.js'
 import {phoneAfter,news} from '../src/saga.js'
 import {coachLines} from '../src/lesson.js'
 import {missions,hails,spoken} from '../src/open-missions.js'
-const talk=book=>book.flatMap(i=>[i.brief,...Object.values(i.after||{}),...(i.options||[]).map(o=>o.reply)]).flatMap(l=>l||[]).filter(([who])=>who!=='note'&&who!=='text')
+const talk=book=>book.flatMap(i=>[i.brief,...Object.values(i.after||{}),...(i.options||[]).map(o=>o.reply),(i.along||[]).map(a=>a.slice(1,3))]).flatMap(l=>l||[]).filter(([who])=>who!=='note'&&who!=='text')
 // The vote is read out with its count, however it goes.
 const votes=Array.from({length:members+1},(_,votes)=>[-1,0,1].flatMap(bank=>finale({votes,against:members-votes,kept:votes>=majority,bank},0))).flat()
 const calls=contacts.flatMap(({id})=>[0,1,2].flatMap(turn=>[{day:{snowing:true,air:-5}},{day:{snowing:false,air:5}}].flatMap(c=>['ride','lift','finish'].flatMap(s=>checkIn(id,turn,c,s))).map(text=>[id,text])))
