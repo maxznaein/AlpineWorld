@@ -2627,6 +2627,8 @@ function snowMaterial(assets,c,plume){
         rock=mix(rock*mix(1.,scanNear.r,.8*scanReach),photo,.62)*mix(1.,scanFar.r,.65);
         // Snow, not shadow, fills the wide cracks and what is not steep.
         rockMask*=1.-.8*(1.-smoothstep(.42,.88,scanFar.r+.35*(surface.g-.5)))*(1.-.75*smoothstep(.5,.9,slope));
+        // Stone breaks out of snow with an edge, along its own cracks: it does not fade into it.
+        rockMask=mix(rockMask,smoothstep(.27,.57,rockMask+.32*(mix(scanFar.r,scanNear.r,scanReach)-1.)),.85);
         scanBump=1.6*(vec3(0.,scanNear.z,0.)+(abs(scanFace.x)>abs(scanFace.z)?vec3(0.,0.,scanNear.y):vec3(scanNear.y,0.,0.)))*rockMask;
         ${rockApron?topApronRock:''}
         `:''}
@@ -2850,8 +2852,9 @@ const plainRock=`
         vec3 wall=cross(wallDx,wallDy);
         float pixel=max(length(wallDx),length(wallDy)),reach=1.-smoothstep(.03,.12,pixel);
         float wide=bedded(vCoord+17.,wallDx,wallDy,wall).r,fine=reach>0.?mix(1.,scanned(vCoord,wallDx,wallDy,wall,.14).r,reach):1.;
-        vec3 hold=texture2D(snowNoise,(vCoord.xz+vCoord.y*vec2(.8,.5))*.027).rgb;
-        rockMask=smoothstep(.2,.4,slope+.5*(hold.r-.5)+.3*(hold.b-.5)+.12*(wide-1.)+.14*(fine-1.))*smoothstep(2.3,8.,border)*(1.-towLane);
+        // The valley's walls face across it: read along them and up, in flat beds. One read, no blend.
+        vec3 hold=texture2D(snowNoise,vec2(vCoord.z+.4*vCoord.x,vCoord.y)*vec2(.020,.062)).rgb;
+        rockMask=smoothstep(.2,.4,slope+.5*(hold.r-.5)+.3*(hold.b-.5)+.26*(wide-1.)+.22*(fine-1.))*smoothstep(2.3,8.,border)*(1.-towLane);
         rock=mix(bedDark*.55,bedLight*1.12,smoothstep(.15,1.75,mix(wide,fine,.9*reach)+.9*(hold.g-.5)))*mix(1.,wide,.45)*mix(1.,fine,.6);
         crags=rockMask;
 `
