@@ -146,11 +146,12 @@ for(const map of openMountains){
         const here=new Map()
         for(const [x,d,a] of lane(plan,l,c))here.set(a,[x,d])
         for(const [a,p] of was)if(!here.has(a)){
-          assert.ok(hypot(p[0]-l.at.x,p[1]-l.at.d)<1.2+(l.per>1?.8:1.4)*(a.m||0),`${l.name}: gone ${hypot(p[0]-l.at.x,p[1]-l.at.d).toFixed(1)} m from it`)
+          assert.ok(hypot(p[0]-l.at.x,p[1]-l.at.d)<1.2+.8*(l.per-1),`${l.name}: gone ${hypot(p[0]-l.at.x,p[1]-l.at.d).toFixed(1)} m from it`)
           // The one that has just come by has them on it.
           const t=l.first+Math.round((l.time-.125-l.first)/l.every)*l.every
           assert.ok(abs(l.time-.125-t)<.3,`${l.name}: gone with nothing there`)
           assert.ok(lifts.aboard(l,t),`${l.name}: it goes up empty`)
+          assert.ok(lifts.aboard(l,t).length<=l.per,`${l.name}: more on it than there is room for`)
           if(wheel){
             const v=l.view,ch=v.chairs.reduce((a,b)=>hypot(a.point.x-l.at.x,a.point.z+l.at.d)<hypot(b.point.x-l.at.x,b.point.z+l.at.d)?a:b)
             w.time+=1.5;lifts.update(w.time,c.at.d);v.party(ch,v.chairs.indexOf(ch),l.time);assert.ok(ch.mask,`${l.name}: nobody drawn on it`);here.clear()

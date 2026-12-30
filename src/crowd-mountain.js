@@ -126,8 +126,8 @@ const ranks=['green','blue','red','black'],taste={green:[8,1,0,0],blue:[2,6,1,0]
 const home={green:['drag','drag','larch'],blue:['gondola','larch','crest','drag'],red:['crest','larch','gondola'],black:['larch','crest','gondola']}
 // How many seconds after the last group the next goes through the gate with so many people waiting: there is mostly a queue, and never a very long one.
 // shortcut: by their own clock, not by the chairs; when those stand (part G2) their times go here.
-// Never two groups for one chair: those come every six seconds.
-const pace=waiting=>max(7,25-waiting)
+// No faster than there is `room` for so many: a chair for three every six seconds, a button every five.
+const pace=(waiting,need)=>max(4,need,25-waiting),room={gondola:0,chair:2.1,button:5.1}
 export const LANE=9 // seconds from the gate to where a chair or bar is taken
 // `groups` in the order of the plan, each with its `level`; takes(a, leg) is how long somebody needs for it, unseen(s, side) whether nobody
 // should stand there. Worked out as far as somebody asks (more), in the order in which it happens: the same on every device.
@@ -135,7 +135,10 @@ const off={kind:'gone',edge:.32,ride:0,last:0,cycle:9,file:true} // as they come
 export function dayOut(groups,flat,{takes,unseen,seed}){
   map=flat.map
   const {ways,turns}=map,lifts=map.lifts.map(l=>({...l,free:0,last:-1e9,queue:[],loads:[]})),rng=random(seed),busy=new Map(),skied=new Map(ways.map(w=>[w,1])),events=[],scratch={}
-  const like=(g,w)=>(taste[g.level][ranks.indexOf(w.q.level)]+1e-3)*(w.len*min(1,w.len/600)/skied.get(w))**4 // and where few have been, for its length: a short link is not a run of its own
+  // Nobody makes for a lift with a long queue if there is another way down.
+  let today=0
+  const long=w=>lifts.find(l=>l.id===w.q.lift)?.queue.reduce((s,q)=>s+(q.t>today?q.n:0),0)||0
+  const like=(g,w)=>1/(1+(long(w)/20)**3)*(taste[g.level][ranks.indexOf(w.q.level)]+1e-3)*(w.len*min(1,w.len/600)/skied.get(w))**4 // and where few have been, for its length: a short link is not a run of its own
   const pick=(list,weigh)=>{let r=rng()*list.reduce((s,o)=>s+weigh(o),0);return list.find(o=>(r-=weigh(o))<=0)||list.at(-1)}
   // Nobody stands where somebody else does then. A place is a stretch of one side of a way in one of its rows.
   const taken=(key,lo,hi,t0,t1)=>busy.get(key)?.some(b=>b[0]<hi&&b[1]>lo&&b[2]<t1&&b[3]>t0)
@@ -151,6 +154,7 @@ export function dayOut(groups,flat,{takes,unseen,seed}){
   }
   // From the top of `lift` at time t down to the last stop before a queue.
   function descend(g,lift,start){
+    today=start
     const a=g[0],slowest=g.at(-1),legs=[],long=max(a.clumsy<0?0:11,a.rest)
     let {b:w,sb}=pick(lift.starts,o=>like(g,o.b)),at=0,s,from,join,link
     // Over to s metres down way `to`, or as much further on as a gentle curve between the trees needs.
@@ -218,7 +222,7 @@ export function dayOut(groups,flat,{takes,unseen,seed}){
     if(!w.bar)Object.assign(link,{a:w,sa:s})
     const from=line.s0+6-link.len,come=trip.start+at+(end-from)/4,ahead=lift.queue=lift.queue.filter(q=>q.t>come-8),files=[.24,.76].map(edge=>ahead.filter(q=>q.side===a.side&&q.edge===edge)),deep=f=>f.reduce((s,q)=>s+q.long,0)
     const mine=deep(files[1])<deep(files[0])?files[1]:files[0],edge=mine===files[1]?.76:.24 // four files, the shorter one on their side
-    const go=lift.free=max(come+3,lift.free+pace(ahead.reduce((s,q)=>s+q.n,0)))
+    const go=lift.free=max(come+3,lift.free+pace(ahead.reduce((s,q)=>s+q.n,0),g.length*room[lift.kind]))
     let to=end-1-deep(mine)
     ahead.push({t:go,side:a.side,edge,long,n:g.length})
     // Where the queue reaches back past where they are, they move up only once its end has gone by.

@@ -91,15 +91,33 @@ export class OpenLifts{
     const l=this.all.find(l=>l.id===g.l.lift),{at}=this.course
     if(!l.every)return u<1
     if(this.shut(l,this.clock(l,g.t0))||hypot(at.x-l.at.x,at.d-l.at.d)<2)return false
-    return u<1||this.clock(l,T)<this.next(l,this.clock(l,g.t0+g.l.last))+l.every*floor((a.m||0)/l.per)
+    // How many are before them, who shuffle up once those are gone: 1 is the first.
+    const t=this.clock(l,T);let n=1
+    for(const [b,go] of this.seats(l,t+LANE)){if(b===a)return t<go&&n;n+=smooth(1.5,0,t-go)}
+    return u<1&&n
+  }
+  // In what order those who are at the line of lift l by time t of its clock get on, and when each does: as many as there is room for, but a
+  // group that fits on one is not split. First come, first served, so that whoever comes later changes nothing. The queue has been empty at some
+  // time in the last ten minutes.
+  seats(l,t){
+    const loads=this.folk.chairs.crowd.plan.list[0]?.tow?.loads[l.id]||[],key=[t,l.since,loads.length].join()
+    if(l.seats?.key===key)return l.seats
+    const list=[],come=[];let go=-1e9,left=0
+    for(const {t:T,g} of loads){
+      const at=this.clock(l,T+(g[0].late||0)) // held up on the way
+      if(at>t-600&&at<=t&&!this.shut(l,at-LANE))come.push([at,g])
+    }
+    for(const [at,g] of come.sort((a,b)=>a[0]-b[0])){
+      const first=this.next(l,at);if(first>go+.1){go=first;left=l.per}
+      if(g.length<=l.per&&left<g.length)left=0
+      for(const a of g){if(!left){go+=l.every;left=l.per}left--;list.push([a,go])}
+    }
+    return l.seats=Object.assign(list,{key})
   }
   // Who gets on the carrier that comes by at time t of the clock of lift l.
   aboard(l,t){
-    for(const e of this.folk.chairs.crowd.plan.list[0]?.tow?.loads[l.id]||[]){
-      const at=this.clock(l,e.t+(e.g[0].late||0)),k=round((t-this.next(l,at))/l.every)
-      if(k>=0&&k*l.per<e.g.length&&!this.shut(l,at-LANE))return e.g.slice(k*l.per,(k+1)*l.per)
-    }
-    return null
+    const on=this.seats(l,t+.01).filter(([,go])=>abs(go-t)<.1).map(([a])=>a)
+    return on.length?on:null
   }
   spot(d,x){return {x,d,y:this.course.heightAt(x,d)}}
   get chairs(){return (this.ridden?.kind==='chair'?this.ridden:this.nearest).front}
