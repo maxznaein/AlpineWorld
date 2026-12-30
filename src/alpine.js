@@ -64,12 +64,12 @@ const spruceFor=m=>m.id==='ildervale'?'ildervale-grove.webp':'spruce.webp'
 // The far land all round: a mountain's own, or the picture of the resort it shares its rock with (art/skyline.py).
 const skylineFor=m=>(m.skyline||m.id)+'.webp'
 export async function loadSceneAssets(m){
-  const [range,spruce,noise,sastrugi,boughs,cutSnow,scan,needles]=await Promise.all([getTexture(skylineFor(m)),getTexture(spruceFor(m)),getTexture('frost.webp',false,true),getTexture('sastrugi.webp',false,true),getTexture('boughs.webp'),getTexture('cut-snow.webp',false,true),getTexture('rock-scan.webp',false,true),getTexture('needles.webp')])
+  const [range,spruce,noise,sastrugi,boughs,cutSnow,scan,needles,log]=await Promise.all([getTexture(skylineFor(m)),getTexture(spruceFor(m)),getTexture('frost.webp',false,true),getTexture('sastrugi.webp',false,true),getTexture('boughs.webp'),getTexture('cut-snow.webp',false,true),getTexture('rock-scan.webp',false,true),getTexture('needles.webp'),getTexture('fallen-log.webp')])
   rockScan.value=scan
-  return {range,spruce,noise,sastrugi,boughs,cutSnow,needles}
+  return {range,spruce,noise,sastrugi,boughs,cutSnow,needles,log}
 }
 export function clearOldRanges(m){
-  for(const id of Object.keys(textures))if(![skylineFor(m),spruceFor(m),'frost.webp','sastrugi.webp','boughs.webp','cut-snow.webp','rock-scan.webp','needles.webp'].includes(id)){
+  for(const id of Object.keys(textures))if(![skylineFor(m),spruceFor(m),'frost.webp','sastrugi.webp','boughs.webp','cut-snow.webp','rock-scan.webp','needles.webp','fallen-log.webp'].includes(id)){
     textures[id].then(v=>v.dispose()).catch(()=>{})
     delete textures[id]
   }

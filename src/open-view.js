@@ -117,9 +117,9 @@ export class OpenGround extends SnowField{
         float wide=mix(1.,2.*cliffLook(rockScan,vCoord+17.,cliffDx,cliffDy,side,.043,lean).r,.15+.85*smoothstep(.012,.06,pixel)),fine=1.;
         if(reach>0.)fine=mix(1.,2.*cliffLook(rockScan,vCoord,cliffDx,cliffDy,side,.23,edge).r,reach);
         lean=lean+1.6*reach*edge;
-        // Snow holds in patches, and where the stone leans up.
+        // Snow holds in patches, and where the stone leans up. None shows on a slope that physics.js takes for snow.
         float fray=.01+min(.03,.3*pixel);
-        rockMask=smoothstep(.26-fray,.26+fray,min(slope,.35)+.6*(hold.r-.5)+.3*(hold.b-.5)+.08*(wide-1.)+.09*(fine-1.)-.15*lean.y)*smoothstep(2.3,8.,border)*(1.-towLane);
+        rockMask=smoothstep(.26-fray,.26+fray,min(slope,.35)+.6*(hold.r-.5)+.3*(hold.b-.5)+.08*(wide-1.)+.09*(fine-1.)-.15*lean.y)*smoothstep(.2,.29,slope)*smoothstep(2.3,8.,border)*(1.-towLane);
         rock=mix(bedDark*.55,bedLight*1.12,smoothstep(.15,1.75,mix(wide,fine,.9*reach)+1.5*(hold.g-.5)))*mix(1.,wide,.25)*mix(1.,fine,.7);
         if(pixel<.014)rock*=mix(.4+1.2*cliffLook(snowNoise,vCoord,cliffDx,cliffDy,side,.8,edge).r,1.,smoothstep(.006,.014,pixel));
         rock=mix(vec3(dot(rock,vec3(.3,.59,.11))),rock,.4)*vec3(.84,.9,1.);
@@ -270,7 +270,7 @@ class OpenForest extends Forest{
     super(parent,c,assets,{})
     this.camera=camera
     this.pivot=new T.Object3D()
-    this.trunks=new FallenTrunks(this.root)
+    this.trunks=new FallenTrunks(this.root,assets.log)
     this.dry=new BareTrees(this.root,this.barkMaterial)
   }
   *plant(c){

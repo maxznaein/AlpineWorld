@@ -67,7 +67,7 @@ test('a fallen trunk trips a slow skier, throws a fast one, and a jump goes over
   assert.ok(!said.includes('reposition'))
 })
 test('one draw call, and never more trunks than there is room for',()=>{
-  const root=new T.Group(),f=new FallenTrunks(root,3),c={border:()=>20,heightAt:()=>0}
+  const root=new T.Group(),f=new FallenTrunks(root,null,3),c={border:()=>20,heightAt:()=>0}
   for(let i=0;i<400;i++)f.add({x:i*7,d:i*3,h:12},c,5,46)
   f.done();assert.equal(root.children.length,1);assert.equal(f.mesh.count,3);assert.ok(f.mesh.geometry.attributes.position.count<1200)
   f.dispose()

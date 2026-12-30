@@ -13,6 +13,7 @@ function baked(m,step,snow,bark){
   g.setAttribute('position',new T.BufferAttribute(Float32Array.from(read('position',Int16Array),v=>v*step),3))
   g.setAttribute('normal',new T.BufferAttribute(Float32Array.from(read('normal',Int8Array),v=>v/127),3))
   g.setAttribute('color',new T.BufferAttribute(color,3))
+  if(m.uv)g.setAttribute('uv',new T.BufferAttribute(read('uv',Uint16Array),2,true)).setIndex(new T.BufferAttribute(read('index',Uint16Array),1))
   return g
 }
 export function fallenBy(t,c){
@@ -24,8 +25,8 @@ export function fallenBy(t,c){
   return new T.Matrix4().makeBasis(along,up,along.clone().cross(up)).scale(new T.Vector3(size,size,size)).setPosition(x,c.heightAt(x,d)-.07*size,-d)
 }
 export class FallenTrunks{
-  constructor(root,limit=40){
-    this.mesh=new T.InstancedMesh(baked(LOG,LOG.step,LOG.parts[1][0],[.17,.12,.088]),new T.MeshLambertMaterial({vertexColors:true}),limit)
+  constructor(root,map=null,limit=40){
+    this.mesh=new T.InstancedMesh(baked(LOG,LOG.step,LOG.snow,[1,1,1]),new T.MeshLambertMaterial({vertexColors:true,map}),limit)
     this.mesh.castShadow=this.mesh.receiveShadow=true;this.mesh.frustumCulled=false;this.mesh.count=0
     this.grow=new T.Matrix4();this.scale=new T.Vector3();root.add(this.mesh)
   }
