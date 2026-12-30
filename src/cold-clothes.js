@@ -67,7 +67,7 @@ export class ColdClothes{
       for(const [m,hero] of [[w.rider.figure?.material,false],[w.rider.hero?.material,true]])if(m)this.undo.push(hook(m,hero,w.rider,this.u))
     }
     // The new outfit lets snow settle in its own folds (outfit.js): only more of it.
-    const folds=w.rider.garb?.material.userData.u.snow;if(folds)folds.value=dry+.45*this.s.contact+.3*this.s.cap
+    const folds=w.rider.garb?.material.userData.u.snow;if(folds)folds.value=dry+.6*this.s.contact+.3*this.s.cap
     const v=this.u.value;v[0]=this.s.contact;v[1]=this.s.cap;v[2]=this.s.side
   }
   hide(){this.u.value[0]=this.u.value[1]=0}

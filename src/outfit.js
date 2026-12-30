@@ -147,7 +147,9 @@ float inked(float m){float w=max(fwidth(m)*.7,.04);return smoothstep(.5-w,.5+w,m
       bool flesh=vPaint==${SKIN};
       if(flesh)dye*=mix(vec3(1.),vec3(1.04,.70,.64),shade.b*.75);
       vec2 grains=vSheet*900.;float grain=mix(speck(grains)*.6+speck(grains*2.3)*.4,.5,smoothstep(.4,1.4,length(fwidth(grains))));
-      float dust=flesh?0.:smoothstep(1.,1.30,shade.b+snow+(grain-.5)*.55)*.85;
+      // More than a dry day's: packed on in patches, as a fall leaves it.
+      float lain=min(snow,.42)+max(0.,snow-.42)*(.3+1.6*speck(vSheet*16.));
+      float dust=flesh?0.:smoothstep(1.,1.30,shade.b+lain+(grain-.5)*.55)*.85;
       dye=mix(dye*mix(.62,1.,open),vec3(.82,.88,.95),dust);
       if(!gl_FrontFacing)dye*=.35;
       diffuseColor.rgb=dye;
