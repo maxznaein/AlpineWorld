@@ -1,6 +1,6 @@
 import {addShelves} from './outcrop-shelves.js'
 import {fractureGLSL,cliffBreaks,dryScreen} from './fracture-outcrop.js'
-import {brokenFlank,emberBeds} from './ember-rim.js'
+import {craterRings,craterCorners,craterHeights} from './crater-mesh.js'
 import * as T from 'three'
 import {PI,vec,put,group,canvasTexture,Parts,disposeTree} from './mesh.js'
 import {clamp, mix, smooth, random, towSheave, isNewMountain} from './trails.js'
@@ -66,12 +66,12 @@ const spruceFor=m=>m.id==='ildervale'?'ildervale-grove.webp':'spruce.webp'
 // The far land all round: a mountain's own, or the picture of the resort it shares its rock with (art/skyline.py).
 const skylineFor=m=>(m.skyline||m.id)+'.webp'
 export async function loadSceneAssets(m){
-  const [range,spruce,noise,sastrugi,boughs,cutSnow,scan,needles,log]=await Promise.all([getTexture(skylineFor(m)),getTexture(spruceFor(m)),getTexture('frost.webp',false,true),getTexture('sastrugi.webp',false,true),getTexture('boughs.webp'),getTexture('cut-snow.webp',false,true),getTexture('rock-scan.webp',false,true),getTexture('needles.webp'),getTexture('fallen-log.webp')])
+  const [range,spruce,noise,sastrugi,boughs,cutSnow,scan,needles,log,crater]=await Promise.all([getTexture(skylineFor(m)),getTexture(spruceFor(m)),getTexture('frost.webp',false,true),getTexture('sastrugi.webp',false,true),getTexture('boughs.webp'),getTexture('cut-snow.webp',false,true),getTexture('rock-scan.webp',false,true),getTexture('needles.webp'),getTexture('fallen-log.webp'),m.id==='karnvoss'?getTexture('crater.webp',false):null])
   rockScan.value=scan
-  return {range,spruce,noise,sastrugi,boughs,cutSnow,needles,log}
+  return {range,spruce,noise,sastrugi,boughs,cutSnow,needles,log,crater}
 }
 export function clearOldRanges(m){
-  for(const id of Object.keys(textures))if(![skylineFor(m),spruceFor(m),'frost.webp','sastrugi.webp','boughs.webp','cut-snow.webp','rock-scan.webp','needles.webp','fallen-log.webp'].includes(id)){
+  for(const id of Object.keys(textures))if(![skylineFor(m),spruceFor(m),'frost.webp','sastrugi.webp','boughs.webp','cut-snow.webp','rock-scan.webp','needles.webp','fallen-log.webp',m.id==='karnvoss'&&'crater.webp'].includes(id)){
     textures[id].then(v=>v.dispose()).catch(()=>{})
     delete textures[id]
   }
@@ -988,7 +988,8 @@ vec3 fumarole(vec3 surface,vec3 ray,float travel){
       float s=sqrt(max(0.,crust-edge)/scale);
       float overlap=max(0.,min(travel,mid+s)-max(0.,mid-s));
       float fade=smoothstep(.004,.162,age)*(1.-smoothstep(.58,1.,age));
-      slope+=overlap*fade*.0074;
+      // Thin toward its edge: a puff, not a bubble.
+      slope+=overlap*fade*.0120*smoothstep(0.,.75,crust-edge);
     }
   }
   return mix(surface,mix(basinAir,summitCloudTint,.58),(1.-exp(-slope))*.68);
@@ -2702,19 +2703,18 @@ function calderaFrame(c){
   return vec(78,c.middle(span)-116,-Math.max(span*.71+1370,span+675))
 }
 const calderaVS=`
-attribute vec3 lavaChart;
-varying vec3 lavaP,lavaN,lavaZone;
+varying vec3 lavaP;
 void main(){
-  lavaP=position;lavaN=normal;lavaZone=lavaChart;
+  lavaP=position;
   vec4 vp=modelViewMatrix*vec4(position,1.);
   gl_Position=projectionMatrix*vp;
   gl_Position.z=gl_Position.w*(.999995+.0000047*(1.-exp(-length(vp.xyz)*.00047)));
 }`
 const calderaFS=`
-uniform sampler2D grain;
+uniform sampler2D grain,crater;
 uniform vec3 sunDir,calderaSun;
 uniform float calderaNight;
-varying vec3 lavaP,lavaN,lavaZone;
+varying vec3 lavaP;
 ${livingRangeGLSL}
 ${summitCloudAir}
 ${calderaAir}
@@ -2725,109 +2725,49 @@ void main(){
   vec3 ray=lavaP-cameraPosition;
   float travel=length(ray);
   vec3 aim=ray/travel;
-  float seen=1.-smoothstep(.78,1.025,lavaZone.x);
-  if(seen<.004)discard;
-  vec3 n=normalize(lavaN);
-  if(n.y<0.)n=-n;
-  float light=smoothstep(-.33,.79,dot(n,sunDir));
-  vec3 px=dFdx(lavaP),py=dFdy(lavaP);
-  float plate=outcropGrain(lavaP,px,py,n,.029);
-  float granules=outcropGrain(lavaP+vec3(83.,217.,51.),px,py,n,.096);
-  float ribs=outcropField(lavaP,n,.0096);
-  float scoria=outcropField(lavaP+vec3(-32.,551.,653.),n,.0307);
-  float resolveRock=1.-smoothstep(.24,1.21,.045*max(length(px),length(py)));
-  // The same two mapped grains bend illumination on the short rock
-  // faces; no extra lookup, thin bright stripe or negative-lit edge.
-  float relief=5.8*(plate-.49)+2.1*(granules-.50)+2.6*(scoria-.49);
-  vec3 alongX=cross(py,n),alongY=cross(n,px);
-  float area=dot(px,alongX);
-  vec3 grade=(alongX*dFdx(relief)+alongY*dFdy(relief))*sign(area);
-  grade*=min(1.,abs(area)*.52/max(.001,length(grade)));
-  vec3 litNormal=abs(area)>.001?normalize(abs(area)*n-grade):n;
-  light=mix(light,smoothstep(-.36,.78,dot(litNormal,sunDir)),.68*resolveRock);
-  // Bent cooling joints extend down the face on individual ribs. They
-  // peter out in scree and never form closed contour lines around snow.
   vec3 local=lavaP-calderaCentre;
-  float across=(atan(local.x,-local.z)*.159154943+.5)*43.
-    +local.y*.00167+.63*(ribs-.5);
-  float bedId=mod(floor(across),43.);
-  float split=winterHash(vec2(bedId+1.23,4.41));
-  float aa=min(.16,.024+fwidth(across)*.52);
-  float joint=1.-smoothstep(.025,.066+aa,abs(fract(across)-(.24+.48*split)));
-  float stop=smoothstep(.38,.79,.61*scoria+.39*ribs)*smoothstep(.25,.76,split);
-  float seam=joint*stop*resolveRock;
-  float chips=.29*ribs+.26*scoria+.36*plate+.09*granules;
-  float rib=lavaZone.y;
-  // Snow depends mainly on slope and shelter. Finer scoria only mottles
-  // the margin; geology shows through the ribs, not drawn around them.
-  float floorFrost=.038*smoothstep(.36,.77,scoria)*smoothstep(.26,.67,n.y);
-  float hold=.50*n.y+.245*(1.-rib)+.133*ribs+.155*scoria+.069*plate-.107*lavaZone.z+floorFrost;
-  float snow=smoothstep(.592,.786,hold);
-  vec3 ash=mix(vec3(.142,.138,.141),vec3(.455,.402,.363),smoothstep(.16,.76,chips));
-  ash*=.84+.33*light+.53*(plate-.49)*resolveRock+.40*(granules-.50)*resolveRock-.29*seam;
-  vec3 chalk=mix(vec3(.594,.658,.741),vec3(.916,.908,.876),light);
-  chalk*=.89+.20*scoria+.19*(plate-.49)*resolveRock+.10*(granules-.50)*resolveRock;
-  ${emberBeds}
+  float seen=smoothstep(6.,120.,local.y);
+  if(seen<.004)discard;
+  // From above, 3 m to a dot (art/crater.py): the lean of the ground, and rock up to .4 or snow from .6.
+  vec3 baked=texture2D(crater,vec2(local.x/3600.+.5,.5-local.z/2400.)).rgb;
+  vec3 n=vec3(baked.rg*2.-1.,0.).xzy;
+  n.y=sqrt(max(.02,1.-dot(n.xz,n.xz)));n=normalize(n);
+  vec3 px=dFdx(lavaP),py=dFdy(lavaP);
+  float plate=outcropGrain(lavaP,px,py,n,.021)-.5;
+  float light=smoothstep(-.12,.86,dot(n,sunDir));
+  // The rock's own grain frays the edge of the snow, finer than the picture can.
+  float fray=plate+.6*(outcropGrain(lavaP.zyx,px.zyx,py.zyx,n.zyx,.0093)-.5);
+  float snow=smoothstep(.45,.55,baked.b+.85*fray);
+  vec3 ash=mix(vec3(.135,.125,.130),vec3(.55,.47,.43),clamp(baked.b*2.5+.45*plate,0.,1.))*(.50+.72*light);
+  vec3 chalk=mix(vec3(.47,.56,.70),vec3(.955,.94,.905),light)*(.62+.38*smoothstep(.6,1.,baked.b)+.10*plate);
   vec3 rock=mix(ash,chalk,snow);
   rock*=mix(vec3(.92,.950,.99),calderaSun,light*.54);
   rock=mix(rock,rock*vec3(.44,.59,.81),max(calderaNight,.13*liveRange.y)*.72);
   rock=livingRangeLight(rock,lavaP);
-  float dustAir=(1.-exp(-travel*.000109))*(.45+.69*smoothstep(.68,1.03,lavaZone.x));
+  float dustAir=(1.-exp(-travel*.000109))*(.45+.69*(1.-smoothstep(20.,330.,local.y)));
   vec3 color=mix(rock,basinAir,dustAir);
   color=summitCloudWash(color,aim,travel);
   color=fumarole(color,aim,travel);
   gl_FragColor=vec4(color,seen);
 }`
 function buildCaldera(c,assets,sky,cloud){
-  const centre=calderaFrame(c),positions=[],chart=[],index=[],segments=92
-  // A cut-through near rim shows the bowl and the irregular opposite
-  // crown even from below. Thick cooled lava ribs descend out of it.
-  const radii=[.012,.117,.224,.292,.346,.394,.446,.523,.624,.740,.858,.953,1.035]
-  const seed=c.m.seed
-  const sample=(a,n,id)=>{
-    const p=a*n,k=Math.floor(p),f=p-k
-    const h=i=>hashR(seed+id+63*((i%n+n)%n))
-    return mix(h(k),h(k+1),f*f*(3-2*f))
-  }
-  for(let j=0;j<radii.length;j++)for(let i=0;i<segments;i++){
-    const r=radii[j],u=i/segments,a=u*2*PI
-    const front=smooth(.27,.97,-Math.cos(a+.22))
-    const breach=1-smooth(.145,.92,Math.abs(Math.atan2(Math.sin(a-3.06),Math.cos(a-3.06))))
-    const curve=a+.17*r*Math.sin(3*a+1.1)+.066*r*Math.sin(8*a-.28)
-    const shoulders=sample(u+r*.018,12,817)
-    const strength=sample(u-.022*r,25,803)
-    const dark=smooth(.24,.79,.56*strength+.29*sample(u+r*.066,37,397)+.15*shoulders)
-    const rim=.404+.050*(shoulders-.50)+.021*Math.sin(5*a+1.71)
-    const drift=47*Math.sin(a+.96)-31*Math.sin(2*a-.94)
-    const crown=31*(sample(u+.037*r,47,114)-.51)
-    const lip=1001-129*front-149*breach+92*(shoulders-.50)+drift+crown
-    const inner=354+(lip-354)*smooth(.125,rim,r)
-    const ribs=92*dark*smooth(.43,.60,r)*(1-smooth(.775,1.033,r))
-    const apron=(1-smooth(rim,1.045,r))
-    const outer=lip*Math.pow(apron,.89)+ribs
-    let high=mix(inner,outer,smooth(rim-.028,rim+.052,r))
-    const scarp=sample(u+.027*r,33,245),wash=sample(u-.014*r,62,655)
-    high+=(35*(scarp-.5)+28*(wash-.46))*smooth(.21,.40,r)*(1-smooth(.80,1.033,r))
-    high+=brokenFlank(curve,r,scarp);
-    const reach=1+.090*shoulders+.043*Math.sin(a*3+.4)
-    positions.push(centre.x+(1445+44*smooth(.55,1.03,r))*reach*r*Math.sin(curve),centre.y+high,
-      centre.z-988*reach*r*Math.cos(curve))
-    chart.push(r,dark,r<rim?.88:.05)
-    if(j){
-      const b=(j-1)*segments+i,next=(i+1)%segments,k=j*segments+i
-      index.push(b,b-i+next,k,k,b-i+next,k-i+next)
-    }
-  }
+  const centre=calderaFrame(c),positions=[],index=[],n=craterCorners
+  const raw=atob(craterHeights),height=k=>raw.charCodeAt(2*k)+256*raw.charCodeAt(2*k+1)
+  craterRings.forEach((r,j)=>{for(let i=0;i<n;i++){
+    const a=i/n*2*PI,k=j*n+i
+    positions.push(centre.x+1750*r*Math.sin(a),centre.y+height(k),centre.z+1170*r*Math.cos(a))
+    if(j){const b=k-n,next=j*n+(i+1)%n;index.push(b,k,b-k+next,k,next,b-k+next)}
+  }})
   const geo=new T.BufferGeometry()
-  geo.setAttribute('position',new T.Float32BufferAttribute(positions,3))
-  geo.setAttribute('lavaChart',new T.Float32BufferAttribute(chart,3));geo.setIndex(index);geo.computeVertexNormals()
+  geo.setAttribute('position',new T.Float32BufferAttribute(positions,3));geo.setIndex(index)
   const material=new T.ShaderMaterial({
     vertexShader:calderaVS,fragmentShader:calderaFS,side:T.DoubleSide,
     depthWrite:true,depthTest:true,
     blending:T.CustomBlending,blendSrc:T.SrcAlphaFactor,blendDst:T.OneMinusSrcAlphaFactor,
     blendSrcAlpha:T.OneFactor,blendDstAlpha:T.OneMinusSrcAlphaFactor,
-    uniforms:{...cloud,...sky.shade.uniforms,rockScan,grain:{value:assets.noise},calderaCentre:{value:centre},
-      calderaVent:{value:new T.Vector3().fromBufferAttribute(geo.attributes.position,7*segments+Math.round(.449*segments))},
+    uniforms:{...cloud,...sky.shade.uniforms,rockScan,crater:{value:assets.crater},grain:{value:assets.noise},calderaCentre:{value:centre},
+      // Steam from the near flank.
+      calderaVent:{value:new T.Vector3().fromBufferAttribute(geo.attributes.position,(craterRings.findIndex(r=>r>=.44)+1)*n+Math.round(.051*n))},
       sunDir:{value:sky.forecast.sun},calderaSun:sky.volcanicTint,calderaNight:{value:c.m.weather===5?1:0}}
   })
   const mesh=new T.Mesh(geo,material)
