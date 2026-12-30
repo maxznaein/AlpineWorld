@@ -5,7 +5,8 @@
 import * as T from 'three'
 import {group,put,disposeTree,Parts} from './mesh.js'
 import {clamp,smooth} from './trails.js'
-import {SnowField,rocks} from './alpine.js'
+import {SnowField,rocks,rockScan} from './alpine.js'
+import {cliffBreaks} from './fracture-outcrop.js'
 import {treeCards} from './tree-cards.js'
 import {Forest,species,bare,SNAG,dressCrown,placeWells} from './forest.js'
 import {FallenTrunks,BareTrees} from './forest-floor.js'
@@ -77,6 +78,15 @@ float lakeCrack(vec2 at,vec2 fw,float s,float wide){
   float w=max(length(fw)*s,.0001);return (1.-smoothstep(.3*wide*s,wide*s+w,line))*clamp(.035/w,0.,1.);
 }
 `
+// A picture laid on stone from the three sides it can face, each read only where it counts: rgb as seen, and the way its surface leans.
+const cliffLook=`vec3 cliffLook(sampler2D map,vec3 p,vec3 dx,vec3 dy,vec3 side,float size,out vec3 lean){
+  vec3 all=vec3(0.),t;lean=vec3(0.);p*=size;dx*=size;dy*=size;
+  if(side.x>0.){t=textureGrad(map,p.zy,dx.zy,dy.zy).rgb;all+=side.x*t;lean.zy+=side.x*(t.gb-.5);}
+  if(side.y>0.){t=textureGrad(map,p.xz,dx.xz,dy.xz).rgb;all+=side.y*t;lean.xz+=side.y*(t.gb-.5);}
+  if(side.z>0.){t=textureGrad(map,p.xy,dx.xy,dy.xy).rgb;all+=side.z*t;lean.xy+=side.z*(t.gb-.5);}
+  return all;
+}
+`
 export class OpenGround extends SnowField{
   constructor(scene,course,assets,defer=false){
     super(scene,course,assets)
@@ -86,25 +96,39 @@ export class OpenGround extends SnowField{
     const snow=this.material.onBeforeCompile
     this.material.onBeforeCompile=s=>{
       snow(s)
+      const near=this.material.defines.NEAR_PEAKS
+      s.uniforms.rockScan=rockScan
       s.vertexShader='attribute vec2 canopy; varying vec2 vCanopy;\n'+s.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\nvCanopy=canopy;')
       // The rock of the narrow pistes is drawn for a bank 40 m off. A whole valley side takes its beds, stains and snow from hundreds of metres.
-      s.fragmentShader='varying vec2 vCanopy;\n'+lakeCracks+s.fragmentShader.replace('float border=abs(vTrail.x)-vTrail.y;',`float border=abs(vTrail.x)-vTrail.y;
+      s.fragmentShader='varying vec2 vCanopy;\n'+(near?'':'uniform sampler2D rockScan;\n')+cliffLook+lakeCracks+s.fragmentShader.replace('float border=abs(vTrail.x)-vTrail.y;',`float border=abs(vTrail.x)-vTrail.y;
         float afar=smoothstep(50.,190.,length(vViewPosition))*smoothstep(9.,24.,border);`)
-      .replace('wrinkle+=crags*.42*(surface.rg-.5);','wrinkle+=crags*.42*(surface.rg-.5)*(1.-afar);')
+      // Rock close by: the photographed cliff of the narrow pistes, seen from the side the face turns to. Whatever is looked up
+      // by place on the map (the drawn beds, the noise at their edges) is drawn out into streaks down a wall, so none of it is used.
+      .replace(/bool exposedRock=[^;]*;/,`const bool exposedRock=false;
+      // Measured from the eye: a kilometre down the hill the steps of vCoord itself are too coarse close by.
+      vec3 cliffDx=-dFdx(vViewPosition)*mat3(viewMatrix),cliffDy=-dFdy(vViewPosition)*mat3(viewMatrix);
+      if(slope>.1&&border>2.3&&afar<1.){
+        // By the lie of the triangle itself: the smoothed one, on a ledge under a wall, drew the picture out along it.
+        vec3 side=abs(normalize(cross(cliffDx,cliffDy))),lean,edge=vec3(0.);side=max(side-.8*max(side.x,max(side.y,side.z)),0.);side/=side.x+side.y+side.z;
+        float pixel=max(length(cliffDx),length(cliffDy)),reach=1.-smoothstep(.03,.12,pixel);
+        // Two slanting looks at the noise are never both drawn out on one face, and need no seam between the sides.
+        vec2 rise=vCoord.y*vec2(.8,.5);
+        vec3 hold=.5*(texture2D(snowNoise,(vCoord.xz+rise)*.027).rgb+texture2D(snowNoise,(vCoord.zx-rise.yx)*.033+.4).rgb);
+        float wide=mix(1.,2.*cliffLook(rockScan,vCoord+17.,cliffDx,cliffDy,side,.043,lean).r,.15+.85*smoothstep(.012,.06,pixel)),fine=1.;
+        if(reach>0.)fine=mix(1.,2.*cliffLook(rockScan,vCoord,cliffDx,cliffDy,side,.23,edge).r,reach);
+        lean=lean+1.6*reach*edge;
+        // Snow holds in patches, and where the stone leans up.
+        float fray=.01+min(.03,.3*pixel);
+        rockMask=smoothstep(.26-fray,.26+fray,min(slope,.35)+.6*(hold.r-.5)+.3*(hold.b-.5)+.08*(wide-1.)+.09*(fine-1.)-.15*lean.y)*smoothstep(2.3,8.,border)*(1.-towLane);
+        rock=mix(bedDark*.55,bedLight*1.12,smoothstep(.15,1.75,mix(wide,fine,.9*reach)+1.5*(hold.g-.5)))*mix(1.,wide,.25)*mix(1.,fine,.7);
+        if(pixel<.014)rock*=mix(.4+1.2*cliffLook(snowNoise,vCoord,cliffDx,cliffDy,side,.8,edge).r,1.,smoothstep(.006,.014,pixel));
+        rock=mix(vec3(dot(rock,vec3(.3,.59,.11))),rock,.4)*vec3(.84,.9,1.);
+        // What snow a wall holds lies on its ledges and faces the sky.
+        ${near?'scanBump=mix(vec3(0.,1.1*smoothstep(.15,.4,slope),0.)+.5*lean,lean,rockMask)*smoothstep(.1,.2,slope)*(1.-afar);':''}
+      }`)
+      .replace(cliffBreaks,'').replace('float bankReach=','float bankReach=(1.-smoothstep(.2,.34,slope))*')
+      .replace('wrinkle+=crags*.42*(surface.rg-.5);','wrinkle*=1.-max(rockMask,smoothstep(.25,.5,slope))*(1.-afar);crags=mix(rockMask,crags,afar);')
       .replace('float fresnel=1.-clamp(dot(normalize(vViewPosition),normalize(vNormal)),0.,1.);',`float fresnel=1.-clamp(dot(normalize(vViewPosition),normalize(vNormal)),0.,1.);
-      // Steep ground close by: beds and cracks across the face, colder than the bare stone, and snow that holds in patches between.
-      if(rockMask>.001){
-        // Which way the face runs: measured along x-z alone, stone on faces that run the other way was drawn out into streaks.
-        vec3 faces=inverseTransformDirection(normalize(vNormal),viewMatrix);
-        vec2 wall=vec2(faces.x*faces.z+.12*(texture2D(snowNoise,at*.09+.43).r-.5)>=0.?vCoord.x-vCoord.z:vCoord.x+vCoord.z+61.,1.7*vCoord.y);
-        vec3 slab=texture2D(snowNoise,wall*.021).rgb,crack=texture2D(snowNoise,wall*vec2(.05,.16)+.37).rgb,hold=texture2D(snowNoise,at*.037+.19).rgb,grit=texture2D(snowNoise,wall*.43+.71).rgb;
-        float layer=(vCoord.y+.2*vCoord.x+7.*(slab.r-.5))*2.1;
-        float tone=clamp(.5+.22*sin(layer)*exp(-fwidth(layer))+1.5*(slab.g-.5)+1.3*(crack.r-.5),0.,1.);
-        rock=mix(rock,mix(bedDark*.62,bedLight*.82,tone),.75);
-        rock=mix(vec3(dot(rock,vec3(.3,.59,.11))),rock,.4)*vec3(.84,.9,1.)*(1.-.5*smoothstep(.54,.66,crack.g))*(.62+.76*grit.r)*(1.-.45*smoothstep(.55,.67,grit.g));
-        rockMask*=smoothstep(.42,.58,hold.r+.55*(crack.b-.5)+.35*(grit.b-.5)+.36*(rockMask-.5));
-        diffuseColor.rgb=mix(snow,rock,rockMask);
-      }
       // A frozen lake (canopy below nought): dark clear ice with old cracks through it, and what snow the wind has left lying.
       if(vCanopy.x<-.02){
         vec3 wide=texture2D(snowNoise,at*vec2(.013,.0075)+.27).rgb,mid=texture2D(snowNoise,at*.047+.63).rgb;
