@@ -65,6 +65,17 @@ export function baked(palette,look,kind,act,keep=0,fine=1){
   return g
 }
 
+// fall = a skier or boarder who has been knocked over (folk.js sprawl), one row for each person in a batch:
+//   x  arms thrown out, 0..1 (the balance grab)
+//   y  sit, 0..1: the hips come down behind the boots and the legs fold
+//      under them at hip and knee, the boots and skis left where they are
+//   z  lean, rad: everything above the hips pitched about them, + forward
+//      (toward the ski tips; a boarder's toes)
+//   w  bend, rad: and tipped about them sideways, + the same way a roll of
+//      the whole figure goes (so -roll sits the body up off its side)
+// Lying on a side is the whole figure rolled over by its matrix. The figure has bones now: person() poses them from it
+// (crowd-pose.js sprawled()), so position, normal and shadow lie as the body lies and no shader reads the row itself.
+// All zero is the figure as it was.
 const texel=k=>'bone('+(SIZES/4+k)+')'
 const motionGLSL=`
 attribute vec3 joint;
@@ -505,11 +516,14 @@ function layer(parent,kind,level,capacity,palette,evening){
     g.setDrawRange(0,whole)
   }
   const bones=new T.DataTexture(new Float32Array(4*WIDTH*capacity),WIDTH,capacity,T.RGBAFormat,T.FloatType)
+  // (Set here, on every layer: lit() and the merging above would not carry it over.)
+  g.setAttribute('fall',new T.InstancedBufferAttribute(new Float32Array(capacity*4),4))
   const mat=new T.MeshLambertMaterial({vertexColors:true})
   // The near ones have a second set of clothes for High and Ultra, that move; Medium does not pay for them.
   const cloth=level===1&&kind<3?mat.clone():null,moving=m=>m===cloth||level===2&&m===mat
   const depth=new T.MeshDepthMaterial({depthPacking:T.RGBADepthPacking})
-  const tones=palette.map(c=>new T.Color(c))
+  // (Sixteen dyes are asked for by number, crowd-people.js dressed(): a shorter palette goes round again.)
+  const tones=Array.from({length:Math.max(16,palette.length)},(_,i)=>new T.Color(palette[i%palette.length]))
   for(const m of cloth?[mat,cloth,depth]:[mat,depth]){
     if(evening&&m!==depth)Object.assign(m,{transparent:true,alphaToCoverage:true,blending:T.CustomBlending,blendSrc:T.OneFactor,blendDst:T.OneMinusSrcAlphaFactor})
     m.defines={...m.defines,ROLE:kind,...(fine&&m!==depth?{FINE:1}:{}),...(moving(m)?{CLOTH:1}:{}),...(level===2&&m===mat?{FACE:1}:{}),...(evening&&m!==depth?{EVENING:1}:{})}
@@ -670,15 +684,21 @@ function layer(parent,kind,level,capacity,palette,evening){
 // tool, 1 a shovel or 2 a broom, and work, how busy they are with it;
 // drink and sip, a mug; seat, how high what they sit on is; cam, a camera; tow, a rope; bed, where on the snow their thing stands [x, y, z, pitch]; `foot` 1 is on foot with the skis on the shoulder (0 on skis), apart, left and right how far they are out of them.
 // `down` is how far over they are (0 up, 1 flat) and `lie` the angle they lie at (folk.js place()).
+// `fall` is [arms, sit, lean, bend] for someone knocked over (see above): as `act.fall` (folk.js draw), or given in the
+// place of `down`, which is then 0; left out, the figure stands as it always did.
 export function person(m,matrix,look,phase,speed,edge,child,down=0,lie=0,turn=0,talk=null,act=null){
+  const given=Array.isArray(down)?down:Array.isArray(act?.fall)?act.fall:null,fall=given&&(given[0]||given[1]||given[2]||given[3])?given:null
+  if(typeof down!=='number')down=lie=0
   const finest=m.userData.crowd.finest,shared=m.parent?.userData,near=!!finest // from afar nobody sees how a pole goes in
   if(finest&&rich&&m.userData.crowd.kind===3){if(finest.userData.next<SEATED)m=finest}
   else if(finest&&rich&&(shared.finest|0)<(act?.room&&!m.count?ADDED:FINEST)){shared.finest=(shared.finest|0)+1;m=finest}
   const i=m===finest?m.userData.next++:m.count++
   m.setMatrixAt(i,matrix)
+  if(fall)m.geometry.attributes.fall.setXYZW(i,fall[0],fall[1],fall[2],fall[3])
+  else m.geometry.attributes.fall.setXYZW(i,0,0,0,0)
   const {bones,tones}=m.userData.crowd,bare=act?.bare?1:0,deck=!bare&&act?.p===1&&!m.userData.crowd.kind?1:0,kind=bare?2:deck||m.userData.crowd.kind,data=bones.image.data,row=4*WIDTH*i,sort=1+near+2*rich+4*bare+8*deck
-  // Posed once for two pictures far off: folk.js clears `rowed` when it is time again.
-  if(act?.rowed===sort){
+  // Posed once for two pictures far off: folk.js clears `rowed` when it is time again. Never someone going down.
+  if(act?.rowed===sort&&!fall){
     data.set(act.row,row)
     if(kind!==3)for(let k=0;k<11;k++)m.instanceMatrix.array[16*i+k]*=act.high
     return
@@ -688,6 +708,8 @@ export function person(m,matrix,look,phase,speed,edge,child,down=0,lie=0,turn=0,
   // Shorter or taller than the figure stands: about the feet, but never off the seat of a chair.
   if(kind!==3)for(let k=0;k<11;k++)m.instanceMatrix.array[16*i+k]*=size.height
   if(near&&kind<2)habit(s,size.seed,turn)
+  // Knocked over: pose() reads it from what the crowd remembers of them. Set every time, so it is cleared too.
+  if(kind<3)s.sprawl=fall
   // In company (crowd-talk.js): who has the word, round to the other with the head first and the shoulders after it, and hands free for it.
   const by=act?.with||0,says=act?.call>.1?act.call*(.35+.2*Math.sin(13*act.clock)):act?.mouth||0
   if(kind<3)pastime(s,size.seed,phase,speed,kind,by?(talk??0)*(1-by)+act.word*by:talk)
@@ -746,7 +768,7 @@ export function person(m,matrix,look,phase,speed,edge,child,down=0,lie=0,turn=0,
     data[at+39]=.0052*Math.max(-1,Math.min(1,((act?.eyes||0)-s.look*1.07)*1.6))*(act?.notice||0)
   }
   if(kind>1&&goggled(look,size.seed))data[row+SIZES+14]=-.01-.99*trait(size.seed,56)
-  if(act&&kind<3){(act.row??=new Float32Array(4*WIDTH)).set(data.subarray(row,row+4*WIDTH));act.rowed=sort;act.high=size.height}
+  if(act&&kind<3){(act.row??=new Float32Array(4*WIDTH)).set(data.subarray(row,row+4*WIDTH));act.rowed=fall?0:sort;act.high=size.height}
 }
 const walking=new Float32Array(4*WIDTH)
 // Head and shoulders toward something, w of the way; `down` is how far the head goes down to it.
