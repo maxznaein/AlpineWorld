@@ -48,13 +48,14 @@ def val(op, a, b, c=None):
         else: L(w, s)
     return q.outputs[0]
 geo = node('NewGeometry')
-def noise(scale, detail=8, stretch=(1, 1, 1)):
-    k = node('Mapping'); k.inputs['Scale'].default_value = stretch; L(geo.outputs['Position'], k.inputs[0])
+def noise(scale, detail=8, stretch=(1, 1, 1), tilt=(0, 0, 0)):
+    k = node('Mapping', vector_type='TEXTURE'); k.inputs['Scale'].default_value = [1 / v for v in stretch]; k.inputs['Rotation'].default_value = tilt; L(geo.outputs['Position'], k.inputs[0])
     q = node('TexNoise'); q.inputs['Scale'].default_value = scale; q.inputs['Detail'].default_value = detail; L(k.outputs[0], q.inputs['Vector']); return q.outputs[0]
-bed, chip, drift = noise(2.2, 9, (1, 1, 5)), noise(9, 9), noise(3.5, 6)
-# Beds and chips of rock stand out of the wall; snow lies where it is flat enough, higher up on steeper ground, and fills the gullies.
+# Level beds would stripe the whole range: they dip, are broken by chips, and ribs run down between the gullies.
+bed, chip, drift, rib = noise(2.6, 9, (1, 1, 2.2), (.5, .38, 0)), noise(9, 9), noise(3.5, 6), noise(5, 8, (1, 1, .22))
+# Beds, ribs and chips of rock stand out of the wall; snow lies where it is flat enough, higher up on steeper ground, and fills the gullies.
 bump = node('Bump'); bump.inputs['Strength'].default_value = 1; bump.inputs['Distance'].default_value = .045
-L(val('ADD', val('MULTIPLY', bed, .7), val('MULTIPLY', chip, .5)), bump.inputs['Height'])
+L(val('ADD', val('MULTIPLY', bed, .32), val('MULTIPLY_ADD', rib, .75, val('MULTIPLY', chip, .5))), bump.inputs['Height'])
 xyz = node('SeparateXYZ'); L(bump.outputs[0], xyz.inputs[0]); pos = node('SeparateXYZ'); L(geo.outputs['Position'], pos.inputs[0])
 flat = val('ADD', xyz.outputs[2], val('MULTIPLY', val('SUBTRACT', drift, .5), .5))
 ramp = node('MapRange', interpolation_type='SMOOTHSTEP'); ramp.inputs[1].default_value = .43; ramp.inputs[2].default_value = .58; L(flat, ramp.inputs[0])
