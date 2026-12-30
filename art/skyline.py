@@ -107,8 +107,9 @@ flat = val('ADD', xyz.outputs[2], val('MULTIPLY', val('SUBTRACT', drift, .5), .5
 ramp = node('MapRange', interpolation_type='SMOOTHSTEP'); ramp.inputs[1].default_value = .43; ramp.inputs[2].default_value = .58; L(flat, ramp.inputs[0])
 ramp = ramp.outputs[0]
 if crater:
-    own = node('Attribute', attribute_name='bowl').outputs['Fac']; lies = node('MapRange', interpolation_type='SMOOTHSTEP'); lies.inputs[1].default_value = .44; lies.inputs[2].default_value = .56
-    L(val('ADD', own, val('MULTIPLY', val('SUBTRACT', chip, .5), .7)), lies.inputs[0]); q = node('MixRGB'); L(val('GREATER_THAN', own, 0), q.inputs[0]); L(ramp, q.inputs[1]); L(lies.outputs[0], q.inputs[2]); ramp = q.outputs[0]
+    # Its own gullies decide a part of it, how steep it is the rest: painted snow alone lies in stripes.
+    own = node('Attribute', attribute_name='bowl').outputs['Fac']
+    L(val('ADD', flat, val('MULTIPLY', val('GREATER_THAN', own, 0), val('ADD', val('MULTIPLY_ADD', own, .42, -.42), val('MULTIPLY', noise(1.6, 7), .34)))), ramp.node.inputs[0])
 rock = node('MixRGB'); rock.inputs[1].default_value, rock.inputs[2].default_value = ((.045, .036, .038, 1), (.20, .155, .14, 1)) if crater else ((.15, .13, .115, 1), (.44, .37, .31, 1)) if 'vento' in out else ((.035, .04, .05, 1), (.16, .165, .18, 1)); L(val('MULTIPLY_ADD', bed, 1.8, -.4), rock.inputs[0])
 col = node('MixRGB'); col.inputs[2].default_value = (.86, .89, .93, 1); L(ramp, col.inputs[0]); L(rock.outputs[0], col.inputs[1])
 # Under the trees and beyond the last of them the ground is dark as well.

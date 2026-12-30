@@ -62,8 +62,9 @@ int main(int c,char**v){
   float top=0;for(float q:h)top=max(top,q);
   // Or a table mountain: a bed of hard rock lies level through it at this part of its height, with a cliff under it and a ledge half way down.
   if(c>5&&atof(v[5])>0)for(int p=0;p<N;p++){
-    const double x=(p%n+.5)/n*span-span/2,y=(p/n+.5)/n*span-span/2,near=1-step(3.4,5.2,hypot(x-atof(v[4]),y-10)),bed=atof(v[5]),q=h[p]/top,w=.012*(fbm(x*2.6,y*2.6,140,4)-.47);
-    const double cap=.70*min(q,bed-.16)+.20*step(bed-.16+w,bed-.125+w,q)+.05*max(0.,min(q,bed)-bed+.125)+.26*step(bed-.03+w,bed+w,q)+.10*max(0.,q-bed);
+    const double x=(p%n+.5)/n*span-span/2,y=(p/n+.5)/n*span-span/2,near=1-step(3.4,5.2,hypot(x-atof(v[4]),y-10)),// The beds sag and dip, and the ledge is broken: ruled lines look cut with a knife.
+      bed=atof(v[5])+.016*(x-atof(v[4]))+.11*(fbm(x*.55,y*.55,170,3)-.44),q=h[p]/top,w=.10*(fbm(x*1.7,y*1.7,140,5)-.47),ledge=step(.36,.52,fbm(x*.8+3,y*.8,180,3));
+    const double cap=.70*min(q,bed-.16)+.20*(ledge*step(bed-.16+w,bed-.125+w,q)+(1-ledge)*step(bed-.17+w,bed-.02+w,q))+.05*max(0.,min(q,bed)-bed+.125)+.26*step(bed-.03+w,bed+w,q)+.10*max(0.,q-bed);
     h[p]=top*(q+(cap-q)*near);
   }
   top=0;for(float q:h)top=max(top,q);
