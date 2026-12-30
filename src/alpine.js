@@ -4736,9 +4736,17 @@ export function snowRow(course,d,near,c=course.center(d),w=course.half(d),floor=
   const sides=course.moguls?44:22
   const row=[]
   const add=o=>row.push([o,course.heightAt(c+o,d,c,floor,w)])
-  for(const k of leftAxis)add(k-w)
+  // The last strip is 16 m wide: a rib that runs out over it would end in a perfect pyramid. Only the lie of the land goes that far.
+  const rim=o=>{
+    let y=2*course.heightAt(c+o,d,c,floor,w)
+    for(const e of [-26,-13,13,26]){const q=d+e,f=course.middle(q),m=course.center(q),v=course.half(q);y+=(course.heightAt(m+o+Math.sign(o)*(v-w),q,m,f,v)-f+floor)*(e%26?1.5:.75)}
+    row.push([o,y/6.5])
+  }
+  rim(leftAxis[0]-w)
+  for(const k of leftAxis.slice(1))add(k-w)
   for(let i=0;i<=2*sides;i++)add(w*(i/sides-1))
-  for(const k of rightAxis)add(k+w)
+  for(const k of rightAxis.slice(0,-1))add(k+w)
+  rim(rightAxis.at(-1)+w)
   if(!near.length)return row
   const lo=row[0][0],hi=row.at(-1)[0],by=(a,b)=>a[0]-b[0],on=[],off=[]
   for(const s of near){
