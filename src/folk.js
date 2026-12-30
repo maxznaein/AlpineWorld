@@ -2040,7 +2040,8 @@ function fallen(c,plan,m,e,T,dt){
     if(f.speed>.05){f.yaw=atan2(vx,vd);sy=sin(f.yaw);cy=cos(f.yaw)}
   }
   const px=e.x,pd=e.d
-  let d=clamp(f.d+cy*f.speed*dt,1,c.length-4)
+  // (Main's people come over the brow from above the start and ski on past the finish: knocked down out there, they lie where they fell.)
+  let d=clamp(f.d+cy*f.speed*dt,min(1,f.d),max(c.length-4,f.d))
   const mid=c.center(d),half=bound(c,d)+e.out
   spot.x=clamp(f.x+sy*f.speed*dt,mid-half,mid+half);spot.d=d;spot.s=e.s
   e.out=min(e.out,max(0,abs(spot.x-mid)-bound(c,d)))

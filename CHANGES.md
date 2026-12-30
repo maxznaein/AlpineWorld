@@ -6,6 +6,20 @@ Joined into `claude/all-together` on 30 December. What is different there:
 - The groove of a loose ski is laid on the newer snow tracks, and each ski's track is drawn whole, so a stop leaves no ladder.
 - The stagger of a hard landing is eased in on skis too, and a replay keeps the whole of a fall.
 
+Part 3 joined afterwards, in `liam/real-motion-2`. What is different there:
+- Both crowds are kept. Main's own (`giveWay`, `mindRider`, `cutOff`, its `knock`, the day plan, the open mountains' people)
+  works as before for everyone. On an ordinary piste Part 3's `heed` takes the skiers near the rider in hand on top of it:
+  they hold a line while passed, and one who is run into falls and gets up by `src/crash.js`. One `knock()` serves both.
+- The two move-over rules are joined: main's `giveWay` takes the side `heed` already has, and makes room from the plan's
+  place plus `heed`'s own offset.
+- On the three open mountains (Tarnholt, Firnhallow, Merrowfell) only main's rules run. No Part 3 field reaches anyone there.
+- The rider's falls, pose, camera and physics are main's, untouched. What does change for the rider: bumping a skier `heed`
+  has in hand goes by the speed the two close at (`src/solids.js` `meet()`), so a slow bump is a stagger and the skier falls.
+- Two things fitted to main's crowd: a body knocked down above the start or in the last metres before the finish lies where
+  it fell (`fallen()`), and a rider beside a fallen skier is not counted as stuck (`hitSolids()`).
+- `tests/folk-manners.test.js` is the branch's file, unedited. 17 of its 36 tests fail here: 16 stage their scene on the
+  old crowd (school of six, slower skiers, people gone above the finish, the old figure), 1 because main's `giveWay` is on too.
+
 ## Part 1: legs and skiing pose (skis; the snowboard is untouched)
 
 Three rounds; this text describes the result of all three. Round 1 rebuilt the legs from the boots up. Round 2 fixed

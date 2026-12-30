@@ -125,11 +125,12 @@ export function hitSolids(r,c,dt,emit,tumble){
     // Hit hard enough, they go down too. Someone heed has in hand comes with a velocity and answers in meet() (c.knock: by
     // what the two close at). Anyone else goes down by the crowd's own clock (folk.js knock): the rider's speed into them.
     if(p.vx==null){const vx=sin(r.yaw)*r.speed,vd=cos(r.yaw)*r.speed;folk.knock?.(p.i,-(vx*k.nx+vd*k.nd),vx,vd)}
-    if(meet(r,c,{kind:'person',i:p.i,vx:p.vx,vd:p.vd,down:p.down},k,-2-p.i,emit,tumble)){touch=-2-p.i;held=true}
+    if(meet(r,c,{kind:'person',i:p.i,vx:p.vx,vd:p.vd,down:p.down},k,-2-p.i,emit,tumble)){touch=-2-p.i;held||=p.vx==null}
   }
   r.touch=touch
   // A genuinely stuck rider is returned to a clear, uphill point on the run.
-  // (Nobody is held by a fallen trunk, so standing on one is not being stuck.)
+  // (Nobody is held by a fallen trunk, so standing on one is not being stuck; nor by someone with a velocity of their own, who
+  // skis on, or lies there and gets up.)
   r.touched=held?.5:max(0,(r.touched||0)-dt)
   if((r.sT=(r.sT||0)+dt)>=.5){
     r.pinned=!r.crash&&r.touched>0&&r.contact&&hypot(r.x-r.sx,r.d-r.sd)<.25
