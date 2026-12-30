@@ -1232,6 +1232,9 @@ uniform vec3 topCol,horizon,sunCol,sunDir,valleyCol,glowCol,shadeCol;
 uniform vec4 farSun,liveRange;
 ${cloudLightGLSL}
 uniform float clock,weather,cirrus,sunSeen,aurora;
+#ifndef FULL_AIR
+uniform vec4 skyPhase;uniform vec3 skyWarm;
+#endif
 #ifdef FULL_AIR
 ${premiumFarWeather}
 ${crestSpindrift}
@@ -1345,6 +1348,9 @@ void main(){
     vec3 sky=alpineAir(d,az,alt,sep,cloud);
   #else
     vec3 sky=mix(horizon,topCol,pow(t,.55));
+    // First chair and last lift: the glow over the range that the full air has.
+    float evening=smoothstep(.45,.95,skyPhase.x)*(1.-skyPhase.z);
+    sky=mix(sky*(1.-.3*evening),skyWarm,evening*.85*(1.-smoothstep(-.02,.34,alt))*(.62+.38*exp(-1.2*sep)));
   if(weather<4.5){
     // High cirrus above a lower bank of spindrift.
     vec2 cp=vec2(az*.44+clock*.0007,alt*1.82);
@@ -1407,6 +1413,7 @@ void main(){
   #else
   hills.rgb=mix(hills.rgb,hills.rgb*mix(shadeCol,glowCol,lit),farSun.y);
   hills.rgb=mix(hills.rgb,horizon,.08+.2*farSun.y);
+  hills.rgb=mix(hills.rgb,skyWarm*hills.rgb*1.15,.5*evening);
   #endif
   if(liveRange.w>.001){
     float rim=smoothstep(.085,.32,alt)*exp(-4.6*abs(az-.12));
