@@ -1,5 +1,5 @@
 """The buildings of the open villages, near and far (src/homestead.js): a chalet, a shop, a barn and a hotel of logs over plaster,
-with their balconies, shutters, purlins and a winter's snow on the roof. Blender works out how much sky every corner sees.
+and a church; with their balconies, shutters, purlins and a winter's snow on the roof. Blender works out how much sky every corner sees.
 
     uv run --with bpy==5.3.1 --with numpy python art/chalets.py src/chalet-mesh.js [picture.png [model]]
 
@@ -117,6 +117,7 @@ def house(kind, X, Z, Y, lift, seed):
         for e in (-1, 1):
             at = w(e); y = floor + (course / 2 if gab else 0)
             if gab: s.log(at, -half - .02, half + .02, floor, y, .06, .3, WALLD, 2)
+            if gab: q = roof(half) - .1; s.part([at(-half, q, .045), at(half, q, .045), at(0, ridge - .1, .045)], [(0, 1, 2)], WOOD, WALLD)  # behind their stepped ends
             while y < (ridge - .3 if gab else top - .01):
                 y1 = y + course; a = min(half + (.26 if y1 < top + .2 else 0), (ridge - .12 - y1) / slope) if gab else half + .26
                 if a < .25: break
@@ -173,6 +174,80 @@ def house(kind, X, Z, Y, lift, seed):
         s.chimney(-.44 * X, -.4 * Z, Y - .4, Y + lift + .7)
     return s
 
+def church(X, Z, Y, lift, seed):
+    """A nave of plaster over stone with pointed windows, and a tower with a shingled spire at the front. Up to Y+lift+6.9."""
+    s = Model(seed); s.plain = True; r = s.rng; wx, wz = X - .5, Z - 1.3; slope = lift / X; ridge = Y + lift + .1; roof = lambda u: ridge - slope * abs(u)
+    tx, tz, half = 0, Z - 1.95, 1.75; s.front, s.side = tz + half, wx; top = Y + 3.4  # the tower stands in the middle of the front
+    walls = [(lambda e: (lambda u, y, o: (e * u, y, e * (wz + o))))(e) for e in (-1, 1)] + [(lambda e: (lambda u, y, o: (e * (wx + o), y, -e * u)))(e) for e in (-1, 1)]
+    tower = [(lambda c, k: (lambda u, y, o: (tx + c * u + k * (half + o), y, tz - k * u + c * (half + o))))(round(math.cos(a)), round(math.sin(a))) for a in (0, math.pi / 2, math.pi, -math.pi / 2)]
+    def wall(at, h, low, high):
+        ys = [low, low + .7, high - .4, high]; m = max(2, round(h / 1.2)); s.part([at(-h + 2 * h * i / m, y, 0) for y in ys for i in range(m + 1)], [(j * (m + 1) + i, j * (m + 1) + i + 1, (j + 1) * (m + 1) + i + 1, (j + 1) * (m + 1) + i) for j in range(3) for i in range(m)], PLASTER, LIME)
+    def rubble(at, h):
+        for y, k in ((.22, .44), (.62, .36)):
+            u = -h - .06
+            while u < h + .05:
+                n = min(h + .06 - u, .6 + .7 * r.random()); n = n if h + .06 - u - n > .35 else h + .06 - u
+                s.box(u + n / 2, y, .02, n - .03, k - .02, .1 + .06 * r.random(), STONE, (ROCK, ROCKD)[r.randrange(2)], at=at, back=False); u += n
+    def quoins(at, h, high):
+        """Dressed stones up both corners, long and short in turn."""
+        y, k = .8, 0
+        while y < high - .3:
+            for i in (-1, 1): w = .62 if (k + (i > 0)) % 2 else .4; s.box(i * (h + .04 - w / 2), y + .2, .02, w, .38, .1, STONE, (ROCK, WALLL, WALL)[r.randrange(3)], at=at, back=False)
+            y += .41; k += 1
+    def arch(at, turn, u, y, w, h, glass=True):
+        """A pointed opening: its surround of stone, and behind it a pane or louvres."""
+        n = 5; side = [(w / 2 - w * (1 - math.cos(i / n * math.pi / 3)), h / 2 + w * math.sin(i / n * math.pi / 3)) for i in range(n + 1)]  # an arc about the other jamb
+        line = [(w / 2, -h / 2)] + side + [(-a, b) for a, b in side[-2::-1]] + [(-w / 2, -h / 2)]; m = len(line); mid = (0, 0)
+        out = [((a * (1 + .36 / w)), b + (.2 if b > h / 2 else 0) * (b - h / 2) / w) for a, b in line]
+        v = [at(u + a, y + b, .1) for a, b in line] + [at(u + a, y + b, .1) for a, b in out] + [at(u + a, y + b, -.02) for a, b in out] + [at(u + a, y + b, .02) for a, b in line]
+        s.part(v, [f for i in range(m - 1) for f in ((i, i + m, i + m + 1, i + 1), (i + m, i + 2 * m, i + 2 * m + 1, i + m + 1), (i + 3 * m, i, i + 1, i + 3 * m + 1))], STONE, WALLL)
+        s.part([at(u + a, y + b, .025) for a, b in line], [tuple(range(m))], WOOD if not glass else METAL, IRON if glass else BEAM)
+        s.box(u, y - h / 2 - .08, .12, w + .5, .14, .28, STONE, ROCK, at=at); s.box(u, y - h / 2 + .02, .14, w + .4, .06, .2, SNOW, WHITE, NEAR, at=at, back=False)
+        if glass:
+            s.panes.append([*at(u, y, .04), w, h, turn]); s.box(u, y + .1, .06, .05, h + .8 * w, .05, METAL, IRON, at=at, back=False)
+            for i in range(3): s.box(u, y - h / 2 + h * (i + 1) / 3, .06, w, .04, .05, METAL, IRON, NEAR, at=at, back=False)
+        else:
+            for i in range(7): s.box(u, y - h / 2 + (h + .1) * (i + .5) / 7, .07, w - .04, .05, .12, WOOD, WALLD, NEAR, at=at, back=False)
+    for i, at in enumerate(walls): h = wx if i < 2 else wz; wall(at, h, 0, Y + .06); rubble(at, h); quoins(at, h, Y)
+    for i in (0, 1):  # gables
+        at = walls[i]; s.part([at(-wx, Y + .06, 0), at(wx, Y + .06, 0), at(wx, roof(wx) - .03, 0), at(0, ridge - .05, 0), at(-wx, roof(wx) - .03, 0)], [(0, 1, 2, 3, 4)], PLASTER, LIME)
+    for i in (2, 3):
+        t = math.pi / 2 * (1 if i == 3 else -1)
+        for j in range(4): arch(walls[i], t, (j - 1.5) * 3.6, 3.05, .95, 2.3)
+        for j in range(5): u = (j - 2) * 3.6; s.box(u, 1.75, .28, .7, 3.5, .56, PLASTER, LIME, at=walls[i], back=False); s.box(u, 3.56, .3, .82, .12, .66, STONE, ROCK, at=walls[i]); s.box(u, 3.68, .28, .74, .14, .58, SNOW, WHITE, at=walls[i], back=False)
+    arch(walls[0], math.pi, 0, 3.4, 1.3, 2.9)
+    # Roof of the nave.
+    ov, ol = X + .3, wz + .4; back = -ol
+    v, f = s.snow(ov + .03, ridge + .07, ol + .03, slope, .4, 14, 14); s.part(v, f, SNOW, WHITE, ALWAYS, True)
+    for i in (-1, 1):
+        a, b, c, d = (0, ridge + .06), (i * ov, roof(ov) + .06), (i * ov, roof(ov) - .1), (0, ridge - .1); v = [(p, q, z) for z in (-ol, ol) for p, q in (a, b, c, d)]
+        s.part(v, [(0, 1, 5, 4), (1, 2, 6, 5), (2, 3, 7, 6), (0, 1, 2, 3), (4, 5, 6, 7)], WOOD, BEAM)
+    # Tower, belfry and spire.
+    for i, at in enumerate(tower):
+        t = i * math.pi / 2; wall(at, half, 0, top); quoins(at, half, top)
+        if i != 2: rubble(at, half)
+        s.box(0, top - 2.75, .05, 2 * half + .3, .16, .2, STONE, ROCK, at=at); arch(at, t, 0, top - 1.55, 1.15, 1.35, False)
+        s.box(0, top + .02, .1, 2 * half + .56, .2, .42, STONE, ROCK, at=at)
+        for j in range(6): s.box((j - 2.5) * .62, top - .16, .08, .16, .2, .2, STONE, ROCKD, NEAR, at=at, back=False)
+        if i in (0, 1, 3):  # the clock
+            n = 20; y = Y - .15; s.part([at(.62 * math.cos(2 * math.pi * k / n), y + .62 * math.sin(2 * math.pi * k / n), .07) for k in range(n)], [tuple(range(n))], PLASTER, LIME)
+            ring = [at(q * math.cos(2 * math.pi * k / n), y + q * math.sin(2 * math.pi * k / n), o) for q, o in ((.6, .1), (.72, .1), (.72, 0)) for k in range(n)]; s.part(ring, [(a * n + k, (a + 1) * n + k, (a + 1) * n + (k + 1) % n, a * n + (k + 1) % n) for a in (0, 1) for k in range(n)], METAL, BRASS)
+            for k in range(12): g = k * math.pi / 6; s.box(.5 * math.sin(g), y + .5 * math.cos(g), .085, .045, .11, .02, METAL, IRON, NEAR, at=at, tilt=-g, back=False)
+            for g, q in ((-.9, .34), (.62, .48)): s.box(q / 2 * math.sin(g), y + q / 2 * math.cos(g), .1, .05, q, .02, METAL, IRON, at=at, tilt=-g, back=False)
+    arch(tower[0], 0, 0, Y - 2.0, .6, .9)
+    # Eight-sided, its foot flared out to the square of the tower.
+    def ring(y, q, cut): e = q * cut; return [(tx + a, y, tz + b) for a, b in ((q, -e), (q, e), (e, q), (-e, q), (-q, e), (-q, -e), (-e, -q), (e, -q))]
+    tip = Y + lift + 6.0; rings = [(top + .1, half + .34, .98), (top + .62, half * .8, .62)] + [(top + .62 + (tip - top - .62) * i / 9, half * .8 * (1 - i / 9) + .035, .4142 + .2 * (1 - i / 2 if i < 2 else 0)) for i in range(1, 10)]
+    for (y0, q0, c0), (y1, q1, c1) in zip(rings, rings[1:]):
+        a, b = ring(y0, q0 + .03, c0), ring(y1, q1, c1); s.part(a + b, [(i, i + 8, (i + 1) % 8 + 8, (i + 1) % 8) for i in range(8)], WOOD, (TRIM, TRIMD)[r.randrange(2)])
+    # Snow lies on the flared foot and has stuck to the side the weather comes from.
+    a, b, c = ring(top + .12, half + .36, .98), ring(top + .3, half + .22, .95), ring(top + .8, half * .74, .6); s.part(a + b + c, [(j * 8 + i, j * 8 + i + 8, j * 8 + (i + 1) % 8 + 8, j * 8 + (i + 1) % 8) for j in (0, 1) for i in range(8)], SNOW, WHITE, ALWAYS, True)
+    s.box(tx, tip + .1, tz, .16, .16, .16, METAL, BRASS); s.box(tx, tip + .5, tz, .07, .75, .07, METAL, BRASS); s.box(tx, tip + .6, tz, .44, .07, .07, METAL, BRASS)
+    # The way in, under a porch of its own.
+    at = tower[0]; s.door(at, 0, 1.5, 2.3)
+    s.flue = [0, 0, 0]
+    return s
+
 def mesh(s, scene):
     me = bpy.data.meshes.new('h'); me.from_pydata(s.V, [], s.F); me.materials.append(bpy.data.materials.new('m')); o = bpy.data.objects.new('h', me); scene.collection.objects.link(o)
     return o
@@ -219,11 +294,11 @@ def picture(path, P, A, sides, parts, panes, far=1):
     scene.render.resolution_x, scene.render.resolution_y = 1100, 760; scene.cycles.samples = 24; scene.view_settings.view_transform = 'Standard'; scene.render.filepath = path; bpy.ops.render.render(write_still=True)
 
 # Each is the size of the house it stands for in src/village.js; others of its kind are stretched a little from it.
-MODELS = {'chalet': (4.9, 4.4, 4.7, 1.7), 'shop': (6.2, 4.7, 4.8, 1.75), 'barn': (6.7, 4.9, 3.8, 2.6), 'hotel': (11.3, 7.9, 8.45, 2.4)}
+MODELS = {'chalet': (4.9, 4.4, 4.7, 1.7), 'shop': (6.2, 4.7, 4.8, 1.75), 'barn': (6.7, 4.9, 3.8, 2.6), 'hotel': (11.3, 7.9, 8.45, 2.4), 'church': (5.8, 9.3, 5.9, 3.0)}
 if __name__ == '__main__':
     out = []
     for i, (name, dims) in enumerate(MODELS.items()):
         if len(sys.argv) > 3 and sys.argv[3] != name: continue
-        s = house(name, *dims, 7 + i); text, got = bake(s, name, dims); out.append(text)
+        s = church(*dims, 7 + i) if name == 'church' else house(name, *dims, 7 + i); text, got = bake(s, name, dims); out.append(text)
         if len(sys.argv) > 2: picture(sys.argv[2].replace('.png', f'-{name}.png'), *got, s.panes)
     if len(sys.argv) < 4: open(sys.argv[1], 'w').write('// Buildings of the open villages, made by art/chalets.py. Do not edit by hand.\n' + f"export const CHALETS={{step:.0005,paint:{PAINT},{','.join(out)}}}\n")

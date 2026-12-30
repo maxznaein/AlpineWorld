@@ -1031,7 +1031,7 @@ function lived(b,{hx,hz,wallH,eave=[hx+.44,wallH+.05],pile=7},tag,seed){
 }
 // ---- The houses of the open villages, modelled in Blender (art/chalets.py) ----
 const unpack=(text,Kind)=>new Kind(Uint8Array.from(atob(text),q=>q.charCodeAt(0)).buffer)
-const modelOf={home:'chalet',cottage:'chalet',farmhouse:'chalet',bakery:'shop',shop:'shop',farm:'barn',yard:'barn',hotel:'hotel'}
+const modelOf={home:'chalet',cottage:'chalet',farmhouse:'chalet',bakery:'shop',shop:'shop',farm:'barn',yard:'barn',hotel:'hotel',church:'church'}
 const models={}
 // One of them in the colours of profile p and stretched to its size; every part keeps its finish, and is darker where little sky reaches it.
 function modelled(p,kind,seed,detail){
@@ -1057,10 +1057,10 @@ function modelled(p,kind,seed,detail){
   b.made=0
   // From afar there is no glass to see into: dark, and here and there a lamp behind it.
   for(const [i,[x,y,z,w,h,a]] of m.panes.entries())detail?pane(b,x,y,z,w,h,a):b.add(new T.PlaneGeometry(w,h),(i*7+abs(seed))%5?'#4f5458':'#c9965c',x,y,z,0,a)
-  const front=m.front*k[2],side=m.side*k[0],hotel=kind==='hotel'
-  return {g:b.geo().scale(...k),front,side,flue:m.flue.map((v,i)=>v*k[i]),window:[0,1.6*k[1],front+.1],
+  const front=m.front*k[2],side=m.side*k[0],church=kind==='church'
+  return {g:b.geo().scale(...k),front,side,flue:church?null:m.flue.map((v,i)=>v*k[i]),window:[0,1.6*k[1],front+.1],
     // The name hangs on the balcony over the door.
-    plaque:[3.17*k[1],front+.89*k[2]],lived:{hx:side,hz:front,wallH:p.wallH,pile:2,eave:hotel?null:[(X+.49)*k[0],(Y+.03-lift*.5/X)*k[1]]}}
+    plaque:[3.17*k[1],front+.89*k[2]],lived:{hx:side,hz:front,wallH:p.wallH,pile:2,eave:church||kind==='hotel'?null:[(X+.49)*k[0],(Y+.03-lift*.5/X)*k[1]]}}
 }
 function plainGroomer(){
   const read=(k,Kind)=>unpack(GROOMER[k],Kind),g=new T.BufferGeometry()
@@ -1091,12 +1091,12 @@ function villageGeometry(h,detail){
   }else b.as(STONE,p.stone,0,(h.base/s+.72)/2,0,2*hx+.15,.72-h.base/s,2*hz+.15)
   const accents=own?{flue:own.flue,window:own.window}:villageWalls(b,p,h.tag,seed,detail)
   if(detail&&!own)lived(b,p,h.tag,seed)
-  if(h.name){
+  if(h.name&&h.tag!=='church'){
     // Raised, original trade plaque without a font download or world-space
     // text draw. Hotel, bakery and shop have different enamel markings.
     const [y,z]=own?.plaque??[2.43,hz+.21],col=h.tag==='hotel'?'#273f48':h.tag==='bakery'?'#813f39':'#55756b'
     b.as(WOOD,'#444a47',0,y,z+.02,2.30,.53,.095).as(PAINT,col,0,y,z+.078,2.15,.44,.028)
-    plaqueLetters(b,h.tag==='church'?'BELL':h.tag==='hotel'?'RIME HOTEL':h.tag==='bakery'?'BAKERY':'MARKET',y,z+.105)
+    plaqueLetters(b,h.tag==='hotel'?'RIME HOTEL':h.tag==='bakery'?'BAKERY':'MARKET',y,z+.105)
   }
   return {g:b.geo(),...accents,signature}
 }
