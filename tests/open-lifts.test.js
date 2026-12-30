@@ -140,7 +140,7 @@ for(const map of openMountains){
       // Somebody stands off to the side of the station, and looks on.
       const {plan}=lifts.folk.chairs.crowd,wheel=l.view.track?.nodes.at(-1);let was=new Map(),n=0
       c.follow({x:l.at.x+30,d:l.at.d+20});c.at.x=l.at.x+30;c.at.d=l.at.d+20
-      w.time=700;w.mode='ride';lifts.now=w.time;lifts.update(w.time,c.at.d)
+      w.time=700;w.mode='ride';lifts.update(w.time,c.at.d)
       for(;w.time<1500&&n<6;w.time+=.25){
         lifts.update(w.time,c.at.d)
         const here=new Map()
