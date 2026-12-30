@@ -227,7 +227,10 @@ test('snow particles keep to their budget at every level of detail',async()=>{
       }
       return most
     }
+    // A first frame in which no time passes must not leave the snow in the air black.
+    fx.setDetail(1);fx.setDetail(1);fx.tick(0,0,cam,r,true,0,800,true,true)
     const one=run(1)
+    assert.ok(fx.clouds.uniforms.lit.value.toArray().every(v=>v>.05),'thrown snow has the colour of snow: '+fx.clouds.uniforms.lit.value.toArray())
     assert.ok(one.spray>100&&one.flakes>800&&one.clumps>4,'the effect is there: '+JSON.stringify(one))
     const zero=run(0)
     const b0=fxBudget(0)

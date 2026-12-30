@@ -2425,7 +2425,7 @@ function snowMaterial(assets,c,plume){
       powder*=1.-towLane;
       // The same scraped ice, pushed-up soft snow and wind crust that the
       // rider feels. A noisy edge keeps the patches from reading as decals.
-      float ice=smoothstep(.36,.60,vCond.x+4.*vCond.x*(1.-vCond.x)*(1.1*(detail.r-.5)+.7*(hollows.g-.5)+.9*(surface.b-.5)));
+      float ice=smoothstep(.24,.76,vCond.x+4.*vCond.x*(1.-vCond.x)*(.9*(detail.r-.5)+.6*(hollows.g-.5)+.4*(surface.b-.5)));
       float soft=smoothstep(.2,.8,vCond.y+.3*(detail.b-.5));
       float crust=vCond.z;
       // Wet spring snow: grey, coarse and glazed with meltwater.

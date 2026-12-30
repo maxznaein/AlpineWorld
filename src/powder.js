@@ -329,11 +329,10 @@ export class SnowFX{
         g.addColorStop(0,'#405474a0');g.addColorStop(.5,'#4b628876');g.addColorStop(1,'#6887ac00')
         ctx.fillStyle=g;ctx.fillRect(0,0,w,h)
         // Tight and dark right under each ski: what says it stands on the snow, in the shade too.
-        for(const s of [-1,1]){
-          ctx.save();ctx.translate(w/2+s*.135/1.16*w,h/2);ctx.scale(.15/1.16*w,.88/2.12*h)
-          const k=ctx.createRadialGradient(0,0,0,0,0,1)
-          k.addColorStop(0,'#1d2a42e0');k.addColorStop(.6,'#1d2a42a8');k.addColorStop(1,'#1d2a4200')
-          ctx.fillStyle=k;ctx.fillRect(-1,-1,2,2);ctx.restore()
+        ctx.fillStyle='#1d2a4234'
+        for(const s of [-1,1])for(let i=0;i<6;i++){
+          const a=(.13-.016*i)/1.16*w,b=(.92-.05*i)/2.12*h
+          ctx.fillRect(w/2+s*.135/1.16*w-a,h/2-b,2*a,2*b)
         }
       }),
       depthWrite:false,side:T.DoubleSide,transparent:true,opacity:.67,polygonOffset:true,polygonOffsetFactor:-2
@@ -362,9 +361,9 @@ export class SnowFX{
   // are drawn, so a device that stays on lite never builds or compiles them.
   build(){
     const c=this.c,{tint,noise,light}=this.made,set=c.m.light||lightSets[c.m.weather],sun=sunShade(c)
-    // What the lights of the scene make of white snow: sky and bounced light all round, and the sun.
+    // What the lights of the scene make of white snow: sky and bounced light all round, and the sun (little of it when it is low).
     const white=(hex,k)=>new T.Color(hex).multiplyScalar(k/Math.PI),sky=white(set[3],set[10]).lerp(white(set[4],set[10]),.4),rays=white(set[5],set[11])
-    const lit=this.lit=sky.clone().add(rays.clone().multiplyScalar(.8)),dim=this.dim=sky.clone().addScalar(.17*(rays.r+rays.g+rays.b)/3)
+    const lit=this.lit=sky.clone().add(rays.clone().multiplyScalar(mix(.35,.8,smooth(6,26,set[9])))),dim=this.dim=sky.clone().addScalar(.17*(rays.r+rays.g+rays.b)/3)
     // The piste of a night run is less blue than its sky.
     if(c.m.weather===5)for(const v of [lit,dim])v.multiply(new T.Color(1.1,.96,.88))
     else lit.multiply(new T.Color(tint).lerp(new T.Color(1,1,1),.65))
@@ -420,7 +419,8 @@ export class SnowFX{
       // The lamps beside a night run, as alpine.js has them on the snow.
       const x=abs(r.x-this.c.center(r.d)),along=(((r.d+16)/45+.5)%1-.5)*45,lamp=Math.exp(-.007*along*along-.008*(x-.41*this.c.half(r.d))**2)*(1-smooth(11,27,x))
       for(const k of ['lit','dim'])u[k].value.setRGB(.45,.53,.61).multiplyScalar(lamp*(k==='lit'?.9:.5)).add(this[k])
-    }
+    // In the shade of a hill loose snow is as blue as the snow it lies on.
+    }else u.lit.value.lerpColors(this.dim,this.lit,this.shone=mix(1-(flow.cover||0),this.shone??1,Math.exp(-6*dt)))
     u.b4Sun.value=this.airSun||0;u.b4Time.value=this.airClock||0
     if(this.airDirection)u.b4Light.value.copy(this.airDirection)
     // A fleck streaks by how fast it crosses the picture, so the camera's
