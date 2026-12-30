@@ -419,9 +419,12 @@ function scatter(c,d0,line,keep,ground=drawnGround(c)){
     // Nor through a chalet, a cannon or a rock the scenery stands here (scenery.js clearOf).
     if(keep.solids?.some(o=>abs(o.d-d)<o.R+3&&contact(o,x,d,clamp(.2*h*width,.4,2.5))))return
     if(gondolaClear(c,x,d,h,min(3,.2*h*width)))return
-    const y=ground(x,-d)-max(h*.044,.17)
+    const y0=ground(x,-d),y=y0-max(h*.044,.17)
+    // Nor on a rock wall, where nothing holds a root.
+    const steep=near?0:hypot(ground(x+1.5,-d)-y0,ground(x,-d-1.5)-y0)/1.5
+    if(steep>1.2)return
     // Bare trees stay cards up close: they have no boughs to grow.
-    result.push({x,y,d,h,width,rot,sway,lean,facing,near:near&&h>2.6&&!bare(tx),close:near&&h>2.6,tx,glow,e})
+    result.push({x,y,d,h,width,rot,sway,lean,facing,near:near&&h>2.6&&!bare(tx),close:near&&h>2.6,steep,tx,glow,e})
   }
   for(const side of [-1,1]){
     if(d0<0&&density>.25){
@@ -433,12 +436,17 @@ function scatter(c,d0,line,keep,ground=drawnGround(c)){
     for(let row=0;row<7;row++){
       const count=round((row===0?18:row<5?27:21)*density)
       for(let j=0;j<count;j++){
-        const d=d0+rng()*90
+        let d=d0+rng()*90
         if(d<2||d>c.length+193||d<30&&row<1)continue
         const clear=sin(c.seed+d*.032+side*2.7)+cos(c.seed*.31+d*.074+row*.774)
         if(d>65&&clear>1.17&&row<4)continue
         if(d>c.length-53&&d<c.length+46&&row<=1)continue
-        const lateral=2.03+row*5+rng()*(row?10:6)
+        let lateral=2.03+row*5+rng()*(row?10:6)
+        // Back from the piste they stand in groups with open snow between, round the first that took root.
+        if(row>1){
+          const a=floor(d/17),b=floor(lateral/13),to=(a+.2+.6*hash(a+side*3.1,b))*17,out=(b+.2+.6*hash(b+5.7,a*side))*13
+          d=clamp(mix(d,to,.52),max(d0,2),d0+89.9);lateral=max(2.03+row*5,mix(lateral,out,.52))
+        }
         const offset=(c.half(d)+lateral)*side
         const size=((row?4.65:3.58)+rng()*(row?10.91:8.67))*(c.look?.tall??1)
         const tx=species(c,rng(),rng(),row,c.exposure(d)),young=c.m.id==='ildervale'?LARCH:c.m.snow>23||c.m.weather===3?4:5
@@ -448,6 +456,9 @@ function scatter(c,d0,line,keep,ground=drawnGround(c)){
       }
     }
   }
+  // One tree alone on a steep side reads as a pin stuck in it.
+  const alone=result.filter(t=>t.steep>.62&&result.filter(o=>hypot(o.x-t.x,o.d-t.d)<8).length<3)
+  for(const t of alone)result.splice(result.indexOf(t),1)
   // A brown tree inside a green one looked like a dead rag hung on it: where crowns meet, a spruce stands instead.
   if(c.m.id!=='ildervale'){
     const green=result.filter(t=>!bare(t.tx))

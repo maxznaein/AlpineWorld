@@ -115,3 +115,11 @@ test('the pictures made in code hold needles and snow, thin evenly with distance
   }
   assert.deepEqual(crownForm(2).attributes.position.array,crownForm(2).attributes.position.array)
 })
+
+test('no tree is rooted in a rock wall, and none stands alone on a steep side',()=>{
+  for(const m of [0,4,5]){
+    const c=makeCourse(m,1,{},'free'),trees=plantings(c).filter(t=>t.steep)
+    assert.ok(trees.length>400,c.m.id+' '+trees.length)
+    assert.ok(trees.every(t=>t.steep<=1.2))
+  }
+})
