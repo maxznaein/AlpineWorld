@@ -44,7 +44,9 @@ export function walls(y,x,d,e,back,over,low){
     if(over>0){const crest=over+110*sin(x/190+1)*smooth(0,400,over);y+=smooth(0,860,crest)*(1-.7*smooth(880,1500,crest))*(80+(x<60?230:310)*smooth(40,760,abs(x-60))*(1-.85*smooth(790,1130,abs(x))))*(.65+.6*broad)}
     y+=crag
   }
-  return y
+  // The ground ends 1536 m out, and the valley sides reach their summits before that: cut off while they still rose, every rib made a tooth.
+  const behind=abs(x)-1290-75*sin(d/330+sign(x))-42*sin(d/131+x/900)
+  return behind>0?y-3.4*behind*behind/(behind+45):y
 }
 // Metres past the edge of a strip with round ends.
 function past({from:[a,b],to:[e,f],half},x,d){
