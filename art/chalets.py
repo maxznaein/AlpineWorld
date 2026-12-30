@@ -221,7 +221,7 @@ def church(X, Z, Y, lift, seed):
     v, f = s.snow(ov + .03, ridge + .07, ol + .03, slope, .4, 14, 14); s.part(v, f, SNOW, WHITE, ALWAYS, True)
     for i in (-1, 1):
         a, b, c, d = (0, ridge + .06), (i * ov, roof(ov) + .06), (i * ov, roof(ov) - .1), (0, ridge - .1); v = [(p, q, z) for z in (-ol, ol) for p, q in (a, b, c, d)]
-        s.part(v, [(0, 1, 5, 4), (1, 2, 6, 5), (2, 3, 7, 6), (0, 1, 2, 3), (4, 5, 6, 7)], WOOD, BEAM)
+        s.part(v, [q[::-i] for q in ((0, 1, 5, 4), (1, 2, 6, 5), (2, 3, 7, 6), (3, 2, 1, 0), (4, 5, 6, 7))], WOOD, BEAM)
     # Tower, belfry and spire.
     for i, at in enumerate(tower):
         t = i * math.pi / 2; wall(at, half, 0, top); quoins(at, half, top)

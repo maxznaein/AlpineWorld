@@ -90,7 +90,7 @@ export class OpenLifts{
   waits(g,a,u,T){
     const l=this.all.find(l=>l.id===g.l.lift),{at}=this.course
     if(!l.every)return u<1
-    if(this.shut(l,this.clock(l,g.t0))||hypot(at.x-l.at.x,at.d-l.at.d)<2)return false
+    if(this.shut(l,this.clock(l,g.t0))||hypot(this.ridden===l?0:at.x-l.at.x,at.d-l.at.d)<2)return false // once they get on, `at` runs up the middle of the lift
     // How many are before them, who shuffle up once those are gone: 1 is the first.
     const t=this.clock(l,T);let n=1
     for(const [b,go] of this.seats(l,t+LANE)){if(b===a)return t<go&&n;n+=smooth(1.5,0,t-go)}
@@ -104,7 +104,7 @@ export class OpenLifts{
     if(l.seats?.key===key)return l.seats
     const list=[],come=[];let go=-1e9,left=0
     for(const {t:T,g} of loads){
-      const at=this.clock(l,T+(g[0].late||0)) // held up on the way
+      const at=this.clock(l,T+max(...g.map(a=>a.late||0))) // held up on the way: a group waits for its last
       if(at>t-600&&at<=t&&!this.shut(l,at-LANE))come.push([at,g])
     }
     for(const [at,g] of come.sort((a,b)=>a[0]-b[0])){
@@ -188,7 +188,7 @@ export class OpenLifts{
     const step=(track?track.total:2*l.view.length)/count,clock=l.time
     let i=floor((s0-2.5*v-clock*v)/step)
     // Whoever went up the lane first has the first one.
-    while(this.aboard(l,(s0-i*step)/v))i--
+    while(this.aboard(l,l.first-i*l.every))i--
     const x=clock*v+i*step-s0
     const stage={gap:step,x,clock:m=>clock+(m.x+m.n*step-x)/v,seat:m=>((i-m.n)%count+count)%count}
     if(!track)return stage
@@ -263,7 +263,7 @@ export class OpenLifts{
     if(this.world.mode!=='lift')this.ridden=null
     const {world,course:c,ridden,gondola,tow}=this,now=world.time,dt=clamp(now-(this.now??now),0,.2)
     // A run started again, with the clock set back: who sat on a chair and when a gate shut has yet to happen.
-    if(now<this.now)for(const l of this.all){l.since=-1e9;for(const ch of l.view.chairs||[])ch.pass=null}
+    if(now<this.now)for(const l of this.all){l.since=-1e9;l.view.own=null;for(const ch of l.view.chairs||[])ch.pass=null}
     this.now=now
     this.folk.update(now,d,air)
     if(ridden){

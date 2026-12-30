@@ -165,6 +165,31 @@ for(const map of openMountains){
     w.time=3
   })
 
+  test(map.name+': the rider gets a chair or bar nobody has, stands alone at the line, and those ahead stay on theirs',()=>{
+    const {plan}=lifts.folk.chairs.crowd
+    for(const l of lifts.all.filter(l=>l.every)){
+      let met=0
+      c.follow({x:l.at.x+30,d:l.at.d+20});c.at.x=l.at.x+30;c.at.d=l.at.d+20
+      w.time=700;w.mode='ride';lifts.update(w.time,c.at.d)
+      for(;w.time<1300;w.time+=1.5){
+        lifts.update(w.time,c.at.d)
+        const q=lifts.staged(l),t=l.time-q.x*l.every/q.gap
+        for(const late of [0,l.first-3.4/2.4])if(l===lifts.tow||!late)assert.ok(!lifts.aboard(l,t+late),`${l.name}: somebody has it already`)
+        // Getting on: `at` is in the middle of the lift by then.
+        const {x,d}=c.at;met+=lane(plan,l,c).some(([x,d])=>hypot(x-l.at.x,d-l.at.d)<1)
+        c.at.x=l.x(l.at.d);c.at.d=l.at.d+.5;lifts.ridden=l
+        assert.ok(!lane(plan,l,c).some(([x,d])=>hypot(x-l.at.x,d-l.at.d)<1),`${l.name}: somebody stands where the rider does`)
+        Object.assign(c.at,{x,d});lifts.ridden=null
+      }
+      assert.ok(met>5,`${l.name}: ${met}`)
+    }
+    // The clock of a lift runs ahead while it is ridden.
+    const l=lifts.tow,now=Math.floor(l.time/l.every),on=()=>Array.from({length:30},(_,i)=>l.view.carries(now-i,60,0)),was=on()
+    assert.ok(was.filter(Boolean).length>2)
+    l.ahead+=9;l.time+=9;assert.ok(on().every((v,i)=>v?.[0]===was[i]?.[0]),'somebody changed bars');l.ahead-=9;l.time-=9
+    w.time=3;lifts.update(w.time,c.at.d)
+  })
+
   test(map.name+': chairs, cabins and towers keep clear of whoever skis',()=>{
     const piste=(x,d)=>c.nearest(x,d).own
     for(const l of map.lifts)for(const d of l.towers)assert.ok(piste(l.to[1]+(l.from[1]-l.to[1])*(d-l.to[0])/(l.from[0]-l.to[0]),d)>3,`${l.id}: a tower in a piste at ${d}`)

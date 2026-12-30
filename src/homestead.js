@@ -265,7 +265,8 @@ export function drift(b,at,ground,u0,v0,u1,v1,nu,nv,rng,high=.6,wide=1.1){
 // Round a village house it is one bank that turns the corners, trodden down at the door; round a street lamp, a heap.
 function banked(b,h,ground){
   const seed=h.x*1.3+h.d*.7,k=h.scale,co=cos(h.yaw),si=sin(h.yaw),lamp=h.tag==='lamp',N=lamp?14:56,M=5,pos=[],idx=[],run=[]
-  const [x,z]=lamp?[.05,.05]:h.form?[h.form.hx,h.form.hz]:[3.4,3.3],door=h.tag==='farm'?1.4:1
+  const m=h.form&&villageModels[h.tag]===h.form&&CHALETS[modelOf[h.tag]]
+  const [x,z]=lamp?[.05,.05]:m?[m.side*h.form.hx/m.size[0],m.front*h.form.hz/m.size[1]]:h.form?[h.form.hx,h.form.hz]:[3.4,3.3],door=h.tag==='farm'?1.4:1
   for(let i=0;i<=N;i++){
     // Evenly round the walls by bearing, so that every corner gets its share.
     const a=(i%N)/N*2*PI,c=cos(a),s=sin(a),r=1/max(abs(c)/x,abs(s)/z),u=r*c,v=r*s
@@ -1038,18 +1039,21 @@ function modelled(p,kind,seed,detail){
   const m=CHALETS[kind],[X,Z,Y,lift]=m.size,k=[p.hx/X,(p.wallH+p.lift)/(Y+lift),p.hz/Z],b=new Crafted(),c=new T.Color()
   const {parts,sides,at,shade}=models[kind]??={parts:unpack(m.parts,Uint8Array),sides:unpack(m.sides,Uint8Array),at:unpack(m.position,Int16Array),shade:unpack(m.shade,Uint8Array)}
   for(let i=0,f=0,v=0;i<parts.length;i+=5){
-    const end=f+parts[i]+256*parts[i+1],paint=CHALETS.paint[parts[i+3]],when=parts[i+4]&3,skip=when===(detail?2:1),pos=[],color=[]
+    const end=f+parts[i]+256*parts[i+1],paint=CHALETS.paint[parts[i+3]],when=parts[i+4]&3,skip=when===(detail?2:1),pos=[],color=[],idx=[]
     c.set(p[paint.replace(/[+-]$/,'')]??paint)
     if(paint[0]!=='#')c.multiplyScalar({'-':.8,'+':1.15}[paint.at(-1)]??1)
-    for(;f<end;v+=sides[f++])if(!skip)for(let j=1;j<sides[f]-1;j++)for(const q of [v,v+j,v+j+1]){
-      const l=.4+.6*shade[q]/255
-      pos.push(at[3*q]*CHALETS.step,at[3*q+1]*CHALETS.step,at[3*q+2]*CHALETS.step);color.push(c.r*l,c.g*l,c.b*l)
+    for(;f<end;v+=sides[f++])if(!skip){
+      for(let j=1,o=pos.length/3;j<sides[f]-1;j++)idx.push(o,o+j,o+j+1)
+      for(let q=v;q<v+sides[f];q++){
+        const l=.4+.6*shade[q]/255
+        pos.push(at[3*q]*CHALETS.step,at[3*q+1]*CHALETS.step,at[3*q+2]*CHALETS.step);color.push(c.r*l,c.g*l,c.b*l)
+      }
     }
     if(skip)continue
-    const g=new T.BufferGeometry().setAttribute('position',new T.Float32BufferAttribute(pos,3));g.computeVertexNormals()
+    const g=new T.BufferGeometry().setIndex(idx).setAttribute('position',new T.Float32BufferAttribute(pos,3));g.computeVertexNormals()
     if(parts[i+4]&4){
-      const h=new T.BufferGeometry().setAttribute('position',g.attributes.position.clone()),round=mergeVertices(h);round.computeVertexNormals()
-      const n=round.attributes.normal;for(let q=0;q<round.index.count;q++){const w=round.index.getX(q);g.attributes.normal.setXYZ(q,n.getX(w),n.getY(w),n.getZ(w))}
+      const h=new T.BufferGeometry().setIndex(idx).setAttribute('position',g.attributes.position.clone()),round=mergeVertices(h);round.computeVertexNormals()
+      const n=round.attributes.normal;for(let q=0;q<round.index.count;q++){const w=round.index.getX(q);g.attributes.normal.setXYZ(idx[q],n.getX(w),n.getY(w),n.getZ(w))}
     }
     g.setAttribute('color',new T.Float32BufferAttribute(color,3))
     b.made=parts[i+2];b.add(g,null)

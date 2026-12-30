@@ -20,6 +20,9 @@ import {read} from './save.js'
 const rad=PI/180
 const fieldsByScene=new WeakMap() // one active terrain per rendered World
 export const rearTerrainSections=scene=>fieldsByScene.get(scene)?.rearSections
+// On a clear day a far hillside keeps some of its own light and shade: flat blue, it stood paler than the ranges behind it.
+// A storm's fog is given below nought (storm-front.js): the air is not clear in its lulls either.
+const clearAir=f=>`${f}*=1.-.34*${f}*${f}*step(0.,fogDensity)*(1.-smoothstep(.0055,.0095,fogDensity));`
 // Height fog for every lit material: air thickens below the eye (the valley
 // downhill) and thins above it (ridges and tree tops stand out), so depth
 // reads at a glance. Only the exponential fog the mountains use; free.
@@ -31,8 +34,7 @@ export const rearTerrainSections=scene=>fieldsByScene.get(scene)?.rearSections
   C.fog_fragment=C.fog_fragment.replace('float fogFactor = 1.0 - exp( - fogDensity * fogDensity * vFogDepth * vFogDepth );',
     // The view-space offset turned back to world axes: its y is the point's height over the eye.
     `float fogThin = clamp( exp( - ( vec4( vFogView, 0.0 ) * viewMatrix ).y * ${fall} ), .55, 1.45 );\n\t\tfloat fogFactor = 1.0 - exp( - fogDensity * fogDensity * fogThin * vFogDepth * vFogDepth );
-		// On a clear day a far hillside keeps some of its own light and shade: flat blue, it stood paler than the ranges behind it.
-		fogFactor *= 1.0 - .34 * fogFactor * fogFactor * ( 1.0 - smoothstep( .0055, .0095, fogDensity ) );`)
+		${clearAir('fogFactor')}`)
 }
 // The light tables live with the day model, which blends them by the hour.
 export const lightSets=lights
@@ -4185,6 +4187,7 @@ const ridgeBodyHaze=apply=>`
     float distanceAlongRay=length(vFogView);
     float exposedFog=distanceAlongRay*fogDensity;
     float apparent=1.-exp(-exposedFog*exposedFog*(.55-.194*cirqueWeight));
+    ${clearAir('apparent')}
     float adjustedFog=mix(fogFactor,apparent,(.75+.102*cirqueWeight)*body);
     ${apply}
   }

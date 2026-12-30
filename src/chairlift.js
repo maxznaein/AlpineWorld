@@ -353,7 +353,12 @@ export class DragLift{
   // Whether hanger k has somebody on it s metres up. On an open mountain those that left while the rider was near took only whoever stood there.
   carries(k,s,from){
     const t=k*2*this.length/this.count/towSpeed
-    return this.line.quiet?.(t)?s>=TAKEN&&this.line.aboard(t+TAKEN/towSpeed):s>=from&&taken(k)
+    if(!this.line.quiet?.(t))return s>=from&&taken(k)
+    if(s<TAKEN)return false
+    // Whoever took it stays on it to the top.
+    const own=this.own??=[],i=(k%this.count+this.count)%this.count
+    if(own[i]?.k!==k)own[i]={k,on:this.line.aboard(t+TAKEN/towSpeed)}
+    return own[i].on
   }
   // People being towed up: those who left the queue (folk.js) on a taken
   // hanger. Not the one under the player (`me`, a distance up the run) or the one being reached for, nor

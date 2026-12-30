@@ -22,7 +22,7 @@ test('fog respects actual camera-to-marker distance and hillside thinning; visua
    w.camera.position.z=-96+n;stormFrame(w,r,.1)
    const dd=Math.hypot(12,w.camera.position.y-w.front.poles[0].y,w.camera.position.z+117)
    assert.ok(Math.exp(-1.45*(dd*w.scene.fog.density)**2)>=.72-1e-12)
-   assert.equal(w.sky.storm.stormDensity.value,w.scene.fog.density)
+   assert.equal(w.sky.storm.stormDensity.value,-w.scene.fog.density,'below nought: a storm, not clear air')
  }
  const pulse=frontAt(c,18,r.x,r.d)
  assert.equal(w.fx.stormPulse,pulse);assert.ok(f.windMean.value>c.wind.mean)
