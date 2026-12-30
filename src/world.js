@@ -82,6 +82,7 @@ export class World {
     this.field=new (course.open?OpenGround:SnowField)(this.scene,course,assets,!!paint)
     if(paint){
       if(course.open)this.field.setDetail(rungs[this.rung].detail)
+      else this.field.setRidges(this.rung===2)
       // Give slow devices paint opportunities within 90 m sections. Yield only
       // after the frame budget is spent; a superseded load stops here.
       const rows=course.open?this.field.prepareStart():this.field.buildSections(true)
@@ -244,7 +245,7 @@ export class World {
     this.sky?.setDecorDetail?.(decor);yield
     this.scenery?.setDecorDetail?.(decor);yield
     this.scenery?.forest?.setDecorDetail?.(decor);yield
-    this.field?.setDetail?.(g.detail)
+    this.field?.setDetail?.(g.detail);this.field?.setRidges?.(this.rung===2)
     this.fx?.setDetail?.(g.detail);yield
     this.rider?.setDetail?.(this.mode==='edit'?2:g.detail);yield
     if(this.lift?.detailRows)yield* this.lift.detailRows(g.detail)

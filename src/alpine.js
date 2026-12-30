@@ -3890,8 +3890,10 @@ export class SnowField{
     for(let d=-28;d<(course.open?-28:course.length+290);d+=90){
       const g=group(this.root)
       yield* snowChunk(g,course,d,this.material,all,interleave)
-      this.sections.push({g,d})
+      const q={g,d};this.sections.push(q)
       yield d
+      // Now, not while riding: each takes a phone a frame or two.
+      if(this.ridges){this.ensureRidge(q);yield d}
     }
   }
   setNearPeaks(enabled){
@@ -3935,7 +3937,15 @@ export class SnowField{
     }
     for(const q of this.sections){
       if(enabled&&q.d<(this.lastD??0)+400&&q.d+90>(this.lastD??0)-16)this.ensureRidge(q)
-      if(q.ridge)q.ridge.visible=enabled
+      if(q.ridge)q.ridge.visible=enabled||!!this.ridges
+    }
+  }
+  // The same ridges in the plain snow and rock, for a phone: a few thousand triangles, and nothing dearer to shade.
+  setRidges(on){
+    this.ridges=!!(on&&ridgeTypes[this.course.m.id])
+    for(const q of this.sections){
+      if(this.ridges&&q.g.visible)this.ensureRidge(q)
+      if(q.ridge)q.ridge.visible=this.ridges||!!this.nearPeaks
     }
   }
   resetRearTerrain(){
@@ -3966,7 +3976,7 @@ export class SnowField{
   }
   ensureRidge(q){
     if(q.ridge){q.ridge.visible=true;return}
-    q.ridge=put(q.g,buildRidge(q,this.course,this.safeRidge),this.material)
+    q.ridge=put(q.g,buildRidge(q,this.course,this.safeRidge??=cableMargins(this.course)),this.material)
     q.ridge.name='Near rock ridge'
     q.ridge.castShadow=false
   }
@@ -4011,7 +4021,7 @@ export class SnowField{
     if(this.rearSections.length)this.rearSections.length=0
     for(const q of this.sections){
       q.g.visible=this.sectionVisible(q,d)
-      if(q.g.visible&&this.nearPeaks&&!q.ridge)this.ensureRidge(q)
+      if(q.g.visible&&(this.nearPeaks||this.ridges)&&!q.ridge)this.ensureRidge(q)
     }
   }
   dispose(){if(fieldsByScene.get(this.scene)===this)fieldsByScene.delete(this.scene);this.scene.userData.drawHooks?.delete(this.rearHook);this.powderShade?.dispose();this.powderShade=null;this.bankPowder?.dispose();this.bankPowder=null;disposeTree(this.root)}
