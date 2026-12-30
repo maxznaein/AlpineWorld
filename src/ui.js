@@ -470,6 +470,7 @@ function stretch(best,need={}){
   if(best.hits!==undefined)parts.push(best.hits?'touch no more than '+best.hits:'touch nothing')
   if(best.top)parts.push('stay under '+best.top+' km/h')
   if(best.trap)parts.push(best.trap+' km/h through the speed trap')
+  if(best.falls===0)parts.push('stay on your feet')
   if(best.points)parts.push(num(best.points)+' points')
   if(best.medal)parts.push('a bronze-medal time or better')
   if(best.cover)parts.push('groom '+best.cover+'% of the lane')

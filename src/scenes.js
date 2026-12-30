@@ -108,7 +108,7 @@ export const overrides=Object.freeze({
   // In the net below the Verrou. Gérard down beside you, Lena and the sled.
   'lumiere:good':{spot:'net',at:.62,boots:true,props:['sled'],cast:{you:{pose:'down'},gerard:{pose:'crouch',near:true}},
     shots:{'Don’t move':'down','in the net':'up','a metre right':'close','on the blue':'close','It’s the knee':'two'}},
-  ward:{cast:{you:{pose:'sit'}},shots:{'I’ve seen the scan':'wide','wheel on this bed':'two','Zip tie':'two','Fourteenth':'ots','your bag from the hotel':'two','ranking’s protected':'close'}},
+  ward:{cast:{you:{pose:'sit'}},shots:{'I’ve seen the scan':'wide','wheel on this bed':'two','Zip tie':'two','Fourteenth':'ots','your bag from the hotel':'two','Eighty of them':'close'}},
   knee:{cast:{you:{pose:'sit'}}},
   kitchen:{cast:{you:{pose:'sit'},mum:{pose:'sit'}}},
   school:{cast:{you:{pose:'sit'},mum:{pose:'sit'}}},
@@ -123,6 +123,7 @@ export const overrides=Object.freeze({
     shots:{'Bib eleven':'wide','nothing to tell you':'close','beside me at the fence':'away'}},
   'games:good':{spot:'finish',boots:true,cast:{gerard:{voice:'radio'}},
     shots:{'Green at every split':'wide','going to sit down':'close','Three hundredths':'two','started the watch':'listen','walking down':'close'}},
+  down:{spot:'finish',boots:true,shots:{'stopped twice':'wide','come round that corner':'close','stop the watch':'two'}},
   // What it opens: home, the sign at the bottom of the lift, the road.
   end:{spot:'queue',boots:true,load:{n:0,r:4,mode:'free',day:'3-0'},
     shots:{'Hannes watched':'wide','sign going up':'close','doesn’t need two names':'ots','The medal':'two','Eighty-eight':'close','as far as the barn':'piste'}}
@@ -365,7 +366,7 @@ const places={
   kitchen:[[-1,.5],[1,.5],[0,1.45],[2.3,-.3]],
   hotel:[[-.8,.1],[.8,.1],[0,1.05],[1.95,-.6]],
   office:[[-.8,.2],[.85,.2],[.05,1],[2,-.5]],
-  van:[[0,.34],[1.4,-.2],[-1.4,-.2],[2.4,-.75]]
+  van:[[0,.34],[1.4,-.45],[-1.4,-.45],[2.4,-.95]]
 }
 export function roomBlock(c,plan){
   const d0=60,x0=c.center(d0),floor=c.heightAt(x0,d0)+18,kind=plan.place.room

@@ -28,7 +28,7 @@ export const contacts=[
   {id:'lena',name:'Lena Brandt',role:'Coach'}
 ]
 // The people of the lift company only ring after their jobs. They are in the list while a call of theirs is waiting to be returned.
-const callers=[...contacts,...Object.entries(cast).filter(([id])=>!contacts.some(c=>c.id===id)).map(([id,[name,role]])=>({id,name,role}))]
+const callers=[...contacts,...Object.entries({...cast,gamper:['Andrea Gamper','Teammate']}).filter(([id])=>!contacts.some(c=>c.id===id)).map(([id,[name,role]])=>({id,name,role}))]
 // Short check-ins, not story events. The only speaker is the contact.
 // All variation stays on this handset in memory; don't consume the game's RNG.
 // Every line has a recording (art/voices.py), so none can hold the name of a run.
