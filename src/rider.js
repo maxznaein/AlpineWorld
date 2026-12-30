@@ -1570,6 +1570,8 @@ export class Rider {
       // This hand's share of the pole plant: `swung` 0 carried, 1 the pole
       // round to the front; `stab` its tip in the snow.
       const mine=!board&&s===sw.s,swung=mine?fore:0,stab=mine?touch:0
+      // Running straight no two hands are carried alike: one lower and further on, then the other.
+      const uneven=board?0:s*moving*free*straight*(1-swung)*(.022+.03*sin(elapsed*.71))
       // Hands forward and apart, level with each other, where a tray
       // would be carried: a little wider as the edge comes on.
       const armWidth=board?
@@ -1579,11 +1581,11 @@ export class Rider {
          .096-.08*leading+.104*edge+.09*airborneTurn*s+.084*tuck:
          .33-.1*swung-.036*brake+s*.03*edge-.29*stroke*plant
       const palm=glove.position.copy(shoulder).addScaledVector(torsoRight,s*(armWidth+follow)-edge*.024+own.across)
-        .addScaledVector(torsoFront,forward+follow+own.ahead)
+        .addScaledVector(torsoFront,forward+follow+uneven+own.ahead)
       const drop=board?
         -.374+.111*speed+.205*air+.052*brake-.19*lean*s+.096*airborneTurn*s+.057*leading:
         mix(-.44,-.3,moving)+.04*speed+.209*air-.02*edge*s+.026*land+.101*stroke*(1-abs(plant))+.03*swung+.44*swung*(1-swung)
-      palm.y+=s*transfer*(board?.067:.027)*(1-tuck)*(1-air)+drop+.018*breathe+.023*quiet*s+own.up
+      palm.y+=s*transfer*(board?.067:.027)*(1-tuck)*(1-air)+drop-.7*uneven+.018*breathe+.023*quiet*s+own.up
       // A ski tuck: fists together under the chin, elbows ahead of the
       // knees. Held still (a cut scene's seat on a bench) the hands are
       // where they always were, up and apart in front of the shoulders.

@@ -168,7 +168,7 @@ export class OpenGround extends SnowField{
       .replace('float old=0.;','grooming*=1.-vCanopy.y;\n      float old=0.;')
       // Snow is one white nearly everywhere: what shows on it is light on its bumps (the normal, below), not stains in the snow itself.
       .replace('+frost+relief*(1.+.5*soft)','+(frost+relief*(1.+.5*soft))*mix(.22,1.,max(ice,wet))')
-      .replace('snow.rg*=1.-.074*smoothstep(.52,.93,1.-hollows.b);','snow.rg*=1.-.02*smoothstep(.52,.93,1.-hollows.b);')
+      .replace('snow.rg*=1.-.074*even*smoothstep(.52,.93,1.-hollows.b);','snow.rg*=1.-.02*smoothstep(.52,.93,1.-hollows.b);')
       // Where pistes run into each other the metres from the middle of one stand still over whole patches, which then lay in one
       // wide track. Earlier skiers' lines run down the hill here instead.
       .replace('float carveAA=fwidth(vTrail.x)','float carveAA=fwidth(at.x)')
