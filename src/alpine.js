@@ -1415,6 +1415,13 @@ void main(){
   hills.rgb=mix(hills.rgb,horizon,.08+.2*farSun.y);
   hills.rgb=mix(hills.rgb,skyWarm*hills.rgb*1.15,.5*evening);
   #endif
+  // Thirty kilometres of air: rock pales far more than snow, and the lower slopes more than the summits.
+  #ifdef FULL_AIR
+    vec3 farAir=skyHaze;
+  #else
+    vec3 farAir=horizon;
+  #endif
+  hills.rgb=mix(hills.rgb,farAir,(1.-smoothstep(.12,.85,dot(hills.rgb,vec3(.3,.55,.15))))*mix(.5,.3,smoothstep(.02,.2,alt)));
   if(liveRange.w>.001){
     float rim=smoothstep(.085,.32,alt)*exp(-4.6*abs(az-.12));
     vec3 warm=vec3(1.16,1.038,.92),cool=vec3(.72,.80,.91);

@@ -18,7 +18,7 @@ test('a phone has the photographed cliff and the far range too, dark by night, o
     assert.ok(night.material.uniforms.phoneSnowTint.value.x<.5*sky.material.uniforms.phoneSnowTint.value.x)
     const phone=compiled()
     assert.equal(phone.uniforms.rockScan,rockScan)
-    assert.match(phone.fragmentShader,/scanned\(vCoord\+17\.,wallDx/)
+    assert.match(phone.fragmentShader,/bedded\(vCoord\+17\.,wallDx/)
     sky.setDecorDetail(2);assert.doesNotMatch(compiled().fragmentShader,/wallDx/)
     sky.setDecorDetail(0);assert.equal(compiled().fragmentShader,phone.fragmentShader)
     assert.deepEqual(Object.keys(geometry.attributes),names)
