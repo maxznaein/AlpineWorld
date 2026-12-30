@@ -1,4 +1,4 @@
-"""Bake procedural evergreen limbs, needles and snow in a C++ depth buffer."""
+"""Bake the larch and the snag of spruce.webp in a C++ depth buffer; art/spruce-trees.py then draws the six spruces over it."""
 from PIL import Image
 from pathlib import Path
 import subprocess,tempfile
@@ -14,12 +14,3 @@ with tempfile.TemporaryDirectory() as tmp:
         image=Image.frombytes('RGBA',(1536,3072),fb.read_bytes())
         atlas.paste(image.resize((512,1024),Image.Resampling.LANCZOS),((i%4)*512,(i//4)*1024))
     atlas.save('public/assets/spruce.webp',method=5,quality=90)
-    tw,th=384,256
-    limbs=Image.new('RGBA',(tw*4,th*2))
-    for i,snow in enumerate([.43,.88,1.24,1.71]):
-        for face in (1,2):
-            params=(921+i*247,snow,1,.15)
-            subprocess.run([exe,*map(str,params),fb,str(face)],check=True)
-            img=Image.frombytes('RGBA',(1536,3072),fb.read_bytes())
-            limbs.paste(img.crop((0,0,1536,1024)).resize((tw,th),Image.Resampling.LANCZOS),(tw*i,th*(face-1)))
-    limbs.save('public/assets/boughs.webp',method=5,quality=94)

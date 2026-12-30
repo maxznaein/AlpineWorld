@@ -158,6 +158,7 @@ function sway(material,uniforms,instanced,canopy='',shadow=false,silver=false){
         }`}
         `)
     }
+    const plain=!canopy&&!shadow&&!!material.map
     s.vertexShader=swayGLSL+(canopy?spruceProfileGLSL:'')+(canopy?`uniform float foliageRider,foliageReach;
 ${uniforms.foliageView?`uniform vec3 foliageView;
 // An open mountain is crossed in every direction: this far round the rider, and back to a card only behind the camera.
@@ -194,15 +195,22 @@ float litSide(vec3 v){return smoothstep(-.75,.8,dot(normalize(v.xz+.0001),sunSid
         mvPosition.y+=reach*(.011+.0047*sp+.026*g)*sin(f*3.1*windTime+n+position.y*16.);
       }
       ${shadow?'':'vSun=sunReach(mvPosition.xyz);vCloud=mix(1.,cloudTransmission(instanceMatrix[3].xz),.83);'}
-      mvPosition=modelViewMatrix*mvPosition;
+      mvPosition=modelViewMatrix*mvPosition;${plain?'vNear=smoothstep(2.6,4.4,-mvPosition.z);':''}
       gl_Position=projectionMatrix*mvPosition;`:`
       vec4 mvPosition=vec4(transformed,1.);
       ${canopy?'vTreeCoverage=1.-crowned*nearTree(bend.xy);':''}${canopy&&!shadow?'vLit=.48+.3*clamp(dot(normalize(position.xz-bend.xy),sunSide.xz),-1.,1.);':''}
       ${canopy==='grove'?`if(uv.x<.75)mvPosition.xz=bend.xy+spruceProfile(mvPosition.xz-bend.xy,bend.z,step(.5,fract(uv.y*2.)),bend.w,windDir);`:''}
       mvPosition.xz+=treeBend(bend.xy,bend.z,step(.5,fract(uv.y*2.)),bend.w);
       ${shadow?'':'vSun=sunReach(mvPosition.xyz);vCloud=mix(1.,cloudTransmission(bend.xy),.83);'}
-      mvPosition=modelViewMatrix*mvPosition;
+      mvPosition=modelViewMatrix*mvPosition;${plain?`vNear=smoothstep(2.6,4.4,-mvPosition.z);
+      // Where a crown has grown round it, its flat picture steps back.
+      if(foliageReach>0.&&bend.z>2.6&&uv.x<.75)vNear*=smoothstep(18.,24.,distance(bend.xy,cameraPosition.xz));`:''}
       gl_Position=projectionMatrix*mvPosition;`)
+    // Without the soft fade of the full crowns, what is at the lens wears away to nothing.
+    if(plain){
+      s.vertexShader='varying float vNear;uniform float foliageReach;\n'+s.vertexShader
+      s.fragmentShader='varying float vNear;\n'+s.fragmentShader.replace('#include <alphatest_fragment>','diffuseColor.a*=vNear;\n#include <alphatest_fragment>')
+    }
     if(canopy==='crown'){
       s.vertexShader=(shadow?'':richer)+'uniform vec4 forestCharacter; attribute vec4 needleForm; attribute float twig,treeSurface; varying float vTreeSurface;'+(shadow?'':'varying vec3 vCap;')+'\n'+s.vertexShader
         .replace('#include <uv_vertex>',`
@@ -292,7 +300,7 @@ function crown(type){
           const side=(.50-v)*.65*length
           return vec(px-side*z,py-length*.27*u+side*.19,pz+side*x)
         }
-        return vec(px,py+length*(v-.623)*.671,pz)
+        return vec(px,py+length*((v-.69)*.671-.17*u),pz)
       }
       face(point(0,0),point(1,0),point(1,1),point(0,1),tile,false,intensity,intensity*occlusion)
       if(h<.88)face(point(0,0,true),point(1,0,true),point(1,1,true),point(0,1,true),tile,true,intensity*.91,intensity*occlusion)

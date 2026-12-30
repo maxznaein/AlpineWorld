@@ -1,11 +1,11 @@
-"""The spruce boughs of High and Ultra: every needle modelled, snow lying on the shoots, lit and photographed by Blender.
+"""The spruce boughs near the rider: every needle modelled, snow lying on the shoots, lit and photographed by Blender.
 Eight pictures in one: snow loads 0 to 3 across; the bough from above in the first row, from the side with its hanging shoots in the
 second. The first row of texels is the bottom of a picture (src/tree-forms.js reads it so).
 uv run --with bpy==5.3.1 --with numpy --with pillow python art/needles.py public/assets/needles.webp [samples]"""
 import bpy, math, os, random, sys, tempfile
 import numpy as np
 from mathutils import Matrix, Vector, noise
-from PIL import Image
+from PIL import Image, ImageFilter
 W, H = 768, 512                       # one picture; it shows 1.5 m by 1 m
 SAMPLES = int(sys.argv[2]) if len(sys.argv) > 2 else 64
 UP = Vector((0, 0, 1))
@@ -94,21 +94,36 @@ def photograph(load, side, path):
     sun = bpy.data.objects.new('sun', bpy.data.lights.new('sun', 'SUN')); scene.collection.objects.link(sun); sun.data.energy = 1.5; sun.data.angle = .9; sun.rotation_euler = (.35, -.35, 0)
     scene.render.filepath = path; bpy.ops.render.render(write_still=True)
 
-bpy.ops.wm.read_factory_settings(use_empty=True); scene = bpy.context.scene
-scene.render.engine = 'CYCLES'; scene.cycles.samples = SAMPLES; scene.cycles.use_denoising = False; scene.cycles.max_bounces = 5; scene.render.film_transparent = True; scene.cycles.filter_width = 1.1
-scene.render.resolution_x, scene.render.resolution_y, scene.render.resolution_percentage = W, H, 100; scene.view_settings.view_transform = 'Standard'
-scene.render.image_settings.file_format = 'PNG'; scene.render.image_settings.color_mode = 'RGBA'
-scene.world = bpy.data.worlds.new('sky'); scene.world.use_nodes = True; bg = scene.world.node_tree.nodes['Background']; bg.inputs[0].default_value = (.80, .90, 1, 1); bg.inputs[1].default_value = .62
-material('wood', .9); material('needle', .55, .35)
-snow = bpy.data.materials.new('snow'); snow.use_nodes = True; b = snow.node_tree.nodes['Principled BSDF']; b.inputs['Base Color'].default_value = (.68, .70, .73, 1); b.inputs['Roughness'].default_value = .8; b.inputs['Specular IOR Level'].default_value = .1
-for m in bpy.data.materials: m.use_fake_user = True
-out = Image.new('RGBA', (W * 4, H * 2)); only = os.environ.get('ONLY')
-with tempfile.TemporaryDirectory() as tmp:
-    for load in range(4):
-        for side in (0, 1):
-            if only and only != f'{load}{side}': continue
-            f = os.path.join(tmp, 'a.png'); photograph(load, side, f); i = Image.open(f).convert('RGBA'); a = np.array(i); q = a[a[..., 3] > 82]
-            print('picture', load, side, 'cover', round(float((a[..., 3] > 82).mean()), 3), 'mean', q[:, :3].mean(0).round(), 'p10/90', np.percentile(q[:, 1], [10, 90]), flush=True)
-            out.paste(i.transpose(Image.Transpose.FLIP_TOP_BOTTOM), (W * load, H * side))
-out.save(sys.argv[1], quality=90, method=6)
-print('bytes', os.path.getsize(sys.argv[1]))
+def ready(a, more):
+    """Thicker needles, and the green running on under the clear texels so that no edge is dark."""
+    rgb, al = np.where(a[..., 3:] > .001, a[..., :3], 0), a[..., 3:]
+    for r in (1, 2, 4, 8, 16):
+        b = np.asarray(Image.fromarray((np.concatenate([rgb * (al > .02), (al > .02) * 1.], 2) * 255).astype('uint8'), 'RGBA').filter(ImageFilter.BoxBlur(r))).astype(float) / 255
+        rgb = np.where((al <= .02) & (b[..., 3:] > .01) & (rgb.sum(2, keepdims=True) == 0), b[..., :3] / np.maximum(b[..., 3:], .01), rgb)
+    return (np.concatenate([rgb, al * more], 2).clip(0, 1) * 255 + .5).astype('uint8')
+
+def studio():
+    bpy.ops.wm.read_factory_settings(use_empty=True); scene = bpy.context.scene
+    scene.render.engine = 'CYCLES'; scene.cycles.samples = SAMPLES; scene.cycles.use_denoising = False; scene.cycles.max_bounces = 5; scene.render.film_transparent = True; scene.cycles.filter_width = 1.1
+    scene.render.resolution_x, scene.render.resolution_y, scene.render.resolution_percentage = W, H, 100; scene.view_settings.view_transform = 'Standard'
+    scene.render.image_settings.file_format = 'PNG'; scene.render.image_settings.color_mode = 'RGBA'
+    scene.world = bpy.data.worlds.new('sky'); scene.world.use_nodes = True; bg = scene.world.node_tree.nodes['Background']; bg.inputs[0].default_value = (.80, .90, 1, 1); bg.inputs[1].default_value = .62
+    material('wood', .9); material('needle', .55, .35)
+    snow = bpy.data.materials.new('snow'); snow.use_nodes = True; b = snow.node_tree.nodes['Principled BSDF']; b.inputs['Base Color'].default_value = (.68, .70, .73, 1); b.inputs['Roughness'].default_value = .8; b.inputs['Specular IOR Level'].default_value = .1
+    for m in bpy.data.materials: m.use_fake_user = True
+
+if __name__ == '__main__':
+    studio()
+    out = Image.new('RGBA', (W * 4, H * 2)); only = os.environ.get('ONLY')
+    with tempfile.TemporaryDirectory() as tmp:
+        for load in range(4):
+            for side in (0, 1):
+                if only and only != f'{load}{side}': continue
+                f = os.path.join(tmp, 'a.png'); photograph(load, side, f); i = Image.open(f).convert('RGBA'); a = np.array(i); q = a[a[..., 3] > 82]
+                print('picture', load, side, 'cover', round(float((a[..., 3] > 82).mean()), 3), 'mean', q[:, :3].mean(0).round(), 'p10/90', np.percentile(q[:, 1], [10, 90]), flush=True)
+                out.paste(i.transpose(Image.Transpose.FLIP_TOP_BOTTOM), (W * load, H * side))
+    out.save(sys.argv[1], quality=90, method=6)
+    print('bytes', os.path.getsize(sys.argv[1]))
+    # Medium settings: the same boughs at half the size, the right way up, in boughs.webp beside it.
+    a = np.asarray(out.transpose(Image.Transpose.FLIP_TOP_BOTTOM)).astype(float) / 255; a = np.concatenate([a[..., :3] * a[..., 3:], a[..., 3:]], 2).reshape(H, 2, W * 2, 2, 4).mean((1, 3)); al = a[..., 3:]
+    Image.fromarray(ready(np.concatenate([np.where(al > 0, a[..., :3] / np.maximum(al, .0001), 0), al], 2), 1.45), 'RGBA').save(os.path.join(os.path.dirname(sys.argv[1]), 'boughs.webp'), quality=90, method=6, exact=True)
