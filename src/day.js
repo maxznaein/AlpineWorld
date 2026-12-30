@@ -104,6 +104,10 @@ export function pisteLight(m,route){
   return {hour,set}
 }
 
+// The hour the sky, the shade line and the far mountains show. Off the first piste of a sunrise or sunset mountain the sun already
+// stands at the piste's own hour (pisteLight): with the mountain's red sky over it the snow came out yellow.
+export const skyHour=c=>c.day?.day?.hour??(c.m.hour!=null&&(c.m.weather===2||c.m.weather===4)?clamp(round(c.m.hour),1,3):undefined)
+
 // A visual-only clock. It never calls conditions(), touches a course's
 // chosen day, or writes the weather, snow, records or shared-room time.
 export const livingDaySeconds=1320

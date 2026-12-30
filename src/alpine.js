@@ -5,7 +5,7 @@ import * as T from 'three'
 import {PI,vec,put,group,canvasTexture,Parts,disposeTree} from './mesh.js'
 import {clamp, mix, smooth, random, towSheave, isNewMountain} from './trails.js'
 import {faceWeather,faceAir} from './far-face-life.js'
-import {lights,liveDayLight} from './day.js'
+import {lights,liveDayLight,skyHour} from './day.js'
 import {daylightAtlas} from './cloud-art.js'
 import {cloudLightGLSL,livingRangeGLSL,cloudTransmissionAt} from './living-light.js'
 import {dragLine} from './chairlift.js'
@@ -122,12 +122,12 @@ const shades=new WeakMap()
 export function sunShade(c){
   let s=shades.get(c)
   if(s)return s
-  const m=c.m,day=c.day,w=m.weather,set=m.light||lightSets[w]
+  const m=c.m,day=c.day,hour=skyHour(c),w=m.weather,set=m.light||lightSets[w]
   // Share of the run, from the top, still in the sun. Sunrise and sunset
   // mountains keep more of it than first chair and last lift do.
   const clear=w!==3&&w!==5&&!(day&&day.cloud>.5)
-  const reach=!clear?9:day?[.34,9,9,9,.16][day.day.hour]:w===4?.46:w===2?.38:9
-  const low=reach<1?1:day&&clear&&day.day.hour===3?.35:0
+  const reach=!clear?9:hour!=null?[.34,9,9,9,.16][hour]:w===4?.46:w===2?.38:9
+  const low=reach<1?1:clear&&hour===3?.35:0
   const line=reach<1?c.middle(reach*c.length):-9000,slant=set[8]<0?-.22:.22,soft=3.2
   const {sin}=Math
   const sunEdge={value:new T.Vector4(line,slant,soft,low)}
@@ -214,7 +214,7 @@ function forecastBackdrop(c){
 function airFrame(c){
   const w=c.m.weather,night=w===5,preset=forecastLook(c)
   const sky=c.day?.sky.id||({1:'frost',3:'snow'}[w]||'clear')
-  const hour=preset===3&&!night?4:(c.day?.day?.hour??[1,2,4,2,0,4][w]??2)
+  const hour=preset===3&&!night?4:(skyHour(c)??[1,2,4,2,0,4][w]??2)
   const [cloud,deck,mist,sun,hazeColor]=airSkies[sky]||airSkies.clear
   const [low,glow,warmth]=airHours[hour]
   const palette=h=>new T.Color(h).convertLinearToSRGB()
@@ -456,7 +456,7 @@ function nightAtlas(){
   return texture
 }
 function nightArtFrame(c,storm){
-  const w=c.m.weather,night=w===5&&!storm,forecast=forecastLook(c),hour=c.day?.day?.hour
+  const w=c.m.weather,night=w===5&&!storm,forecast=forecastLook(c),hour=skyHour(c)
   const dusk=storm||w===5?0:forecast===3?.94:hour===4?1:hour===3?.54:hour==null&&w===2?.86:0
   const lat=({boreal:69,tasman:-44,condor:-33,asahi:36,cairn:57,vambril:46}[c.m.id]??46)*rad
   // Set a fixed sidereal orientation for each fictional resort. There is
@@ -690,7 +690,7 @@ vec3 legacyValley(vec4 hills,float lum,vec2 uv,vec3 direction,float az,float alt
     sky+=vec3(.23,.05,.34)*exp(-abs(u-.13)*11.)*streak*seam*aurora;
     sky+=stars(vec2(az,alt)*135.)*.78;
   }
-  float lit=smoothstep(-.014,.014,alt-farSun.x+.085*(lum-.5)+.016*sin(az*17.)+.011*sin(az*41.+1.3));
+  float lit=farLit(direction,alt,az,lum);
   hills.rgb=mix(hills.rgb,hills.rgb*mix(shadeCol,glowCol,lit),farSun.y);
   if(liveRange.w>.001){
     float rim=smoothstep(.085,.32,alt)*exp(-4.6*abs(az-.12));
@@ -1046,7 +1046,7 @@ class CrestProfile{
 function farAirFrame(c,profile){
   const m=c.m,wind=c.wind,kind=c.day?.sky.id||'clear'
   const forecast=forecastLook(c),night=m.weather===5,storm=m.weather===3||forecast===2
-  const dawn=c.day?c.day.day.hour===0:m.weather===4
+  const hour=skyHour(c),dawn=hour!=null?hour===0:m.weather===4
   const mean=wind?.mean??0,gust=wind?.amp??0
   const loose=clamp((m.snow-7)/24)*(.47+.53*clamp((3-m.temp)/13))
   const spindrift=night?0:smooth(4.8,8.2,mean+gust*.40)*loose*(storm?.49:1)
@@ -1247,6 +1247,11 @@ ${distantStone}
 uniform sampler2D grain;
 uniform vec3 topCol,horizon,sunCol,sunDir,valleyCol,glowCol,shadeCol;
 uniform vec4 farSun,liveRange;
+// How much of the far range the low sun reaches. A wall that stands before the sun shows its shaded side.
+float farLit(vec3 way,float alt,float az,float lum){
+  return smoothstep(-.014,.014,alt-farSun.x+.085*(lum-.5)+.016*sin(az*17.)+.011*sin(az*41.+1.3))
+    *(1.-.85*farSun.y*smoothstep(.35,.97,dot(normalize(way.xz),normalize(sunDir.xz+vec2(1e-4)))));
+}
 ${cloudLightGLSL}
 uniform float clock,weather,cirrus,sunSeen,aurora;
 #ifndef FULL_AIR
@@ -1418,7 +1423,7 @@ void main(){
   // Low sun lights the range from the top down: cream on the faces it reaches,
   // blue shade below a line that follows the relief.
   float lum=dot(hills.rgb,vec3(.3,.55,.15));
-  float lit=smoothstep(-.014,.014,alt-farSun.x+.085*(lum-.5)+.016*sin(az*17.)+.011*sin(az*41.+1.3));
+  float lit=farLit(d,alt,az,lum);
   #ifdef FULL_AIR
     float sparseLight=skyPhase.x*skyAir.w*(1.-.31*cloud);
     float crest=lit*smoothstep(.024,.175,alt);
@@ -1954,7 +1959,7 @@ function grandBasin(c,assets,sky,cloud){
   const snow=winterCap[m.id]??.72
   const wet=sky.wetArt.wetBackdropStyle.value.x
   const day=c.day,night=m.weather===5
-  const lamps=night?.87:day&&day.day.hour===4?.38:m.weather===2?.45:m.weather===4?.22:0
+  const hour=skyHour(c),lamps=night?.87:hour===4?.38:hour!=null&&!day?0:m.weather===2?.45:m.weather===4?.22:0
   const palette=m.light||lightSets[m.weather],srgb=v=>new T.Color(v).convertLinearToSRGB()
   const mist=srgb(palette[2]).lerp(new T.Color(night?.16:.64,night?.24:.72,night?.39:.82),.39)
   const lit=night?new T.Color(.155,.245,.375):srgb(palette[5]).lerp(new T.Color(.80,.87,.95),.74)

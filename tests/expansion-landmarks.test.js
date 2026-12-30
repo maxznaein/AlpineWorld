@@ -21,7 +21,7 @@ const shapes={
   thimbrake:{name:'Needle',rays:[[-2,3.2],[1,5.9],[3,3.7]],
     fingerprint:'394d7f0d317009a22ed44e068b547956f3eaf35ab4de810853abfb12d9946c43'},
   purliven:{name:'Apricot Table',rays:[[-10,5.2],[-4,4.8],[2,4.8]],
-    fingerprint:'3f015bd00f6623290c0900d70a6435a04d0c535cda67f87956f4c25b94a0bc61'},
+    fingerprint:'ced16947823f182db5b2df0886c8329de738a753a741b2bdcaa4f809dd32ade8'},
 }
 const radians=Math.PI/180
 const assetURL=src=>new URL('../public/'+src.replace(/^\.\//,''),import.meta.url)

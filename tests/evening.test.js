@@ -1,8 +1,10 @@
+import {skyHour} from '../src/day.js'
+import {sunShade} from '../src/alpine.js'
 // The painted light, the lamps' glow and the smoke after dark (evening.js).
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import * as T from 'three'
-import {makeCourse} from '../src/trails.js'
+import {mountains,makeCourse} from '../src/trails.js'
 import {Scenery} from '../src/scenery.js'
 import {drawnGround,flues,landmarkExtras,Crafted} from '../src/homestead.js'
 import {hutDesigns,landmarkGeometry} from '../src/expansion-huts.js'
@@ -81,5 +83,20 @@ test('shadows fall straight away from the sun in the sky, on every light',async(
     const turn=Math.atan2(ray.x*sun.z-ray.z*sun.x,ray.x*sun.x+ray.z*sun.z)
     assert.ok(Math.abs(turn)<1e-6,`shadow turned ${turn} from the sun`)
     assert.ok(ray.y>0)
+  }
+})
+
+test('a piste with an hour of its own on a sunset mountain has the sky and shade of that hour',()=>{
+  for(const n of mountains.keys()){
+    const first=makeCourse(n,0),dusk=[2,4].includes(first.m.weather)
+    if(!dusk)continue
+    assert.equal(skyHour(first),undefined,first.name+' keeps the mountain’s own sky')
+    assert.ok(sunShade(first).low===1,first.name+' lies in evening or morning shade')
+    for(let r=1;r<first.m.all.length;r++){
+      const c=makeCourse(n,r),hour=skyHour(c)
+      assert.ok(hour>=1&&hour<=3,c.name)
+      assert.ok(sunShade(c).low<1&&sunShade(c).reach>1,c.name+' lies in the sun')
+    }
+    assert.equal(skyHour(makeCourse(n,3,{},'free',{hour:4,sky:0})),4,'a chosen hour wins')
   }
 })
