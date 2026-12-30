@@ -2622,9 +2622,12 @@ function snowMaterial(assets,c,plume){
         float bank=smoothstep(.02,.08,slope)*(1.-crags)*smoothstep(2.2,6.5,border)*(1.-towLane);
         float patchy=bank*min(1.,bare*1.7)*smoothstep(.42,.58,macrograin.r*.55+detail.b*.45+.12*bare);
         if(patchy>.001&&clumpAA<.26){
+          // Off the grid and in groups: one to a square stood in rows of dots.
+          clump+=vec2(5.*macrograin.r+1.4*detail.b,4.*detail.r-2.*macrograin.r);
+          patchy*=smoothstep(.40,.62,detail.r*.6+surface.b*.4);
           vec2 tuftId=floor(clump);
           float th=cellHash(tuftId);
-          float tuft=step(1.-.42*patchy,fract(th*13.7))*(1.-smoothstep(.04,.14+.26*fract(th*5.1),length(fract(clump)-.5-(vec2(th,fract(th*7.3))-.5)*.6)+.4*(surface.r-.5)))*(1.-smoothstep(.06,.26,clumpAA));
+          float tuft=step(1.-.5*patchy,fract(th*13.7))*(1.-smoothstep(.04,.14+.26*fract(th*5.1),length(fract(clump)-.5-(vec2(th,fract(th*7.3))-.5)*.6)+.4*(surface.r-.5)))*(1.-smoothstep(.06,.26,clumpAA));
           snow=mix(snow,vec3(.17,.14,.075)*(.45+1.2*surface.g),tuft*.8);
         }
       `}
