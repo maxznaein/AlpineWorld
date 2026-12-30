@@ -64,7 +64,7 @@ def slid(a, far):
             ends[k] = x - way * gx[j, i] / g, z - way * gz[j, i] / g, way; total += a[j, i]
     return total / (2 * far + 1)
 lies = .8 * slid(lies, 22) + .2 * slid(lies, 4) - 0.05 * np.clip(lean - even, -.8, .8) + 0.45 * (slid(noise(3, 2), 9) - .5) + .22 * (rough - .5) + .00012 * h
-bare = np.quantile(lies[h > 60], .42)
+bare = np.quantile(lies[h > 60], .24)
 snow = step(-.17, .17, lies - bare)          # a wide edge: the game frays it with the grain of the rock
 beds = h / 13 + .9 * noise(60, 4) * 3
 rock = .30 + .34 * (noise(5, 5) - .5) + .20 * np.sin(beds * 2 * np.pi) * step(.8, 1.4, lean) + .30 * (noise(31, 6) - .5)

@@ -5,7 +5,7 @@ import {Atmosphere,SnowField} from '../src/alpine.js'
 import {bankRockShader} from '../src/snow-shade.js'
 import {makeCourse} from '../src/trails.js'
 
-test('lower rock walls lose periodic exposure without adding a texture read or a mesh',()=>{
+test('lower rock walls are the photographed cliff, looked up on rock alone, without adding a mesh',()=>{
   const scene=new Scene(),course=makeCourse(6,0,{},'free',{hour:1,sky:0})
   const assets=Object.fromEntries(['range','noise','sastrugi','cutSnow'].map(k=>[k,new Texture()]))
   assets.range.image={width:4568,height:1713}
@@ -24,13 +24,13 @@ test('lower rock walls lose periodic exposure without adding a texture read or a
     for(const detail of [1,0]){
       field.setDetail(detail)
       const shader=compile()
-      const start=shader.indexOf('float rockPlane='),stop=shader.indexOf('diffuseColor.rgb=')
+      const start=shader.indexOf('vec3 wall=cross('),stop=shader.indexOf('diffuseColor.rgb=')
       assert.ok(shader.indexOf('vec3 snow=')<start&&start<stop)
       assert.doesNotMatch(shader,/sin\(bed\*2\.\+1\.1\)/)
       const rockBlock=shader.slice(start,shader.indexOf('// Dead grass',start))
-      assert.doesNotMatch(rockBlock,/texture|sampler|texelFetch/)
-      assert.match(rockBlock,/rockMask=crags\*/)
-      assert.match(rockBlock,/smoothstep\(\.31,\.60,slope\)/)
+      assert.ok(start>shader.indexOf('if(exposedRock){'))
+      assert.equal(rockBlock.match(/scanned\(/g).length,2)
+      assert.match(rockBlock,/\*\(1\.-towLane\)/)
       assert.equal(section.g.children.length,1)
       assert.equal(ground.geometry.attributes.position,positions)
       assert.equal(ground.geometry.index,index)
@@ -39,7 +39,7 @@ test('lower rock walls lose periodic exposure without adding a texture read or a
     const premium=compile()
     assert.ok(premium.includes(bankRockShader))
     assert.match(premium,/sin\(bed\*2\.\+1\.1\)/)
-    assert.doesNotMatch(premium,/float rockPlane=/)
+    assert.doesNotMatch(premium,/vec3 wall=cross\(/)
     assert.equal(ground.geometry.attributes.position,positions)
   }finally{
     field.dispose();sky.dispose()

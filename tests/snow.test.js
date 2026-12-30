@@ -182,7 +182,7 @@ test('the snow field has three levels of detail and lite is the cheapest',async(
   // The snow's own five; the carved-snow and plume maps are read in helpers above this point (ground.test.js counts those).
   const [head,rest]=shader.fragmentShader.slice(shader.fragmentShader.indexOf('vec2 at=')).split('#if SNOW_DETAIL > 0\n        vec3 macrograin')
   assert.equal(reads(head),3,'three reads at every level')
-  assert.equal(reads(rest),2,'two more of grain above lite')
+  assert.equal(reads(rest),3,'two more of grain above lite, and one on rock alone')
   assert.ok(/for\(int k=0;k<SNOW_CARVES;k\+\+\)/.test(shader.fragmentShader))
   // A second field on another mountain starts at standard again and puts the shared maps back.
   field.setDetail(0)

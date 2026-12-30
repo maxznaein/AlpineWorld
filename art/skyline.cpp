@@ -2,7 +2,7 @@
 // runs off it (stream power, solved from the sea upwards, after Braun and Willett 2013), with slopes that slip when too steep.
 //   g++ -O3 -march=native art/skyline.cpp -o skyline && ./skyline <seed> <height, km> <file> [how far right of straight ahead one great mountain stands, km] [how far up it a table of hard rock lies, of 1; or, less than 0, how deep a notch splits it in two]
 // Which way the water goes has some chance in it, or every gully would run along one of eight lines.
-// In the game: merrowfell 7 2.1, firnhallow 5 2.7, tarnholt 12 2.4, isvel 3 2.3 with its mountain at -.2, ildervale 8 2.5 at -.65, purliven 4 2.05 at -.2 with its table at .42, vambril 9 2.9 at -.1 split by -.55, vento 32 2.7 at .5, arolla 36 2.7 at .7, kestrel 24 2.6 at .4, asahi 46 1.9 at -.3, lumiere 48 2.9 at .3 split by -.6, boreal 45 1.9 at .3, tasman 47 2.9 at 0 split by -.7, cairn 41 1.2, condor 33 2.7 at -.9 split by -.4, thimbrake 52 2.4 at .3; each rendered at 2048 wide with 24 samples (merrowfell, firnhallow and tarnholt before art/skyline.py had hills and woods in the valley).
+// In the game: merrowfell 7 2.1, firnhallow 5 2.7, tarnholt 12 2.4, isvel 3 2.3 with its mountain at -.2, ildervale 8 2.5 at -.65, purliven 4 2.05 at -.2 with its table at .42, vambril 9 2.9 at -.1 split by -.55, vento 32 2.7 at .5, arolla 36 2.7 at .7, kestrel 24 2.6 at .4, asahi 46 1.9 at -.3, lumiere 48 2.9 at .3 split by -.6, boreal 45 1.9 at .3, tasman 47 2.9 at 0 split by -.7, cairn 41 1.7, condor 33 2.7 at -.9 split by -.4, thimbrake 52 2.4 at .3; each rendered at 2048 wide with 24 samples (merrowfell, firnhallow and tarnholt before there were low ranges all round, and hills and woods in the valley).
 // The file: n*n floats, metres above the sea, on a square `span` km wide with the skier in the middle. art/skyline.py renders it.
 #include <cmath>
 #include <cstdio>
@@ -22,10 +22,10 @@ int main(int c,char**v){
   vector<float> h(N),up(N),hard(N),area(N);vector<int> to(N),order(N),first(N+1),kids(N);
   for(int j=0;j<n;j++)for(int i=0;i<n;i++){
     const double x=(i+.5)/n*span-span/2,y=(j+.5)/n*span-span/2,r=hypot(x,y)+3.2*(fbm(x*.16,y*.16,1,4)-.47);
-    // Separate massifs with sounds between them, not one wall.
-    const double mass=step(.32,.58,fbm(x*.105+4,y*.105,20,3)),ring=step(6.4,12.5,r)*(1-step(14.5,18.5,r)),
+    // Separate massifs with low ground between them, not one wall; never none at all, or the horizon is a ruled line there.
+    const double mass=.45+.55*step(.32,.58,fbm(x*.105+4,y*.105,20,3)),ring=step(6.4,12.5,r)*(1-step(14.5,18.5,r)),
       peaks=step(.30,.70,fbm(x*.30+9,y*.30,80,3));
-    double u=ring*mass*(.22+1.5*peaks*peaks);
+    double u=ring*mass*(.42+1.3*peaks*peaks);
     // One great mountain straight ahead, with the ranges low round it.
     if(c>4){const double X=x-atof(v[4]),Y=y-10,q=hypot(X*(1+.25*step(0,3,X)),Y*1.1)+2.2*(fbm(x*.42,y*.42,100,4)-.47);u=max(u*(.25+.75*step(3,8,hypot(X,Y))),2.6*(1-step(.3,3.3,q))*(.35+1.3*step(.3,.7,fbm(x*.55,y*.55,120,3))));}
     // Or that mountain split down the middle, by a fault the frost has opened.

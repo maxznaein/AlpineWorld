@@ -80,17 +80,6 @@ export function clearOldRanges(m){
     delete textures[id]
   }
 }
-function phoneHash(x,y,seed){
-  let h=Math.imul(x+997,374761393)^Math.imul(y+823,668265263)^seed
-  h=Math.imul(h^(h>>>13),1274126177)
-  return ((h^(h>>>16))>>>0)*2.3283064365386963e-10
-}
-function phoneNoise(x,y,seed){
-  const k=Math.floor(x),j=Math.floor(y),a=x-k,b=y-j
-  const u=a*a*(3-2*a),v=b*b*(3-2*b)
-  const p=phoneHash(k,j,seed),q=phoneHash(k,j+1,seed)
-  return mix(p+(phoneHash(k+1,j,seed)-p)*u,q+(phoneHash(k+1,j+1,seed)-q)*u,v)
-}
 // At the ends of a clear day the sun only reaches the top of the run and
 // the high peaks. Everything below a jagged line lies in the blue shade of
 // the range. One set of numbers per course is shared by the snow, the trees,
@@ -2134,7 +2123,6 @@ export class Atmosphere{
     // Medium and High share the snow level, not the scenery setting.
     const field=fieldsByScene.get(this.scene)
     field?.setNearPeaks(tier>0)
-    field?.setPhoneSpire(tier<=0)
   }
   livingLight(seconds,calm=false,premium=false,fromHour){
     const b=this.dayBase,c=this.course,m=c.m,u=this.material.uniforms,edge=this.shade.uniforms.sunEdge.value
@@ -2285,7 +2273,7 @@ function snowMaterial(assets,c,plume){
     shader.uniforms.blow={value:new T.Vector2(c.wind.dx,-c.wind.dz)}
     Object.assign(shader.uniforms,sunShade(c).uniforms)
     const style=mat.defines.NEAR_PEAKS?resortCharacter[m.id]:null
-    if(style)shader.uniforms.rockScan=rockScan
+    shader.uniforms.rockScan=rockScan
     const [bedDark,bedLight]=c.look?.stone||style?.stone||rocks[m.id]||rocks.vento
     shader.uniforms.bedDark={value:new T.Color(bedDark)}
     shader.uniforms.bedLight={value:new T.Color(bedLight)}
@@ -2343,18 +2331,14 @@ function snowMaterial(assets,c,plume){
       c.middle(c.length*(m.id==='asahi'?.28:.35))+26,
       .017*m.seed)}
     const rockDetail=!!style&&dryScreen()
-    const phoneSpire=mat.defines.PHONE_SPIRE
-    const phoneAttribute=phoneSpire?'attribute float phoneMineral; varying float vPhoneMineral;\n':''
-    shader.vertexShader=phoneAttribute+'attribute vec4 cond; varying vec3 vCoord; varying vec4 vCond; varying vec2 vTrail;\n'+shader.vertexShader.replace('#include <begin_vertex>',`
+    shader.vertexShader='attribute vec4 cond; varying vec3 vCoord; varying vec4 vCond; varying vec2 vTrail;\n'+shader.vertexShader.replace('#include <begin_vertex>',`
        #include <begin_vertex>
        vCoord=position;
        vTrail=uv;
        vCond=cond;
-       ${phoneSpire?'vPhoneMineral=phoneMineral;':''}
     `)
     shader.fragmentShader=(rockDetail?fractureGLSL:'')+`
       varying vec3 vCoord; varying vec4 vCond; varying vec2 vTrail;
-      ${phoneSpire?'varying float vPhoneMineral;':''}
       uniform sampler2D snowNoise, smallDrifts;
       uniform float nightLights, fall, groomed, wear, cordK, wetLook, sunGain, bare, litter;
       uniform vec2 blow;
@@ -2364,6 +2348,7 @@ function snowMaterial(assets,c,plume){
       ${rockApron?'uniform vec4 rockApron, apronBounds;':''}
       ${finishStoneChart}
       ${style?nearMassifUniforms+windBankPieces:''}
+      ${mat.defines.NEAR_PEAKS?'':rockScanShader}
       uniform vec4 tow;
       ${valleyShelf?'uniform vec3 valleyShelf;':''}
       ${mat.defines.NEAR_PEAKS?rockScanShader+projectedBankSamples+bankPowderUniforms+'uniform sampler2D treeWellMap; uniform vec4 treeWellRect;':''}
@@ -2554,17 +2539,11 @@ function snowMaterial(assets,c,plume){
       vec3 bankDx=dFdx(vCoord),bankDy=dFdy(vCoord);
       vec3 bankBump=vec3(0.),scanBump=vec3(0.);
       float sideBankWeight=0.;
-      `:''}
-      bool exposedRock=crags>.001${mat.defines.NEAR_PEAKS?'||(border>3.&&border<39.&&towLane<.999)':''};
+      `:`
+      vec3 wallDx=-dFdx(vViewPosition)*mat3(viewMatrix),wallDy=-dFdy(vViewPosition)*mat3(viewMatrix);
+      `}
+      bool exposedRock=${mat.defines.NEAR_PEAKS?'crags>.001||(border>3.&&border<39.&&towLane<.999)':'slope>.1&&border>2.3'};
       if(exposedRock){
-        ${phoneSpire?`if(border>=34.){
-          // CPU-baked tone from the original outer vertices plus the same
-          // grain already read for snow. Nothing extra sampled here.
-          float stone=clamp(vPhoneMineral+.42*(detail.r-.5)+.29*(surface.b-.5),0.,1.);
-          float split=smoothstep(.48,.77,surface.g+.31*(detail.g-.5));
-          rock=mix(bedDark*.61,bedLight,stone)*vec3(.87,.972,1.08)*(1.-.31*split);
-          rockMask=crags*(.57+.40*stone);
-        }else`:''}{
         ${mat.defines.NEAR_PEAKS?`
         float bed=vCoord.y*2.6+vCoord.x*.83-vCoord.z*.36+detail.g*3.4+macrograin.b*5.;
         float stratum=sin(bed);
@@ -2579,8 +2558,7 @@ function snowMaterial(assets,c,plume){
         ${nearFaceRock}
         ${nearMassifRock}
         ${ventoPadRock}
-        `:plainLowerRock}
-        }
+        `:plainRock}
       }
       // Dead grass and weed stalks stand through thin snow on steep banks.
       #if SNOW_DETAIL > 0
@@ -2645,6 +2623,7 @@ function snowMaterial(assets,c,plume){
       #endif
       wrinkle+=blow*.15*windMask*ribSlope;
       wrinkle+=crags*.42*(surface.rg-.5);
+      ${mat.defines.NEAR_PEAKS?'':'wrinkle*=1.-crags;'}
       ${mat.defines.NEAR_PEAKS?'if(sideBankWeight>0.)wrinkle-=crags*.42*(surface.rg-.5)*sideBankWeight;':''}
       wrinkle.x+=sign(vTrail.x)*windrow*.32*((border+.55)<0.?1.:-1.);
       wrinkle.x+=carveTilt*.26*(1.-crags);
@@ -2826,15 +2805,15 @@ const softBankLight=T.ShaderChunk.lights_fragment_begin.replace(
 // A periodic height mask bared and buried the whole wall at once, giving
 // cheap tiers alternating black and white bands. Let snow settle by slope
 // instead: light dust on quiet shelves, relatively continuous steep rock.
-const plainLowerRock=`
-        float rockPlane=.51*detail.g+.31*macrograin.b+.18*surface.r;
-        float rockCleft=1.-smoothstep(.036,.132,abs(.64*detail.r+.36*surface.g-.45));
-        rockCleft*=smoothstep(.29,.65,macrograin.g);
-        vec3 core=mix(bedDark*.85,bedLight*.92,smoothstep(.22,.78,rockPlane));
-        rock=core*(.80+.23*macrograin.r+.22*surface.r-.29*rockCleft);
-        float trapped=(1.-smoothstep(.31,.60,slope))
-          *smoothstep(.48,.79,.60*macrograin.b+.40*surface.g);
-        rockMask=crags*(.77+.20*rockPlane)*(1.-.57*trapped);
+// On a phone: the photographed cliff alone. Whatever is looked up by place on the map is drawn out into streaks down a wall.
+const plainRock=`
+        vec3 wall=cross(wallDx,wallDy);
+        float pixel=max(length(wallDx),length(wallDy)),reach=1.-smoothstep(.03,.12,pixel);
+        float wide=scanned(vCoord+17.,wallDx,wallDy,wall,.031).r,fine=reach>0.?mix(1.,scanned(vCoord,wallDx,wallDy,wall,.14).r,reach):1.;
+        vec3 hold=texture2D(snowNoise,(vCoord.xz+vCoord.y*vec2(.8,.5))*.027).rgb;
+        rockMask=smoothstep(.2,.4,slope+.5*(hold.r-.5)+.3*(hold.b-.5)+.12*(wide-1.)+.14*(fine-1.))*smoothstep(2.3,8.,border)*(1.-towLane);
+        rock=mix(bedDark*.55,bedLight*1.12,smoothstep(.15,1.75,mix(wide,fine,.9*reach)+.9*(hold.g-.5)))*mix(1.,wide,.45)*mix(1.,fine,.6);
+        crags=rockMask;
 `
 const finishStoneRock=`
         float arrival=at.y-finishBed.x;
@@ -3879,37 +3858,6 @@ export class SnowField{
       this.sections.push({g,d})
       yield d
     }
-  }
-  setPhoneSpire(enabled){
-    if(enabled===!!this.material.defines.PHONE_SPIRE)return
-    if(enabled){
-      this.material.defines.PHONE_SPIRE=1
-      const seed=Math.imul(this.course.m.seed??1,33)
-      for(const {g} of this.sections){
-        const geo=g.children[0].geometry
-        if(geo.attributes.phoneMineral)continue
-        const {position:p,uv,normal}=geo.attributes,end=p.count
-        const color=new Uint8Array(end),rows=chunkRows(this.course)+1,cols=end/rows
-        const p3=p.array,n3=normal.array,st=uv.array
-        // Only the handful of outermost columns on each side can show
-        // the bake. Skip all inside vertices rather than visiting the
-        // whole ski surface on a slow processor.
-        for(let row=0;row<rows;row++)for(let side=0;side<2;side++){
-          const start=row*cols,i0=start+side*(cols-1)
-          for(let i=i0;i>=start&&i<start+cols;i+=1-2*side){
-            const rim=Math.abs(st[2*i])-st[2*i+1]
-            if(rim<29)break
-            const z=-p3[3*i+2],y=p3[3*i+1],span=z*.077+(rim-29)*.153+117*side
-            const slab=phoneNoise(span+64,y*.12+170,seed)
-            const chip=phoneNoise(span*1.77+9,y*.35+350,seed^47)
-            const cleft=1-smooth(.065,.197,Math.abs(slab-.44+.23*(chip-.5)))
-            color[i]=Math.round(clamp(.33+.57*slab+.18*chip-.34*cleft+.13*n3[3*i+1])*255)
-          }
-        }
-        geo.setAttribute('phoneMineral',new T.Uint8BufferAttribute(color,1,true))
-      }
-    }else delete this.material.defines.PHONE_SPIRE
-    this.material.needsUpdate=true
   }
   setNearPeaks(enabled){
     enabled=!!(enabled&&ridgeTypes[this.course.m.id])

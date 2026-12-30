@@ -97,10 +97,9 @@ export class OpenGround extends SnowField{
     this.material.onBeforeCompile=s=>{
       snow(s)
       const near=this.material.defines.NEAR_PEAKS
-      s.uniforms.rockScan=rockScan
       s.vertexShader='attribute vec2 canopy; varying vec2 vCanopy;\n'+s.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\nvCanopy=canopy;')
       // The rock of the narrow pistes is drawn for a bank 40 m off. A whole valley side takes its beds, stains and snow from hundreds of metres.
-      s.fragmentShader='varying vec2 vCanopy;\n'+(near?'':'uniform sampler2D rockScan;\n')+cliffLook+lakeCracks+s.fragmentShader.replace('float border=abs(vTrail.x)-vTrail.y;',`float border=abs(vTrail.x)-vTrail.y;
+      s.fragmentShader='varying vec2 vCanopy;\n'+cliffLook+lakeCracks+s.fragmentShader.replace('float border=abs(vTrail.x)-vTrail.y;',`float border=abs(vTrail.x)-vTrail.y;
         float afar=smoothstep(50.,190.,length(vViewPosition))*smoothstep(9.,24.,border);`)
       // Rock close by: the photographed cliff of the narrow pistes, seen from the side the face turns to. Whatever is looked up
       // by place on the map (the drawn beds, the noise at their edges) is drawn out into streaks down a wall, so none of it is used.
