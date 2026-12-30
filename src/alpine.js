@@ -3519,7 +3519,8 @@ function snowMaterial(assets,c,plume){
       // Scoured wind ribs run obliquely across exposed powder.
       // Sastrugi lie across the wind: a long ramp on the windward side and
       // a sharp shadowed drop in the lee. Off the piste and on wind crust.
-      float windPhase=dot(at,blow*3.9+vec2(-blow.y,blow.x)*.9)+macrograin.g*8.+detail.r*1.2;
+      // Lite's macrograin turns four times as fast: bent as far by it, the ribs curl up like marble.
+      float windPhase=dot(at,blow*3.9+vec2(-blow.y,blow.x)*.9)+macrograin.g*(SNOW_DETAIL>0?8.:3.)+detail.r*1.2;
       float open=smoothstep(1.,4.,border)*smoothstep(.1,.55,hollows.b);
       float windMask=max(open,crust)*(1.-crags)*(1.-smoothstep(.25,.7,length(fwidth(at))))*(1.-smoothstep(.1,.26,slope));
       ${mat.defines.NEAR_PEAKS?`
@@ -3528,6 +3529,10 @@ function snowMaterial(assets,c,plume){
       float bankFeather=smoothstep(1.18,3.6,border)*(1.-smoothstep(21.,32.,border))*(1.-towLane);
       windMask*=1.-.94*bankFeather;
       `:''}
+      #if SNOW_DETAIL == 0
+        // In patches, and low ones: from end to end they look ruled.
+        windMask*=.6*smoothstep(.42,.68,.6*hollows.r+.4*detail.b);
+      #endif
       float rib=fract(windPhase/6.2832);
       float drop=smoothstep(.76,.82,rib)*(1.-smoothstep(.9,.97,rib));
       float crest=.3*smoothstep(0.,.8,rib)*(1.-smoothstep(.8,.92,rib))-.15-drop*.9;
