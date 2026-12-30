@@ -94,8 +94,46 @@ export class Tracks{
       this.older.geom.setDrawRange((this.kept-this.written)*6,this.written*6)
     }
   }
+  // A loose ski (crash.js) sliding on its brake arms scores the snow: two
+  // narrow furrows in the kept ribbon, one for each arm, from where it was
+  // to where it is. The arms are .11 m apart across the ski: side by side
+  // when it runs straight, one behind the other when it slides sideways-on.
+  // Each is a stretch of the kept ribbon like any other, shaded by groove.js
+  // (its floor and walls, with hardly a lip): a cut a finger wide and
+  // deeper than an edge leaves, so it shows as a dark line. One wide pale
+  // band, as wide as the ski lay across its slide, did not show on a piste.
+  // `g` is r.crash.gear[i], or nothing.
+  groove(g,i){
+    const m=(this.cuts??=[0,1].map(()=>({on:false,x:0,d:0,len:0,way:0,rows:null})))[i]
+    if(!g||g.on||g.held||g.h>0){m.on=false;return}
+    const dx=g.x-m.x,dd=g.d-m.d,far=Math.hypot(dx,dd)
+    if(m.on&&far<.5)return
+    if(m.on&&g.cut&&far<3){
+      // The way it slid, counted on from the piece before: groove.js draws the lie of the snow from one row to the next.
+      const turn=2*Math.PI,line=Math.atan2(dx,dd),way=m.rows?line-turn*Math.round((line-m.way)/turn):line
+      const tx=sin(way),td=cos(way),nx=td,nd=-tx,w=max(.045,.075*abs(cos(g.yaw-way))),h=(x,d)=>this.course.heightAt(x,d)
+      // Kept lines fill in while it snows (keep()), and so does this one.
+      const half=.045,lip=.012,out=half+lip+.08,deep=min(.05,1.5*this.give)*this.fill
+      // A row across each arm's furrow at a place: the two outer corners of the ribbon, as keep() lays them, on the snow as it lies there (crash.js lie()).
+      const across=(x,d,len)=>{
+        const pitch=-Math.atan((h(x-tx*.9,d-td*.9)-h(x+tx*.9,d+td*.9))/1.8),bank=Math.atan((h(x+nx*.3,d+nd*.3)-h(x-nx*.3,d-nd*.3))/.6),lit=this.sun(x,h(x,d),d)
+        return [-1,1].map(o=>[-1,1].map(k=>{const px=x+nx*(w*o+out*k),pd=d+nd*(w*o+out*k);return [px,this.ground(px,-pd)+.012,-pd,out*k,half,deep,len,0,.3,lit,lip,way,pitch,bank]}))
+      }
+      // Each arm one stretch: the old edge and the new one. A furrow's first piece is straight, since nothing says which way the ski came.
+      const from=m.rows||across(m.x,m.d,m.len),to=across(g.x,g.d,m.len+far)
+      for(let arm=0;arm<2;arm++){
+        this.older.lay(this.kept-1-this.oi,from[arm],to[arm])
+        this.oi=(this.oi+1)%this.kept
+        this.written=min(this.kept,this.written+1)
+      }
+      this.older.geom.setDrawRange((this.kept-this.written)*6,this.written*6)
+      m.rows=to;m.way=way;m.len+=far
+    }else{m.len=0;m.rows=null}
+    m.on=true;m.x=g.x;m.d=g.d
+  }
   reset(){
     this.keep(Infinity)
+    if(this.cuts)for(const m of this.cuts)m.on=false
     this.queue.length=0;this.mark=-9
     this.last=this.before=null;this.head=0;this.i=0;this.fresh.clear()
   }
@@ -461,7 +499,12 @@ export class SnowFX{
     const flow=this.detail>0
     this.spray.mesh.visible=ride&&!flow
     this.tracks.mesh.visible=ride
-    if(ride)this.tracks.update(r)
+    if(ride){
+      this.tracks.update(r)
+      // Skis that came off in a fall cut their own grooves as they slide.
+      const gear=r.crash?.gear
+      for(let i=0;i<2;i++)this.tracks.groove(gear?.[i],i)
+    }
     if(flow){
       if(ride&&enabled)this.fly(dt,cam,r,high,focal,this.capFor(height),windX,windZ)
       else if(this.flying)this.clearAir()
@@ -494,7 +537,7 @@ export class SnowFX{
         // Wet snow comes off the edge in heavy clots, not in a cloud.
         const splash=rand()<(.46*(1-.8*ice)+.2*soft)*(1-.65*wet)
         const mist=splash&&rand()<mistShare
-        const offset=s*((r.board?.125:.224)+abs(r.skid||0)*rand()*.54)+down*(rand()-.5)*1.1
+        const offset=s*((r.board?.125:.19)+abs(r.skid||0)*rand()*.54)+down*(rand()-.5)*1.1
         const back=.12+.62*rand()+r.speed*dt*rand()
         v.x=r.x+ca*offset-back*sa;v.z=-r.d+sa*offset+back*ca
         v.y=r.y+.03-back*sin(r.pitch)+r.bank*offset

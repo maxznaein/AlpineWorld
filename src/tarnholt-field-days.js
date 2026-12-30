@@ -42,7 +42,7 @@ export function fieldTick(a,r,peers,ds,dt){
  const s=a.site,g=a.field,p=a.last,k=s.kind
  const falls=r.falls||0,newFall=falls>(g.lastFalls??a.falls);g.lastFalls=falls;g.fallen||=falls>a.falls
  if(k==='carving'){
-   const bad=newFall||!r.contact||r.crash||r.slip>.38||Math.abs(r.skid)>.36
+   const bad=newFall||!r.contact||r.crash||r.slip>.38||Math.abs(r.slew??r.skid)>.36
    const dir=bad?0:Math.abs(r.edge)>.15?Math.sign(r.edge):0
    if(bad){g.chain=g.sign=0}
    if(dir!==g.turn){g.turn=dir;g.arc=0}

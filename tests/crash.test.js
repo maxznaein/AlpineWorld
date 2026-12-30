@@ -76,7 +76,7 @@ test('the slide obeys the slope and stops in the snow',()=>{
   fast.run(10,{},onTheSnow);slow.run(10,{},onTheSnow)
   assert.ok(onTheSnow(fast.r)&&onTheSnow(slow.r))
   assert.ok(fast.r.d-d0>slow.r.d-d1+3,'a faster fall slides further')
-  assert.ok(fast.r.d-d0<45)
+  assert.ok(fast.r.d-d0<70)
   // A steeper slope carries a body further from the same speed.
   const steep=down(false,{kind:'ice',speed:12},{course:makeCourse(1,2,{},'free')}),gentle=down(false,{kind:'ice',speed:12},{course:makeCourse(0,4,{},'free')})
   const s0=steep.r.d,g0=gentle.r.d

@@ -50,8 +50,10 @@ export const stages={
 export function tumble(r,side,emit,how={}){
   if(r.crash)return
   if(r.classic){r.down=1.25;r.downSide=side;r.wobble=1;r.falls++;emit('fall');return}
-  r.down=1;r.downSide=side;r.wobble=1;r.falls++
+  r.down=1;r.downSide=side;r.falls++
+  // (begin keeps the stagger the rider was in, so the figure eases out of it.)
   const s=crash.begin(r,side,how)
+  r.wobble=1
   emit('fall',s.kind)
   if(s.gear.length)emit('skioff')
 }
@@ -78,7 +80,8 @@ export function tick(r,c,u,dt,assist=true,emit=()=>{},o=null){
   // By hand in free ride the powder beside the run can be skied (offpiste.js), once what stands in it is solid.
   r.wide=(manual||!!c.open)&&c.mode==='free'&&!!c.solids
   // On a rail, a box, a jib or the wall, or in the halfpipe (park.js).
-  if((r.grind||r.pipe)&&park.ride(r,c,u,dt,emit,o,tumble))return settle(r,c,r.x,r.d,emit)
+  // (There park.js has the skid, and what the snow feels of it is the same: r.slew, below.)
+  if((r.grind||r.pipe)&&park.ride(r,c,u,dt,emit,o,tumble)){r.slew=r.skid;return settle(r,c,r.x,r.d,emit)}
   // Evaluate the fall line and ski pressure at two contact points.
   const x=r.x,d=r.d, c0=c.center(d), w=c.half(d), offset=x-c0
   const off=c.border?c.border(x,d):abs(offset)-w
@@ -146,9 +149,14 @@ export function tick(r,c,u,dt,assist=true,emit=()=>{},o=null){
   r.crust=damp(r.crust,snow?snow.crust:0,12,dt)
   // At speed a rider pivots across the fall line to shed velocity. A
   // slower skier can brake with a wedge and the board uses its uphill edge.
-  if(brake&&r.brake<.05)r.skidSide=Math.sign(r.turn)||Math.sign(r.edge)||(board?(r.switch?-1:1):1)
+  // A skier's stop is as far across as the speed it began at (r.stopFrom)
+  // and stays there until it is over: the skis do not come back round
+  // into a wedge as the speed runs out. Only a stop from a jog or less is
+  // a wedge. A learner still in the plough has no other stop: theirs is
+  // the plough turned a little across, squaring up as it slows.
+  if(brake&&r.brake<.05){r.skidSide=Math.sign(r.turn)||Math.sign(r.edge)||(board?(r.switch?-1:1):1);r.stopFrom=speed}
   r.brake=damp(r.brake,brake?1:0,8,dt)
-  const check=board?1.10:.91*smooth(5,15,speed)
+  const check=board?1.10:plough?.91*smooth(5,15,speed):1.2*smooth(3,7.5,brake?max(speed,r.stopFrom||0):speed)
   // When the edges let go the tails step out, so the skis point further
   // into the turn than the rider is travelling. On the hip they go sideways.
   // A beginner holds a plough the whole way, or opens one to start each
@@ -156,7 +164,17 @@ export function tick(r,c,u,dt,assist=true,emit=()=>{},o=null){
   if(stage||r.wedge)r.wedge=damp(r.wedge||0,traveling&&!down?plough*(r.tech<1?1:.3+.7*clamp(abs(r.turn)*1.6)):0,5,dt)
   const slipping=board&&r.wedge?.55*r.wedge*(r.switch?-1:1):0
   const drift=down?crash.skid(r):Math.sign(r.edge)*r.wash*(board?.3:.25)+slipping
-  r.skid=damp(r.skid,brake&&traveling?check*r.skidSide:traveling?drift:0,brake?5:7.1,dt)
+  // Skis left across by a stop (a skid in a turn never passes .25) come
+  // back into line as the skier lets the edges go and moves off, not on
+  // the spot: slowly at first, and no faster than the speed carries the
+  // tips round.
+  const across=board||down?0:smooth(.28,.6,abs(r.skid))
+  // What the snow feels of it (r.slew) is as it always was, the stop's skid before the figure's became a hockey stop:
+  // how far across the skis are drawn moves no line, time or ghost by a centimetre. Down, or set straight by the end
+  // of a fall, the two are one (crash.js skid).
+  const felt=down||!r.skid?r.skid:r.slew||0
+  r.skid=damp(r.skid,brake&&traveling?check*r.skidSide:traveling?drift:0,brake?5:7.1*mix(1,(1-r.brake)*smooth(.2,4,speed),across),dt)
+  r.slew=damp(felt,brake&&traveling?(board?1.10:.91*smooth(5,15,speed))*r.skidSide:traveling?drift:0,brake?5:7.1,dt)
   r.tuck=damp(r.tuck,tuck?low:0,5,dt)
   r.turn=damp(r.turn,down?0:clamp(u.steer||0,-1,1)*(1-.3*r.wobble),(board?6.4:8.8)*(1-.3*bogged)*(1-.28*weak)*quick,dt)
   const steer=r.turn, side=Math.sign(offset)
@@ -211,7 +229,7 @@ export function tick(r,c,u,dt,assist=true,emit=()=>{},o=null){
   const pivot=demand>.6?smooth(1.15,2.7,carved*demand/max(1,speed*speed)):0
   const slide=smooth(.8,1.22,demand/hold)
   r.wash=damp(r.wash,traveling?max(slide,.55*pivot*speedK):0,11,dt)
-  r.slip=damp(r.slip,traveling?clamp(max(r.wash,abs(r.skid)*.8)):0,13,dt)
+  r.slip=damp(r.slip,traveling?clamp(max(r.wash,abs(r.slew)*.8)):0,13,dt)
   // Short of carving, part of every turn is pushed round on a flat ski.
   if(scrub&&traveling)r.slip=max(r.slip,scrub*clamp(demand/5))
   r.load=damp(r.load,traveling?clamp(hypot(1,lateral/9.81)*(1+.45*r.terrainLoad)+.7*r.land,.2,3.4):0,10,dt)
@@ -273,12 +291,12 @@ export function tick(r,c,u,dt,assist=true,emit=()=>{},o=null){
     const gravity=9.81*along/hypot(1,along)
     // Loose snow piles up ahead of a skidding edge. On packed snow the
     // same steering angle costs less speed, especially on a clean carve.
-    const resistance=(c.m.snow/75)*(.12+.88*r.off)*speed*(.029+.083*abs(r.skid)+.035*r.carve)+r.sink*6*(.3-.24*powder+(.06+.03*powder)*speed)
+    const resistance=(c.m.snow/75)*(.12+.88*r.off)*speed*(.029+.083*abs(r.slew)+.035*r.carve)+r.sink*6*(.3-.24*powder+(.06+.03*powder)*speed)
     if(c.pack&&snow){
       // Leave this pass in the snow for the next one.
       const firm=1-.7*ice
       c.pack.press(x,d,(.2+.25*snow.soft)*firm*speed*dt/1.2)
-      const thrown=max(r.slip,abs(r.skid))*(.25+.75*snow.soft)*firm*speed*dt*.22
+      const thrown=max(r.slip,abs(r.slew))*(.25+.75*snow.soft)*firm*speed*dt*.22
       if(thrown>.0004){
         const out=brake?0:-(Math.sign(twist)||Math.sign(r.edge)||1)
         c.pack.push(x+out*cos(r.yaw)*.9+sin(r.yaw)*.5,d-out*sin(r.yaw)*.9+cos(r.yaw)*(brake?1.3:.5),thrown)
@@ -310,6 +328,8 @@ export function tick(r,c,u,dt,assist=true,emit=()=>{},o=null){
   r.d+=cos(r.yaw)*ds
   r.length+=r.speed*dt
   if(r.pipeAir)park.hold(r,c)
+  // What the heading was before anything knocks it round (crash.swerve below).
+  const heading=r.yaw
   // A catch of the uphill edge scrubs speed in the deep snow.
   const edge=r.x-c.center(r.d), bound=sideBound(c,r,r.x,r.d)
   if(abs(edge)>bound){
@@ -317,7 +337,11 @@ export function tick(r,c,u,dt,assist=true,emit=()=>{},o=null){
     // Steering by hand, only a rider still heading into the bank bounces off
     // it, back along the piste. One sliding along it or creeping is held there.
     const into=!manual||r.speed*sin(r.yaw-c.direction(r.d))*Math.sign(edge)>1.2
-    if(manual&&into&&!(r.speed>17&&!gentle)){
+    // A rider already down is not bounced in one tick: the bank takes the
+    // same from them, eased over a third of a second (crash.banked), and
+    // there is no 'bank' message over the fall's own.
+    if(r.crash)crash.banked(r,c.direction(r.d),Math.sign(edge),dt)
+    else if(manual&&into&&!(r.speed>17&&!gentle)){
       // Steering by hand, the deep snow drags and turns the skis along the edge; nothing throws the rider back.
       r.yaw=damp(r.yaw,c.direction(r.d)-Math.sign(edge)*.05,5,dt)
       r.speed*=Math.exp(-1.2*dt)
@@ -369,6 +393,10 @@ export function tick(r,c,u,dt,assist=true,emit=()=>{},o=null){
   }
   // Chalets, the gantry, cannons, rocks, the forest edge, poles, nets, people (solids.js).
   hitSolids(r,c,dt,emit,tumble)
+  // Whatever turned a falling or sliding rider's way in this tick (the bank
+  // that began the fall, a wall), the body keeps facing as it did and comes
+  // round as it slides.
+  if(r.crash&&r.yaw!==heading)crash.swerve(r,heading)
   if(c.trap&&!r.trapSpeed){
     if(!r.trapIn&&r.d>=c.trap.start)r.trapIn=r.time
     if(r.d>=c.trap.end&&r.trapIn){
@@ -407,13 +435,16 @@ export function tick(r,c,u,dt,assist=true,emit=()=>{},o=null){
     // Spins, flips and corks are for the park and the park line (tricks.js).
     // Without Trick assist (o.trickassist false) the rider turns the spin
     // and the flip themselves; with it, or for a scripted rider, they finish.
-    if(tricks.freestyle(c))tricks.air(r,u,dt,tap,c,!(o?.trickassist??true),c.layout?park.height(r,c):r.jump)
-    else if(freeTricks)tricks.freeAir(r,u,dt,tap&&!tookOff,r.trickAir&&tookOff,!(o?.trickassist??true))
+    // (A rider thrown off the snow while down is not doing a trick: the
+    // control they hold to hurry the get-up does not spin or flip them.)
+    if(tricks.freestyle(c)&&!r.crash)tricks.air(r,u,dt,tap,c,!(o?.trickassist??true),c.layout?park.height(r,c):r.jump)
+    else if(freeTricks&&!r.crash)tricks.freeAir(r,u,dt,tap&&!tookOff,r.trickAir&&tookOff,!(o?.trickassist??true))
     else r.peak=max(r.peak||0,r.jump)
     r.maxAir=max(r.maxAir,r.air)
     // Hold the tuck in the air to reach down for the board or a ski. The
     // grab is chosen as the hand goes down and has to be let go to land.
-    const reach=(!!u.tuck||!!u.brake)&&r.air>.1&&r.jump>.3
+    // (Not while falling: the hands are for that, and Tuck hurries the get-up.)
+    const reach=(!!u.tuck||!!u.brake)&&r.air>.1&&r.jump>.3&&!r.crash
     if(reach&&r.grab<.04)r.grabKind=u.brake?3:u.steer>.3?1:u.steer<-.3?2:0
     r.grab=damp(r.grab,reach?1:0,reach?10:14,dt)
     if(r.grab>.82)r.grabTime+=dt
@@ -421,12 +452,17 @@ export function tick(r,c,u,dt,assist=true,emit=()=>{},o=null){
       const fell=r.vy
       r.land=r.pipeAir?park.impact(r,c):clamp((slopeSpeed-r.vy)/8)
       if(r.air>.16){
-        emit('land',r.air)
+        // A body thrown off the snow in a fall and coming back to it has
+        // not jumped: the thump is heard, but there is no airtime, no
+        // trick and nothing for the Highest Jump board.
+        const fallen=!!r.crash
+        emit('land',fallen?0:r.air)
         if(r.land>.72)r.wobble=max(r.wobble,r.land)
         // Named, graded and scored in tricks.js. A fall is a tumble as it
         // always was; a sketchy landing costs speed and a stagger.
         // A plain drop off a rail or box is not a jump: no style (tricks.js).
-        const style=tricks.land(r,c,board)
+        if(fallen)r.dropped=false
+        const style=fallen?null:tricks.land(r,c,board)
         if(style?.landing==='fall'){r.speed*=.62;r.land=1;tumble(r,Math.sign(r.spin-Math.PI*Math.round(r.spin/Math.PI))||1,emit,{kind:'land',speed:r.speed/.62})}
         else if(style?.landing==='sketchy'){r.speed*=tricks.freestyle(c)?.86:.95;r.wobble=max(r.wobble,.85)}
         if(style)emit('style',style)

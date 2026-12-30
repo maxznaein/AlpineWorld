@@ -193,17 +193,26 @@ export function shots(name,v,r){
     }
     case 'snow-puff':return [['burst','lowpass',620,.62,.095*clamp(num(v)),.34,0]]
     case 'bank':return [['thump',60,34,.24,.3,0],['burst','lowpass',520,.5,.18,.6,.01]]
-    case 'fall':{
+    // A fall (crash.js) starts with a grab for balance: 'fall' is only the
+    // edges letting go, and the body hits the snow a moment after 'down'.
+    // Without one (the medal pilot, or no rider) it all comes at once.
+    case 'fall':
+    case 'down':{
+      if(name==='fall'&&(r?.crash||r?.cut))return [['burst','bandpass',2400,.8,.07,.3,0]]
       // First contact, then jacket and equipment sliding to a stop. The
       // individual rotations already have 'roll' events: don't play three
       // identical body blows even for a slow tip-over.
+      const w=name==='down'?.3:0
       const v=clamp(num(r?.speed)/24),k=.55+.7*v,soft=s.powder+.4*s.slush,
         hz=1250+1150*s.ice-850*soft
-      const out=[['thump',72-18*soft,36-8*soft,.29*k,.18+.12*soft,0],
-        ['burst','lowpass',hz,.65,(.12+.16*v)*(1-.24*soft),.22+.48*v,.013],
-        ['clip','rustle',(.06+.06*v),.86+.22*v,.056]]
-      if(v>.22&&soft<.65)out.push(['clip','knock',(.04+.08*v)*(1-soft),r?.board?.85:1.46,.084])
-      if(v>.5&&!r?.board&&soft<.48)out.push(['clip','knock',.045*v,1.14,.137])
+      const out=[['thump',72-18*soft,36-8*soft,.29*k,.18+.12*soft,w],
+        ['burst','lowpass',hz,.65,(.12+.16*v)*(1-.24*soft),.22+.48*v,w+.013],
+        ['clip','rustle',(.06+.06*v),.86+.22*v,w+.056]]
+      if(v>.22&&soft<.65)out.push(['clip','knock',(.04+.08*v)*(1-soft),r?.board?.85:1.46,w+.084])
+      if(v>.5&&!r?.board&&soft<.48)out.push(['clip','knock',.045*v,1.14,w+.137])
+      // After a grab the body goes down in its own time: two lighter, lower
+      // blows as the rest of it follows the first onto the snow.
+      if(name==='down')out.push(['thump',56,36,.15,.2,w+.17],['thump',50,32,.1,.2,w+.4])
       return out
     }
     // Each time the body comes round in a tumble.
@@ -232,7 +241,8 @@ export function shots(name,v,r){
     case 'grab':return [['clip','rustle',.05,1,0]]
     // After a fall (crash.js): a ski knocked off, a jacket in the snow
     // getting up, and the snap of a binding or a strap closing.
-    case 'skioff':return [['clip','knock',.1,1.5,.05],['clip','knock',.06,1.2,.19]]
+    // The knock of a binding, when the first ski lets go (crash.js gear[].at).
+    case 'skioff':{const w=max(0,(r?.crash?.gear?.[0]?.at||0)-(r?.crash?.age||0));return [['clip','knock',.1,1.5,w+.05],['clip','knock',.06,1.2,w+.19]]}
     case 'getup':return [['clip','rustle',.06,.8,0],['burst','lowpass',600,.5,.05,.35,.05]]
     case 'clickin':return [['clip','knock',.13,1.9,0],['tone',1900,.03,.03,.01]]
   }

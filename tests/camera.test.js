@@ -135,8 +135,9 @@ test('a steady camera does not bank or sway',()=>{
 test('the camera stays above the snow, on the piste side of the nets and out of the trunks',()=>{
   const weave=r=>({steer:Math.sin(r.time*.9)>.15?1:Math.sin(r.time*.9)<-.15?-1:0,jump:r.time%9<.02})
   for(const [m,route,mode] of [[0,1,'race'],[5,2,'park'],[7,1,'glade']]){
-    // The park's lines and halfpipe take a weaving rider longer than a race course.
-    const c=makeCourse(m,route,{},mode),tape=record(c,weave,mode==='park'?560:400)
+    // The park's lines and halfpipe take a weaving rider longer than a race course: it jumps every nine seconds, lands most of
+    // them badly and can go from wall to wall of the pipe for minutes, so how long it takes swings by minutes with any change to a fall.
+    const c=makeCourse(m,route,{},mode),tape=record(c,weave,mode==='park'?900:400)
     assert.ok(tape.at(-1).ended,'the whole run')
     for(const view of ['follow','wide','eyes']){
       for(const {v,r} of play(tape,c,camera(view))){

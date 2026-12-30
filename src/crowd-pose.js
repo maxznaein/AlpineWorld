@@ -44,6 +44,9 @@ const plain={leg:1,arm:1,torso:1,head:1,legs:1,arms:1,wide:1,deep:1,stoop:0}
 // fall 0..1 and lie, the angle they lie at. Writes 4*WIDTH floats at `o`.
 export function pose(out,o,kind,t=0,speed=0,edge=0,style=0,fall=0,lie=0,size=plain,rate=0,late=edge,now=usual){
   const ski=kind===0,board=kind===1,walk=kind===2,seat=kind===3
+  // Knocked over by the rider, or by somebody sliding into them (folk.js sprawl): [arms, sit, lean, bend], see sprawled() below.
+  // `laid`: how much of whatever else they were doing that leaves.
+  const sp=(ski||board)&&now.sprawl||null,laid=sp?clamp(3*Math.max(sp[0],sp[1])):0
   // The exercise of a class: down in the knees and up again in a snowplough, both arms out in front.
   const drill=ski?now.drill*(1-fall):0,bob=drill*(.5-.5*Math.cos(2.1*now.clock))
   const green=style===1&&!fall?1:0,plough=ski?Math.max(green,drill):0,carver=style===3?1:0,tuck=style===2&&!fall?speed:0,lean=fall?0:edge,idle=1-speed
@@ -51,7 +54,7 @@ export function pose(out,o,kind,t=0,speed=0,edge=0,style=0,fall=0,lie=0,size=pla
   const lead=fall?0:lean+clamp(.17*rate,-.26,.26),calm=fall?0:late*(1+.3*carver),deep=sqrt(lean*lean+.01)-.1
   const l1=thigh*size.leg,l2=shin*size.leg,a1=upper*size.arm,a2=fore*size.arm,sway=sin(t*.42)*idle*(1-fall)
   // Standing about: the weight on one leg, a word with a friend, goggles or a glove to see to.
-  const up=1-fall,shift=now.shift*up*(walk?1:board?0:.45),talk=now.talk*up,shown=now.point*up,film=now.film*up,sit=now.sit*up,brush=now.brush*up,read=now.read*up,wave=now.wave*up,work=walk?now.work*up:0,busy=Math.max(now.goggles,now.gloves,film)*up
+  const up=(1-fall)*(1-laid),shift=now.shift*up*(walk?1:board?0:.45),talk=now.talk*up,shown=now.point*up,film=now.film*up,sit=now.sit*up,brush=now.brush*up,read=now.read*up,wave=now.wave*up,work=walk?now.work*up:0,busy=Math.max(now.goggles,now.gloves,film)*up
   // Cold feet, small steps forward in a queue, and getting into or out of the bindings (0 in, 1 out, for each foot).
   const beat=now.clock*7.5,kit=ski?Math.max(now.apart,now.left,now.right)*up:0,into=kit*(1-.6*abs(now.left-now.right))
   // A shovel: pushed into the snow, lifted and emptied to one side; a broom: strokes across.
@@ -316,12 +319,56 @@ export function pose(out,o,kind,t=0,speed=0,edge=0,style=0,fall=0,lie=0,size=pla
     turn(Q[TOOL],.5*(1-film),1.07*now.look,0)
   }
   if(now.bed){P[GROUND].fromArray(now.bed);turn(Q[GROUND],now.bed[3]||0,0,now.bed[4]||0)}
+  if(sp)sprawled(sp,board,l1,l2,a1,size)
   // The skirt of the jacket goes some of the way with the thighs.
   half(turned,Q[at(THIGH,-1)],Q[at(THIGH,1)])
   Q[HEM].copy(Q[PELVIS]).slerp(turned,.6);P[HEM].copy(P[PELVIS])
   // Written out: toArray() of three.js, called with all kinds of arrays, took a fifth of the crowd's time.
   for(let i=0,k=o;i<BONES;i++,k+=8){const q=Q[i],p=P[i];out[k]=q._x;out[k+1]=q._y;out[k+2]=q._z;out[k+3]=q._w;out[k+4]=p.x;out[k+5]=p.y;out[k+6]=p.z;out[k+7]=0}
   return sized(out,o+SIZES,size)
+}
+// A skier or boarder who has been knocked over (folk.js sprawl; crowd-rig.js person() `fall`). Done to the bones of the figure
+// as it stood, where the figure without bones had it done to every vertex:
+//   arms  thrown out, 0..1 (the balance grab): both arms, poles and all, out and up about the shoulders
+//   sit   0..1: the hips come down behind the boots and the legs fold under them at hip and knee, the boots and skis left
+//         where they are
+//   lean  rad: everything above the hips pitched about them, + forward (toward the ski tips; a boarder's toes)
+//   bend  rad: and tipped about them sideways, + the same way a roll of the whole figure goes (so -roll sits the body up
+//         off its side)
+// Lying on a side is the whole figure rolled over by its matrix (folk.js). All zero is the figure as it was.
+const lain=new T.Quaternion(),hip=v(),bent=[v(),v()]
+function sprawled(sp,board,l1,l2,a1,size){
+  const arms=sp[0],sit=sp[1],lean=sp[2],tipped=sp[3]
+  if(arms)for(const s of [-1,1]){
+    // Each arm to its own side, about the way the body faces (a boarder's is across the board).
+    const b=at(0,s)
+    lain.setFromAxisAngle(axis.set(board?sin(1.25):0,0,board?cos(1.25):1),s*1.2*arms)
+    point(A,CHEST,s*.176*size.wide,.438*size.torso,-.012)
+    for(let i=b+UPPER;i<=b+POLE;i++){Q[i].premultiply(lain);P[i].sub(A).applyQuaternion(lain).add(A)}
+    half(Q[b+SHOULDER],Q[b+UPPER],Q[CHEST]);pin(b+SHOULDER,0,a1,0,A)
+  }
+  if(!(sit||lean||tipped))return
+  // Which way each knee was bent, across its leg.
+  for(const s of [-1,1]){
+    const b=at(0,s),k=bent[s>0?1:0]
+    point(A,PELVIS,s*.092*size.wide,0,0)
+    u.subVectors(P[b+FOOT],A).normalize()
+    k.subVectors(P[b+KNEE],A);k.addScaledVector(u,-u.dot(k)).normalize()
+  }
+  // The hips to a hand above the snow, .42 m behind where they stood (a boarder's: behind the heels), and all above them about them.
+  hip.copy(P[PELVIS])
+  const drop=sit*Math.max(0,hip.y-.185),back=.42*sit
+  lain.setFromEuler(euler.set(board?-tipped:lean,0,board?-lean:tipped,board?'XZY':'ZXY'))
+  const over=i=>{Q[i].premultiply(lain);P[i].sub(hip).applyQuaternion(lain).add(hip);P[i].y-=drop;if(board)P[i].x-=back;else P[i].z-=back}
+  for(let i=PELVIS;i<=HEAD;i++)over(i)
+  for(const s of [-1,1])for(let i=at(SHOULDER,s);i<=at(POLE,s);i++)over(i)
+  for(const s of [-1,1]){
+    // Two bones from where the hip now is to the boot; the knee goes forward, and up as the hips come down.
+    const b=at(0,s)
+    point(A,PELVIS,s*.092*size.wide,0,0);E.copy(P[b+FOOT])
+    pole.copy(bent[s>0?1:0]);pole.y+=sit
+    limb(b+THIGH,l1,l2,1)
+  }
 }
 export function sized(out,k,s){
   out[k]=s.leg;out[k+1]=s.arm;out[k+2]=s.torso;out[k+3]=s.head;out[k+4]=s.legs;out[k+5]=s.arms;out[k+6]=s.wide;out[k+7]=s.deep

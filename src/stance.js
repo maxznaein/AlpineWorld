@@ -47,14 +47,20 @@ export function read(r,k={},board=r?.board){
   k.fallen=fall?fall.on:downTime>0?smooth(0,.17,1.25-downTime)*smooth(0,.45,downTime):0
   k.fallSide=fall?fall.side:(r?.downSide||1)*k.reversed
   k.walk=fall?fall.walk:0
+  k.step=fall?fall.step:0
   k.stride=fall?fall.stride:0
   k.stomp=fall?fall.stomp:0
   k.stompSide=fall?fall.stompSide:0
+  k.heel=fall?fall.heel:0
+  k.splay=fall?fall.splay:0
   k.edge=mix((r?.edge||0)*k.reversed,k.fallSide,k.fallen)
   k.lean=mix((r?.lean??r?.edge??0)*k.reversed,k.fallSide,k.fallen)
   // Inclination grows faster than the edge signal near the limit.
   k.deep=1+.36*k.edge*k.edge
-  k.wobble=r?.wobble||0
+  // The stagger: a fall brings its own in with the balance grab (crash.js
+  // sway), and the story's fall (r.down set, a tick before the fall starts)
+  // waits for it, so the arms never jump out in one frame.
+  k.wobble=fall?fall.sway:downTime>1.25?0:r?.wobble||0
   k.grab=r?.grab||0
   k.grabKind=r?.grabKind||0
   k.transfer=(r?.edgeRate||0)*k.reversed
@@ -74,11 +80,27 @@ export function read(r,k={},board=r?.board){
   const crawl=r&&r.contact!==false&&!board&&!r.ended?smooth(.15,.6,r.speed)*(1-smooth(1.2,4.6,r.speed))*smooth(.6,1.4,r.time)*(1-k.brake)*(1-k.plough)*(1-k.sit):0
   k.stroke=max(r?.pumping||0,crawl)*(1-.74*abs(k.edge))
   k.plant=sin(k.elapsed*(r?.pumping>.05?7.82:5.2)-.57)
-  k.skew=(r?.skid||0)*k.reversed
+  // (What a knock has just turned a falling rider's way by, crash.js swing,
+  // is not a skid of the skis: the body has only not come round to it yet.)
+  k.skew=((r?.skid||0)-(r?.crash?.swing||0))*k.reversed
+  // A skier's skis set across on purpose: while the brake is on, and
+  // after it for as long as they are still on their way back round (a
+  // skid in a turn never passes .25; a board has only the brake).
+  // `bite` is how hard they are set:
+  // the edges and the lean into the hill hold the skier against the
+  // braking, so they go with the brake and with the speed left to lose.
+  // Stopped, or let go, the skier stands over skis that are nearly flat.
+  k.stop=board?k.brake:max(k.brake,smooth(.28,.9,abs(k.skew))*(1-k.air))
+  k.bite=k.stop*mix(.3,1,smooth(0,1,k.brake)*smooth(.3,4,r?.speed||0))
   k.spinning=clamp((r?.spinVelocity||0)/7.4,-1,1)
   k.spin=(k.reversed<0?PI:0)+(r?.spin||0)-(r?.skid||0)
   // Turned across a rail for a slide (park.js), the whole figure comes round.
   k.spin+=r?.slide||0
+  // The direction of travel, as r.yaw: a skier's chest holds the line of
+  // the last second or so while the skis turn under it (rider.js).
+  // (Knocked round in a fall, the line is still the one the body was on:
+  // the heading less what the knock turned it by, crash.js swing.)
+  k.travel=(r?.yaw||0)+(r?.crash?.swing||0)
   k.rail=0;k.railLean=0;k.railPress=0
   if(r?.grind)rail(k,r)
   return k
@@ -114,6 +136,12 @@ const foot=()=>({x:0,y:0,z:0,rx:0,ry:0,rz:0})
 // snow, -z forward): each base is the sole of a boot, the binding of a ski.
 export function feet(k,f={base:[foot(),foot()],board:foot()}){
   const {air,edge,deep,lean,skew,fallen,brake,plough,speed,tuck,mass,wobble,grab,grabKind,stroke,plant,sit}=k
+  const stop=k.stop??brake,bite=k.bite??brake
+  // The edge angle of a turn. Skidded across in a stop the edges are the
+  // stop's, whichever way the line of travel is still bending. A skid can
+  // flatten the turn's edge and no more: it never tips a flat ski onto its
+  // other edge.
+  const carve=(.55*edge*deep+.082*lean)*(1-.8*stop*clamp(abs(skew)*1.4)),flat=abs(carve)
   const b=f.board
   if(k.board){
     // The board rolls onto its toe or heel edge, and skids by its skew.
@@ -138,12 +166,18 @@ export function feet(k,f={base:[foot(),foot()],board:foot()}){
   for(const s of [-1,1]){
     const p=f.base[s>0?1:0]
     // The braking wedge, or a learner's plough held all the way down.
-    const wedge=max(brake*(1-clamp(abs(skew)*1.5)),1.6*plough)
-    // A plough rides the inside edges. A stop sets the uphill edges; a
-    // skid in a turn only flattens them.
-    const amount=-(.55*edge*deep+.082*lean-s*wedge*.22+skew*(.45*brake-.34*(1-brake))*(1-fallen))*(1-air)
-    // Stance opens with speed and in a wedge, closes in a tuck. The tips of a plough stay a hand apart.
-    const spread=.186+.022*speed+.135*max(brake,plough)+.035*plough-.035*tuck+.043*air+.021*mass+.05*wobble
+    const open=max(brake*(1-clamp(abs(skew)*1.5)),plough)
+    const wedge=max(open,1.6*plough)
+    // A plough rides the inside edges. A stop sets the uphill edges hard,
+    // as far over as the legs lean into the hill; a skid in a turn only
+    // flattens them.
+    const amount=-(carve-s*wedge*.22+(.55*Math.tanh(1.4*skew)*bite-clamp(.34*skew*(1-stop),-flat,flat))*(1-fallen))*(1-air)
+    // Feet about hip width: the hip joints are .196 apart, and a boot is
+    // a little outside its own. Wider at speed, on a high edge (the inside
+    // leg needs the room to fold) and in a wedge; closer in a tuck. A
+    // skidded stop is not a wedge, so it stays narrow. The tips of a plough
+    // stay a hand apart.
+    const spread=.128+.012*speed+.193*open+.035*plough-.02*tuck+.043*air+.03*mass+.05*wobble
     // Each grab has its own shape: a safety tucks both skis up level,
     // a mute crosses the tips, a japan folds one knee in behind, and
     // a tail grab drops the tips so the tail comes up to the hand.
@@ -157,15 +191,27 @@ export function feet(k,f={base:[foot(),foot()],board:foot()}){
     // On a rail the skis come together over it.
     p.x=s*(k.rail?.058:spread)-.1*fold
     p.y=.049*abs(sin(amount))+.031*air*(1+s)+.15*grab+.1*fold
-    p.z=s*(.022-.109*lean+.031*air+.056*stroke*plant)+.12*fold
+    // Level when running straight. In a turn the inside boot leads by up
+    // to half a boot, which is what lets that knee fold; in a skidded stop
+    // the uphill one does.
+    p.z=s*(-.085*lean-.05*skew*stop+.031*air+.056*stroke*plant)+.12*fold
     if(k.walk){
       // On foot after a fall: a step at a time, the lifted boot swinging through.
       const phase=k.stride+(s>0?PI:0),lift=max(0,cos(phase))
-      p.x=mix(p.x,s*.13,k.walk);p.y+=.08*lift*k.walk;p.z+=-.2*sin(phase)*k.walk;p.rx+=.2*lift*k.walk
+      // A boot with its ski still on slides it along flat: lifted and
+      // tipped like a bare boot, the tail would go through the snow.
+      const bare=k.crash?.off[s>0?1:0]?1:0
+      p.x=mix(p.x,s*.13,k.walk);p.y+=.08*lift*k.step*bare;p.z+=-.3*sin(phase)*k.step;p.rx+=.2*lift*k.step*bare
       p.rz*=1-k.walk
     }
-    // Stepping into a ski: the boot comes up and stamps down into the binding.
-    if(k.stomp&&s===k.stompSide){p.y+=.12*k.stomp;p.rx+=.15*k.stomp}
+    // On foot over a hollow, a boot comes up so its ski lies on the snow (crash.js bridge).
+    if(k.crash?.rise)p.y+=k.crash.rise[s>0?1:0]
+    // Stepping into a ski: the boot comes up, goes in toe first with the
+    // heel still up (k.heel), and stamps down into the binding.
+    if((k.stomp||k.heel)&&s===k.stompSide){p.y+=.12*k.stomp+.05*k.heel;p.rx+=.15*k.stomp-.32*k.heel}
+    // A ski kept on in a fall over the tips: twisted out square and back
+    // behind the other heel, where it lies level however the body turns.
+    if(k.splay*s>0){const a=abs(k.splay);p.ry-=s*PI/2*a;p.z+=.24*a;p.x+=s*.05*a}
     if(sit){
       // On a chair the skis hang from the knees, tips dropping a little.
       p.x=mix(p.x,s*.15,sit);p.y=mix(p.y,.03,sit);p.z=mix(p.z,-.4,sit)

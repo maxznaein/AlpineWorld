@@ -90,7 +90,7 @@ export function stepChallenge(a,r,peers){
  if(s.kind==='clean'||s.kind==='ribbon'){if(lateral<=(s.kind==='clean'?4.2:4.0))a.good+=ds}
  if(s.kind==='pace'&&r.speed*3.6>=22&&r.speed*3.6<=32)a.good+=ds
  if(s.kind==='links'){
-   const dir=r.contact&&abs(r.edge)>.15&&r.slip<=.35&&abs(r.skid)<.35?Math.sign(r.edge):0
+   const dir=r.contact&&abs(r.edge)>.15&&r.slip<=.35&&abs(r.slew??r.skid)<.35?Math.sign(r.edge):0
    if(a.edge!==dir){a.edge=dir;a.arc=0}
    a.arc+=ds
    if(dir&&a.arc>=2.5&&a.sign!==dir&&d-a.lastArc>=7){a.points++;a.sign=dir;a.lastArc=d}

@@ -8,8 +8,12 @@ const poseFields='time x d y ground yaw pitch bank speed edge turn lean tuck bra
 const tags='board contact switch ended axis flipDir grabKind downSide'.split(' ')
 const width=poseFields.length+tags.length
 const mix=(a,b,t)=>a+(b-a)*t,cut=(v,a,b)=>Math.max(a,Math.min(b,v))
-const copyCrash=c=>c&&({kind:c.kind,phase:c.phase,side:c.side,roll:c.roll,rest:c.rest,stride:c.stride,t:c.t,target:c.target,
-  gear:c.gear.map(({side,x,d,y,yaw,pitch,bank,on})=>({side,x,d,y,yaw,pitch,bank,on}))})
+// A fall by value, all of it: crash.js pose() and low(), stance.js and the loose skis in rider.js read a good deal more of it
+// than its phase (the grab, how far round it has come, each boot's rise, whether a ski is still held on the boot). Every field
+// is a number or a flag, but for the two boots' rise and the skis.
+const copyCrash=c=>c&&({...c,rise:c.rise&&[...c.rise],gear:c.gear.map(g=>({...g}))})
+// What of it the figure is posed from that moves all the time: eased from one sample to the next.
+const eased='t stride roll age slid round step sway swing'.split(' ')
 export function replayTape(limit=8192){
   const block=128
   let chunks=[],extras=[],count=0,interval=.05,next=0,last=-1,sealed=false
@@ -41,8 +45,9 @@ export function replayTape(limit=8192){
     const e=extras[lo],f=extras[j]
     o.crash=e?.crash||null;o.grind=e?.grind||null
     if(e?.crash&&e.crash.kind===f?.crash?.kind&&e.crash.phase===f.crash.phase){
-      const c=Object.assign(o._crash??={},e.crash)
-      for(const key of ['t','stride','roll'])c[key]=mix(e.crash[key]||0,f.crash[key]||0,u)
+      const c=Object.assign(o._crash??={},e.crash),a=e.crash,b=f.crash
+      for(const key of eased)c[key]=mix(a[key]||0,b[key]||0,u)
+      if(a.rise&&b.rise)c.rise=[mix(a.rise[0],b.rise[0],u),mix(a.rise[1],b.rise[1],u)]
       o.crash=c
     }
     o.replayPhase=e?.phase;o.replayWait=e?.wait

@@ -61,7 +61,9 @@ function ski(o,r,k,m,{lead,sway,arms,late,swap,held,able,free,soak,on,air}){
   // Down the hill from where the skis point. A ghost's trace has no gaze: its turns stand in for it.
   const down=(r.gaze===undefined?.4*late:-r.gaze)*forward
   m.x=free*(.045*late-.02*sway)
-  m.y=soak+free*(.1*able*swap-.075*held)
+  // A skier's legs soak the bumps and sink into the turn in rider.js; here the rise between two turns, and a little
+  // more sink in a turn that is held (a long carve; a short turn is over before `held` has grown).
+  m.y=free*(.1*able*swap-.03*held)
   m.z=free*(.03*held-.035*swap)
   // The skis turn under a chest that stays with the fall line.
   m.hips=free*(.3*down-.13*sway)
@@ -79,8 +81,11 @@ function ski(o,r,k,m,{lead,sway,arms,late,swap,held,able,free,soak,on,air}){
     const s=i?1:-1,l=m.limbs[i],own=s===m.side?1:0
     l.tap=o.follow(taps[i],tap*own,28)
     l.across=free*(behind+.045*s)
-    l.ahead=free*(.02-.05*s*sway)+.13*l.tap
-    l.up=free*(.13+s*(.074*sway+.04*lead)+float)+.08*l.tap
+    // The pole plant is rider.js's own swing: no second lift or reach here. The inside hand floats up in a turn; the
+    // outside one is not pushed down to match (from the skier's low hands that put it under where either pose had it).
+    const tilt=s*(.074*sway+.04*lead)
+    l.ahead=free*(.02-.05*s*sway)
+    l.up=free*(.5*(tilt+size(tilt,.02))+float)
   }
 }
 function ride(o,r,k,m,{lead,sway,arms,late,swap,held,able,free,soak,on,air}){

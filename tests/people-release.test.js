@@ -45,11 +45,11 @@ test('normal impact decides graze or crash for each fixed obstacle and for peopl
    const obj=shape({kind,x:0,d:20,top:6,...(kind==='tower'||human?{r:.3}:{hx:1,hz:.25})})
    const list=human?[]:[obj];list.reach=obj.R
    const c={solids:list,center:()=>0,half:()=>10,direction:()=>0,heightAt:()=>0,people:()=>human?[{x:0,d:20,s:1,i:1}]:[]}
-   const r={x:0,d:20-obj.ez-obj.rr-.37,yaw:square?0:1.47,speed:23,y:0,down:0,contact:true,touch:-1,collision:0,wobble:0}
+   const r={x:0,d:20-obj.ez-obj.rr-(human?.27:.37),yaw:square?0:1.47,speed:23,y:0,down:0,contact:true,touch:-1,collision:0,wobble:0}
    let fell=false
    hitSolids(r,c,1/120,()=>{},()=>{fell=true})
    assert.equal(fell,square,kind)
-   assert.ok(!contact(obj,r.x,r.d,.399),kind)
+   assert.ok(!contact(obj,r.x,r.d,human?.299:.399),kind)
    if(!square)assert.ok(r.speed>8&&Math.abs(r.yaw)>1,kind)
   }
  }
