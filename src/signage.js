@@ -21,7 +21,7 @@ export const paint=['#1f5fd1','#d42a22','#16181c','#e8a417','#1e8f4d']
 const grade=c=>levelOn(c)
 export const poleColor=c=>grade(c).paint
 export const poleTop=c=>grade(c).itinerary?'#16181c':'#ff451c'
-const navy='#0d2c4f',wood='#6c4232',iron='#3a4a5a',slate='#495967',snow='#edf3ff',white='#f4f7fb'
+const navy='#0d2c4f',wood='#6c4232',iron='#3a4a5a',slate='#495967',snow='#eeeeea',white='#f4f7fb'
 // The start arch stands this far down the run, its posts outside the band a
 // rider can reach (half + 3.45 m, physics.js), so nothing there needs a collider.
 export const archAt=12

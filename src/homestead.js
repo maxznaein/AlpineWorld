@@ -27,7 +27,7 @@ export const PAD=23
 // And the tape round a queue.
 export const TAPE=24
 const flats=new Set([GLASS,CHART,OFFICE,MILKY,CAB])
-const white='#edf3ff',dark='#253647',ice='#d6e9f6'
+const white='#eeeeea',dark='#253647',ice='#d6e9f6'
 // Parts that remember what they are made of. `craftAt` is a point in the
 // piece's own metres (along the grain first), `craft` its finish, a number of
 // its own, and whether the face is an end of the piece (for glass: half width).

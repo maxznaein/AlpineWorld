@@ -30,7 +30,7 @@ import {SeasonDecor,seasonSites} from './season.js'
 import {things,crags,fenceTop,drawBeside,drawFence} from './beside.js'
 import {detailedTrailProp,fixedScreen,craftTrailProp} from './trail-craft.js'
 const {abs,min,max,cos,sin,round}=Math
-const posts='#ff451c',netRed='#e3261c',padYellow='#f4c417',navy='#122336',wood='#6c4232',snow='#edf3ff',slate='#495967',iron='#253647',glass='#283c4e',lamp='#ffcf80'
+const posts='#ff451c',netRed='#e3261c',padYellow='#f4c417',navy='#122336',wood='#6c4232',snow='#eeeeea',slate='#495967',iron='#253647',glass='#283c4e',lamp='#ffcf80'
 const coat=(b,finish)=>{b.parts.at(-1).userData.propFinish=finish}
 // What piste-furniture.js puts a better one in the place of, on High and Ultra.
 // `better` draws that one, for what is not in the section's plan.
@@ -134,6 +134,14 @@ export function chalet(b,x,y,z,ground,scale=1,[wall,boardA,boardB,roof]=[wood,'#
   b.parts.at(-1).userData.home={kind:'chalet',x,y,d:-z,scale,yaw:.29,colours:[wall,boardA,boardB,roof]}
   b.parts.at(-1).userData.support={shape:'chalet',x,y,d:-z,scale,base,first,count}
 }
+// A crash mattress `l` long: vinyl gone dull, a dark skirt sunk in the snow, a strap round it and snow lying on top.
+function mattress(b,x,y,z,l,h,w,ry,rz=0,tone=1){
+  const on=(color,u,v,a,k,o,finish)=>{const X=u*cos(rz)-v*sin(rz);b.block(color,x+X*cos(ry),y+u*sin(rz)+v*cos(rz),z-X*sin(ry),a,k,o,0,0,ry,rz);coat(b,finish)}
+  on(new T.Color(padYellow).multiplyScalar(.82*tone),0,0,l,h,w,propFinish.fabric)
+  on('#2a2f33',0,.17-h/2,l+.012,.05,w+.012,propFinish.fabric)
+  on('#2a2f33',.22*l,0,.05,h+.012,w+.012,propFinish.fabric)
+  on(snow,-.03*l,h/2+.025,l*.86,.05,w*.9,0)
+}
 // B-net: red poles carrying a tall red net that sags from pole to pole,
 // with a yellow crash pad where a faller would meet the first and last pole.
 export function netRun(b,net,run){
@@ -143,8 +151,7 @@ export function netRun(b,net,run){
     const q=run[i+1]
     if(!i||!q){
       const o=q||run[i-1]
-      b.block(padYellow,p.x,p.y+.7,p.z,.34,1.3,.62,0,0,Math.atan2(o.x-p.x,o.z-p.z))
-      coat(b,propFinish.fabric)
+      mattress(b,p.x,p.y+.5,p.z,.34,1.2,.5,Math.atan2(o.x-p.x,o.z-p.z))
     }
     if(!q)return
     const u=Math.hypot(q.x-p.x,q.z-p.z),v=net.u,h=netHeight,i0=net.pos.length/3,mx=(p.x+q.x)/2,my=(p.y+q.y)/2,mz=(p.z+q.z)/2
@@ -211,8 +218,7 @@ function dropFence(b,net,c,bends){
     const s=Math.sign(run[0].x-c.center(run[0].d))
     for(let i=0;i+1<pts.length;i++){
       const p=pts[i],q=pts[i+1],dx=q.x-p.x,dz=q.z-p.z,l=Math.hypot(dx,dz)
-      b.block(padYellow,(p.x+q.x)/2-s*.22,(p.y+q.y)/2+.42,(p.z+q.z)/2,l-.12,.86,.24,0,0,Math.atan2(-dz,dx),Math.atan2(q.y-p.y,l))
-      coat(b,propFinish.fabric)
+      for(const k of [.25,.75])mattress(b,p.x+k*dx-s*.22,p.y+k*(q.y-p.y)+.3,p.z+k*dz,l/2-.09,.86,.24,Math.atan2(-dz,dx),Math.atan2(q.y-p.y,l),1+.08*sin(7*p.x+9*k))
     }
     snowBank(b,pts,.42)
   }

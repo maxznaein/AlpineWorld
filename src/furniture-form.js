@@ -3,7 +3,7 @@ import * as T from 'three'
 const {abs,min,max,sin,cos,hypot,floor,PI}=Math
 // What a vertex is made of, for wearMaterial() in signage.js.
 export const propFinish={wood:1,steel:2,stone:3,paint:4,fabric:5,cap:6,reflector:7,pad:8,pole:9,cloth:10}
-const {pad:PAD}=propFinish,snow='#edf3ff'
+const {pad:PAD}=propFinish,snow='#eeeeea'
 export const hash=(a,b=0)=>{const v=sin(a*12.9898+b*78.233)*43758.5453;return .001+.999*(v-floor(v))}
 
 // Triangles with a colour, a finish and a point in the piece's own metres.

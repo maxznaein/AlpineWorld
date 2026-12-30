@@ -5,7 +5,7 @@ import {propFinish,hash,Form,stake,mattress,tube,slab,cloth,wrap,mound,guy,sandb
 // Ultra only: poles, nets, mats, signs, the finish. Each takes the place of the plain one from the
 // same plan (scenery.js), in the same mesh, so none costs a draw of its own.
 const {min,max,sin,cos,hypot,PI}=Math
-const netRed='#d8281d',yellow='#f4c417',snow='#edf3ff',hollow='#b9c9e2',cap='#1c2126'
+const netRed='#d8281d',yellow='#f4c417',snow='#eeeeea',hollow='#b9c9e2',cap='#1c2126'
 const {pole:POLE,cap:SNOW}=propFinish
 
 // Up off the slope at x,z, as [x,1,z]: snow lying on it takes the light as it does.

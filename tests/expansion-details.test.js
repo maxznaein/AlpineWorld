@@ -88,7 +88,7 @@ test('both gondola fleets draw the added peaks’ body colours without repaintin
         if(!distinct.has(m.geometry))distinct.set(m.geometry,geoPaint(m))
         const expected=newPaint[id]?palette[+(i%4===3)]:'#ef3617',paint=distinct.get(m.geometry)
         assert.ok(paint.has(expected),id+' summit cabin '+i+' uses '+expected)
-        assert.ok(paint.has('#283c4e')&&paint.has('#edf3ff'),'glass and snow do not take the cabin paint')
+        assert.ok(paint.has('#283c4e')&&paint.has('#eeeeea'),'glass and snow do not take the cabin paint')
         if(newPaint[id])assert.ok(!paint.has('#ef3617'),'no default red shell on an extra peak')
       }
       assert.equal(distinct.size,newPaint[id]?2:1,id+' shares summit geometries by colour')

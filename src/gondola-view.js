@@ -17,7 +17,7 @@ import {Crafted,lamps,drawnGround,homeMaterial,drift,trodden,CONCRETE,METAL,PAIN
 import {random} from './trails.js'
 import {publicQueue,trafficCrossing,trafficRange} from './station-traffic.js'
 const {sin,cos,abs,min,max,atan2,hypot}=Math
-const red='#ef3617',iron='#253647',slate='#495967',snow='#edf3ff',glass='#283c4e',steel='#415768',dark='#1e2d3e',zinc='#98a4ae',teal='#186680',concrete='#8191a2',rubber='#2a3440',plate='#f4c417',orange='#ed5421',seat='#27455e'
+const red='#ef3617',iron='#253647',slate='#495967',snow='#eeeeea',glass='#283c4e',steel='#415768',dark='#1e2d3e',zinc='#98a4ae',teal='#186680',concrete='#8191a2',rubber='#2a3440',plate='#f4c417',orange='#ed5421',seat='#27455e'
 
 // A skin over rounded-rectangle sections stacked in y. rows: [y, inset from the
 // cabin's outline], bottom to top; cap: -1 closes the bottom, 1 the top;
@@ -162,14 +162,14 @@ function cabinTrim(b){
     b.block('#8d989f',A+.006,-2.99,s*.30,.012,.17,.5).block(rubber,A+.034,-2.31,s*.010,.012,1.5,.012)
     b.block('#ffcf80',A+.02,-1.44,s*.78,.03,.05,.09)
     // Folded roof ribs and their snow, end rails, bumper with its bolts.
-    b.block('#aab4bc',s*.42,-1.192,0,.03,.03,1.35).block('#edf3ff',s*.63,-1.215,.1*s,.26,.09,.9,.04)
+    b.block('#aab4bc',s*.42,-1.192,0,.03,.03,1.35).block('#eeeeea',s*.63,-1.215,.1*s,.26,.09,.9,.04)
     b.block('#39434c',0,-3.13,s*(B+.012),1.36,.075,.04).block('#aeb7bf',0,-2.60,s*(B+.012),1.5,.02,.02)
     for(const x of [-.6,-.2,.2,.6])b.add(new T.CylinderGeometry(.018,.018,.018,6).rotateX(PI/2),'#c3ccd4',x,-3.13,s*(B+.036))
     // Air intakes low on the ends, louvred.
     for(let k=0;k<4;k++)b.block('#20272e',0,-2.98+k*.035,s*(B+.004),.42,.014,.012)
     b.bar('#59656f',.035,[s*.19,-1.24,-.36],[s*.05,-1.08,-.1],.03,7).bar('#59656f',.035,[s*.19,-1.24,.36],[s*.05,-1.08,.1],.03,7)
     for(const z of [-.55,.55])nut(s*.23,-1.16,z)
-    b.block('#edf3ff',s*.1,-1.045,s*.3,.13,.03,.5,.01)
+    b.block('#eeeeea',s*.1,-1.045,s*.3,.13,.03,.5,.01)
   }
   // A hazard band on the grip, its spring and opening lever.
   b.block(plate,.02,.03,.226,.2,.07,.01).block(plate,.02,.03,-.226,.2,.07,.01)

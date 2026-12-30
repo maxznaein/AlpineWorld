@@ -96,7 +96,7 @@ export function snowSheet(b,w,d,at,thick,rng,nx=16,nz=20){
   for(let j=0;j<Z.length-1;j++)for(let i=0;i<W-1;i++){const a=j*W+i;idx.push(a,a+W,a+1,a+1,a+W,a+W+1)}
   const g=new T.BufferGeometry().setIndex(idx).setAttribute('position',new T.Float32BufferAttribute(pos,3))
   g.computeVertexNormals()
-  b.made=SNOW;b.add(g,'#edf3ff');b.made=0
+  b.made=SNOW;b.add(g,'#eeeeea');b.made=0
 }
 // Two pipes on posts through `points` [x,y,z], every post bolted down through a plate.
 function railing(b,points,h=1.05,paint=galvanised){

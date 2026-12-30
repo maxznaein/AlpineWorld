@@ -7,7 +7,7 @@ import {propFinish} from './furniture-form.js'
 import {fixedScreen} from './trail-craft.js'
 import {icefall} from './open-rocks.js'
 const {sin,cos,atan2,hypot,min,max,floor,round,PI}=Math
-const snow='#edf3ff',wood='#6b4a33',old='#8b7a68',pale='#d9d4c8',iron='#3c4650',straw='#b9964f',bark='#5e4a42'
+const snow='#eeeeea',wood='#6b4a33',old='#8b7a68',pale='#d9d4c8',iron='#3c4650',straw='#b9964f',bark='#5e4a42'
 const grey=['#7d8288','#6a7078','#8f9396','#5c636b']
 
 // Each thing: metres from one to the next, how far from the edge its middle stands (from, to), footprint radius,

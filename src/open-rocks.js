@@ -3,7 +3,7 @@
 import * as T from 'three'
 import {clamp,smooth} from './trails.js'
 import {ROCKS} from './open-rocks-mesh.js'
-const snow='#edf3ff'
+const snow='#eeeeea'
 const read=(k,Kind)=>new Kind(Uint8Array.from(atob(ROCKS[k]),q=>q.charCodeAt(0)).buffer)
 let stock=null
 function part(k){
@@ -67,6 +67,6 @@ export function boulder(b,x,y,z,r,{shape,axis,tone,tall=1},beds,ground,wind){
     const n=tail.attributes.normal,up=[ground(X-.6,Z)-ground(X+.6,Z),1.2,ground(X,Z-.6)-ground(X,Z+.6)]
     for(let v=0;v<n.count;v++){const a=n.getZ(v),q=n.getX(v),m=[up[0]+.45*(q*wind.dz+a*wind.dx),up[1],up[2]+.45*(a*wind.dz-q*wind.dx)],l=Math.hypot(...m);n.setXYZ(v,m[0]/l,m[1]/l,m[2]/l)}
     tail.userData.stone={lid:true}
-    b.add(tail,'#dfe7f0',X,0,Z)
+    b.add(tail,'#e2e3e1',X,0,Z)
   }
 }

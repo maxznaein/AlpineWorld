@@ -108,7 +108,8 @@ function sway(material,uniforms,instanced,canopy='',shadow=false,silver=false){
         float frost=smoothstep(.85,1.28,vBark.w+.37*(flake-.28)+.43*(body-.41));
         diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.49,.52,.55),frost*.46)*clamp(vColor.g/.065,.35,1.);
         // The snow packed round the foot is in the same mesh, and far lighter than any bark.
-        diffuseColor.rgb=mix(diffuseColor.rgb,vColor.rgb*mix(vec3(.80,.93,1.12),vec3(1.),vSun),smoothstep(.17,.26,vColor.g));
+        // It takes the evening's blue once, below, as the ground does: not the boughs' share on top.
+        diffuseColor.rgb=mix(diffuseColor.rgb,vColor.rgb*mix(vec3(.92,.96,1.02)*dot(treeShade,vec3(.3,.6,.1))/treeShade,vec3(1.),vSun),smoothstep(.17,.26,vColor.g));
       }`:''}
       diffuseColor.rgb*=mix(1.,smoothstep(.0,.3,dot(diffuseColor.rgb,vec3(.34))),deepen*(1.-vSun))*mix(treeShade,treeSun,vSun);
       diffuseColor.rgb*=vCloud*mix(vec3(1.),mix(vec3(.70,.79,.93),vec3(1.12,1.05,.94),vSun),liveRange.x);`)

@@ -48,7 +48,8 @@ float lipL,lipR;
 // Height of the snow at x metres across. The sharpest thing in it is never finer than a pixel.
 float relief(float x,float px){
   float w=vCut.y,deep=vCut.z,side=vWay.x,m=vWay.w;
-  float steep=.18*deep+px,gentle=1.1*deep+px;
+  // A ski run flat presses rounded sides; only a set edge cuts a wall.
+  float steep=mix(1.,.18,abs(side))*deep+px,gentle=1.1*deep+px;
   float left=mix(gentle,steep,.5-.5*side),right=mix(gentle,steep,.5+.5*side);
   float in_=smoothstep(-w-left,-w+left*.6,x)*(1.-smoothstep(w-right*.6,w+right,x));
   float climb=.5+.5*side*clamp(x/w,-1.,1.);
@@ -65,7 +66,9 @@ void main(){
   vec3 coarse=texture2D(grain,vec2(x*.9+.31,s*.9)).rgb;
   float broken=mix(.35,1.,smoothstep(.30,.62,coarse.r));
   // The outside of the turn gets what the edge ploughs out of the inside.
-  float thrown=deep*(.30+.55*loose)+.055*smoothstep(.06,.55,w)*(.35+.65*loose);
+  // A ski's width of base run flat throws next to nothing up: no two ruled rails of crumbs.
+  float flat_=(1.-smoothstep(.1,.6,abs(side)))*(1.-smoothstep(.09,.25,w));
+  float thrown=(deep*(.30+.55*loose)+.055*smoothstep(.06,.55,w)*(.35+.65*loose))*(1.-.8*flat_);
   lipL=thrown*mix(.45,1.5,.5-.5*side)*broken*step(.001,m);
   lipR=thrown*mix(.45,1.5,.5+.5*side)*broken*step(.001,m);
   #ifdef FINE
@@ -77,10 +80,10 @@ void main(){
     px=clamp(.75*fwidth(x),px,.04);
   #endif
   float e=max(.003,px);
-  float h=relief(x,px),slope=(relief(x+e,px)-relief(x-e,px))/(2.*e);
+  float h=relief(x,px),slope=(relief(x+e,px)-relief(x-e,px))/(2.*e)*(1.-.6*flat_);
   float lx=sun.x,ly=max(.06,sun.y);
   // Crumbs on the lips and scrapes along the floor, as slopes toward the sun.
-  float inside=1.-smoothstep(w-.004-px,w+.004+px,abs(x)),onLip=(1.-inside)*exp(-pow((abs(x)-w-.42*m)/(.5*m+.001),2.));
+  float inside=1.-smoothstep(w-.004-px,w+.004+px,abs(x)),onLip=(1.-inside)*exp(-pow((abs(x)-w-.42*m)/(.5*m+.001),2.))*(1.-.85*flat_);
   vec2 to=sun.xz*.006,p=vec2(x,s);
   float rough=0.;
   if(near>.01){
@@ -106,7 +109,7 @@ void main(){
   float sunward=(lx>0.?lipR:lipL)*over,lee=(lx>0.?lipL:lipR)*over;
   float shade=smoothstep(-soft,soft,sunward-h-(crest-q)*climbs)*step(q,crest);
   shade=max(shade,smoothstep(-soft,soft,lee-h-(-crest-q)*climbs)*step(q,-crest));
-  shade*=hard;
+  shade*=hard*(1.-.6*flat_);
   // Down in the cut the snow sees less sky, and gets some of the light the other wall throws back.
   float open=1.-.34*clamp(-h/(w+.7*deep),0.,1.)*(1.-.4*smoothstep(.05,.3,w));
   float lit=vWay.z;
