@@ -163,7 +163,7 @@ const rows={
 }
 // Share of larches, share of dead trees, and whether the firs are snowed under.
 const trees={fir:[.03,.02,0],snowy:[.03,.02,1],larch:[.85,.02,0],mixed:[.35,.04,0],dead:[.05,.6,0]}
-const stones={pale:['#8d8577','#d8cdb8'],red:['#6b3426','#c07a58'],black:['#26282c','#5b5f66'],slate:['#3a4250','#7f8a9b'],
+const stones={pale:['#8d8577','#d8cdb8'],red:['#66413a','#ab8171'],black:['#26282c','#5b5f66'],slate:['#3a4250','#7f8a9b'],
   gold:['#7a5a34','#cda56d'],green:['#3d4a3c','#8c9a7e'],white:['#8f949b','#dfe4ea'],rose:['#5f5452','#b7a69f']}
 // How much of the groomer's corduroy is left, and how many have been down since.
 const snows={cord:[1,.2],tracked:[.4,1.15],powder:[.06,.35],chalk:[.55,.6],wind:[.22,.55]}
