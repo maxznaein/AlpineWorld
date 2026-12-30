@@ -2718,13 +2718,15 @@ function snowMaterial(assets,c,plume){
       float sunny=sunEdge.x>-8000.?sunReach(vCoord):1.;
       // Only sunlight, never snow albedo, groomer marks or texture UVs.
       sunny*=cloudTransmission(vCoord.xz);
+      // Floodlights drown the moon, and its shadow must not leave the snow under them looking dirty.
+      vec3 moon=mix(vec3(1.),vec3(1.02,.74,.58),nightLights);
       #if NUM_DIR_LIGHTS > 1
         vec3 skyFill=saturate(dot(normal,directionalLights[1].direction))*directionalLights[1].color*BRDF_Lambert(diffuseColor.rgb);
         #if SNOW_DETAIL > 0
           // The plume stands between the sun and the snow behind it.
-          reflectedLight.directDiffuse=skyFill+max(reflectedLight.directDiffuse-skyFill,0.)*sunGain*sunny*mix(vec3(1.),vec3(1.6,1.72,1.48),sunEdge.w)*(vec3(1.)-vec3(.62,.5,.36)*airborne.g);
+          reflectedLight.directDiffuse=skyFill+max(reflectedLight.directDiffuse-skyFill,0.)*moon*sunGain*sunny*mix(vec3(1.),vec3(1.6,1.72,1.48),sunEdge.w)*(vec3(1.)-vec3(.62,.5,.36)*airborne.g);
         #else
-          reflectedLight.directDiffuse=skyFill+max(reflectedLight.directDiffuse-skyFill,0.)*sunGain*sunny*mix(vec3(1.),vec3(1.6,1.72,1.48),sunEdge.w);
+          reflectedLight.directDiffuse=skyFill+max(reflectedLight.directDiffuse-skyFill,0.)*moon*sunGain*sunny*mix(vec3(1.),vec3(1.6,1.72,1.48),sunEdge.w);
         #endif
       #endif
       // An eye that has settled on sunlit snow sees less of the skylight in it.
