@@ -20,8 +20,8 @@ const shapes={
     fingerprint:'8bc3e0dad46f40077724520666493636e0a35585d9b9db40529d905cfdbe5172'},
   thimbrake:{name:'Crooked Needle',rays:[[-.4,3.45],[4.5,5.75],[7.1,4.25]],
     fingerprint:'d59fd38a229e2b12920f94a4584af391c5452af3b93c8d5cf193f1461e8f1ae2'},
-  purliven:{name:'Apricot Table',rays:[[-8.2,5.05],[-3.8,5.55],[1.8,5.05]],
-    fingerprint:'fecee43aca661d1668872d97aa3f9f636a7d0b74a4a7362a4444bad8aaccad27'},
+  purliven:{name:'Apricot Table',rays:[[-8.5,6.4],[-2,6.4],[4,6.4]],
+    fingerprint:'4ca6e9e96e50040762cac56be835b7993f9919fb73c72395c8a159ddec42fe80'},
 }
 const radians=Math.PI/180
 const assetURL=src=>new URL('../public/'+src.replace(/^\.\//,''),import.meta.url)
