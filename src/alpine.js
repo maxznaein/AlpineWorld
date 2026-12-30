@@ -65,6 +65,18 @@ export const rockScanShader=`uniform sampler2D rockScan;
     vec3 t=mix(textureGrad(rockScan,p.xy*size,dx.xy*size,dy.xy*size).rgb,textureGrad(rockScan,p.zy*size,dx.zy*size,dy.zy*size).rgb,w);
     return vec3(t.r*2.,t.gb-.5);
   }
+  // Across a whole hillside: the beds dip and wander, or the photograph's long cracks lie at one height on every hill.
+  vec3 bedded(vec3 p,vec3 dx,vec3 dy,vec3 face){
+    const vec2 dip=vec2(.34,-.23);
+    p.y+=dot(p.xz,dip)+8.*sin(dot(p.xz,vec2(.023,.014)))+5.*sin(p.y*.031+p.x*.017);
+    dx.y+=dot(dx.xz,dip);dy.y+=dot(dy.xz,dip);
+    vec3 a=scanned(p,dx,dy,face,.031);
+    a.r=mix(1.,a.r,.72);
+    #ifdef NEAR_PEAKS
+      a.r*=mix(1.,scanned(p.yxz*vec3(-1.,1.,1.)+41.,dx.yxz,dy.yxz,face.yxz,.0117).r,.5);
+    #endif
+    return a;
+  }
 `
 const spruceFor=m=>m.id==='ildervale'?'ildervale-grove.webp':'spruce.webp'
 // The far land all round: a mountain's own, or the picture of the resort it shares its rock with (art/skyline.py).
@@ -2587,12 +2599,14 @@ function snowMaterial(assets,c,plume){
         ${finishStoneRock}
         ${style?`
         vec3 scanFace=cross(bankDx,bankDy);
-        vec3 scanNear=scanned(vCoord,bankDx,bankDy,scanFace,.14),scanFar=scanned(vCoord+17.,bankDx,bankDy,scanFace,.031);
+        vec3 scanNear=scanned(vCoord,bankDx,bankDy,scanFace,.14),scanFar=bedded(vCoord+17.,bankDx,bankDy,scanFace);
         // The photograph leads, in the mountain's own two tones; the drawn beds stay as its large shades.
         // From far off the near size would only read as rows of bricks: the wide one takes over.
         float scanReach=1.-smoothstep(.03,.12,max(length(bankDx),length(bankDy)));
         vec3 photo=mix(bedDark*.55,bedLight*1.12,smoothstep(.15,1.75,mix(scanFar.r,scanNear.r,scanReach)));
         rock=mix(rock*mix(1.,scanNear.r,.8*scanReach),photo,.62)*mix(1.,scanFar.r,.65);
+        // Snow, not shadow, fills the wide cracks and what is not steep.
+        rockMask*=1.-.8*(1.-smoothstep(.42,.88,scanFar.r+.35*(surface.g-.5)))*(1.-.75*smoothstep(.5,.9,slope));
         scanBump=1.6*(vec3(0.,scanNear.z,0.)+(abs(scanFace.x)>abs(scanFace.z)?vec3(0.,0.,scanNear.y):vec3(scanNear.y,0.,0.)))*rockMask;
         ${rockApron?topApronRock:''}
         `:''}
@@ -2814,7 +2828,7 @@ const softBankLight=T.ShaderChunk.lights_fragment_begin.replace(
 const plainRock=`
         vec3 wall=cross(wallDx,wallDy);
         float pixel=max(length(wallDx),length(wallDy)),reach=1.-smoothstep(.03,.12,pixel);
-        float wide=scanned(vCoord+17.,wallDx,wallDy,wall,.031).r,fine=reach>0.?mix(1.,scanned(vCoord,wallDx,wallDy,wall,.14).r,reach):1.;
+        float wide=bedded(vCoord+17.,wallDx,wallDy,wall).r,fine=reach>0.?mix(1.,scanned(vCoord,wallDx,wallDy,wall,.14).r,reach):1.;
         vec3 hold=texture2D(snowNoise,(vCoord.xz+vCoord.y*vec2(.8,.5))*.027).rgb;
         rockMask=smoothstep(.2,.4,slope+.5*(hold.r-.5)+.3*(hold.b-.5)+.12*(wide-1.)+.14*(fine-1.))*smoothstep(2.3,8.,border)*(1.-towLane);
         rock=mix(bedDark*.55,bedLight*1.12,smoothstep(.15,1.75,mix(wide,fine,.9*reach)+.9*(hold.g-.5)))*mix(1.,wide,.45)*mix(1.,fine,.6);

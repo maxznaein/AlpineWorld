@@ -29,7 +29,7 @@ test('lower rock walls are the photographed cliff, looked up on rock alone, with
       assert.doesNotMatch(shader,/sin\(bed\*2\.\+1\.1\)/)
       const rockBlock=shader.slice(start,shader.indexOf('// Dead grass',start))
       assert.ok(start>shader.indexOf('if(exposedRock){'))
-      assert.equal(rockBlock.match(/scanned\(/g).length,2)
+      assert.equal(rockBlock.match(/(scanned|bedded)\(/g).length,2)
       assert.match(rockBlock,/\*\(1\.-towLane\)/)
       assert.equal(section.g.children.length,1)
       assert.equal(ground.geometry.attributes.position,positions)
