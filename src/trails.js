@@ -175,7 +175,7 @@ export function makeCourse(mountain = 0, route = 0, patch = {}, mode = 'race', d
     const offset=x-c,v=abs(offset)
     const on=(1-smooth(w-1.3,w+.5,v))*smooth(46,96,d)*(1-smooth(length-64,length-22,d))
     const steep=smooth(-.01,.09,-(.063*cos(.030*d+q)+.0637*cos(.049*d+p)))
-    const n=sin(.047*d+p*2.1)*sin(.19*x+.023*d+q)+.55*sin(.083*d-.27*x+p)+fray(x,d)
+    const n=sin(.047*d+p*2.1)*sin(.19*x+.023*d+q)+.55*sin(.083*d-.27*x+p)+(earlier?0:fray(x,d))
     let ice=icy>0?on*smooth(1.26-icy*.92,1.5-icy*.92,.6*n+.56*steep):0
     // A frozen lake, an icefall: ice whatever the snowpack.
     if(id.ice){const v=id.ice(d);if(v>0)ice=max(ice,on*v*clamp(.72+.28*n))}
