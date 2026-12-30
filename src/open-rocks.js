@@ -16,11 +16,12 @@ function part(k){
 const stone=(i,small)=>part(2*(i%4)+small)
 // A group of broken glacier ice, one of three: blue where little light gets in, snow on what is level.
 export function icefall(i,wide,tall,deep){
-  const {g,shade}=part(ROCKS.ice+i%(ROCKS.parts.length-ROCKS.ice)),white=new T.Color(snow),dark=new T.Color('#4f8fb4'),pale=new T.Color('#cfe7f2'),c=new T.Color(),col=new Float32Array(3*shade.length)
+  const {g,shade}=part(ROCKS.ice+i%(ROCKS.parts.length-ROCKS.ice)),white=new T.Color(snow),dark=new T.Color('#2f7fae'),pale=new T.Color('#e0ebf0'),old=new T.Color('#b3bdbd'),c=new T.Color(),col=new Float32Array(3*shade.length)
   g.scale(wide,tall,deep)
   for(let v=0;v<shade.length;v++){
-    const dim=shade[v]/255
-    c.copy(dark).lerp(pale,dim**1.5).lerp(white,smooth(.45,.8,g.attributes.normal.getY(v))*clamp(dim*1.5)).toArray(col,3*v)
+    // Each year's layer a little greyer or whiter than the next, as it lies in the glacier.
+    const dim=shade[v]/255,year=.5+.5*Math.sin(9*g.attributes.position.getY(v)/tall*2.4+i)*Math.sin(5.3*g.attributes.position.getY(v)/tall*2.4)
+    c.copy(dark).lerp(pale,smooth(.1,.62,dim)).lerp(old,.6*year*dim).lerp(white,smooth(.3,.65,g.attributes.normal.getY(v))*clamp(dim*1.5)).toArray(col,3*v)
   }
   g.setAttribute('color',new T.BufferAttribute(col,3))
   return g

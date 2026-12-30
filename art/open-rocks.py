@@ -69,12 +69,20 @@ def icefall(seed):
                 if over > 0: p -= n * over
             # A year's snow to a layer: the soft ones have melted back, and here and there it has cracked right across.
             y = p.y * 5.2 + .5 * noise.noise(p * 1.2 + at); f = y - math.floor(y); soft = noise.cell(Vector((math.floor(y), seed, k)))
-            side = 1 - .055 * abs(soft) * math.sin(math.pi * f) - .10 * max(0, 1 - abs(f - .5) * 9) * (soft > .45) - .05 * max(0, noise.fractal(p * 5 + at, 1, 2, 3))
+            side = 1 - .11 * abs(soft) * math.sin(math.pi * f) - .10 * max(0, 1 - abs(f - .5) * 9) * (soft > .45) - .05 * max(0, noise.fractal(p * 5 + at, 1, 2, 3))
             p.x *= side; p.z *= side
             v.co = p + Vector((math.cos(a) * far + lean.x * p.y, 0, math.sin(a) * far * .8 + lean.y * p.y))
+    # Pieces have broken out of the edges, and the winter's snow lies in a cushion on whatever is level.
+    bm.normal_update()
+    for v in bm.verts:
+        p, n = v.co, v.normal; chip = noise.cell(Vector((p.x * 3.1 + seed, p.y * 2.3, p.z * 3.1)))
+        if n.y < .5 and chip > .35: v.co = p - Vector((n.x, 0, n.z)) * .07
+    bm.normal_update()
+    for v in bm.verts:
+        up = min(1, max(0, (v.normal.y - .45) / .4)); v.co += Vector((0, 1, 0)) * up * (.13 + .05 * noise.noise(v.co * 3))
     me = bpy.data.meshes.new('fine'); bm.to_mesh(me); bm.free(); return me
 
-for seed, make, count in [(q, sculpt, FACES) for q in SEEDS] + [(q, icefall, (560,)) for q in (2, 5, 9)]:
+for seed, make, count in [(q, sculpt, FACES) for q in SEEDS] + [(q, icefall, (1100,)) for q in (2, 5, 9)]:
     if make is icefall and seed == 2: rocks = len(parts)
     fine = make(seed); tree = BVHTree.FromPolygons([v.co for v in fine.vertices], [p.vertices for p in fine.polygons]); normals = [n.normal for n in fine.vertices]
     size = max(max(abs(v.co.x), abs(v.co.z)) for v in fine.vertices)
