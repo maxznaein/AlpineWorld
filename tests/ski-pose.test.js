@@ -114,8 +114,12 @@ test('running straight: ankles and knees flexed, hips over the boots, nothing tw
     assert.ok(Math.abs(m.bend[0]-m.bend[1])<2,'both legs alike')
     // The heel of the boot is .094 behind the ankle: the hips stay over the sole.
     assert.ok(m.seat>0&&m.seat<.094,`hips ${m.seat.toFixed(3)} behind the ankles at ${speed}`)
-    assert.ok(Math.abs(m.chest)<.02&&Math.abs(m.shoulders)<1&&Math.abs(m.inside)<.01)
+    assert.ok(Math.abs(m.chest)<.02&&Math.abs(m.shoulders)<1&&Math.abs(m.inside)<.025)
   }
+  // At speed the weight goes slowly from foot to foot, a couple of centimetres and no jerk.
+  const sway=Array.from({length:120},(_,i)=>posed({speed:18,time:3+i*.1}).inside),reach=Math.max(...sway)-Math.min(...sway)
+  assert.ok(reach>.02&&reach<.06,`hips go ${reach.toFixed(3)} m side to side`)
+  assert.ok(sway.every((v,i)=>!i||Math.abs(v-sway[i-1])<.004),'slowly')
   // Across the hill on a steady line the chest comes round to the skis: no standing twist.
   const traverse=posed({speed:16,yaw:.5},240)
   assert.ok(Math.abs(traverse.chest)<.03,`chest ${traverse.chest} off the skis on a traverse`)

@@ -506,7 +506,7 @@ const shinOff=reach=>Math.acos(clamp((.428*.428+reach*reach-.444*.444)/(.856*rea
 // half depth, set back], drawn straight with the knee or elbow at the
 // origin. Folds gather either side of the joint and over the boot.
 // Ski trousers hang wide over the boot and close the gap between the knees.
-const baggy=rings=>rings.map(([y,x,z,c=0])=>{const k=1+.24*smooth(.02,-.36,y)*smooth(-.412,-.404,y)+.07*smooth(-.1,.05,y);return [y-.055*smooth(-.1,-.38,y),x*k,z*k,c]})
+const baggy=rings=>rings.map(([y,x,z,c=0])=>{const k=1+.13*smooth(.02,-.36,y)*smooth(-.412,-.404,y)+.07*smooth(-.1,.05,y);return [y-.08*smooth(-.1,-.38,y),x*k,z*k,c]})
 const legRings=baggy([[-.412,.056,.06,-.004],[-.404,.076,.083,-.002],[-.385,.077,.084,0],[-.34,.071,.078,.004],[-.29,.067,.075,.008],[-.22,.065,.074,.01],[-.15,.065,.071,.008],[-.09,.067,.071,.002],[-.045,.071,.074,-.005],[0,.074,.077,-.01],[.045,.075,.079,-.005],[.09,.079,.083,0],[.16,.087,.091,.002],[.24,.095,.1,.004],[.32,.1,.105,.004],[.38,.094,.099,.002],[.42,.084,.088,0],[.444,.074,.078,0],[.466,.054,.057,0],[.48,.026,.028,0]])
 const armRings=[[-.268,.034,.034],[-.262,.044,.044],[-.235,.045,.045],[-.2,.044,.045],[-.15,.047,.048],[-.1,.051,.052],[-.055,.055,.056,.002],[-.025,.056,.058,.005],[0,.059,.062,.009],[.025,.057,.059,.005],[.055,.058,.059,.002],[.11,.061,.062],[.18,.066,.068],[.25,.068,.073],[.29,.064,.071],[.32,.055,.064],[.343,.041,.05],[.357,.024,.031],[.362,.0004,.0005]]
 const legPaint=(color,s)=>(c,y,ca,sa,i)=>i?c.set(color).multiplyScalar((y<-.36?.62:1)*1*(ca*s>.93?.8:1)*(ca*s<-.5&&y>.2?.8:1)*(1+.03*sin(y*31+sa*3))):c.set(black)
@@ -1406,6 +1406,8 @@ export class Rider {
     const straight=(1-smooth(.05,.3,abs(lean)))*(1-smooth(.03,.15,abs(edge-lean)))
     const line=this.follow('line',k.travel,mix(12,mix(1.8,6,straight),loose),true)
     const twist=clamp(.85*(line-k.travel),-.42,.42)*loose*(1-.5*plough)
+    // Running straight and easy, 0..1: the weight goes slowly from one foot to the other and no two sides match.
+    const easyNow=board?0:moving*free*straight*speed*(1-tuck)*(1-air),easy=this.follow('easy',easyNow,2.5,true),shiftOver=easy*sin(elapsed*.83)
     let flexed=0,seat=0,sat=0
     if(!board){
       // Skis. The boots roll onto their edges and the legs go over with
@@ -1440,7 +1442,7 @@ export class Rider {
       sat=-reach*sin(set)
       hipSet+=.04*tuck
       t5.copy(hips)
-      hips.set((left.ankle.x+right.ankle.x)/2+.171*(sin(tilt)-sin(roll))+up*sin(incline)+.019*quiet+.05*wobble*sway,
+      hips.set((left.ankle.x+right.ankle.x)/2+.171*(sin(tilt)-sin(roll))+up*sin(incline)+.026*shiftOver+.019*quiet+.05*wobble*sway,
         .171*cos(tilt)+.049*abs(sin(tilt))+up*cos(incline),
         (left.ankle.z+right.ankle.z)/2-reach*sin(set)-hipSet+.06*wobble-.049*stroke*plant)
       // Shoulders level with the snow: the turn is made at the hips. The
@@ -1536,7 +1538,7 @@ export class Rider {
       const poise=Math.asin(clamp((.045+.775*(max(seat,sat)+.06*wobble-.049*stroke*plant)-.165*.428*sin(flexed))/.221,.1,.92))*(1-.25*air)*(1-.75*squared)
       pitch=mix(mix(pitch,poise+.05*speed+.66*tuck+.03*land+.115*prepare+.088*stroke*plant+.36*held+wobble*(.11*shake-.17),max(moving,hockey)),pitch,fallen)
     }
-    const bodyPitch=mix(pitch,.04,sit)-(tow?.12:0)+m.pitch
+    const bodyPitch=mix(pitch+.09*easy,.04,sit)-(tow?.12:0)+m.pitch
     // Rotate around the fall line as well as the athlete's local waist.
     // This preserves a counter-rotated chest above the downhill ski.
     this.body.position.copy(hips)
@@ -1580,10 +1582,10 @@ export class Rider {
       // would be carried: a little wider as the edge comes on.
       const armWidth=board?
          .321+.114*mass+.122*air+.061*brake-.062*tuck+.058*leading*edge:
-         .1+.07*moving*free*straight*(1-tuck)*(1-swung)+.05*mass+.24*air+.05*brake+.06*hockey+.005*quiet-.04*swung-.3*swung*(1-swung)
+         .1+(.07*moving*free*straight*(1-tuck)-.055*easy)*(1-swung)+.05*mass+.24*air+.05*brake+.06*hockey+.005*quiet-.04*swung-.3*swung*(1-swung)
       const forward=board?
          .096-.08*leading+.104*edge+.09*airborneTurn*s+.084*tuck:
-         .33-.1*swung-.036*brake+s*.03*edge-.29*stroke*plant
+         .33+.05*easy*(1-swung)-.1*swung-.036*brake+s*.03*edge-.29*stroke*plant
       const palm=glove.position.copy(shoulder).addScaledVector(torsoRight,s*(armWidth+follow)-edge*.024+own.across)
         .addScaledVector(torsoFront,forward+follow+uneven+own.ahead)
       const drop=board?
@@ -1680,7 +1682,7 @@ export class Rider {
         // Carried, the baskets trail a little out from the heels. The
         // one on the inside of a turn swings wider, clear of that thigh
         // (not in a fall, where k.edge is only the side fallen to).
-        const trailed=mix(.268+.13*brake+.3*smooth(.12,.7,s*edge)*(1-fallen),.3,tuck)
+        const trailed=mix(.268-min(easy,easyNow)*(1-swung)*(.13+.05*s*sin(elapsed*.59))+.13*brake+.3*smooth(.12,.7,s*edge)*(1-fallen),.3,tuck)
         // (Riding switch they trail the other way; down or on foot they hang as they always do.)
         pole.rotation.set(-mix(poleAng,.5,sit),s*mix(trailed,PI-.4,swung)+.119*edge*(1-swung)+PI*rev*(1-down),0,'YXZ')
         grip.set(0,1,0).applyQuaternion(pole.quaternion)
