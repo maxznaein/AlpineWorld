@@ -102,7 +102,7 @@ void main(){
   float gap=max(0.,crest-q),soft=.004+px+.03*gap;
   // Large lumps stand out of the small ones there: no two of its teeth are alike.
   float from=s+clamp(gap*sun.z/max(.12,abs(lx)),-.6,.6),teeth=mix(texture2D(grain,vec2(.31+toward*w+x*.7,from*1.9),.5).r,texture2D(grain,vec2(.7+toward*w,from*.17)).g,.6);
-  float over=mix(.62,1.08,smoothstep(.3,.66,teeth))/broken;
+  float over=mix(.8,1.04,smoothstep(.3,.66,teeth))/broken;
   float sunward=(lx>0.?lipR:lipL)*over,lee=(lx>0.?lipL:lipR)*over;
   float shade=smoothstep(-soft,soft,sunward-h-(crest-q)*climbs)*step(q,crest);
   shade=max(shade,smoothstep(-soft,soft,lee-h-(-crest-q)*climbs)*step(q,-crest));

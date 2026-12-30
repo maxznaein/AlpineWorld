@@ -216,6 +216,8 @@ export class Tracks{
     // they are this frame, so the mark always starts right under them.
     // Its lips are only being thrown up there: they get their width a stretch later.
     const all=this.fresh.stretches,flat=this.tip=fade(now,1)
+    // It begins under the ski, not in a gap behind it.
+    if(!body)for(const row of flat)for(const p of row){p[0]+=.2*sin(mark.travel);p[2]-=.2*cos(mark.travel);p[1]=this.ground(p[0],p[2])+.012}
     for(let s=0;s<n;s++){
       if(this.before)this.fresh.lay((this.i-n+s+all)%all,this.before[s],last.rows[s])
       this.fresh.lay((this.i+s)%all,last.rows[s],flat[s])

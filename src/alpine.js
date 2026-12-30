@@ -2506,7 +2506,17 @@ function snowMaterial(assets,c,plume){
         float rubbed=1.-min(.8,5.*abs(scuffs.b));
         grooming*=rubbed;
       #endif
+      // Sharpest by your feet: the grain stands up there and is gone before it could shimmer.
+      vec2 crumbTilt=vec2(0.);
       float granules=(surface.r-.5)*.108+(surface.g-.5)*.071+(surface.b-.5)*.18;
+      #if SNOW_DETAIL > 0
+        float closeBy=(1.-smoothstep(.010,.055,groundAA))*(1.-crags)*(1.-.75*ice)*(1.-.6*pressed);
+        if(closeBy>.01){
+          vec3 crumbs=texture2D(snowNoise,st*2.3+.37).rgb-.5;
+          crumbTilt=crumbs.rg*closeBy;
+          granules+=closeBy*(.27*crumbs.b+.16*crumbs.g);
+        }
+      #endif
       // On the piste the snow is one even tone; the big soft patches belong beside it.
       float even=mix(.35,1.,powder);
       float frost=even*(detail.g-.5)*(.085+.096*fresh)+even*(macrograin.r-.5)*(.067+.133*fresh);
@@ -2660,7 +2670,7 @@ function snowMaterial(assets,c,plume){
         wrinkle.x+=cos(cordFreq)*grooves*.062*cordK;
       #endif
       wrinkle+=blow*.15*windMask*ribSlope;
-      wrinkle+=crags*.42*(surface.rg-.5);
+      wrinkle+=crags*.42*(surface.rg-.5)+crumbTilt*.5;
       ${mat.defines.NEAR_PEAKS?'':'wrinkle*=1.-crags;'}
       ${mat.defines.NEAR_PEAKS?'if(sideBankWeight>0.)wrinkle-=crags*.42*(surface.rg-.5)*sideBankWeight;':''}
       wrinkle.x+=sign(vTrail.x)*windrow*.5*clamp(-3.*ridge,-1.,1.);
