@@ -501,7 +501,7 @@ export function placeWells(art,forest,c,d){
 }
 export class Forest{
   constructor(parent,c,assets,keep=keepClear(c)){
-    this.course=c;this.scene=parent;this.silver=c.m.id==='ildervale'
+    this.course=c;this.scene=parent;this.needles=assets.needles;this.silver=c.m.id==='ildervale'
     while(this.scene&&!this.scene.isScene)this.scene=this.scene.parent
     this.root=group(parent)
     this.sections=[]
@@ -566,9 +566,10 @@ export class Forest{
       this.stem.geometry.setAttribute('treeLeader',new T.InstancedBufferAttribute(
         new Float32Array(this.stem.instanceMatrix.count).fill(1),1).setUsage(T.DynamicDrawUsage))
       this.groveMaterial=sway(this.cardMaterial.clone(),this.wind,false,'grove',false,this.silver)
+      const needles=boughArt(this.needles?.image)
       this.groveMaterial.map=cardArt();soften(this.groveMaterial)
       this.layeredMaterial=sway(this.boughMaterial.clone(),this.wind,true,'crown')
-      this.layeredMaterial.map=boughArt();this.layeredMaterial.alphaTest=.32
+      this.layeredMaterial.map=needles;this.layeredMaterial.alphaTest=.32
       soften(this.layeredMaterial)
       this.stem.material=this.stemDetail=sway(this.barkMaterial.clone(),this.wind,true,'trunk')
       soften(this.stemDetail)

@@ -2,7 +2,7 @@ import {spruceGrowth} from './spruce-growth.js'
 import * as T from 'three'
 import {TAU} from './mesh.js'
 import {random,clamp,mix,smooth} from './trails.js'
-// The conifers of High and Ultra, all made in code: the bough pictures, the
+// The conifers of High and Ultra: the bough pictures (art/needles.py), the
 // crowns that carry them, and the far tree cards, which are drawn from those
 // same crowns so that a tree is one tree near and far.
 const {abs,min,max,sin,cos,round,floor,hypot,sqrt,PI}=Math
@@ -128,8 +128,14 @@ function bough(out,W,ox,oy,load,side){
   }
 }
 let boughs=null,cards=null
-export function boughArt(){
+// The boughs photographed in Blender (art/needles.py), row 0 at the foot of a picture; drawn in code only where no picture can be read.
+export function boughArt(photo){
   if(boughs)return boughs
+  if(photo&&typeof document!=='undefined'){
+    const canvas=document.createElement('canvas'),{width,height}=photo;canvas.width=width;canvas.height=height
+    const g=canvas.getContext('2d',{willReadFrequently:true});g.drawImage(photo,0,0)
+    return boughs=picture(new Uint8Array(g.getImageData(0,0,width,height).data.buffer),width,height,.32)
+  }
   const W=4*TW,data=new Uint8Array(W*2*TH*4)
   for(let load=0;load<4;load++)for(const side of [false,true])bough(data,W,load*TW,side?TH:0,load,side)
   return boughs=picture(data,W,2*TH,.32)
@@ -262,7 +268,7 @@ function distantFirs(art){
 }
 export function cardArt(){
   if(cards)return cards
-  const art=boughArt().mipmaps[1],W=CW*3,data=new Uint8Array(W*2*CH*4),forms=[0,1,2,3].map(crownForm)
+  const art=boughArt().mipmaps.find(m=>m.width<=2*TW),W=CW*3,data=new Uint8Array(W*2*CH*4),forms=[0,1,2,3].map(crownForm)
   for(const tx of [0,1,2,4,5,6]){
     const g=forms[habit[tx]],P=g.attributes.position.array,U=g.attributes.uv.array,C=g.attributes.color.array,I=g.index.array
     const solid=g.attributes.treeSurface.array
