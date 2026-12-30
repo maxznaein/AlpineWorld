@@ -6,12 +6,24 @@ import {ROCKS} from './open-rocks-mesh.js'
 const snow='#edf3ff'
 const read=(k,Kind)=>new Kind(Uint8Array.from(atob(ROCKS[k]),q=>q.charCodeAt(0)).buffer)
 let stock=null
-// `i` picks one of the four; the small ones have fewer faces.
-function stone(i,small){
+function part(k){
   stock??={position:Float32Array.from(read('position',Int16Array),v=>v*ROCKS.step),normal:Float32Array.from(read('normal',Int8Array),v=>v/127),shade:read('shade',Uint8Array)}
-  const [from,n]=ROCKS.parts[2*(i%4)+small],g=new T.BufferGeometry()
+  const [from,n]=ROCKS.parts[k],g=new T.BufferGeometry()
   for(const k of ['position','normal'])g.setAttribute(k,new T.BufferAttribute(stock[k].slice(3*from,3*(from+n)),3))
   return {g,shade:stock.shade.subarray(from,from+n)}
+}
+// `i` picks one of the four; the small ones have fewer faces.
+const stone=(i,small)=>part(2*(i%4)+small)
+// A group of broken glacier ice, one of three: blue where little light gets in, snow on what is level.
+export function icefall(i,wide,tall,deep){
+  const {g,shade}=part(ROCKS.ice+i%(ROCKS.parts.length-ROCKS.ice)),white=new T.Color(snow),dark=new T.Color('#4f8fb4'),pale=new T.Color('#cfe7f2'),c=new T.Color(),col=new Float32Array(3*shade.length)
+  g.scale(wide,tall,deep)
+  for(let v=0;v<shade.length;v++){
+    const dim=shade[v]/255
+    c.copy(dark).lerp(pale,dim**1.5).lerp(white,smooth(.45,.8,g.attributes.normal.getY(v))*clamp(dim*1.5)).toArray(col,3*v)
+  }
+  g.setAttribute('color',new T.BufferAttribute(col,3))
+  return g
 }
 // Its place, size and marks are what collisions and the broken rocks go by. `ground` is the snow; beside a piste the `wind` leaves
 // a drift behind the bigger ones.

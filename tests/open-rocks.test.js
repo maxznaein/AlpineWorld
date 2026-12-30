@@ -30,3 +30,12 @@ test('on a steep slope the foot of a rock goes down into the snow all round',()=
   for(let i=0;i<p.count;i++){const x=p.getX(i)-40,z=p.getZ(i)+90;if(Math.hypot(x,z)>.8){const k=Math.floor((Math.atan2(z,x)+Math.PI)/(2*Math.PI)*8)%8;low[k]=Math.min(low[k],p.getY(i)-ground(p.getX(i),p.getZ(i)))}}
   assert.ok(low.every(v=>v<0),low.map(v=>v.toFixed(2)).join(' '))
 })
+test('the ice towers beside a piste are no taller than what the skier hits, blue in the cracks and white on top',async()=>{
+  const {drawBeside,things}=await import('../src/beside.js')
+  for(let k=0;k<6;k++){
+    const b=new Parts();drawBeside(b,{kind:'serac',x:7*k,d:50,a:.3,size:1},()=>0)
+    const {position:p,normal:n,color:c}=b.parts[0].attributes;let top=0,blue=0,white=0
+    for(let i=0;i<p.count;i++){top=Math.max(top,p.getY(i));blue=Math.max(blue,c.getZ(i)-c.getX(i));if(n.getY(i)>.85)white=Math.max(white,c.getX(i))}
+    assert.ok(top<things.serac[4]+.4&&top>2.4,'height '+top);assert.ok(blue>.2&&white>.8,blue+' '+white)
+  }
+})

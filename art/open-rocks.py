@@ -4,7 +4,8 @@ triangles that keep the normals and the shade of the fine one.
     python -m pip install bpy==5.3.1 numpy
     python art/open-rocks.py src/open-rocks-mesh.js
 
-Each rock is two units wide, y up, with the snow at y = 0."""
+Each rock is two units wide, y up, with the snow at y = 0. After them the towers of broken glacier ice that stand beside some pistes
+(src/beside.js `serac`): five blocks to a group, two units wide and one high."""
 import base64, math, random, sys
 import bpy, bmesh, numpy as np
 from mathutils import Vector, noise
@@ -49,11 +50,36 @@ def sculpt(seed):
         v.co = p
     me = bpy.data.meshes.new('fine'); bm.to_mesh(me); bm.free(); return me
 
-for seed in SEEDS:
-    fine = sculpt(seed); tree = BVHTree.FromPolygons([v.co for v in fine.vertices], [p.vertices for p in fine.polygons]); normals = [n.normal for n in fine.vertices]
+def icefall(seed):
+    # What a glacier breaks into where it goes over a step: tall blocks, split along flat faces, each leaning its own way.
+    rng = random.Random(seed); bm = bmesh.new()
+    for k in range(5):
+        a = k * 1.257 + rng.uniform(-.4, .4); far = 0 if k == 0 else rng.uniform(.62, .95); r = rng.uniform(.42, .6); h = (2.6 if k == 0 else rng.uniform(.8, 2.1)); at = Vector((k * 5.1, seed * 3.7, 0))
+        turn = rng.uniform(0, 6.3); cuts = []
+        for q in range(6):
+            b = turn + q * 1.047 + rng.uniform(-.28, .28); t = rng.uniform(-.10, .16); cuts.append((Vector((math.cos(b) * math.cos(t), math.sin(t), math.sin(b) * math.cos(t))), r * rng.uniform(.72, 1)))
+        # The top has snapped off at a slant, and a corner or two with it.
+        b = rng.uniform(0, 6.3); cuts.append((Vector((math.cos(b) * .38, 1, math.sin(b) * .38)).normalized(), h * .9))
+        b += rng.uniform(1.5, 4.5); cuts.append((Vector((math.cos(b), .9, math.sin(b))).normalized(), h * .62 + r * .35))
+        lean = Vector((rng.uniform(-.20, .20), rng.uniform(-.20, .20))); new = bmesh.ops.create_icosphere(bm, subdivisions=6, radius=1)['verts']
+        for v in new:
+            p = Vector((v.co.x * r * 1.5, v.co.y * h * 1.3, v.co.z * r * 1.5))
+            for n, o in cuts:
+                over = p.dot(n) - o - .035 * noise.noise(p * 2.4 + at)
+                if over > 0: p -= n * over
+            # A year's snow to a layer: the soft ones have melted back, and here and there it has cracked right across.
+            y = p.y * 5.2 + .5 * noise.noise(p * 1.2 + at); f = y - math.floor(y); soft = noise.cell(Vector((math.floor(y), seed, k)))
+            side = 1 - .055 * abs(soft) * math.sin(math.pi * f) - .10 * max(0, 1 - abs(f - .5) * 9) * (soft > .45) - .05 * max(0, noise.fractal(p * 5 + at, 1, 2, 3))
+            p.x *= side; p.z *= side
+            v.co = p + Vector((math.cos(a) * far + lean.x * p.y, 0, math.sin(a) * far * .8 + lean.y * p.y))
+    me = bpy.data.meshes.new('fine'); bm.to_mesh(me); bm.free(); return me
+
+for seed, make, count in [(q, sculpt, FACES) for q in SEEDS] + [(q, icefall, (560,)) for q in (2, 5, 9)]:
+    if make is icefall and seed == 2: rocks = len(parts)
+    fine = make(seed); tree = BVHTree.FromPolygons([v.co for v in fine.vertices], [p.vertices for p in fine.polygons]); normals = [n.normal for n in fine.vertices]
     size = max(max(abs(v.co.x), abs(v.co.z)) for v in fine.vertices)
     top = max(v.co.y for v in fine.vertices)
-    for faces in FACES:
+    for faces in count:
         o = bpy.data.objects.new('rock', fine.copy()); scene.collection.objects.link(o)
         bpy.context.view_layer.objects.active = o; bpy.ops.object.select_all(action='DESELECT'); o.select_set(True)
         m = o.modifiers.new('d', 'DECIMATE'); m.ratio = faces / len(o.data.polygons); m.use_collapse_triangulate = True
@@ -64,18 +90,18 @@ for seed in SEEDS:
         bpy.ops.object.bake(type='AO', target='VERTEX_COLORS'); first = len(P)
         # Corners take the light of the fine stone round them, but stay sharp across a real edge.
         for poly in me.polygons:
-            if all(me.vertices[i].co.y < -.8 for i in poly.vertices): continue
+            if all(me.vertices[i].co.y < (-.8 if make is sculpt else -.25 * top) for i in poly.vertices): continue
             for c in poly.loop_indices:
                 co = me.vertices[me.loops[c].vertex_index].co; n = Vector()
                 for q, qn, i, d in tree.find_nearest_range(co.lerp(poly.center, .4), .07): n += qn
                 n = ((n.normalized() if n.length else poly.normal) * .5 + poly.normal * .5).normalized()
-                P.append(Vector((co.x / size, co.y * .74 / top, co.z / size))); N.append(n); A.append(max(.1, tone.data[c].color[0]))
+                P.append(Vector((co.x / size, co.y * (.74 if make is sculpt else 1) / top, co.z / size))); N.append(n); A.append(max(.1, tone.data[c].color[0]))
         parts.append([first, len(P) - first]); bpy.data.objects.remove(snow); bpy.data.objects.remove(o)
         print('rock', seed, 'triangles', (len(P) - first) // 3, 'shade', round(min(A[first:]), 2), round(max(A[first:]), 2))
 
 pack = lambda a, kind: base64.b64encode(np.round(np.array(a)).astype(kind).tobytes()).decode()
-open(sys.argv[1], 'w').write('// The plain boulders of the open mountains, made by art/open-rocks.py. Do not edit by hand.\n'
-    + f"export const ROCKS={{step:.00005,parts:{parts},position:'{pack(np.array(P) / .00005, '<i2')}',normal:'{pack(np.array(N) * 127, 'i1')}',shade:'{pack(np.array(A) * 255, 'u1')}'}}\n")
+open(sys.argv[1], 'w').write('// The plain boulders and the ice towers, made by art/open-rocks.py. Do not edit by hand.\n'
+    + f"export const ROCKS={{step:.00005,parts:{parts},ice:{rocks},position:'{pack(np.array(P) / .00005, '<i2')}',normal:'{pack(np.array(N) * 127, 'i1')}',shade:'{pack(np.array(A) * 255, 'u1')}'}}\n")
 
 if len(sys.argv) > 2:
     for k, (a, n) in enumerate(parts):

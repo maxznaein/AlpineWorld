@@ -5,6 +5,7 @@ import * as T from 'three'
 import {loft} from './mesh.js'
 import {propFinish} from './furniture-form.js'
 import {fixedScreen} from './trail-craft.js'
+import {icefall} from './open-rocks.js'
 const {sin,cos,atan2,hypot,min,max,floor,round,PI}=Math
 const snow='#edf3ff',wood='#6b4a33',old='#8b7a68',pale='#d9d4c8',iron='#3c4650',straw='#b9964f',bark='#5e4a42'
 const grey=['#7d8288','#6a7078','#8f9396','#5c636b']
@@ -38,12 +39,7 @@ export const things={
     o.form(loft([[.35,1.2,.4],[.75,1.38,.5],[1.4,1.3,.38],[1.95,1.2,.16]],11,(p,i,a)=>{p.y+=.16*h(i*11+(a*9|0));p.z*=.8+.4*h(i+(a*7|0));return p}),straw,'#8f7238').ball(snow,0,2,0,1.25,.17,.27)}],
   bale:[15,1.9,5,.72,1.3,'rock',(o,h)=>{o.bar(['#b3914f','#a58447'][+(h(1)>.5)],.68,[-.62,.55,0],[.62,.55,0],.68,11).ball(snow,0,1.16,0,.6,.17,.52)}],
   cairn:[30,1.7,4,.75,1.7,'rock',(o,h)=>{let y=0;for(let j=0;j<6;j++){const r=.8-.115*j;o.ball(grey[(j+(h(2)*4|0))%4],.2*(h(j)-.5),y+.14,.2*(h(j+6)-.5),r,.19,r*(.7+.4*h(j+3)),6);y+=.25}o.ball(snow,0,y+.04,0,.3,.1,.27,6).bar(old,.03,[0,y,0],[.05,y+1.1,0])}],
-  serac:[12,2.8,9,2,3.2,'rock',(o,h)=>{
-    // Five leaning blocks, broken along their layers.
-    for(let j=0;j<5;j++){
-      const t=(1.3+3*h(j+3))*(j===1?1.2:.75),r=.5+.35*h(j),l=.35*(h(j+9)-.5)
-      o.form(loft([...Array(7)].map((_,i)=>{const w=r*(1-.06*i)*(.86+.28*h(i*3+j));return [i?t*i/6:-.5,w,w*(.8+.4*h(i+j*5)),l*t*i/6,.1*(h(i+j)-.5)]}),8,(p,i,a)=>{const k=.8+.4*h(i*8+(a*1.27|0)+j*3);p.x*=k;p.z*=k;p.y+=(i>5?.35:.12)*(h(i+(a*1.27|0)*5+j)-.5);return p}).toNonIndexed(),snow,['#8fbdd6','#a5cee2','#7fb0cc','#b5d8e8','#98c4db'][j],.75*(j-2)+.3*(h(j+6)-.5),0,1.5*(h(j+7)-.5))
-    }}],
+  serac:[12,2.8,9,2,3.2,'rock',(o,h)=>o.add(icefall(h(1)*3|0,2.2,2.7+.8*h(2),1.7),null)],
   monster:[8,2.4,14,1.15,4,'tree',(o,h)=>{
     // A fir under a crust of rime: drooping lumps, and the top bent over by the wind.
     const l=.9*(h(1)-.5),t=3+1.8*h(2)
